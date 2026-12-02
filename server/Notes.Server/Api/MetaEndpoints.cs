@@ -1,4 +1,3 @@
-using System.Reflection;
 using Notes.Core.Capture;
 using Notes.Core.Modules;
 using Notes.Core.Sync;
@@ -18,8 +17,8 @@ public static class MetaEndpoints
 {
     public static readonly ProtocolRange Protocol = new(1, 1);
 
-    public static string ServerVersion { get; } =
-        typeof(MetaEndpoints).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion.Split('+')[0] ?? "0.0.0";
+    /// <summary>Commit of the build ("sha-4d54262"), or "dev".</summary>
+    public static string ServerVersion => AppVersion.Label;
 
     public static void MapMetaEndpoints(this IEndpointRouteBuilder app) =>
         app.MapGet("/api/meta", (SyncHandlerRegistry handlers, ModuleSet modules, CaptureTargetRegistry targets, IConfiguration config) =>

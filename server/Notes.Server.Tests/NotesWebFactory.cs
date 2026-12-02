@@ -10,7 +10,7 @@ using Notes.Server.Security;
 namespace Notes.Server.Tests;
 
 /// <summary>The real server over HTTP, on a temporary SQLite file.</summary>
-public sealed class NotesWebFactory(bool cloudflareAccess = false) : WebApplicationFactory<Program>
+public sealed class NotesWebFactory(bool cloudflareAccess = false, string? androidAppPath = null) : WebApplicationFactory<Program>
 {
     public const string TeamDomain = "notes-test.cloudflareaccess.com";
     public const string Audience = "test-aud-tag";
@@ -26,7 +26,9 @@ public sealed class NotesWebFactory(bool cloudflareAccess = false) : WebApplicat
         builder.UseSetting("CloudflareAccess:Enabled", cloudflareAccess ? "true" : "false");
         builder.UseSetting("CloudflareAccess:TeamDomain", TeamDomain);
         builder.UseSetting("CloudflareAccess:Audience", Audience);
-        builder.UseSetting("Notes:MinClientVersion:android", "1.2.0");
+        builder.UseSetting("Notes:MinClientVersion:android", "120");
+        // An empty folder unless a test brings an app: the build output has none either way.
+        builder.UseSetting("Notes:AndroidAppPath", androidAppPath ?? Path.Combine(Path.GetTempPath(), "notes-test-no-android"));
         builder.UseSetting("Notes:DataProtectionKeysPath", Path.Combine(Path.GetTempPath(), "notes-test-keys"));
         builder.ConfigureServices(s => s.Replace(ServiceDescriptor.Singleton<ICloudflareKeyProvider>(new StaticKeyProvider(SigningKey))));
     }

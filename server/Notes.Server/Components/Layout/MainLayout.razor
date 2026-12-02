@@ -7,6 +7,7 @@
 @inject IDialogService Dialogs
 @inject ISnackbar Snackbar
 @inject IJSRuntime JS
+@inject Notes.Server.Api.AndroidAppRelease AndroidApp
 
 <MudThemeProvider @ref="_themeProvider" Theme="_theme" @bind-IsDarkMode="_dark" />
 <MudPopoverProvider />
@@ -23,6 +24,15 @@
         <ContextSwitcher Contexts="_contexts" OnSwitch="SwitchAsync" />
         <QuickCapture />
         <MudIconButton Icon="@Icons.Material.Outlined.Download" Href="/api/export" title="Export (JSON)" Size="Size.Small" />
+        @if (AndroidApp.Get() is { } app)
+        {
+            <MudIconButton Icon="@Icons.Material.Filled.Android" Href="@($"/api/app/android/{Notes.Server.Api.AndroidAppRelease.ApkName}")" Size="Size.Small"
+                           title="@($"Android-App ({app.VersionName})")" UserAttributes="@(new Dictionary<string, object> { ["download"] = Notes.Server.Api.AndroidAppRelease.ApkName })" />
+        }
+        <MudLink Href="@(AppVersion.Commit is { } sha ? $"https://github.com/welles/notes-app/commit/{sha}" : null)" Target="_blank"
+                 Color="Color.Inherit" Underline="Underline.None" Class="notes-version">
+            <MudText Typo="Typo.caption" Style="opacity:.6;white-space:nowrap" title="Laufende Version">@AppVersion.Display</MudText>
+        </MudLink>
     </MudAppBar>
     @if (ShowNavigation)
     {

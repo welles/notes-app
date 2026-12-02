@@ -31,3 +31,7 @@ result-*
 server/Notes.Server/keys-dev/
 .claude/
 keys-dev/
+
+# Android app for the image (CI)
+/android-dist/*
+!/android-dist/.gitkeep

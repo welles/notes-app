@@ -55,6 +55,47 @@
         }
       }
     },
+    "/api/app/android": {
+      "get": {
+        "tags": [
+          "App"
+        ],
+        "summary": "Version of the Android app this server brings along; 404 if it has none.",
+        "operationId": "GetAndroidApp",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AndroidAppInfo"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        }
+      }
+    },
+    "/api/app/android/notes.apk": {
+      "get": {
+        "tags": [
+          "App"
+        ],
+        "summary": "The APK of the Android app this server brings along.",
+        "operationId": "DownloadAndroidApp",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        }
+      }
+    },
     "/api/sync/changes": {
       "get": {
         "tags": [
@@ -129,6 +170,31 @@
   },
   "components": {
     "schemas": {
+      "AndroidAppInfo": {
+        "required": [
+          "versionCode",
+          "versionName",
+          "size",
+          "sha256"
+        ],
+        "type": "object",
+        "properties": {
+          "versionCode": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "versionName": {
+            "type": "string"
+          },
+          "size": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "sha256": {
+            "type": "string"
+          }
+        }
+      },
       "ConflictWinner": {
         "enum": [
           "client",
@@ -544,6 +610,9 @@
     },
     {
       "name": "Export"
+    },
+    {
+      "name": "App"
     }
   ]
 }

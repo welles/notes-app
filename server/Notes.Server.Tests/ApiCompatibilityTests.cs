@@ -21,7 +21,8 @@ public sealed class ApiCompatibilityTests
         Assert.Contains("sync.v1", caps);
         Assert.Contains("stickies", caps);
         Assert.DoesNotContain("convert", caps);
-        Assert.Equal("1.2.0", meta["minClientVersion"]!["android"]!.GetValue<string>());
+        Assert.Equal("120", meta["minClientVersion"]!["android"]!.GetValue<string>());
+        Assert.Equal("dev", meta["serverVersion"]!.GetValue<string>());
         Assert.False(string.IsNullOrEmpty(meta["serverVersion"]!.GetValue<string>()));
     }
 

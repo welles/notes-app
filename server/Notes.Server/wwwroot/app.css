@@ -78,7 +78,7 @@ html, body { font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sa
 kbd { border: 1px solid var(--mud-palette-lines-default); border-radius: 4px; padding: 0 4px; font-size: .85em; }
 
 @media (max-width: 600px) {
-  .notes-logo { display: none; }
+  .notes-logo, .notes-version { display: none; }
   .notes-appbar .mud-toolbar { gap: 4px; }
   .notes-board > div, .notes-sticky { width: calc(50vw - 24px); }
 }

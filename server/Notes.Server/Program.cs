@@ -18,6 +18,7 @@ var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddNotes();
 builder.Services.AddHostedService<TombstonePurgeService>();
+builder.Services.AddSingleton<Notes.Server.Api.AndroidAppRelease>();
 builder.Services.AddCloudflareAccess(builder.Configuration);
 builder.Services.AddNotesOpenApi();
 builder.Services.ConfigureHttpJsonOptions(o => o.SerializerOptions.NumberHandling = System.Text.Json.Serialization.JsonNumberHandling.Strict);
@@ -61,6 +62,7 @@ app.MapMetaEndpoints();
 app.MapSyncEndpoints();
 app.MapSyncEventsEndpoint();
 app.MapExportEndpoints();
+app.MapAndroidAppEndpoints();
 app.MapRazorComponents<App>()
     .AddInteractiveServerRenderMode()
     .AddAdditionalAssemblies(app.Services.GetRequiredService<ModuleSet>().Modules
