@@ -3,16 +3,10 @@ name: clients
 on:
   push:
     branches: [main]
-    paths: ["VERSION", "clients/**", "api/**", "flake.nix", "flake.lock", "nix/**", ".github/workflows/clients.yml"]
+    paths: ["clients/**", "api/**", "flake.nix", "flake.lock", "nix/**", ".github/workflows/clients.yml"]
   pull_request:
-    paths: ["VERSION", "clients/**", "api/**", "flake.nix", "flake.lock", "nix/**", ".github/workflows/clients.yml"]
+    paths: ["clients/**", "api/**", "flake.nix", "flake.lock", "nix/**", ".github/workflows/clients.yml"]
   workflow_dispatch:
-  # From release.yml: tests the commit to be released and builds the signed APK of release `version`
-  workflow_call:
-    inputs:
-      version:
-        type: string
-        required: true
 
 permissions:
   contents: read
@@ -38,42 +32,6 @@ jobs:
         run: ./gradlew :androidApp:assembleDebug :desktopApp:createDistributable
       - name: Room schemas are committed
         run: git diff --exit-code -- app/schemas || (echo "::error::Room schema changed – commit clients/app/schemas." && exit 1)
-
-  release-android:
-    if: inputs.version != ''
-    needs: [test]
-    runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: clients
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: "21"
-      - uses: gradle/actions/setup-gradle@v4
-      - name: Android SDK components
-        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.0" "build-tools;36.0.0" "build-tools;37.0.0" > /dev/null
-      - name: Keystore from secret
-        env:
-          KEYSTORE_BASE64: ${{ secrets.NOTES_KEYSTORE_BASE64 }}
-        run: echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.jks"
-      - name: Build signed release APK (R8)
-        env:
-          NOTES_KEYSTORE_FILE: ${{ runner.temp }}/release.jks
-          NOTES_KEYSTORE_PASSWORD: ${{ secrets.NOTES_KEYSTORE_PASSWORD }}
-          NOTES_KEY_ALIAS: ${{ secrets.NOTES_KEY_ALIAS }}
-          NOTES_KEY_PASSWORD: ${{ secrets.NOTES_KEY_PASSWORD }}
-          VERSION: ${{ inputs.version }}
-        run: ./gradlew :androidApp:assembleRelease "-Pnotes.version=$VERSION"
-      - name: Verify signature
-        run: '"$ANDROID_HOME/build-tools/37.0.0/apksigner" verify --print-certs androidApp/build/outputs/apk/release/notes-*.apk'
-      - uses: actions/upload-artifact@v4
-        with:
-          name: apk
-          path: clients/androidApp/build/outputs/apk/release/notes-*.apk
-          if-no-files-found: error
 
   nix-desktop:
     runs-on: ubuntu-latest

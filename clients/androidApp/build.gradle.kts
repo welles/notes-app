@@ -11,10 +11,9 @@ android {
         applicationId = "dev.welles.notes"
         minSdk = libs.versions.android.minSdk.get().toInt()
         targetSdk = libs.versions.android.targetSdk.get().toInt()
-        // Release number N from ../VERSION (tag vN); versionCode = N
-        val notesVersion = notesVersion()
-        versionCode = notesVersion.substringBefore('-').toInt().coerceAtLeast(1)
-        versionName = notesVersion
+        // Set by CI for every commit on main: versionCode = commits that changed clients/, versionName = short hash
+        versionCode = providers.gradleProperty("notes.versionCode").orElse("1").get().toInt()
+        versionName = providers.gradleProperty("notes.versionName").orElse("dev").get()
     }
 
     // Release signing from environment (CI secrets); never stored in the repository.
@@ -76,8 +75,3 @@ androidComponents {
     }
 }
 
-/** Release number from the repository's VERSION file; `-Pnotes.version=…` overrides it. */
-fun notesVersion(): String =
-    providers.gradleProperty("notes.version")
-        .orElse(providers.fileContents(rootProject.layout.projectDirectory.file("../VERSION")).asText.map { it.trim() })
-        .get()

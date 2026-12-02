@@ -8,14 +8,13 @@
 # 3. docker compose up -d
 services:
   notes:
-    image: ghcr.io/welles/notes:latest
+    image: ghcr.io/welles/notes:latest   # or a fixed sha-<commit>
     restart: unless-stopped
     environment:
       CloudflareAccess__TeamDomain: ${CF_TEAM_DOMAIN}
       CloudflareAccess__Audience: ${CF_AUDIENCE}
       # Optional: recommend updates to old clients (non-blocking hint)
-      # Notes__MinClientVersion__android: "3"
-      # Notes__MinClientVersion__desktop: "3"
+      # Notes__MinClientVersion__android: "120"   # versionCode
     volumes:
       - notes-data:/data
     networks: [notes]

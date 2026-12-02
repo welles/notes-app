@@ -29,12 +29,12 @@ kotlin {
 compose.desktop {
     application {
         mainClass = "dev.welles.notes.desktop.MainKt"
-        jvmArgs += listOf("--add-opens", "java.desktop/sun.awt.X11=ALL-UNNAMED", "-Dnotes.version=" + notesVersion())
+        jvmArgs += listOf("--add-opens", "java.desktop/sun.awt.X11=ALL-UNNAMED", "-Dnotes.version=" + providers.gradleProperty("notes.versionName").orElse("dev").get())
         nativeDistributions {
             targetFormats(TargetFormat.AppImage)
             packageName = "notes"
-            // jpackage wants MAJOR.MINOR.PATCH with MAJOR > 0
-            packageVersion = "${notesVersion().substringBefore('-').toInt().coerceAtLeast(1)}.0.0"
+            // jpackage wants MAJOR.MINOR.PATCH with MAJOR > 0; the real version is the commit (notes.version)
+            packageVersion = "1.0.0"
         }
     }
 }
@@ -53,8 +53,3 @@ tasks.register<Sync>("nixDistribution") {
     }
 }
 
-/** Release number from the repository's VERSION file; `-Pnotes.version=…` overrides it. */
-fun notesVersion(): String =
-    providers.gradleProperty("notes.version")
-        .orElse(providers.fileContents(rootProject.layout.projectDirectory.file("../VERSION")).asText.map { it.trim() })
-        .get()

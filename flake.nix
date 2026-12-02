@@ -39,7 +39,8 @@
           pkgs = (forAllSystems (p: p)).x86_64-linux;
           notes-desktop = pkgs.callPackage ./nix/notes-desktop.nix {
             src = ./.;
-            version = pkgs.lib.fileContents ./VERSION;
+            # Every commit on main is a release: the version is its short hash
+            version = self.shortRev or self.dirtyShortRev or "dev";
             runtimeLibs = desktopRuntimeLibs pkgs;
           };
         in

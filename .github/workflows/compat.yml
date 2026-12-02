@@ -1,10 +1,11 @@
 name: compatibility
 
-# Every published client version must work with every newer server and vice versa (spec 5.2).
+# Every commit on main is a release: it must sync with the clients and the server the home server runs, in both
+# directions (spec 5.2). Installed apps are at most as new as the deployed server, which brings their update.
 on:
   push:
     branches: [main]
-    paths: ["server/**", "clients/**", "api/**", "scripts/compat-e2e.sh", ".github/workflows/compat.yml"]
+    paths: ["server/**", "clients/**", "api/**", "scripts/compat-e2e.sh", "scripts/deployed-commit.sh", ".github/workflows/compat.yml"]
   schedule:
     - cron: "17 4 * * 1"
   workflow_dispatch:
@@ -18,7 +19,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        pair: [current-current, released-clients, released-server]
+        pair: [current-current, deployed-clients, deployed-server]
     steps:
       - uses: actions/checkout@v4
         with:
@@ -33,9 +34,9 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
       - name: Run
         run: |
-          latest() { git tag --list "$1" --sort=-v:refname | grep -v "^${GITHUB_REF_NAME:-__none__}$" | head -n1; }
+          deployed=$(scripts/deployed-commit.sh)
           case "${{ matrix.pair }}" in
             current-current)  scripts/compat-e2e.sh current current ;;
-            released-clients) t=$(latest 'v[0-9]*'); [ -z "$t" ] && { echo "no release tag v* yet"; exit 0; }; scripts/compat-e2e.sh current "$t" ;;
-            released-server)  t=$(latest 'v[0-9]*'); [ -z "$t" ] && { echo "no release tag v* yet"; exit 0; }; scripts/compat-e2e.sh "$t" current ;;
+            deployed-clients) [ -z "$deployed" ] && { echo "no deployed commit known"; exit 0; }; scripts/compat-e2e.sh current "$deployed" ;;
+            deployed-server)  [ -z "$deployed" ] && { echo "no deployed commit known"; exit 0; }; scripts/compat-e2e.sh "$deployed" current ;;
           esac

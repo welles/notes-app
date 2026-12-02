@@ -2,7 +2,7 @@
 
 Persönlicher Ort für alles, was ich mir im Laufe des Tages aufschreibe. Läuft nur für mich auf meinem Server (`https://notes.welles.app`) und meinen Geräten.
 
-v1 enthält das Modul **Post-its** plus Core (Kontexte, generischer Sync, Schnellerfassung). Weitere Module (To-dos, Wissensdatenbank, KI) kommen später und docken an denselben Core an.
+Bisher gibt es das Modul **Post-its** plus Core (Kontexte, generischer Sync, Schnellerfassung). Weitere Module (To-dos, Wissensdatenbank, KI) kommen später und docken an denselben Core an.
 
 | Teil | Technik | Status |
 |---|---|---|
@@ -116,10 +116,10 @@ Lokal gegen einen Dev-Server testen: Debug-Builds erlauben Klartext-HTTP zu `10.
 
 ### Installieren
 
-Flake-Input in der NixOS-/Home-Manager-Konfiguration, auf dem Branch `release` (zeigt immer auf das letzte Release, `nix flake update` holt also nur Releases):
+Flake-Input in der NixOS-/Home-Manager-Konfiguration (jeder Commit auf `main` ist ein Release, `nix flake update` holt den neuesten):
 
 ```nix
-inputs.notes.url = "github:welles/notes-app/release";
+inputs.notes.url = "github:welles/notes-app";
 ```
 
 NixOS:
@@ -177,17 +177,23 @@ Im Hauptfenster am Post-it ⋮ → *Auf den Desktop legen*. Beim Überfahren ers
 
 Fensterklasse der Post-its: `notes-sticky`. Für KDE Plasma liegt eine importierbare KWin-Regel bei: `docs/kwin/notes.kwinrule` (Systemeinstellungen → Fensterverwaltung → Fensterregeln → *Importieren*). Ergebnisse des Fenster-Spikes: `docs/desktop-spike.md`.
 
-## Android-Release & Updates (Obtainium)
+## Android-App und Updates
 
-### Keystore einmalig erzeugen und sichern
+Es gibt keine App-Releases: Die Server-Action baut bei jedem Commit auf `main` die signierte APK und legt sie ins Image (`/app/android/notes.apk` und `version.json`). App und Server stammen also immer aus demselben Commit. `versionCode` ist die Zahl der Commits, die `clients/` geändert haben (eine reine Server-Änderung ist keine neue App-Version), `versionName` der letzte davon.
+
+**Erste Installation:** In der Web-App über das Android-Symbol in der App-Leiste (`/api/app/android/notes.apk`, hinter Cloudflare Access wie die Web-App).
+
+**Updates:** Die App fragt beim Wechsel in den Vordergrund (höchstens alle fünf Minuten) und über *Einstellungen → App-Version → Nach Updates suchen* den Server (`/api/app/android`, mit dem Service-Token der Synchronisation). Bringt er eine neuere App mit, erscheint ein Download-Symbol in der App-Leiste; *Aktualisieren* lädt die APK und prüft Größe, SHA-256 und Paketnamen. Bleibt man dabei in den Einstellungen, startet die Installation sofort, sonst erst mit *Installieren* – das Update beendet die App, und ein gerade offenes Post-it soll nicht verloren gehen. Android prüft die Signatur und fragt beim ersten Mal nach der Berechtigung „Unbekannte Apps installieren“ für Notes. Bis Android 11 folgt eine Bestätigung; ab Android 12 installiert Notes sich ohne Rückfrage, sobald es sich einmal selbst installiert hat. Ein Update erscheint erst, wenn der Server die neue Version läuft. Debug-Builds haben die Funktion nicht (anderer Schlüssel).
+
+### Signaturschlüssel
+
+Einmal erzeugen und **sicher aufbewahren** (z. B. im Passwortmanager), nie ins Repo legen. Geht er verloren, muss die App einmal deinstalliert werden.
 
 ```bash
 keytool -genkeypair -v -keystore notes-release.jks -alias notes -keyalg RSA -keysize 4096 -validity 36500
 ```
 
-Den Keystore und die Passwörter **sicher aufbewahren** (z. B. im Passwortmanager), aber nie ins Repo legen. Geht der Keystore verloren, lassen sich keine Updates mehr über die installierte App spielen.
-
-GitHub-Secrets setzen:
+GitHub-Secrets setzen (ohne sie bekommt das Image keine APK):
 
 ```bash
 gh secret set NOTES_KEYSTORE_BASE64 < <(base64 -w0 notes-release.jks)
@@ -205,20 +211,6 @@ gh secret set NOTES_KEY_ALIAS --body notes
 gh secret set NOTES_KEY_PASSWORD
 ```
 
-### Release bauen
-
-Siehe [Versionen und Releases](#versionen-und-releases). Die Action baut zum Tag `vN` eine signierte Release-APK (R8, `versionName` und `versionCode` = N) und hängt `notes-N.apk` an das GitHub Release.
-
-### In Obtainium hinzufügen
-
-1. Obtainium → *App hinzufügen* → URL `https://github.com/welles/notes-app`.
-2. Unter *Filter für APK-Dateien (Regex)*: `notes-.*\.apk`.
-3. Installieren. Spätere Tags erscheinen als Update; die Daten bleiben erhalten (gleicher Schlüssel, steigender `versionCode`).
-
-### Update aus der App
-
-Release-Builds suchen selbst nach Updates: beim Wechsel in den Vordergrund (höchstens einmal pro Stunde) und über *Einstellungen → App-Version → Nach Updates suchen*. Gibt es ein neueres Release, erscheint ein Download-Symbol in der App-Leiste; *Aktualisieren* lädt `notes-N.apk` und prüft Größe, SHA-256 (aus dem GitHub Release) und Paketnamen. Bleibt man dabei in den Einstellungen, startet die Installation sofort, sonst erst mit *Installieren* – das Update beendet die App, und ein gerade offenes Post-it soll nicht verloren gehen. Android prüft die Signatur und fragt beim ersten Mal nach der Berechtigung „Unbekannte Apps installieren“ für Notes. Bis Android 11 folgt eine Bestätigung; ab Android 12 installiert Notes sich ohne Rückfrage und wird danach einfach beendet. Debug-Builds haben die Funktion nicht (anderer Schlüssel).
-
 ## Konfiguration (Server)
 
 | Variable | Default | Bedeutung |
@@ -228,14 +220,15 @@ Release-Builds suchen selbst nach Updates: beim Wechsel in den Vordergrund (höc
 | `CloudflareAccess__TeamDomain` | – | z. B. `meinteam.cloudflareaccess.com` |
 | `CloudflareAccess__Audience` | – | AUD-Tag der Access-Application |
 | `Notes__DataProtectionKeysPath` | `/data/keys` | Data-Protection-Schlüssel (überleben Neustarts) |
-| `Notes__MinClientVersion__android` / `__desktop` | – | ältere Clients bekommen den Hinweis „Update empfohlen“ |
+| `Notes__MinClientVersion__android` | – | Android-Apps mit kleinerem `versionCode` bekommen den Hinweis „Update empfohlen“ |
+| `Notes__AndroidAppPath` | `android/` neben dem Server | Ordner mit `notes.apk` und `version.json` (kommt im Image mit) |
 | `ASPNETCORE_HTTP_PORTS` | `8080` (Image) | Port im Container |
 
 EF-Migrationen laufen beim Start automatisch. Health-Check: `GET /healthz` (ohne JWT).
 
 ## Betrieb mit Docker
 
-Das Image liegt unter `ghcr.io/welles/notes` (Tags `latest` und `N`, gebaut beim Release-Tag `vN`).
+Das Image liegt unter `ghcr.io/welles/notes` (Tags `sha-<commit>`, `main` und `latest`, gebaut bei jedem Commit auf `main`).
 Es läuft als Non-Root-User, Daten liegen im Volume `/data`.
 
 ```bash
@@ -288,25 +281,16 @@ Checkliste: [`docs/adding-a-module.md`](docs/adding-a-module.md).
 
 ## CI
 
-- `.github/workflows/server.yml`: Build + Tests bei jedem Push; prüft, dass `api/openapi.json` aktuell ist; `scripts/check-api-compat.sh` vergleicht die Spec mit dem letzten Release-Tag `v*` (`oasdiff breaking`) und stellt sicher, dass veröffentlichte Fixtures nicht verändert wurden. Bei Tags `vN` wird das Image nach GHCR gepusht.
+- `.github/workflows/server.yml`: Build + Tests bei jedem Push und PR; prüft, dass `api/openapi.json` aktuell ist; `scripts/check-api-compat.sh` vergleicht die Spec mit dem Server, der gerade auf dem Homeserver läuft (`oasdiff breaking`, Commit aus dem Image-Tag in welles/nixos-config), und stellt sicher, dass veröffentlichte Fixtures nicht verändert wurden. Baut die signierte APK und das Image; auf `main` wird es gepusht und welles/nixos-config per `update-notes.yml` auf `sha-<commit>` gesetzt (Secret `NIXOS_CONFIG_DISPATCH_TOKEN`).
 
-- `.github/workflows/clients.yml`: Client-Tests, Android-/Desktop-Build, Nix-Paket (`nix build .#notes-desktop`); bei Tags `vN` signierte Release-APK als GitHub Release.
-- `.github/workflows/compat.yml`: echte Client-Sync-Engine gegen echten Server über Versionsgrenzen (`scripts/compat-e2e.sh`): aktuell↔aktuell, Clients des letzten Releases gegen aktuellen Server, aktuelle Clients gegen den Server des letzten Releases. Lokal:
+- `.github/workflows/clients.yml`: Client-Tests, Android-/Desktop-Build, Nix-Paket (`nix build .#notes-desktop`).
+- `.github/workflows/compat.yml`: echte Client-Sync-Engine gegen echten Server über Versionsgrenzen (`scripts/compat-e2e.sh`): aktuell↔aktuell, Clients des laufenden Servers gegen aktuellen Server, aktuelle Clients gegen den laufenden Server. Lokal:
 
 ```bash
 nix develop .#android --command scripts/compat-e2e.sh current current
 ```
 
-## Versionen und Releases
+## Versionen
 
-Server, Android und Desktop haben dieselbe Version: eine fortlaufende Zahl N aus der Datei `VERSION`, kein Semantic Versioning. Ein Release ist der Tag `vN` und baut alles aus demselben Commit: Image `ghcr.io/welles/notes:N`, APK `notes-N.apk` (`versionCode` N) und die Desktop-Version der Flake; danach zeigt der Branch `release` auf diesen Commit.
+Jeder Commit auf `main` ist ein Release, benannt nach seinem Hash: Image `ghcr.io/welles/notes:sha-<commit>`, die APK darin, die Desktop-Version der Flake. Die Web-App zeigt den laufenden Commit in der App-Leiste, `/api/meta` als `serverVersion`. Ob Server und Clients zusammenpassen, entscheiden Protokoll und Fähigkeiten (`/api/meta`), nicht eine Nummer.
 
-Installiert und deployt wird nur, was ein Release ist: Der Server läuft mit einem Image-Tag N (andere Builds werden nicht gepusht), Obtainium sieht nur GitHub Releases, und die Flake wird über den Branch `release` eingebunden. Die Nummer steigt nur durch den Release-Workflow. Ob Server und Clients zusammenpassen, entscheiden Protokoll und Fähigkeiten (`/api/meta`), nicht die Nummer.
-
-Ein Release startet man in GitHub: *Actions → release → Run workflow* (auf `main`), oder:
-
-```bash
-gh workflow run release.yml -R welles/notes-app
-```
-
-Der Workflow nimmt die Nummer aus `VERSION` bzw. eins mehr, falls sie schon veröffentlicht ist. Erst wenn alle Tests und Builds grün sind, committet er `VERSION`, taggt `vN`, pusht das Image, legt das GitHub Release mit der APK an und schiebt den Branch `release` vor. Schlägt etwas fehl, entsteht kein Release. Wo ein Werkzeug drei Stellen verlangt (.NET-Assembly-Version, jpackage), wird daraus `N.0.0`.

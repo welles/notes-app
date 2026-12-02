@@ -139,12 +139,13 @@ Kurz und knapp, neueste unten.
 - **Fähigkeit `sync.events` in `meta`**: Clients verbinden sich nur, wenn der Server sie meldet – ältere Server bleiben beim Polling.
 - **Nicht gemessen**: Latenz und Verhalten über den echten Cloudflare-Tunnel (würde eine öffentliche Test-URL erfordern).
 
-## Versionen
+## Versionen (Dezember 2026 umgestellt, wie music-manager)
 
-- **Eine Version für alles, fortlaufend gezählt**: Server, Android und Desktop aus demselben Commit tragen dieselbe Nummer N (`VERSION`, Tag `vN`), statt getrennter `server-v*`/`clients-v*`-Tags mit Semantic Versioning (Abweichung von der Spec). Kompatibilität hängt an Protokoll und Fähigkeiten, nicht an der Nummer; jedes Release enthält beide Seiten, auch wenn sich nur eine geändert hat.
-- **Wo drei Stellen nötig sind**: .NET-Assembly-Version und jpackage bekommen `N.0.0`; Android nimmt N direkt als `versionCode`.
-- **Nur Releases werden installiert**: Image-Tags nur bei `vN`, APKs nur als GitHub Release, die Desktop-Flake über den Branch `release`, den nur die Release-Action vorschiebt.
-- **Release per Workflow** (`release.yml`, manuell gestartet) statt Tag-Push oder lokalem Skript: Tests, signierte APK und Image-Build laufen vorher; Tag, Image-Push, GitHub Release und Branch `release` entstehen erst, wenn alles grün ist.
+- **Jeder Commit auf `main` ist ein Release**, benannt nach seinem Hash (`sha-<commit>`): Image-Tag, Anzeige in der Web-App, `serverVersion` in `/api/meta`. Keine Tags, keine GitHub Releases, keine Versionsdatei. Die frühere Zählung `vN` mit Release-Workflow ist abgeschafft; der einzige Release v1 wurde zurückgenommen.
+- **Deploy**: Die Server-Action pusht das Image und startet in welles/nixos-config `update-notes.yml`, das den Tag im Stack setzt; der nächste Deploy bringt ihn.
+- **Android-App kommt im Image mit** (`/app/android`): App und Server aus demselben Commit, die App sieht ihr Update erst, wenn der Server es ausliefert. `versionCode` = Zahl der Commits, die `clients/` geändert haben, damit eine reine Server-Änderung kein App-Update auslöst.
+- **Kompatibilitätsprüfungen gegen den laufenden Server** (Commit aus dem Image-Tag in welles/nixos-config) statt gegen den letzten Release-Tag: installierte Apps sind höchstens so neu wie er.
+- **Desktop** über die Flake auf `main`; `version` ist der kurze Hash. jpackage bekommt fest `1.0.0`.
 
 ## Post-its: kein Titel, Markdown, Post-it-Look (Issues #1–#3)
 
@@ -158,17 +159,17 @@ Kurz und knapp, neueste unten.
 
 ## Update aus der App (Android)
 
-- **Quelle sind die GitHub Releases** (`releases/latest`, öffentliches Repo, ohne Token): Release `vN` mit Asset `notes-N.apk`; neuer als installiert, wenn N > `versionCode`. Kein eigener Update-Endpunkt am Server, weil die APK ohnehin nur dort liegt. Entwürfe und Pre-Releases zählen nicht.
-- **Prüfungen vor der Installation**: Größe, SHA-256 aus dem `digest` des Assets (falls vorhanden) und Paketname der heruntergeladenen APK. Die Signatur prüft Android selbst – ein Update mit anderem Schlüssel wird abgelehnt und als „Signatur passt nicht“ angezeigt.
+- **Quelle ist der Notes-Server** (`/api/app/android`, mit dem Service-Token der Synchronisation): `versionCode`, `versionName`, Größe und SHA-256 der APK im Image; neuer als installiert, wenn der `versionCode` größer ist. Anfangs waren es die GitHub Releases; mit den Commit-Releases liegt die APK nur noch im Image.
+- **Prüfungen vor der Installation**: Größe, SHA-256 (vom Server) und Paketname der heruntergeladenen APK. Die Signatur prüft Android selbst – ein Update mit anderem Schlüssel wird abgelehnt und als „Signatur passt nicht“ angezeigt.
 - **`PackageInstaller`-Session statt `ACTION_VIEW` + FileProvider**: kein Provider nötig, Ergebnis kommt als Status zurück, und ab Android 12 spart `USER_ACTION_NOT_REQUIRED` die Bestätigung, weil Notes sich selbst aktualisiert (laut Doku reicht das, auch wenn die laufende Version aus Obtainium/adb stammt; auf einem Gerät nicht geprüft).
-- **Prüfen automatisch, Herunterladen und Installieren auf Knopfdruck**: Die Suche läuft beim Wechsel in den Vordergrund (nach erfolgreicher Suche höchstens stündlich, GitHub erlaubt 60 Anfragen/h ohne Token); der Download startet erst nach „Aktualisieren“. Wann danach installiert wird, steht unten („Installation erst auf Wunsch …“). Ein Update, das die App mitten beim Schreiben beendet, wäre störend.
+- **Prüfen automatisch, Herunterladen und Installieren auf Knopfdruck**: Die Suche läuft beim Wechsel in den Vordergrund (nach erfolgreicher Suche höchstens alle fünf Minuten); der Download startet erst nach „Aktualisieren“. Wann danach installiert wird, steht unten („Installation erst auf Wunsch …“). Ein Update, das die App mitten beim Schreiben beendet, wäre störend.
 - **Berechtigung „Unbekannte Apps installieren“**: Fehlt sie, öffnet „Aktualisieren“ die Systemeinstellung; beim Zurückkehren geht es weiter, wenn sie erteilt wurde – sonst nicht, auch nicht später von selbst. Die Absicht steht in SharedPreferences, weil Android den Prozess beim Ändern der Berechtigung neu starten kann; dann geht es nach der ersten erfolgreichen Suche weiter.
 - **Bestätigungsdialog** wird automatisch nur wiederholt, wenn er nicht gezeigt werden konnte (Notes im Hintergrund); ein angenommener oder mit Home verlassener Dialog nicht, dafür gibt es „Fortsetzen“. „Aktualisieren“ bricht eine laufende automatische Suche ab, statt ignoriert zu werden.
 - **Ohne Bestätigung ab Android 12** braucht es zusätzlich `UPDATE_PACKAGES_WITHOUT_USER_ACTION` (normale Berechtigung) und `setRequireUserAction(USER_ACTION_NOT_REQUIRED)`; dann beendet Android die App nach dem Update einfach.
 - **Bestätigung, die nicht erscheint** (Download endete im Hintergrund, Android blockiert dann den Start des Dialogs; oder Dialog mit Home verlassen): Die Session bleibt offen, ein im Hintergrund blockierter Dialog wird beim nächsten Wechsel in den Vordergrund gezeigt, und „Fortsetzen“ zeigt ihn von Hand bzw. gibt eine Session auf, die verschwunden ist oder 2 min nach dem Übergeben weder Dialog noch Ergebnis geliefert hat (vorher könnte sie noch ohne Bestätigung installieren). Status und Dialoge werden über die Session-ID zugeordnet, Nachzügler einer aufgegebenen Session ignoriert.
 - **„Update nötig“** (Datenbank einer neueren Version) zeigt den Update-Abschnitt, und die Suche läuft unabhängig von der Datenbank – genau dann muss man aktualisieren.
-- **Fehlgeschlagene Suche** (z. B. offline) zählt nicht für das Stunden-Intervall, behält ein bekanntes Update und zeigt nur bei der Suche von Hand einen Fehler.
-- **Nur Release-Builds**: Debug-Builds sind anders signiert, ein Update würde immer an der Signatur scheitern. Desktop aktualisiert über die Flake (Branch `release`).
+- **Fehlgeschlagene Suche** (z. B. offline) zählt nicht für das Intervall, behält ein bekanntes Update und zeigt nur bei der Suche von Hand einen Fehler.
+- **Nur Release-Builds**: Debug-Builds sind anders signiert, ein Update würde immer an der Signatur scheitern. Desktop aktualisiert über die Flake.
 - **Nicht auf einem Gerät erprobt** (kein Emulator in der Entwicklungsumgebung): geprüft sind Abfrage/Parsing gegen die echte API, Kompilierung, R8-Release-Build und Lint.
 - **Installation erst auf Wunsch oder mit sichtbarem Update-Abschnitt**: Das Ersetzen des Pakets beendet die App ohne Lebenszyklus-Callbacks, und der Post-it-Editor speichert erst beim Schließen. Nach dem Download wartet das Update daher als „bereit“; nur wenn der Abschnitt in den Einstellungen den Download mitverfolgt hat (man wartet also dort), startet die Installation sofort.
 - **Automatische Suche** blendet ein bekanntes Update währenddessen nicht aus (kein „Suche …“).
