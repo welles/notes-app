@@ -5,35 +5,24 @@ import kotlin.test.assertEquals
 import kotlin.test.assertNull
 
 class AppReleasesTest {
-    private fun release(tag: String = "v7", asset: String = "notes-7.apk") = """
-        {"tag_name": "$tag", "name": "Notes 7", "draft": false, "prerelease": false,
-         "assets": [
-           {"name": "other.txt", "browser_download_url": "https://github.com/x/other.txt", "size": 1},
-           {"name": "$asset", "browser_download_url": "https://github.com/welles/notes-app/releases/download/$tag/$asset",
-            "size": 12345, "digest": "sha256:ABCDEF01"}
-         ]}
-    """.trimIndent()
-
     @Test
-    fun parsesVersionApkAndDigest() {
+    fun parsesServerAnswer() {
         assertEquals(
-            AppRelease(7, "https://github.com/welles/notes-app/releases/download/v7/notes-7.apk", 12345, "abcdef01"),
-            AppReleases.parse(release()),
+            AppRelease(42, "a1b2c3d", "https://notes.example/api/app/android/notes.apk", 12345, "abcdef01"),
+            AppReleases.parse("""{"versionCode": 42, "versionName": "a1b2c3d", "size": 12345, "sha256": "ABCDEF01"}""", "https://notes.example/"),
         )
     }
 
     @Test
-    fun ignoresReleasesWithoutMatchingApk() {
-        assertNull(AppReleases.parse(release(asset = "notes-6.apk")))
-        assertNull(AppReleases.parse(release(tag = "server-v7")))
-        assertNull(AppReleases.parse(release().replace("\"prerelease\": false", "\"prerelease\": true")))
-        assertNull(AppReleases.parse("<html>rate limited</html>"))
+    fun ignoresAnswersThatAreNoApp() {
+        assertNull(AppReleases.parse("<html>Cloudflare Access</html>", "https://notes.example"))
+        assertNull(AppReleases.parse("""{"versionCode": 0, "versionName": "x"}""", "https://notes.example"))
     }
 
     @Test
     fun digestIsOptional() {
-        val text = release().replace(""", "digest": "sha256:ABCDEF01"""", "")
-        assertNull(AppReleases.parse(text)?.sha256)
-        assertEquals(7, AppReleases.parse(text)?.version)
+        val release = AppReleases.parse("""{"versionCode": 7, "versionName": "a1b2c3d", "size": 1}""", "https://notes.example")
+        assertNull(release?.sha256)
+        assertEquals(7, release?.versionCode)
     }
 }

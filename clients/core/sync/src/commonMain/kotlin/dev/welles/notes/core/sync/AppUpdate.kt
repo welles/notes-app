@@ -6,55 +6,37 @@ import io.ktor.client.request.header
 import io.ktor.client.statement.bodyAsText
 import io.ktor.http.isSuccess
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
-/** A released version N with its APK (`notes-N.apk` in the GitHub release `vN`). */
-data class AppRelease(val version: Int, val apkUrl: String, val size: Long, val sha256: String?)
+/**
+ * The Android app the server brings along (`/api/app/android`): built by CI from the same commit as the server, so the
+ * app only sees an update once the server runs it. [versionCode] counts the commits that changed the clients.
+ */
+data class AppRelease(val versionCode: Int, val versionName: String, val apkUrl: String, val size: Long, val sha256: String?)
 
-/** Releases are published by `.github/workflows/release.yml` as GitHub releases of the public repository. */
 object AppReleases {
-    const val LATEST_URL = "https://api.github.com/repos/welles/notes-app/releases/latest"
-
     private val json = Json { ignoreUnknownKeys = true }
 
     @Serializable
-    internal data class GitHubRelease(
-        @SerialName("tag_name") val tagName: String,
-        val draft: Boolean = false,
-        val prerelease: Boolean = false,
-        val assets: List<GitHubAsset> = emptyList(),
-    )
+    internal data class AndroidAppInfo(val versionCode: Int, val versionName: String, val size: Long = 0, val sha256: String? = null)
 
-    @Serializable
-    internal data class GitHubAsset(
-        val name: String,
-        @SerialName("browser_download_url") val url: String,
-        val size: Long = 0,
-        /** "sha256:<hex>", set by GitHub for assets uploaded since mid-2025. */
-        val digest: String? = null,
-    )
-
-    /** Release `vN` with asset `notes-N.apk`, or null if the release has no such APK (or is a draft/pre-release). */
-    fun parse(text: String): AppRelease? {
-        val release = runCatching { json.decodeFromString(GitHubRelease.serializer(), text) }.getOrNull() ?: return null
-        if (release.draft || release.prerelease) return null
-        val version = release.tagName.removePrefix("v").toIntOrNull() ?: return null
-        val apk = release.assets.firstOrNull { it.name == "notes-$version.apk" } ?: return null
-        if (!apk.url.startsWith("https://")) return null
-        val sha256 = apk.digest?.takeIf { it.startsWith("sha256:") }?.removePrefix("sha256:")?.lowercase()
-        return AppRelease(version, apk.url, apk.size, sha256)
+    /** The server's answer, or null if it is not one (e.g. Cloudflare's login page). */
+    fun parse(text: String, baseUrl: String): AppRelease? {
+        val info = runCatching { json.decodeFromString(AndroidAppInfo.serializer(), text) }.getOrNull() ?: return null
+        if (info.versionCode <= 0) return null
+        return AppRelease(info.versionCode, info.versionName, "${baseUrl.trimEnd('/')}/api/app/android/notes.apk", info.size, info.sha256?.lowercase())
     }
 
-    /** The latest release; throws on network/HTTP errors, null if it has no usable APK. */
-    suspend fun latest(http: HttpClient): AppRelease? {
-        val response = http.get(LATEST_URL) {
-            header("Accept", "application/vnd.github+json")
-            header("X-GitHub-Api-Version", "2022-11-28")
+    /** The app the server offers; null if it has none (404). Throws on network/HTTP errors. */
+    suspend fun latest(http: HttpClient, config: ServerConfig): AppRelease? {
+        val response = http.get("${config.url.trimEnd('/')}/api/app/android") {
+            config.accessHeaders().forEach { (name, value) -> header(name, value) }
         }
-        if (!response.status.isSuccess()) error("GitHub: HTTP ${response.status.value}")
-        return parse(response.bodyAsText())
+        if (response.status.value == 404) return null
+        if (!response.status.isSuccess()) error("Server: HTTP ${response.status.value}")
+        if (!response.headers["Content-Type"].orEmpty().contains("json")) error("Keine Antwort vom Server (Cloudflare-Login?)")
+        return parse(response.bodyAsText(), config.url)
     }
 }
 
@@ -74,7 +56,7 @@ sealed interface UpdateState {
     data class Failed(val message: String, val release: AppRelease? = null) : UpdateState
 }
 
-/** Optional self-update (Android release builds, installed from the GitHub release APK). */
+/** Optional self-update (Android release builds, from the APK the server brings along). */
 interface AppUpdater {
     val currentVersion: String
     val state: StateFlow<UpdateState>

@@ -12,6 +12,10 @@ data class ServerConfig(
 ) {
     val hasServiceToken: Boolean get() = clientId.isNotBlank() && clientSecret.isNotBlank()
 
+    /** Cloudflare Access headers of the service token (none without one). */
+    fun accessHeaders(): Map<String, String> =
+        if (hasServiceToken) mapOf("CF-Access-Client-Id" to clientId.trim(), "CF-Access-Client-Secret" to clientSecret.trim()) else emptyMap()
+
     companion object {
         const val DEFAULT_URL = "https://notes.welles.app"
 

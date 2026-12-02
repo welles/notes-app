@@ -70,13 +70,14 @@ class NotesApplication : Application() {
     private fun extraModules(): List<Module> = listOf(
         module {
             single<CredentialStore> { AndroidCredentialStore(get()) }
-            single { ClientInfo("android", BuildConfig.VERSION_NAME) }
+            // versionCode: comparable with Notes__MinClientVersion__android
+            single { ClientInfo("android", BuildConfig.VERSION_CODE.toString()) }
             single<QrScanner> { GmsQrScanner(get()) }
         },
         stickiesAndroidModule,
     ) + listOfNotNull(
         if (BuildConfig.DEBUG) null else module {
-            single<AppUpdater> { AndroidAppUpdater(get(), BuildConfig.VERSION_CODE, BuildConfig.VERSION_NAME) }
+            single<AppUpdater> { AndroidAppUpdater(get(), get(), BuildConfig.VERSION_CODE, BuildConfig.VERSION_NAME) }
             single { AppUpdateIndicator(get()) } bind TopBarAction::class
             single { AppUpdateSection(get()) } bind SettingsSection::class
         },

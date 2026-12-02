@@ -15,6 +15,8 @@ import android.util.Log
 import dev.welles.notes.core.sync.AppRelease
 import dev.welles.notes.core.sync.AppReleases
 import dev.welles.notes.core.sync.AppUpdater
+import dev.welles.notes.core.sync.CredentialStore
+import dev.welles.notes.core.sync.ServerConfig
 import dev.welles.notes.core.sync.UpdateState
 import io.ktor.client.HttpClient
 import io.ktor.client.plugins.HttpTimeout
@@ -40,17 +42,21 @@ import kotlinx.coroutines.launch
 import org.koin.core.context.GlobalContext
 
 /**
- * Self-update from the GitHub releases: checks `releases/latest`, downloads `notes-N.apk`, verifies size, SHA-256
- * and package name, and hands it to [PackageInstaller]. Android itself checks the signature (same key as installed)
- * and asks for confirmation, unless Notes installed the current version itself (Android 12+).
+ * Self-update from the Notes server: the image brings along the APK of its own commit (`/api/app/android`), so an
+ * update appears once the server runs a newer commit. Downloads it with the sync's service token, verifies size,
+ * SHA-256 and package name, and hands it to [PackageInstaller]. Android itself checks the signature (same key as
+ * installed) and asks for confirmation, unless Notes installed the current version itself (Android 12+).
  */
 class AndroidAppUpdater(
     private val context: Context,
+    private val credentials: CredentialStore,
     private val versionCode: Int,
     override val currentVersion: String,
 ) : AppUpdater {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val http = HttpClient {
+        // Cloudflare's login redirect must fail the request, not download the login page.
+        followRedirects = false
         install(HttpTimeout) { connectTimeoutMillis = 15_000; socketTimeoutMillis = 60_000 }
         defaultRequest { header("User-Agent", "notes-android/$currentVersion") }
     }
@@ -77,6 +83,8 @@ class AndroidAppUpdater(
     @Volatile private var committedAt = 0L
     /** Verified APK of [UpdateState.Ready]. */
     @Volatile private var readyFile: File? = null
+    /** Server and service token of the last check; the download uses the same. */
+    @Volatile private var server: ServerConfig? = null
 
     init {
         // APKs and installer sessions of earlier processes (installed, abandoned, or the process died meanwhile).
@@ -112,7 +120,7 @@ class AndroidAppUpdater(
         if (pendingVersion != 0) {
             prefs.edit { remove(KEY_AFTER_PERMISSION) }
             if (canInstall()) {
-                if (s is UpdateState.NeedsPermission && s.release.version == pendingVersion) return install()
+                if (s is UpdateState.NeedsPermission && s.release.versionCode == pendingVersion) return install()
                 // New process (Android restarted it after the grant): continue once the release is known again.
                 resumeVersion = pendingVersion
                 return launch(check = true) { checkNow(manual = false) }
@@ -139,7 +147,7 @@ class AndroidAppUpdater(
             val opened = runCatching {
                 context.startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, "package:${context.packageName}".toUri()).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             }.isSuccess
-            if (opened) prefs.edit { putInt(KEY_AFTER_PERMISSION, release.version) }
+            if (opened) prefs.edit { putInt(KEY_AFTER_PERMISSION, release.versionCode) }
             _state.value = if (opened) UpdateState.NeedsPermission(release)
             else UpdateState.Failed("Installation unbekannter Apps nicht erlaubt", release)
             return
@@ -182,7 +190,7 @@ class AndroidAppUpdater(
 
     /** The verified APK of [release], if it is still there. */
     private fun downloadedApk(release: AppRelease): File? =
-        readyFile?.takeIf { it.name == "notes-${release.version}.apk" && it.exists() }
+        readyFile?.takeIf { it.name == "notes-${release.versionCode}.apk" && it.exists() }
 
     /** Back from an install that did not happen: offer the downloaded APK again if there is one. */
     private fun notInstalled(release: AppRelease): UpdateState =
@@ -257,14 +265,17 @@ class AndroidAppUpdater(
         val started = _state.value
         var succeeded = false
         val result = try {
-            val release = AppReleases.latest(http)
+            // Not set up for sync yet: there is no server to ask.
+            val config = credentials.load()
+            val release = config?.let { AppReleases.latest(http, it) }
+            server = config
             lastCheck = System.currentTimeMillis()
             succeeded = true
             val ready = previous as? UpdateState.Ready
             when {
-                release == null || release.version <= versionCode -> UpdateState.UpToDate
+                release == null || release.versionCode <= versionCode -> UpdateState.UpToDate
                 // Already downloaded and verified: keep it instead of offering the download again.
-                ready != null && ready.release.version == release.version && readyFile?.exists() == true -> ready
+                ready != null && ready.release.versionCode == release.versionCode && readyFile?.exists() == true -> ready
                 else -> UpdateState.Available(release)
             }
         } catch (e: CancellationException) {
@@ -289,7 +300,7 @@ class AndroidAppUpdater(
         val version = resumeVersion ?: return
         resumeVersion = null
         val s = _state.value
-        if (s is UpdateState.Available && s.release.version == version && canInstall()) {
+        if (s is UpdateState.Available && s.release.versionCode == version && canInstall()) {
             job = null
             install()
         }
@@ -297,10 +308,11 @@ class AndroidAppUpdater(
 
     private suspend fun download(release: AppRelease): File {
         dir.mkdirs()
-        val file = File(dir, "notes-${release.version}.apk")
+        val file = File(dir, "notes-${release.versionCode}.apk")
         val digest = MessageDigest.getInstance("SHA-256")
         _state.value = UpdateState.Downloading(release, null)
-        http.prepareGet(release.apkUrl).execute { response ->
+        val headers = server?.accessHeaders().orEmpty()
+        http.prepareGet(release.apkUrl) { headers.forEach { (name, value) -> header(name, value) } }.execute { response ->
             if (!response.status.isSuccess()) error("Download: HTTP ${response.status.value}")
             val total = response.contentLength() ?: release.size.takeIf { it > 0 }
             val channel = response.bodyAsChannel()
@@ -375,8 +387,8 @@ class AndroidAppUpdater(
         const val KEY_SESSION_AT = "committedSessionAt"
         /** A committed session of an earlier process is left alone this long (its confirmation may be on screen). */
         const val KEEP_COMMITTED_MS = 60 * 60 * 1000L
-        /** Automatic checks (app comes to the foreground) at most once an hour; GitHub allows 60 requests/hour. */
-        const val CHECK_INTERVAL_MS = 60 * 60 * 1000L
+        /** Automatic checks when the app comes to the foreground, at most every few minutes. */
+        const val CHECK_INTERVAL_MS = 5 * 60 * 1000L
         /** A session without confirmation or result after this long counts as stuck ("Fortsetzen" gives it up); a silent install can take a while on slow devices. */
         const val STUCK_AFTER_MS = 2 * 60_000L
     }

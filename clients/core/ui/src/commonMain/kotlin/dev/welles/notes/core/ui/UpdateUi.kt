@@ -41,7 +41,7 @@ class AppUpdateIndicator(private val updater: AppUpdater) : TopBarAction {
         } ?: return
         IconButton(onClick = { navigator.navigate(ROUTE_SETTINGS) }) {
             if (s is UpdateState.Failed) Icon(Icons.Filled.Download, "Update fehlgeschlagen", tint = MaterialTheme.colorScheme.error)
-            else Icon(Icons.Filled.Download, "Version ${release.version} verfügbar", tint = MaterialTheme.colorScheme.primary)
+            else Icon(Icons.Filled.Download, "Version ${release.versionName} verfügbar", tint = MaterialTheme.colorScheme.primary)
         }
     }
 }
@@ -68,16 +68,16 @@ class AppUpdateSection(private val updater: AppUpdater) : SettingsSection {
                 UpdateState.Idle -> {}
                 UpdateState.Checking -> Text("Suche …", style = MaterialTheme.typography.bodySmall)
                 UpdateState.UpToDate -> Text("Aktuell", style = MaterialTheme.typography.bodySmall)
-                is UpdateState.Available -> Text("Version ${s.release.version} verfügbar", color = MaterialTheme.colorScheme.primary)
+                is UpdateState.Available -> Text("Version ${s.release.versionName} verfügbar", color = MaterialTheme.colorScheme.primary)
                 is UpdateState.NeedsPermission -> Text("Installation aus dieser Quelle erlauben", color = MaterialTheme.colorScheme.tertiary)
                 is UpdateState.Downloading -> {
-                    Text("Lade Version ${s.release.version} …", style = MaterialTheme.typography.bodySmall)
+                    Text("Lade Version ${s.release.versionName} …", style = MaterialTheme.typography.bodySmall)
                     val progress = s.progress
                     if (progress != null) LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth())
                     else LinearProgressIndicator(Modifier.fillMaxWidth())
                 }
-                is UpdateState.Ready -> Text("Version ${s.release.version} bereit", color = MaterialTheme.colorScheme.primary)
-                is UpdateState.Installing -> Text("Installiere Version ${s.release.version} …", style = MaterialTheme.typography.bodySmall)
+                is UpdateState.Ready -> Text("Version ${s.release.versionName} bereit", color = MaterialTheme.colorScheme.primary)
+                is UpdateState.Installing -> Text("Installiere Version ${s.release.versionName} …", style = MaterialTheme.typography.bodySmall)
                 is UpdateState.Failed -> Text("Fehler: ${s.message}", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
             }
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
