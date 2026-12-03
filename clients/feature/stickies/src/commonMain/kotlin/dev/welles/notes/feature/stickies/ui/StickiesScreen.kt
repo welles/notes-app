@@ -117,7 +117,7 @@ fun StickiesScreen(navigator: Navigator, routeEdit: EditRequest? = null) {
     // Keyed only on the data: ending a drag must not put the old order back before the new one arrives.
     LaunchedEffect(stickies) { if (!dragging) items = stickies.orEmpty(); settling = false }
     // A drop that writes nothing visible (or fails) never emits: show the data again after a moment.
-    LaunchedEffect(settling) { if (settling) { delay(2_000); items = stickies.orEmpty(); settling = false } }
+    LaunchedEffect(settling) { if (settling) { delay(2_000); if (!dragging) items = stickies.orEmpty(); settling = false } }
 
     // Opened from the board: local state, so the board keeps its scroll position.
     // Opened via route (widget, desktop window): closing goes back.
@@ -161,11 +161,9 @@ fun StickiesScreen(navigator: Navigator, routeEdit: EditRequest? = null) {
     }
 
     val list = stickies
-    if (list == null) {
-        // Opened from a widget or desktop window: the editor does not wait for the board.
-        if (routeEdit != null) key(routeEdit) { StickyEditorDialog(routeEdit.id, onClose = navigator::back) }
-        return
-    }
+    // Opened from a widget or desktop window: one call site, so loading the board does not recreate the editor.
+    if (routeEdit != null) key(routeEdit) { StickyEditorDialog(routeEdit.id, onClose = navigator::back) }
+    if (list == null) return
     // While dragging the local order, otherwise always the latest data (no stale first frame).
     val shown = if (dragging || settling) items else list
     val pinned = shown.filter { it.pinned }
@@ -261,8 +259,7 @@ fun StickiesScreen(navigator: Navigator, routeEdit: EditRequest? = null) {
             dismissButton = { TextButton(onClick = { vm.convert(s, target.key, false); converting = null }) { Text("Umwandeln & behalten") } },
         )
     }
-    if (routeEdit != null) key(routeEdit) { StickyEditorDialog(routeEdit.id, onClose = navigator::back) }
-    else editing?.let { e -> key(e) { StickyEditorDialog(e.id, onClose = { editing = null }) } }
+    if (routeEdit == null) editing?.let { e -> key(e) { StickyEditorDialog(e.id, onClose = { editing = null }) } }
 }
 
 /** Which post-it the editor shows; [id] null = a new one. */

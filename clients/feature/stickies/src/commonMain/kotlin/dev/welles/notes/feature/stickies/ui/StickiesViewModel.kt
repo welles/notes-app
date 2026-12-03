@@ -40,10 +40,8 @@ class StickiesViewModel(
     fun reorder(id: String, after: String?, before: String?) = viewModelScope.launch { repository.reorder(id, after, before) }
 
     /** Dropped after a drag: across the section boundary it pins or unpins, then it takes its place between the neighbours. */
-    fun drop(s: Sticky, pinned: Boolean, after: String?, before: String?) = viewModelScope.launch {
-        if (s.pinned != pinned) repository.setPinned(s.id, pinned)
-        repository.reorder(s.id, after, before)
-    }
+    fun drop(s: Sticky, pinned: Boolean, after: String?, before: String?) =
+        viewModelScope.launch { repository.place(s.id, after, before, pinned) }
     fun moveToContext(s: Sticky, contextId: String) = viewModelScope.launch { actions.moveToContext(listOf(EntityRef(STICKY_TYPE, s.id)), contextId) }
     fun convert(s: Sticky, targetKey: String, deleteSource: Boolean) =
         viewModelScope.launch { actions.convert(EntityRef(STICKY_TYPE, s.id), targetKey, deleteSource) }
