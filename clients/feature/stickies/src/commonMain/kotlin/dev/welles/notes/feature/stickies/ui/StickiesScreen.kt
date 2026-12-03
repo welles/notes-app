@@ -110,7 +110,7 @@ fun StickiesScreen(navigator: Navigator, routeEdit: EditRequest? = null) {
     // Local order while dragging; stored on drop.
     var items by remember { mutableStateOf(emptyList<Sticky>()) }
     var dragging by remember { mutableStateOf(false) }
-    LaunchedEffect(stickies) { if (!dragging) items = stickies.orEmpty() }
+    LaunchedEffect(stickies, dragging) { if (!dragging) items = stickies.orEmpty() }
 
     // Opened from the board: local state, so the board keeps its scroll position.
     // Opened via route (widget, desktop window): closing goes back.
@@ -161,11 +161,20 @@ fun StickiesScreen(navigator: Navigator, routeEdit: EditRequest? = null) {
 
     val list = stickies
     if (list == null) return
-    val pinned = items.filter { it.pinned }
-    val others = items.filter { !it.pinned }
+    // While dragging the local order, otherwise always the latest data (no stale first frame).
+    val shown = if (dragging) items else list
+    val pinned = shown.filter { it.pinned }
+    val others = shown.filter { !it.pinned }
+
+    fun startDrag() {
+        items = list
+        dragging = true
+        // The empty "Angepinnt" zone appears above the first card: keep it in view.
+        if (pinned.isEmpty() && gridState.firstVisibleItemIndex == 0) gridState.requestScrollToItem(0)
+    }
 
     val board = @Composable {
-        if (items.isEmpty()) EmptyState(Icons.Outlined.StickyNote2, "Keine Post-its")
+        if (shown.isEmpty()) EmptyState(Icons.Outlined.StickyNote2, "Keine Post-its")
         else BoxWithConstraints(Modifier.fillMaxSize()) {
             // Width classes: compact < 600, medium < 840, wide.
             val (gutter, gap, card) = when {
@@ -184,7 +193,7 @@ fun StickiesScreen(navigator: Navigator, routeEdit: EditRequest? = null) {
                 val showHeaders = pinned.isNotEmpty() || dragging
                 if (showHeaders) item(key = "header-pinned", span = { GridItemSpan(maxLineSpan) }) { SectionLabel("Angepinnt", Modifier.padding(top = 4.dp)) }
                 if (pinned.isEmpty() && dragging) item(key = PIN_ZONE, span = { GridItemSpan(maxLineSpan) }) {
-                    ReorderableItem(reorderState, key = PIN_ZONE, enabled = false) {
+                    ReorderableItem(reorderState, key = PIN_ZONE) {
                         Box(
                             Modifier.fillMaxWidth().height(72.dp)
                                 .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(8.dp)),
@@ -205,7 +214,13 @@ fun StickiesScreen(navigator: Navigator, routeEdit: EditRequest? = null) {
                                     val group = items.filter { it.pinned == now.pinned }
                                     val i = group.indexOfFirst { it.id == now.id }
                                     val original = list.firstOrNull { it.id == now.id } ?: now
-                                    vm.drop(original, now.pinned, group.getOrNull(i - 1)?.id, group.getOrNull(i + 1)?.id)
+                                    val after = group.getOrNull(i - 1)?.id
+                                    val before = group.getOrNull(i + 1)?.id
+                                    // A long press without moving changes nothing and writes nothing.
+                                    val oldGroup = list.filter { it.pinned == original.pinned }
+                                    val j = oldGroup.indexOfFirst { it.id == original.id }
+                                    val unchanged = original.pinned == now.pinned && oldGroup.getOrNull(j - 1)?.id == after && oldGroup.getOrNull(j + 1)?.id == before
+                                    if (!unchanged) vm.drop(original, now.pinned, after, before)
                                 }
                             }
                             StickyCard(
@@ -213,8 +228,8 @@ fun StickiesScreen(navigator: Navigator, routeEdit: EditRequest? = null) {
                                 dragging = isDragging,
                                 convertTargets = convertTargets,
                                 // Mouse: drag right away; touch: long press.
-                                modifier = if (touchFirst) Modifier.longPressDraggableHandle(onDragStarted = { dragging = true }, onDragStopped = { onDragStopped() })
-                                else Modifier.draggableHandle(onDragStarted = { dragging = true }, onDragStopped = { onDragStopped() }),
+                                modifier = if (touchFirst) Modifier.longPressDraggableHandle(onDragStarted = { startDrag() }, onDragStopped = { onDragStopped() })
+                                else Modifier.draggableHandle(onDragStarted = { startDrag() }, onDragStopped = { onDragStopped() }),
                                 onOpen = { editing = EditRequest(sticky.id) },
                                 onPin = { vm.setPinned(sticky, !sticky.pinned) },
                                 onColor = { vm.setColor(sticky, it) },
@@ -279,14 +294,12 @@ private fun StickyCard(
     val hovered by interaction.collectIsHoveredAsState()
     val focused by interaction.collectIsFocusedAsState()
     val showActions = touchFirst || hovered || focused || menu
-    val label = remember(sticky.text) { sticky.text.lineSequence().map { it.trim().trimStart('#', ' ') }.firstOrNull { it.isNotEmpty() }?.take(80) ?: "Leeres Post-it" }
     StickyPaper(
         color = sticky.color,
         elevation = if (dragging) 12.dp else 3.dp,
         modifier = modifier.fillMaxWidth().heightIn(min = 120.dp)
             .hoverable(interaction)
             .clickable(interaction, indication = null, role = Role.Button, onClickLabel = "Öffnen", onClick = onOpen)
-            .semantics { contentDescription = label }
             .onKeyEvent {
                 if (it.type == KeyEventType.KeyDown && it.key == Key.Delete) { onDelete(); true } else false
             },
