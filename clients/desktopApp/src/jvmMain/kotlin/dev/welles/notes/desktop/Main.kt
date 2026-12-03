@@ -11,7 +11,9 @@ import androidx.compose.ui.graphics.painter.BitmapPainter
 import androidx.compose.ui.graphics.toComposeImageBitmap
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isAltPressed
 import androidx.compose.ui.input.key.isCtrlPressed
+import androidx.compose.ui.input.key.isShiftPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.unit.dp
@@ -30,7 +32,6 @@ import dev.welles.notes.core.model.CaptureContent
 import dev.welles.notes.core.sync.ClientInfo
 import dev.welles.notes.core.sync.CredentialStore
 import dev.welles.notes.core.sync.SyncController
-import dev.welles.notes.core.ui.NAV_BACK
 import dev.welles.notes.core.ui.ROUTE_SETTINGS
 import dev.welles.notes.core.ui.SettingsSection
 import dev.welles.notes.feature.stickies.StickyDesktopPlacement
@@ -154,13 +155,12 @@ fun main(args: Array<String>) {
             title = "Notes",
             state = windowState,
             icon = appIcon(),
-            // Bubbling (not preview): fields and menus that use Esc themselves get it first.
+            // Esc is not handled here: Compose turns it into "back" after this, so dialogs and menus close first.
             onKeyEvent = { e ->
-                if (e.type != KeyEventType.KeyDown) false
-                else when {
-                    e.isCtrlPressed && e.key == Key.N -> newRequests.tryEmit(Unit)
-                    e.isCtrlPressed && e.key == Key.Comma -> navigation.tryEmit(ROUTE_SETTINGS)
-                    e.key == Key.Escape && !e.isCtrlPressed -> navigation.tryEmit(NAV_BACK)
+                if (e.type != KeyEventType.KeyDown || !e.isCtrlPressed || e.isAltPressed || e.isShiftPressed) false
+                else when (e.key) {
+                    Key.N -> newRequests.tryEmit(Unit)
+                    Key.Comma -> navigation.tryEmit(ROUTE_SETTINGS)
                     else -> false
                 }
             },

@@ -32,9 +32,6 @@ interface FeatureRoutes {
     fun screen(route: String, content: @Composable (args: Map<String, String>, navigator: Navigator) -> Unit)
 }
 
-/** Navigation request meaning "one step back" (e.g. Esc in the desktop main window). */
-const val NAV_BACK = ":back"
-
 interface Navigator {
     fun navigate(route: String)
     fun back()
