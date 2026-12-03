@@ -94,6 +94,9 @@ internal object WidgetConfig {
     /** Which post-it a single widget shows. */
     fun key(appWidgetId: Int) = "${PREFIX}sticky.$appWidgetId"
 
+    /** Which context a context widget shows. */
+    fun contextKey(appWidgetId: Int) = "${PREFIX}context.$appWidgetId"
+
     /** [WidgetBackground.stored]; absent = opaque. */
     fun backgroundKey(appWidgetId: Int) = "${PREFIX}background.$appWidgetId"
 
@@ -110,6 +113,7 @@ internal object WidgetConfig {
     /** Widgets removed from the home screen leave no settings behind. */
     suspend fun remove(settings: LocalSettingsDao, appWidgetId: Int) {
         settings.remove(key(appWidgetId))
+        settings.remove(contextKey(appWidgetId))
         settings.remove(backgroundKey(appWidgetId))
     }
 
@@ -124,7 +128,7 @@ internal object WidgetConfig {
     }
 }
 
-private fun appIntent(context: Context, configure: Intent.() -> Unit): Intent =
+internal fun appIntent(context: Context, configure: Intent.() -> Unit): Intent =
     (context.packageManager.getLaunchIntentForPackage(context.packageName) ?: Intent())
         .apply { flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP }
         .apply(configure)
@@ -245,51 +249,70 @@ class PinnedStickiesWidget : GlanceAppWidget(), KoinComponent {
         provideContent {
             val (ctx, pinned) = data.collectAsState(initial).value
             val background by backgrounds.collectAsState(initialBackground)
-            GlanceTheme { Content(context, ctx, pinned, background) }
+            GlanceTheme { StickyListContent(context, ctx, pinned, background, R.drawable.ic_widget_pin, "Nichts angepinnt") }
         }
     }
+}
 
-    @Composable
-    private fun Content(context: Context, ctx: NotesContext?, pinned: List<Sticky>, background: WidgetBackground) {
-        // Transparent: only the frame disappears, the post-its keep their paper colour.
-        val frame = GlanceModifier.fillMaxSize()
-        val transparent = background.transparent
-        val onFrame = if (transparent) background.onWallpaper() else GlanceTheme.colors.onSurface
-        val onFrameVariant = if (transparent) background.onWallpaperVariant() else GlanceTheme.colors.onSurfaceVariant
-        Column((if (transparent) frame else frame.cornerRadius(20.dp).background(GlanceTheme.colors.widgetBackground)).padding(8.dp)) {
-            // Header like the app's top bar: context (dot + name) and "+".
-            Row(GlanceModifier.fillMaxWidth().padding(start = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                Row(GlanceModifier.defaultWeight().clickable(actionStartActivity(appIntent(context) {})), verticalAlignment = Alignment.CenterVertically) {
-                    Box(GlanceModifier.size(10.dp).cornerRadius(5.dp).background(NoteColors.accent(ctx?.color))) {}
-                    Spacer(GlanceModifier.width(8.dp))
-                    Text(ctx?.name.orEmpty(), style = TextStyle(fontWeight = FontWeight.Medium, fontSize = 15.sp, color = onFrame), maxLines = 1)
-                }
-                Box(
-                    GlanceModifier.size(40.dp).cornerRadius(20.dp).background(GlanceTheme.colors.primary)
-                        .clickable(actionStartActivity(appIntent(context) { putExtra(AppIntents.EXTRA_CAPTURE, true) })),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Image(ImageProvider(R.drawable.ic_widget_add), "Neu", GlanceModifier.size(24.dp), colorFilter = ColorFilter.tint(GlanceTheme.colors.onPrimary))
-                }
+/**
+ * List widget body shared by "Angepinnt" and "Kontext": header like the app's top bar (context dot + name, "+")
+ * and the post-its on their paper. [inContext] goes on the header and "+" intents (e.g. switch to that context first).
+ */
+@Composable
+internal fun StickyListContent(
+    context: Context,
+    ctx: NotesContext?,
+    stickies: List<Sticky>,
+    background: WidgetBackground,
+    emptyIcon: Int,
+    emptyLabel: String,
+    showPins: Boolean = false,
+    inContext: Intent.() -> Unit = {},
+) {
+    // Transparent: only the frame disappears, the post-its keep their paper colour.
+    val frame = GlanceModifier.fillMaxSize()
+    val transparent = background.transparent
+    val onFrame = if (transparent) background.onWallpaper() else GlanceTheme.colors.onSurface
+    val onFrameVariant = if (transparent) background.onWallpaperVariant() else GlanceTheme.colors.onSurfaceVariant
+    val openApp = actionStartActivity(appIntent(context, inContext))
+    Column((if (transparent) frame else frame.cornerRadius(20.dp).background(GlanceTheme.colors.widgetBackground)).padding(8.dp)) {
+        Row(GlanceModifier.fillMaxWidth().padding(start = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(GlanceModifier.defaultWeight().clickable(openApp), verticalAlignment = Alignment.CenterVertically) {
+                Box(GlanceModifier.size(10.dp).cornerRadius(5.dp).background(NoteColors.accent(ctx?.color))) {}
+                Spacer(GlanceModifier.width(8.dp))
+                Text(ctx?.name.orEmpty(), style = TextStyle(fontWeight = FontWeight.Medium, fontSize = 15.sp, color = onFrame), maxLines = 1)
             }
-            if (pinned.isEmpty()) {
-                Box(GlanceModifier.fillMaxSize().clickable(actionStartActivity(appIntent(context) {})), contentAlignment = Alignment.Center) {
-                    Image(ImageProvider(R.drawable.ic_widget_pin), "Nichts angepinnt", GlanceModifier.size(32.dp), colorFilter = ColorFilter.tint(onFrameVariant))
-                }
-            } else {
-                LazyColumn {
-                    items(pinned, itemId = { it.id.hashCode().toLong() }) { s ->
-                        Column(GlanceModifier.fillMaxWidth().padding(bottom = 6.dp)) {
-                            Column(
-                                GlanceModifier.fillMaxWidth().cornerRadius(12.dp).background(NoteColors.background(s.color)).padding(10.dp)
-                                    .clickable(actionStartActivity(appIntent(context) { putExtra(AppIntents.EXTRA_OPEN_STICKY, s.id) })),
-                            ) {
-                                val (heading, body) = s.preview()
-                                heading?.let { Text(it, style = TextStyle(fontWeight = FontWeight.Bold, color = NoteText), maxLines = 1) }
-                                if (body.isNotEmpty()) Text(body, style = TextStyle(fontSize = 13.sp, color = NoteText), maxLines = 4)
+            Box(
+                GlanceModifier.size(40.dp).cornerRadius(20.dp).background(GlanceTheme.colors.primary)
+                    .clickable(actionStartActivity(appIntent(context) { inContext(); putExtra(AppIntents.EXTRA_CAPTURE, true) })),
+                contentAlignment = Alignment.Center,
+            ) {
+                Image(ImageProvider(R.drawable.ic_widget_add), "Neu", GlanceModifier.size(24.dp), colorFilter = ColorFilter.tint(GlanceTheme.colors.onPrimary))
+            }
+        }
+        if (stickies.isEmpty()) {
+            Box(GlanceModifier.fillMaxSize().clickable(openApp), contentAlignment = Alignment.Center) {
+                Image(ImageProvider(emptyIcon), emptyLabel, GlanceModifier.size(32.dp), colorFilter = ColorFilter.tint(onFrameVariant))
+            }
+        } else {
+            LazyColumn {
+                items(stickies, itemId = { it.id.hashCode().toLong() }) { s ->
+                    Column(GlanceModifier.fillMaxWidth().padding(bottom = 6.dp)) {
+                        Column(
+                            GlanceModifier.fillMaxWidth().cornerRadius(12.dp).background(NoteColors.background(s.color)).padding(10.dp)
+                                .clickable(actionStartActivity(appIntent(context) { putExtra(AppIntents.EXTRA_OPEN_STICKY, s.id) })),
+                        ) {
+                            val (heading, body) = s.preview()
+                            Row(GlanceModifier.fillMaxWidth()) {
+                                Column(GlanceModifier.defaultWeight()) {
+                                    heading?.let { Text(it, style = TextStyle(fontWeight = FontWeight.Bold, color = NoteText), maxLines = 1) }
+                                    if (body.isNotEmpty()) Text(body, style = TextStyle(fontSize = 13.sp, color = NoteText), maxLines = 4)
+                                }
+                                if (showPins && s.pinned) Image(ImageProvider(R.drawable.ic_widget_pin), "angepinnt",
+                                    GlanceModifier.size(14.dp), colorFilter = ColorFilter.tint(ColorProvider(NoteColors.text.copy(alpha = .55f))))
                             }
-                            Spacer(GlanceModifier.height(0.dp))
                         }
+                        Spacer(GlanceModifier.height(0.dp))
                     }
                 }
             }
@@ -311,7 +334,7 @@ class StickyWidgetUpdater(private val context: Context) : SyncObserver {
     suspend fun removeOrphanedSettings(settings: LocalSettingsDao) {
         val ids = runCatching {
             val manager = AppWidgetManager.getInstance(context)
-            listOf(SingleStickyWidgetReceiver::class.java, PinnedStickiesWidgetReceiver::class.java)
+            listOf(SingleStickyWidgetReceiver::class.java, PinnedStickiesWidgetReceiver::class.java, ContextStickiesWidgetReceiver::class.java)
                 .flatMap { manager.getAppWidgetIds(ComponentName(context, it)).toList() }.toSet()
         }.getOrNull() ?: return
         WidgetConfig.removeOrphans(settings, ids)
@@ -320,6 +343,7 @@ class StickyWidgetUpdater(private val context: Context) : SyncObserver {
     suspend fun updateAll() {
         runCatching { SingleStickyWidget().updateAll(context) }
         runCatching { PinnedStickiesWidget().updateAll(context) }
+        runCatching { ContextStickiesWidget().updateAll(context) }
     }
 
     /** Called inside the sync (also from the background worker), so widgets are fresh before the process may die. */

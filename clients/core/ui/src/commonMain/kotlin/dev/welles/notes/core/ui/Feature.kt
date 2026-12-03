@@ -70,4 +70,7 @@ val LocalSnackbar = staticCompositionLocalOf<SnackbarHostState> { error("No snac
 object AppIntents {
     const val EXTRA_CAPTURE = "dev.welles.notes.CAPTURE"
     const val EXTRA_OPEN_STICKY = "dev.welles.notes.OPEN_STICKY"
+
+    /** Switch to this context first (context widget: header and "+"). */
+    const val EXTRA_CONTEXT = "dev.welles.notes.CONTEXT"
 }

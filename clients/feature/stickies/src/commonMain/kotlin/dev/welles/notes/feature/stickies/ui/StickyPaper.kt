@@ -7,12 +7,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Path
@@ -62,7 +59,6 @@ fun StickyPaper(
             .shadow(elevation, shape, clip = false, ambientColor = Color.Black.copy(alpha = .5f), spotColor = Color.Black.copy(alpha = .6f))
             .clip(shape)
             .background(paper)
-            .drawBehind { paperShading() }
             .drawWithContent {
                 drawContent()
                 if (fold > 0.dp) flap(paper, fold.toPx())
@@ -71,20 +67,7 @@ fun StickyPaper(
     )
 }
 
-private fun DrawScope.paperShading() {
-    // Adhesive strip: the top edge is a touch darker.
-    val strip = 18.dp.toPx()
-    drawRect(Brush.verticalGradient(listOf(Color.Black.copy(alpha = .045f), Color.Transparent), endY = strip), size = Size(size.width, strip))
-    // Light from the upper left, paper slightly darker towards the bottom.
-    drawRect(
-        Brush.linearGradient(
-            0f to Color.White.copy(alpha = .35f), .45f to Color.Transparent, 1f to Color.Black.copy(alpha = .035f),
-            start = Offset.Zero, end = Offset(size.width * .18f, size.height),
-        ),
-    )
-}
-
-/** The corner folded over: a triangle in paper colour, darker towards the crease. */
+/** The corner folded over: a triangle in paper colour, slightly darker. */
 private fun DrawScope.flap(paper: Color, f: Float) {
     val w = size.width
     val h = size.height
@@ -95,11 +78,6 @@ private fun DrawScope.flap(paper: Color, f: Float) {
         close()
     }
     drawPath(triangle, paper)
-    drawPath(
-        triangle,
-        Brush.linearGradient(
-            0f to Color.White.copy(alpha = .25f), .8f to Color.Black.copy(alpha = .10f), 1f to Color.Black.copy(alpha = .20f),
-            start = Offset(w - f, h - f), end = Offset(w - f / 2, h - f / 2),
-        ),
-    )
+    // Flat, a touch darker than the paper: no gradients.
+    drawPath(triangle, Color.Black.copy(alpha = .08f))
 }

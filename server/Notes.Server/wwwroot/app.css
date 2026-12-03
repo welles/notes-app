@@ -81,19 +81,16 @@ body { background: var(--mud-palette-background); }
 .notes-sticky-card {
   position: relative; box-sizing: border-box; min-height: 120px;
   padding: 14px 14px calc(var(--notes-hit) + 6px); border-radius: 2px; cursor: pointer;
-  background:
-    linear-gradient(to bottom, rgba(0,0,0,.045), rgba(0,0,0,0) 18px),
-    linear-gradient(170deg, rgba(255,255,255,.35), rgba(255,255,255,0) 45%, rgba(0,0,0,.035)),
-    var(--note);
+  background: var(--note);
   clip-path: polygon(0 0, 100% 0, 100% calc(100% - var(--fold)), calc(100% - var(--fold)) 100%, 0 100%);
 }
 .notes-sticky-card:focus-visible { outline: none; box-shadow: inset 0 0 0 2px #202124; }
 /* The flap folded over the corner. */
 .notes-sticky-card::after {
   content: ""; position: absolute; right: 0; bottom: 0; width: var(--fold); height: var(--fold); pointer-events: none;
-  background: linear-gradient(135deg, rgba(255,255,255,.25) 0%, rgba(0,0,0,.10) 40%, rgba(0,0,0,.20) 50%, transparent 50%), var(--note);
+  /* Flat, a touch darker than the paper. */
+  background: var(--note); box-shadow: inset 0 0 0 100px rgba(0,0,0,.08);
   clip-path: polygon(0 0, 100% 0, 0 100%);
-  box-shadow: inset 1px 1px 0 rgba(255,255,255,.3);
 }
 /* At most 12 lines; longer notes fade out instead of being cut mid-line. */
 .notes-sticky-card-content {
