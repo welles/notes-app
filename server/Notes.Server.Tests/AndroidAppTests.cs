@@ -38,6 +38,21 @@ public sealed class AndroidAppTests : IDisposable
     }
 
     [Fact]
+    public async Task Web_app_renders_with_download_link()
+    {
+        await File.WriteAllBytesAsync(Path.Combine(_folder, "notes.apk"), [1, 2, 3]);
+        await File.WriteAllTextAsync(Path.Combine(_folder, "version.json"), """{"versionCode": 42, "versionName": "a1b2c3d"}""");
+        await using var factory = new NotesWebFactory(androidAppPath: _folder);
+
+        var response = await factory.CreateClient().GetAsync("/");
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var html = await response.Content.ReadAsStringAsync();
+        Assert.Contains("href=\"/api/app/android/notes.apk\"", html);
+        Assert.Contains("download=\"notes.apk\"", html);
+        Assert.Contains("Android-App (a1b2c3d)", html);
+    }
+
+    [Fact]
     public async Task Unreadable_version_counts_as_no_app()
     {
         await File.WriteAllBytesAsync(Path.Combine(_folder, "notes.apk"), [1, 2, 3]);

@@ -27,7 +27,7 @@
         @if (AndroidApp.Get() is { } app)
         {
             <MudIconButton Icon="@Icons.Material.Filled.Android" Href="@($"/api/app/android/{Notes.Server.Api.AndroidAppRelease.ApkName}")" Size="Size.Small"
-                           title="@($"Android-App ({app.VersionName})")" UserAttributes="@(new Dictionary<string, object> { ["download"] = Notes.Server.Api.AndroidAppRelease.ApkName })" />
+                           title="@($"Android-App ({app.VersionName})")" download="@Notes.Server.Api.AndroidAppRelease.ApkName" />
         }
         <MudLink Href="@(AppVersion.Commit is { } sha ? $"https://github.com/welles/notes-app/commit/{sha}" : null)" Target="_blank"
                  Color="Color.Inherit" Underline="Underline.None" Class="notes-version">
