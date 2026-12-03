@@ -9,6 +9,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.painter.BitmapPainter
 import androidx.compose.ui.graphics.toComposeImageBitmap
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isCtrlPressed
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Tray
 import androidx.compose.ui.window.Window
@@ -25,6 +30,9 @@ import dev.welles.notes.core.model.CaptureContent
 import dev.welles.notes.core.sync.ClientInfo
 import dev.welles.notes.core.sync.CredentialStore
 import dev.welles.notes.core.sync.SyncController
+import dev.welles.notes.core.ui.NAV_BACK
+import dev.welles.notes.core.ui.ROUTE_SETTINGS
+import dev.welles.notes.core.ui.SettingsSection
 import dev.welles.notes.feature.stickies.StickyDesktopPlacement
 import java.awt.SystemTray
 import java.awt.event.WindowAdapter
@@ -76,10 +84,13 @@ fun main(args: Array<String>) {
     if ("--quit" in argList) return
 
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    var quit: () -> Unit = { exitProcess(0) }
     val platform = module {
         single<CredentialStore> { DesktopCredentialStore() }
         single { ClientInfo("desktop", VERSION) }
         single { DesktopStickyWindows(get(), get(), get(), scope) } bind StickyDesktopPlacement::class
+        single { DesktopAppSection(VERSION) } bind SettingsSection::class
+        single { QuitSection { quit() } } bind SettingsSection::class
     }
     val startupError = runCatching {
         startKoin { modules(notesModules(platform = platform, database = desktopDatabaseModule())) }
@@ -105,10 +116,10 @@ fun main(args: Array<String>) {
     val showMain = MutableStateFlow("--background" !in argList && "--capture" !in argList)
     val captureOpen = MutableStateFlow("--capture" in argList)
     val navigation = MutableSharedFlow<String>(extraBufferCapacity = 4)
+    val newRequests = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
     val stickyWindows = koin?.getOrNull<DesktopStickyWindows>()
     stickyWindows?.openInMainWindow = { id -> showMain.value = true; navigation.tryEmit("stickies/edit?id=$id") }
 
-    var quit: () -> Unit = { exitProcess(0) }
     SingleInstance.listen { forwarded ->
         when {
             "--quit" in forwarded -> quit()
@@ -143,6 +154,16 @@ fun main(args: Array<String>) {
             title = "Notes",
             state = windowState,
             icon = appIcon(),
+            // Bubbling (not preview): fields and menus that use Esc themselves get it first.
+            onKeyEvent = { e ->
+                if (e.type != KeyEventType.KeyDown) false
+                else when {
+                    e.isCtrlPressed && e.key == Key.N -> newRequests.tryEmit(Unit)
+                    e.isCtrlPressed && e.key == Key.Comma -> navigation.tryEmit(ROUTE_SETTINGS)
+                    e.key == Key.Escape && !e.isCtrlPressed -> navigation.tryEmit(NAV_BACK)
+                    else -> false
+                }
+            },
         ) {
             LaunchedEffect(mainVisible) { if (mainVisible) { window.toFront(); window.requestFocus() } }
             DisposableEffect(window) {
@@ -152,23 +173,22 @@ fun main(args: Array<String>) {
                 window.addWindowFocusListener(listener)
                 onDispose { window.removeWindowFocusListener(listener) }
             }
-            NotesApp(startupError = startupError, navigationRequests = navigation)
+            NotesApp(startupError = startupError, captureRequests = newRequests, navigationRequests = navigation)
         }
 
         if (capturing && koin != null) {
-            var contextName by remember { mutableStateOf("") }
+            var context by remember { mutableStateOf<dev.welles.notes.core.data.NotesContext?>(null) }
             LaunchedEffect(Unit) {
                 val contexts = koin.get<ContextRepository>()
                 contexts.ensureDefaultContext()
                 val id = contexts.activeIdOrDefault()
-                contextName = contexts.contexts.collectFirst()?.firstOrNull { it.id == id }?.name ?: ""
+                context = contexts.contexts.collectFirst()?.firstOrNull { it.id == id }
             }
             CaptureWindow(
-                contextName = contextName,
-                onSave = { text ->
-                    captureOpen.value = false
-                    scope.launch { koin.get<EntityActions>().capture(CaptureContent(null, text)) }
-                },
+                contextName = context?.name ?: "",
+                contextColor = context?.color,
+                // The window shows a check mark for a moment and closes itself.
+                onSave = { text -> scope.launch { koin.get<EntityActions>().capture(CaptureContent(null, text)) } },
                 onClose = { captureOpen.value = false },
             )
         }

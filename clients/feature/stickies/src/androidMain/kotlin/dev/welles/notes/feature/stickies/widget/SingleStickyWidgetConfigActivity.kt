@@ -5,7 +5,14 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.outlined.StickyNote2
+import androidx.compose.material3.Icon
+import androidx.compose.ui.semantics.Role
+import dev.welles.notes.core.ui.SectionLabel
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -63,51 +70,53 @@ class SingleStickyWidgetConfigActivity : ComponentActivity() {
             NotesTheme {
                 var stickies by remember { mutableStateOf<List<Sticky>?>(null) }
                 var background by rememberSaveable { mutableStateOf<WidgetBackground?>(null) }
-                /** The post-it shown so far; null when placing. */
-                var currentId by remember { mutableStateOf<String?>(null) }
+                // Choose first, then "Fertig". Starts with the post-it shown so far (reconfiguring).
+                var chosen by rememberSaveable { mutableStateOf<String?>(null) }
                 val scope = rememberCoroutineScope()
                 LaunchedEffect(Unit) {
-                    currentId = settings.get(WidgetConfig.key(appWidgetId))
+                    if (chosen == null) chosen = settings.get(WidgetConfig.key(appWidgetId))
                     if (background == null) background = WidgetConfig.background(settings, appWidgetId)
                     stickies = repository.observe(contexts.activeIdOrDefault()).first()
                 }
-                fun save(stickyId: String?) = scope.launch {
-                    stickyId?.let { saveWidgetSticky(settings, appWidgetId, it) }
+                fun save() = scope.launch {
+                    chosen?.let { saveWidgetSticky(settings, appWidgetId, it) }
                     background?.let { WidgetConfig.setBackground(settings, appWidgetId, it) }
                     finishConfiguration(appWidgetId, SingleStickyWidget())
                 }
                 Surface(Modifier.fillMaxSize()) {
-                    LazyColumn(
-                        Modifier.windowInsetsPadding(WindowInsets.safeDrawing),
-                        contentPadding = PaddingValues(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        item { Text("Post-it", style = MaterialTheme.typography.titleLarge) }
-                        background?.let { current -> item { WidgetBackgroundChoice(current) { background = it } } }
-                        if (currentId != null) {
-                            // Reconfiguring: change only the background and keep the post-it.
-                            item {
-                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                                    Button(onClick = { save(null) }, enabled = background != null) { Text("Fertig") }
+                    Column(Modifier.windowInsetsPadding(WindowInsets.safeDrawing)) {
+                        LazyColumn(
+                            Modifier.weight(1f),
+                            contentPadding = PaddingValues(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            item { Text("Post-it", style = MaterialTheme.typography.titleLarge) }
+                            background?.let { current -> item { WidgetBackgroundChoice(current) { background = it } } }
+                            item { SectionLabel("Post-it", Modifier.padding(top = 8.dp)) }
+                            if (stickies?.isEmpty() == true) item {
+                                Icon(Icons.Outlined.StickyNote2, "Keine Post-its", tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.fillMaxWidth().padding(24.dp).size(40.dp))
+                            }
+                            items(stickies.orEmpty(), key = { it.id }) { s ->
+                                val selected = s.id == chosen
+                                Card(
+                                    colors = CardDefaults.cardColors(containerColor = NoteColors.background(s.color), contentColor = NoteColors.text),
+                                    border = if (selected) BorderStroke(3.dp, MaterialTheme.colorScheme.primary) else null,
+                                    modifier = Modifier.fillMaxWidth().selectable(selected, role = Role.RadioButton) { chosen = s.id },
+                                ) {
+                                    Row(Modifier.padding(12.dp)) {
+                                        Column(Modifier.weight(1f)) {
+                                            val (heading, body) = s.preview()
+                                            heading?.let { Text(it, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                                            if (body.isNotEmpty()) Text(body, maxLines = 4, overflow = TextOverflow.Ellipsis)
+                                        }
+                                        if (selected) Icon(Icons.Filled.CheckCircle, "gewählt", tint = NoteColors.text)
+                                    }
                                 }
                             }
                         }
-                        if (stickies?.isNotEmpty() == true) {
-                            item { Text(if (currentId != null) "Anderes Post-it wählen" else "Post-it wählen", style = MaterialTheme.typography.titleSmall) }
-                        }
-                        if (stickies?.isEmpty() == true) item { Text("Keine Post-its") }
-                        items(stickies.orEmpty(), key = { it.id }) { s ->
-                            Card(
-                                colors = CardDefaults.cardColors(containerColor = NoteColors.background(s.color), contentColor = NoteColors.text),
-                                border = if (s.id == currentId) BorderStroke(3.dp, MaterialTheme.colorScheme.primary) else null,
-                                modifier = Modifier.fillMaxWidth().clickable(enabled = background != null) { save(s.id) },
-                            ) {
-                                Column(Modifier.padding(12.dp)) {
-                                    val (heading, body) = s.preview()
-                                    heading?.let { Text(it, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis) }
-                                    if (body.isNotEmpty()) Text(body, maxLines = 4, overflow = TextOverflow.Ellipsis)
-                                }
-                            }
+                        Row(Modifier.fillMaxWidth().padding(16.dp), horizontalArrangement = Arrangement.End) {
+                            Button(onClick = { save() }, enabled = background != null && chosen != null && stickies?.any { it.id == chosen } != false) { Text("Fertig") }
                         }
                     }
                 }

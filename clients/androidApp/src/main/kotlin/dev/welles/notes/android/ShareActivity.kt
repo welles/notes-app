@@ -10,6 +10,7 @@ import dev.welles.notes.core.model.CaptureContent
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.koin.android.ext.android.inject
@@ -32,9 +33,12 @@ class ShareActivity : Activity() {
             val result = runCatching {
                 contexts.ensureDefaultContext()
                 actions.capture(CaptureContent(subject, text))
+                val id = contexts.activeIdOrDefault()
+                contexts.contexts.first().firstOrNull { it.id == id }?.name
             }
             withContext(Dispatchers.Main) {
-                Toast.makeText(appContext, if (result.isSuccess) "Post-it angelegt" else "Konnte nicht gespeichert werden", Toast.LENGTH_SHORT).show()
+                val message = result.fold({ name -> if (name != null) "Post-it in $name" else "Post-it angelegt" }, { "Konnte nicht gespeichert werden" })
+                Toast.makeText(appContext, message, Toast.LENGTH_SHORT).show()
             }
         }
         finish()
