@@ -167,8 +167,9 @@ private fun ContextRow(
     var menu by remember { mutableStateOf(false) }
     Column {
         Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(grip.size(48.dp), contentAlignment = Alignment.Center) {
-                Icon(Icons.Filled.DragIndicator, "Verschieben", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            // One node with the description and the move actions (otherwise TalkBack focuses only the icon).
+            Box(grip.size(48.dp).semantics(mergeDescendants = true) { contentDescription = "Verschieben" }, contentAlignment = Alignment.Center) {
+                Icon(Icons.Filled.DragIndicator, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             Box {
                 Box(Modifier.size(48.dp).clickable(role = Role.Button, onClickLabel = "Farbe") { colors = true }.semantics { contentDescription = "Farbe" }, contentAlignment = Alignment.Center) {

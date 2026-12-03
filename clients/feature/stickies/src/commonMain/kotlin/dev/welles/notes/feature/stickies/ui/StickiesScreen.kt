@@ -54,6 +54,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -103,6 +104,11 @@ fun StickiesScreen(navigator: Navigator, routeEdit: EditRequest? = null) {
     val vm: StickiesViewModel = koinViewModel()
     val sync: SyncController = koinInject()
     val stickies by vm.stickies.collectAsStateCompat()
+    // The library keeps the drag callbacks of a card's first pointer event: they must read the data at drag time.
+    val latest by rememberUpdatedState(stickies)
+    // After a drop the local order stays until the database has the new one (no snap back).
+    var settling by remember { mutableStateOf(false) }
+    LaunchedEffect(stickies) { settling = false }
     val contexts by vm.contextList.collectAsStateCompat()
     val snackbar = LocalSnackbar.current
     val scope = rememberCoroutineScope()
@@ -135,7 +141,7 @@ fun StickiesScreen(navigator: Navigator, routeEdit: EditRequest? = null) {
     val reorderState = rememberReorderableLazyGridState(gridState) { from, to ->
         val fromIdx = items.indexOfFirst { it.id == from.key }
         if (fromIdx < 0) return@rememberReorderableLazyGridState
-        if (to.key == PIN_ZONE) {
+        if ((to.key as? String)?.startsWith(PIN_ZONE) == true) {
             // Dropped on the empty "Angepinnt" zone: becomes the first pinned post-it.
             val moved = items[fromIdx].copy(pinned = true)
             items = items.toMutableList().apply { removeAt(fromIdx); add(0, moved) }
@@ -162,15 +168,16 @@ fun StickiesScreen(navigator: Navigator, routeEdit: EditRequest? = null) {
     val list = stickies
     if (list == null) return
     // While dragging the local order, otherwise always the latest data (no stale first frame).
-    val shown = if (dragging) items else list
+    val shown = if (dragging || settling) items else list
     val pinned = shown.filter { it.pinned }
     val others = shown.filter { !it.pinned }
 
     fun startDrag() {
-        items = list
+        val now = latest ?: return
+        items = now
         dragging = true
         // The empty "Angepinnt" zone appears above the first card: keep it in view.
-        if (pinned.isEmpty() && gridState.firstVisibleItemIndex == 0) gridState.requestScrollToItem(0)
+        if (now.none { it.pinned } && gridState.firstVisibleItemIndex == 0) gridState.requestScrollToItem(0)
     }
 
     val board = @Composable {
@@ -182,6 +189,8 @@ fun StickiesScreen(navigator: Navigator, routeEdit: EditRequest? = null) {
                 maxWidth < 840.dp -> Triple(16.dp, 16.dp, 200.dp)
                 else -> Triple(24.dp, 16.dp, 220.dp)
             }
+            // Same count as GridCells.Adaptive.
+            val columns = ((maxWidth - gutter * 2 + gap) / (card + gap)).toInt().coerceAtLeast(1)
             LazyVerticalGrid(
                 columns = GridCells.Adaptive(card),
                 state = gridState,
@@ -192,8 +201,9 @@ fun StickiesScreen(navigator: Navigator, routeEdit: EditRequest? = null) {
             ) {
                 val showHeaders = pinned.isNotEmpty() || dragging
                 if (showHeaders) item(key = "header-pinned", span = { GridItemSpan(maxLineSpan) }) { SectionLabel("Angepinnt", Modifier.padding(top = 4.dp)) }
-                if (pinned.isEmpty() && dragging) item(key = PIN_ZONE, span = { GridItemSpan(maxLineSpan) }) {
-                    ReorderableItem(reorderState, key = PIN_ZONE) {
+                // One target per column: the library moves to an item only when the dragged card covers its centre.
+                if (pinned.isEmpty() && dragging) items(columns, key = { "$PIN_ZONE-$it" }) { i ->
+                    ReorderableItem(reorderState, key = "$PIN_ZONE-$i") {
                         Box(
                             Modifier.fillMaxWidth().height(72.dp)
                                 .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(8.dp)),
@@ -208,6 +218,7 @@ fun StickiesScreen(navigator: Navigator, routeEdit: EditRequest? = null) {
                     items(section, key = { it.id }) { sticky ->
                         ReorderableItem(reorderState, key = sticky.id) { isDragging ->
                             val onDragStopped = {
+                                val list = latest.orEmpty()
                                 dragging = false
                                 val now = items.firstOrNull { it.id == sticky.id }
                                 if (now != null) {
@@ -220,7 +231,7 @@ fun StickiesScreen(navigator: Navigator, routeEdit: EditRequest? = null) {
                                     val oldGroup = list.filter { it.pinned == original.pinned }
                                     val j = oldGroup.indexOfFirst { it.id == original.id }
                                     val unchanged = original.pinned == now.pinned && oldGroup.getOrNull(j - 1)?.id == after && oldGroup.getOrNull(j + 1)?.id == before
-                                    if (!unchanged) vm.drop(original, now.pinned, after, before)
+                                    if (!unchanged) { settling = true; vm.drop(original, now.pinned, after, before) }
                                 }
                             }
                             StickyCard(
@@ -233,7 +244,7 @@ fun StickiesScreen(navigator: Navigator, routeEdit: EditRequest? = null) {
                                 onOpen = { editing = EditRequest(sticky.id) },
                                 onPin = { vm.setPinned(sticky, !sticky.pinned) },
                                 onColor = { vm.setColor(sticky, it) },
-                                onMove = { moving = sticky },
+                                onMove = if (contexts.size > 1) ({ moving = sticky }) else null,
                                 onConvert = { converting = sticky to it },
                                 onDelete = { delete(sticky) },
                                 onPlaceOnDesktop = desktop?.let { d -> { d.place(sticky.id) } },
@@ -284,7 +295,7 @@ private fun StickyCard(
     onOpen: () -> Unit,
     onPin: () -> Unit,
     onColor: (String) -> Unit,
-    onMove: () -> Unit,
+    onMove: (() -> Unit)?,
     onConvert: (CaptureTarget) -> Unit,
     onDelete: () -> Unit,
     onPlaceOnDesktop: (() -> Unit)? = null,
@@ -325,7 +336,7 @@ private fun StickyCard(
                             leadingIcon = { Icon(if (sticky.pinned) Icons.Filled.PushPin else Icons.Outlined.PushPin, null) },
                             onClick = { menu = false; onPin() },
                         )
-                        DropdownMenuItem(text = { Text("In Kontext verschieben …") }, leadingIcon = { Icon(Icons.Outlined.DriveFileMove, null) }, onClick = { menu = false; onMove() })
+                        if (onMove != null) DropdownMenuItem(text = { Text("In Kontext verschieben …") }, leadingIcon = { Icon(Icons.Outlined.DriveFileMove, null) }, onClick = { menu = false; onMove() })
                         if (onPlaceOnDesktop != null) DropdownMenuItem(
                             text = { Text("Auf den Desktop legen") }, leadingIcon = { Icon(Icons.Outlined.PictureInPictureAlt, null) },
                             onClick = { menu = false; onPlaceOnDesktop() },
