@@ -8,6 +8,7 @@ kotlin {
             api(projects.core.data)
             api(projects.core.sync)
             implementation(libs.cmp.ui.backhandler)
+            implementation(libs.reorderable)
         }
     }
 }

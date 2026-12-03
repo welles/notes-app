@@ -155,7 +155,7 @@ class SyncController(
         val api = apiFactory(config)
         val meta = api.meta()
         api.pull(0, 1)
-        "Verbunden mit Notes ${meta.serverVersion} (${meta.entityTypes.size} Typen)"
+        "Verbunden · Notes ${meta.serverVersion}"
     }
 
     suspend fun saveCredentials(config: ServerConfig) {

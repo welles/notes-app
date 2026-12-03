@@ -18,10 +18,11 @@ interface ClientFeature {
     val route: String
 
     /**
-     * Route of the module's own "new" screen. If set, the "+" button (and quick capture from outside, when the
-     * module is the default capture target) opens it instead of the generic capture dialog.
+     * The module's own editor for a new entry, shown over the current screen (no route change, the board keeps its
+     * scroll position). If set, "Neu" (and quick capture from outside, when the module is the default capture target)
+     * opens it instead of the generic capture dialog.
      */
-    val createRoute: String? get() = null
+    val creator: (@Composable (onClose: () -> Unit) -> Unit)? get() = null
 
     fun routes(builder: FeatureRoutes)
 }
@@ -36,12 +37,28 @@ interface Navigator {
     fun back()
 }
 
-/** A block on the settings screen. Core and modules contribute sections via Koin (e.g. sync connection). */
+/**
+ * A row on the settings screen (icon, title, status line) leading to its own page. Core and modules contribute
+ * sections via Koin (e.g. Verbindung, App).
+ */
 interface SettingsSection {
     val order: Int
+    val key: String
+    val title: String
+    val icon: ImageVector
+
+    /** Status line under the title, e.g. "Verbunden · notes.example.org". */
+    @Composable
+    fun status(): SettingsStatus? = null
+
+    /** Rows that do something instead of opening a page (e.g. "Beenden" on the desktop). */
+    val action: (() -> Unit)? get() = null
+
     @Composable
     fun Content(navigator: Navigator)
 }
+
+data class SettingsStatus(val text: String, val alert: Boolean = false)
 
 /** Snackbar host of the shell (e.g. "Post-it gelöscht – Rückgängig"). */
 val LocalSnackbar = staticCompositionLocalOf<SnackbarHostState> { error("No snackbar host") }

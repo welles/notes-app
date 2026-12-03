@@ -6,17 +6,32 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CloudOff
-import androidx.compose.material.icons.filled.SyncProblem
-import androidx.compose.material.icons.filled.SystemUpdate
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.outlined.Cloud
+import androidx.compose.material.icons.outlined.CloudOff
+import androidx.compose.material.icons.outlined.ContentPaste
+import androidx.compose.material.icons.outlined.Key
+import androidx.compose.material.icons.outlined.QrCodeScanner
+import androidx.compose.material.icons.outlined.Sync
+import androidx.compose.material.icons.outlined.SyncProblem
+import androidx.compose.material.icons.outlined.SystemUpdateAlt
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -25,133 +40,281 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
+import dev.welles.notes.core.sync.AppUpdater
 import dev.welles.notes.core.sync.QrScanner
 import dev.welles.notes.core.sync.ServerConfig
 import dev.welles.notes.core.sync.SyncController
 import dev.welles.notes.core.sync.SyncStatus
+import dev.welles.notes.core.sync.SyncUiState
+import dev.welles.notes.core.sync.UpdateState
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.koin.compose.getKoin
 
-/** Discreet sync state in the top bar: only visible when something needs attention or is running. */
-class SyncIndicator(private val controller: SyncController) : TopBarAction {
+const val SETTINGS_CONNECTION = "connection"
+const val SETTINGS_APP = "app"
+
+/**
+ * The one status icon of the top bar. All well: nothing. Sync longer than a second: spinner. Otherwise one icon for
+ * the most important problem (credentials, sync error, update needed, offline, update available); a tap opens a
+ * popover with the details and "Jetzt synchronisieren".
+ */
+class StatusSlot(private val controller: SyncController) : TopBarAction {
+    private data class Look(val icon: ImageVector, val label: String, val tint: Color, val alert: Boolean)
+
     @Composable
     override fun Content(navigator: Navigator) {
         val state by controller.state.collectAsStateCompat()
-        when (val s = state.status) {
-            SyncStatus.Syncing -> Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp) }
-            is SyncStatus.Failed -> IconButton(onClick = { navigator.navigate(ROUTE_SETTINGS) }) {
-                when {
-                    s.offline -> Icon(Icons.Filled.CloudOff, "Offline – Änderungen werden später übertragen", tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                    s.credentials -> Icon(Icons.Filled.CloudOff, "Zugangsdaten prüfen", tint = MaterialTheme.colorScheme.error)
-                    else -> Icon(Icons.Filled.SyncProblem, "Sync-Fehler", tint = MaterialTheme.colorScheme.error)
-                }
-            }
-            SyncStatus.UpdateRequired -> IconButton(onClick = { navigator.navigate(ROUTE_SETTINGS) }) {
-                Icon(Icons.Filled.SystemUpdate, "Update nötig, Sync pausiert", tint = MaterialTheme.colorScheme.error)
-            }
-            else -> if (state.updateRecommended) IconButton(onClick = { navigator.navigate(ROUTE_SETTINGS) }) { Icon(Icons.Filled.SystemUpdate, "Update empfohlen") }
+        val koin = getKoin()
+        val updater = remember { koin.getOrNull<AppUpdater>() }
+        val update = updater?.state?.collectAsStateCompat()?.value
+        val status = state.status
+        val colors = MaterialTheme.colorScheme
+        val release = update?.release()
+        val look = when {
+            status is SyncStatus.Failed && status.credentials -> Look(Icons.Outlined.Key, "Zugangsdaten prüfen", colors.error, true)
+            status is SyncStatus.Failed && !status.offline -> Look(Icons.Outlined.SyncProblem, "Sync-Fehler", colors.error, true)
+            status == SyncStatus.UpdateRequired -> Look(Icons.Outlined.SystemUpdateAlt, "Update nötig", colors.error, true)
+            update is UpdateState.Failed && release != null -> Look(Icons.Outlined.SystemUpdateAlt, "Update fehlgeschlagen", colors.error, true)
+            status is SyncStatus.Failed -> Look(Icons.Outlined.CloudOff, "Offline", colors.onSurfaceVariant, false)
+            release != null || state.updateRecommended -> Look(Icons.Outlined.SystemUpdateAlt, "Update verfügbar", colors.primary, false)
+            else -> null
         }
+
+        var slow by remember { mutableStateOf(false) }
+        LaunchedEffect(status == SyncStatus.Syncing) {
+            slow = false
+            if (status == SyncStatus.Syncing) { delay(1000); slow = true }
+        }
+
+        if (look == null) {
+            if (slow && status == SyncStatus.Syncing) Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
+                CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+            }
+            return
+        }
+        var open by remember { mutableStateOf(false) }
+        Box {
+            BadgedBox(badge = {
+                if (status is SyncStatus.Failed && status.offline && state.pending > 0) Badge(Modifier.padding(top = 10.dp, end = 10.dp)) { Text("${state.pending}") }
+            }) {
+                ToolButton(look.icon, look.label, { open = true }, tint = look.tint)
+            }
+            DropdownMenu(open, { open = false }, Modifier.widthIn(min = 240.dp, max = 320.dp)) {
+                Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(look.label, style = MaterialTheme.typography.titleSmall, color = if (look.alert) colors.error else colors.onSurface)
+                    for (line in detailLines(state, release?.let { "Version ${it.versionName}" })) {
+                        Text(line, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                    }
+                }
+                HorizontalDivider()
+                DropdownMenuItem(text = { Text("Jetzt synchronisieren") }, leadingIcon = { Icon(Icons.Outlined.Sync, null) },
+                    onClick = { open = false; controller.requestSync() }, enabled = status != SyncStatus.NotConfigured)
+                DropdownMenuItem(text = { Text("Verbindung …") }, leadingIcon = { Icon(Icons.Outlined.Cloud, null) },
+                    onClick = { open = false; navigator.navigate(settingsRoute(SETTINGS_CONNECTION)) })
+                if (updater != null && (release != null || status == SyncStatus.UpdateRequired)) DropdownMenuItem(
+                    text = { Text("App …") }, leadingIcon = { Icon(Icons.Outlined.SystemUpdateAlt, null) },
+                    onClick = { open = false; navigator.navigate(settingsRoute(SETTINGS_APP)) },
+                )
+            }
+        }
+    }
+
+    private fun detailLines(state: SyncUiState, update: String?): List<String> = buildList {
+        val failed = state.status as? SyncStatus.Failed
+        if (failed != null && !failed.offline && failed.message.isNotBlank()) add(failed.message)
+        state.lastSync?.let { add("Zuletzt ${formatTime(it)}") }
+        if (state.pending > 0) add("${state.pending} nicht übertragen")
+        if (state.waitingForServer > 0) add("${state.waitingForServer} warten auf Server-Update")
+        update?.let { add("$it verfügbar") }
     }
 }
 
-/** Settings: server URL, Cloudflare service token, QR / JSON setup, connection test, status. */
-class SyncSettingsSection(private val controller: SyncController) : SettingsSection {
+internal fun UpdateState.release() = when (this) {
+    is UpdateState.Available -> release
+    is UpdateState.NeedsPermission -> release
+    is UpdateState.Downloading -> release
+    is UpdateState.Ready -> release
+    is UpdateState.Installing -> release
+    is UpdateState.Failed -> release
+    else -> null
+}
+
+private fun host(url: String) = url.substringAfter("://").substringBefore('/')
+
+private fun Throwable.text() = message?.takeIf { it.isNotBlank() } ?: this::class.simpleName ?: "Unbekannter Fehler"
+
+/** Settings › Verbindung: connect by QR code or pasted configuration, fields under "Manuell"; once connected a summary. */
+class ConnectionSection(private val controller: SyncController) : SettingsSection {
     override val order = 10
+    override val key = SETTINGS_CONNECTION
+    override val title = "Verbindung"
+    override val icon = Icons.Outlined.Cloud
+
+    private data class Outcome(val text: String, val ok: Boolean)
+
+    @Composable
+    override fun status(): SettingsStatus {
+        val state by controller.state.collectAsStateCompat()
+        val config by produceState<ServerConfig?>(null, state.status) { value = controller.loadCredentials() }
+        val s = state.status
+        return when {
+            s == SyncStatus.NotConfigured -> SettingsStatus("Nicht eingerichtet", alert = true)
+            s is SyncStatus.Failed && s.credentials -> SettingsStatus("Zugangsdaten prüfen", alert = true)
+            s is SyncStatus.Failed && !s.offline -> SettingsStatus("Sync-Fehler", alert = true)
+            s is SyncStatus.Failed -> SettingsStatus("Offline")
+            else -> SettingsStatus(config?.let { "Verbunden · ${host(it.url)}" } ?: "Verbunden")
+        }
+    }
 
     @Composable
     override fun Content(navigator: Navigator) {
         val state by controller.state.collectAsStateCompat()
         val scanner: QrScanner? = getKoin().getOrNull()
         val scope = rememberCoroutineScope()
+        var reload by remember { mutableIntStateOf(0) }
+        val saved by produceState<ServerConfig?>(null, reload) { value = controller.loadCredentials() }
+        var editing by remember { mutableStateOf(false) }
+        var manual by remember { mutableStateOf(false) }
         var url by remember { mutableStateOf(ServerConfig.DEFAULT_URL) }
         var clientId by remember { mutableStateOf("") }
         var secret by remember { mutableStateOf("") }
-        var message by remember { mutableStateOf<String?>(null) }
+        var outcome by remember { mutableStateOf<Outcome?>(null) }
         var pasting by remember { mutableStateOf(false) }
+        var busy by remember { mutableStateOf(false) }
 
-        LaunchedEffect(Unit) {
-            controller.loadCredentials()?.let { url = it.url; clientId = it.clientId; secret = it.clientSecret }
-        }
+        LaunchedEffect(saved) { saved?.let { url = it.url; clientId = it.clientId; secret = it.clientSecret } }
 
-        fun apply(config: ServerConfig) {
+        fun connect(config: ServerConfig) {
             url = config.url; clientId = config.clientId; secret = config.clientSecret
             scope.launch {
+                busy = true
                 controller.saveCredentials(config)
-                message = controller.testConnection(config).fold({ it }, { "Fehler: ${it.message}" })
+                val result = controller.testConnection(config)
+                outcome = result.fold({ Outcome(it, true) }, { Outcome(it.text(), false) })
+                busy = false
+                reload++
+                if (result.isSuccess) { editing = false; manual = false }
             }
         }
 
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("Synchronisation", style = MaterialTheme.typography.titleMedium)
-            Text(statusText(state.status, state.lastSync), style = MaterialTheme.typography.bodyMedium)
-            if (state.pending > 0) Text("${state.pending} nicht übertragen", style = MaterialTheme.typography.bodySmall)
-            if (state.waitingForServer > 0) Text("${state.waitingForServer} warten auf Server-Update", style = MaterialTheme.typography.bodySmall)
-            if (state.updateRecommended) Text("Update empfohlen", color = MaterialTheme.colorScheme.tertiary)
-
-            OutlinedTextField(url, { url = it }, label = { Text("Server-URL") }, singleLine = true, modifier = Modifier.fillMaxWidth(),
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri))
-            OutlinedTextField(clientId, { clientId = it }, label = { Text("CF-Access-Client-ID") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-            OutlinedTextField(secret, { secret = it }, label = { Text("CF-Access-Client-Secret") }, singleLine = true, modifier = Modifier.fillMaxWidth(),
-                visualTransformation = PasswordVisualTransformation())
-
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Button(onClick = { apply(ServerConfig(url, clientId, secret)) }) { Text("Speichern & verbinden") }
-                OutlinedButton(onClick = { scope.launch { message = controller.testConnection(ServerConfig(url, clientId, secret)).fold({ it }, { "Fehler: ${it.message}" }) } }) {
-                    Text("Testen")
+        val current = saved
+        FormColumn {
+            Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                if (current != null && state.status != SyncStatus.NotConfigured && !editing) {
+                    val s = state.status
+                    val offline = s is SyncStatus.Failed && s.offline
+                    val ok = s !is SyncStatus.Failed
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            if (ok) Icons.Filled.CheckCircle else if (offline) Icons.Outlined.CloudOff else Icons.Outlined.SyncProblem, null,
+                            tint = if (ok) MaterialTheme.colorScheme.primary else if (offline) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error,
+                        )
+                        Column(Modifier.padding(start = 12.dp)) {
+                            Text(host(current.url), style = MaterialTheme.typography.titleMedium)
+                            Text(statusText(state), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                    if (state.pending > 0) Text("${state.pending} nicht übertragen", style = MaterialTheme.typography.bodySmall)
+                    if (state.waitingForServer > 0) Text("${state.waitingForServer} warten auf Server-Update", style = MaterialTheme.typography.bodySmall)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Button(onClick = controller::requestSync, enabled = s != SyncStatus.Syncing) { Text("Jetzt synchronisieren") }
+                        OutlinedButton(onClick = { editing = true; outcome = null }) { Text("Ändern") }
+                    }
+                } else {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        if (scanner != null) Button(onClick = {
+                            scope.launch {
+                                val text = runCatching { scanner.scan() }.getOrNull() ?: return@launch
+                                ServerConfig.parseSetupJson(text)?.let(::connect) ?: run { outcome = Outcome("QR-Code passt nicht", false) }
+                            }
+                        }, enabled = !busy) {
+                            Icon(Icons.Outlined.QrCodeScanner, null, Modifier.size(ButtonDefaults.IconSize))
+                            Text("QR-Code scannen", Modifier.padding(start = 8.dp))
+                        }
+                        val paste = @Composable {
+                            Icon(Icons.Outlined.ContentPaste, null, Modifier.size(ButtonDefaults.IconSize))
+                            Text("Einfügen", Modifier.padding(start = 8.dp))
+                        }
+                        if (scanner != null) OutlinedButton(onClick = { pasting = true }, enabled = !busy) { paste() }
+                        else Button(onClick = { pasting = true }, enabled = !busy) { paste() }
+                    }
+                    TextButton(onClick = { manual = !manual }) {
+                        Text("Manuell")
+                        Icon(if (manual) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore, null)
+                    }
+                    if (manual) {
+                        OutlinedTextField(url, { url = it }, label = { Text("Server-URL") }, singleLine = true, modifier = Modifier.fillMaxWidth(),
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri))
+                        OutlinedTextField(clientId, { clientId = it }, label = { Text("CF-Access-Client-ID") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                        OutlinedTextField(secret, { secret = it }, label = { Text("CF-Access-Client-Secret") }, singleLine = true, modifier = Modifier.fillMaxWidth(),
+                            visualTransformation = PasswordVisualTransformation())
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Button(onClick = { connect(ServerConfig(url, clientId, secret)) }, enabled = !busy && url.isNotBlank()) { Text("Verbinden") }
+                            OutlinedButton(onClick = {
+                                scope.launch {
+                                    busy = true
+                                    outcome = controller.testConnection(ServerConfig(url, clientId, secret)).fold({ Outcome(it, true) }, { Outcome(it.text(), false) })
+                                    busy = false
+                                }
+                            }, enabled = !busy && url.isNotBlank()) { Text("Testen") }
+                        }
+                    }
+                    if (editing) TextButton(onClick = { editing = false; manual = false; outcome = null }) { Text("Abbrechen") }
+                }
+                if (busy) CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp)
+                outcome?.let {
+                    Text(it.text, style = MaterialTheme.typography.bodySmall, color = if (it.ok) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error)
                 }
             }
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                if (scanner != null) OutlinedButton(onClick = {
-                    scope.launch {
-                        val text = runCatching { scanner.scan() }.getOrNull()
-                        val config = text?.let { ServerConfig.parseSetupJson(it) }
-                        if (config != null) apply(config) else if (text != null) message = "QR-Code enthält keine gültige Notes-Konfiguration."
-                    }
-                }) { Text("QR-Code scannen") }
-                OutlinedButton(onClick = { pasting = true }) { Text("JSON einfügen") }
-                TextButton(onClick = { controller.requestSync() }) { Text("Jetzt synchronisieren") }
-            }
-            message?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
         }
 
         if (pasting) {
             var json by remember { mutableStateOf("") }
+            var invalid by remember { mutableStateOf(false) }
             AlertDialog(
                 onDismissRequest = { pasting = false },
                 title = { Text("Konfiguration einfügen") },
                 text = {
-                    OutlinedTextField(json, { json = it }, minLines = 4, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(
+                        json, { json = it; invalid = false }, label = { Text("JSON") }, minLines = 4, modifier = Modifier.fillMaxWidth(),
+                        isError = invalid, supportingText = { if (invalid) Text("Kein gültiges JSON") },
+                    )
                 },
                 confirmButton = {
                     TextButton(onClick = {
                         val config = ServerConfig.parseSetupJson(json)
-                        if (config != null) { pasting = false; apply(config) } else message = "Kein gültiges JSON."
-                    }) { Text("Übernehmen") }
+                        if (config != null) { pasting = false; connect(config) } else invalid = true
+                    }, enabled = json.isNotBlank()) { Text("Verbinden") }
                 },
                 dismissButton = { TextButton(onClick = { pasting = false }) { Text("Abbrechen") } },
             )
         }
     }
 
-    private fun statusText(status: SyncStatus, last: String?): String = when (status) {
+    private fun statusText(state: SyncUiState): String = when (val s = state.status) {
         SyncStatus.NotConfigured -> "Nicht eingerichtet"
         SyncStatus.Syncing -> "Synchronisiere …"
-        SyncStatus.UpdateRequired -> "Update nötig – Sync pausiert"
+        SyncStatus.UpdateRequired -> "Update nötig · Sync pausiert"
         is SyncStatus.Failed -> when {
-            status.offline -> "Offline"
-            status.credentials -> "Zugangsdaten prüfen: ${status.message}"
-            else -> "Fehler: ${status.message}"
+            s.offline -> "Offline"
+            s.credentials -> "Zugangsdaten prüfen"
+            else -> s.message.ifBlank { "Sync-Fehler" }
         }
-        else -> last?.let { "Zuletzt synchronisiert: ${formatTime(it)}" } ?: "Noch nicht synchronisiert"
+        else -> state.lastSync?.let { "Zuletzt ${formatTime(it)}" } ?: "Noch nicht synchronisiert"
     }
 }
 
@@ -162,4 +325,3 @@ internal fun formatTime(iso: String): String = runCatching {
 }.getOrDefault(iso)
 
 internal expect fun kotlin.time.Instant.toLocalDateTimeString(): String
-

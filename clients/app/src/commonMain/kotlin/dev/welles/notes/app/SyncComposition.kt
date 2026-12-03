@@ -6,8 +6,8 @@ import dev.welles.notes.core.sync.LiveSync
 import dev.welles.notes.core.sync.SyncController
 import dev.welles.notes.core.sync.SyncEngine
 import dev.welles.notes.core.ui.SettingsSection
-import dev.welles.notes.core.ui.SyncIndicator
-import dev.welles.notes.core.ui.SyncSettingsSection
+import dev.welles.notes.core.ui.StatusSlot
+import dev.welles.notes.core.ui.ConnectionSection
 import dev.welles.notes.core.ui.TopBarAction
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -35,6 +35,6 @@ val syncModule = module {
         val info = get<ClientInfo>()
         LiveSync(get(), get(), { config -> KtorNotesApi(config, info) }, CoroutineScope(SupervisorJob() + Dispatchers.Default))
     }
-    single { SyncIndicator(get()) } bind TopBarAction::class
-    single { SyncSettingsSection(get()) } bind SettingsSection::class
+    single { StatusSlot(get()) } bind TopBarAction::class
+    single { ConnectionSection(get()) } bind SettingsSection::class
 }

@@ -38,13 +38,33 @@ class StickiesViewModel(
     fun delete(s: Sticky) = viewModelScope.launch { repository.delete(s.id) }
     fun restore(id: String) = viewModelScope.launch { repository.restore(id) }
     fun reorder(id: String, after: String?, before: String?) = viewModelScope.launch { repository.reorder(id, after, before) }
+
+    /** Dropped after a drag: across the section boundary it pins or unpins, then it takes its place between the neighbours. */
+    fun drop(s: Sticky, pinned: Boolean, after: String?, before: String?) = viewModelScope.launch {
+        if (s.pinned != pinned) repository.setPinned(s.id, pinned)
+        repository.reorder(s.id, after, before)
+    }
     fun moveToContext(s: Sticky, contextId: String) = viewModelScope.launch { actions.moveToContext(listOf(EntityRef(STICKY_TYPE, s.id)), contextId) }
     fun convert(s: Sticky, targetKey: String, deleteSource: Boolean) =
         viewModelScope.launch { actions.convert(EntityRef(STICKY_TYPE, s.id), targetKey, deleteSource) }
 }
 
-class StickyEditorViewModel(private val repository: StickyRepository, private val contexts: ContextRepository) : ViewModel() {
+class StickyEditorViewModel(
+    private val repository: StickyRepository,
+    private val contexts: ContextRepository,
+    private val actions: EntityActions,
+) : ViewModel() {
+    val contextList: StateFlow<List<NotesContext>> = contexts.contexts.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
     suspend fun load(id: String): Sticky? = repository.get(id)
+
+    /** Saves the edit, then moves the post-it to [contextId]. */
+    fun saveAndMove(id: String, text: String, color: String, pinned: Boolean, contextId: String) = viewModelScope.launch {
+        repository.update(id, text, color, pinned)
+        actions.moveToContext(listOf(EntityRef(STICKY_TYPE, id)), contextId)
+    }
+
+    fun moveTo(id: String, contextId: String) = viewModelScope.launch { actions.moveToContext(listOf(EntityRef(STICKY_TYPE, id)), contextId) }
 
     /** Saves on leaving the editor. New post-its are only created if something was entered. */
     fun save(id: String?, text: String, color: String, pinned: Boolean, onSaved: (String?) -> Unit = {}) = viewModelScope.launch {

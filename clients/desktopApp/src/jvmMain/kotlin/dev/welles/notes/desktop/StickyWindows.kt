@@ -48,7 +48,7 @@ import dev.welles.notes.core.data.ContextRepository
 import dev.welles.notes.core.data.LocalSetting
 import dev.welles.notes.core.data.LocalSettingsDao
 import dev.welles.notes.core.model.Contexts
-import dev.welles.notes.core.ui.ColorSwatches
+import dev.welles.notes.core.ui.ColorRow
 import dev.welles.notes.core.ui.NoteColors
 import dev.welles.notes.core.ui.MarkdownHighlight
 import dev.welles.notes.core.model.Markdown
@@ -276,7 +276,7 @@ private fun StickyWindowContent(
                 Box {
                     ToolButton(Icons.Filled.Palette, "Farbe") { colorMenu = true }
                     DropdownMenu(colorMenu, { colorMenu = false }) {
-                        Box(Modifier.padding(8.dp)) { ColorSwatches(s.color, { c -> colorMenu = false; kotlinx.coroutines.MainScope().launch { repository.setColor(stickyId, c) } }) }
+                        Box(Modifier.padding(8.dp)) { ColorRow(s.color, { c -> colorMenu = false; kotlinx.coroutines.MainScope().launch { repository.setColor(stickyId, c) } }) }
                     }
                 }
                 val next = when (layer) { X11Hints.Layer.Normal -> X11Hints.Layer.Above; X11Hints.Layer.Above -> X11Hints.Layer.Below; X11Hints.Layer.Below -> X11Hints.Layer.Normal }

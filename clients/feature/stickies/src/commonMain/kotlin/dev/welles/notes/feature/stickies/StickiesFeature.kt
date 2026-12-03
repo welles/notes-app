@@ -13,6 +13,8 @@ import dev.welles.notes.feature.stickies.ui.ROUTE_EDIT
 import dev.welles.notes.feature.stickies.ui.StickiesScreen
 import dev.welles.notes.feature.stickies.ui.StickiesViewModel
 import dev.welles.notes.feature.stickies.ui.EditRequest
+import dev.welles.notes.feature.stickies.ui.StickyEditorDialog
+import androidx.compose.runtime.Composable
 import dev.welles.notes.feature.stickies.ui.StickyEditorViewModel
 import org.koin.core.module.dsl.viewModelOf
 import org.koin.dsl.bind
@@ -23,7 +25,8 @@ object StickiesFeature : ClientFeature {
     override val title = "Post-its"
     override val icon = Icons.Outlined.StickyNote2
     override val route = "stickies"
-    override val createRoute = ROUTE_EDIT
+    /** "Neu" floats a fresh post-it over the board; the board stays as it is. */
+    override val creator: @Composable (onClose: () -> Unit) -> Unit = { onClose -> StickyEditorDialog(null, onClose) }
 
     override fun routes(builder: FeatureRoutes) {
         builder.screen(route) { _, nav -> StickiesScreen(nav) }

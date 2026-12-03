@@ -8,6 +8,8 @@ import androidx.compose.runtime.remember
 @Composable
 actual fun dynamicColorSchemeOrNull(dark: Boolean): ColorScheme? = null
 
+actual val touchFirst: Boolean = false
+
 /**
  * Compose cannot read the theme of Linux desktops itself. Detect it from the usual hints:
  * GTK_THEME (…:dark), the freedesktop color-scheme via gsettings, or KDE's colour scheme name.
