@@ -17,14 +17,9 @@
                     <textarea id="@_inputId" class="notes-editor-input" placeholder="Notiz …" aria-label="Notiz" spellcheck="true"
                               @oninput="OnInput">@_initialText</textarea>
                 </div>
-                @if (_colorsOpen)
-                {
-                    @* Inline (not a popover), so the swatches are in the dialog's tab order. *@
-                    <div class="notes-sticky-editor-colors"><ColorRow Value="@_color" ValueChanged="SetColorAsync" /></div>
-                }
                 <div class="notes-sticky-editor-tools">
                     <MudIconButton Icon="@Icons.Material.Outlined.Palette" Class="notes-tool" aria-label="Farbe" title="Farbe"
-                                   aria-expanded="@(_colorsOpen ? "true" : "false")" OnClick="() => _colorsOpen = !_colorsOpen" />
+                                   aria-expanded="@(_colorsOpen ? "true" : "false")" aria-controls="@(_inputId + "-colors")" OnClick="ToggleColors" />
                     <MudIconButton Icon="@(_pinned ? Icons.Material.Filled.PushPin : Icons.Material.Outlined.PushPin)" Class="notes-tool"
                                    aria-label="@(_pinned ? "Lösen" : "Anpinnen")" title="@(_pinned ? "Lösen" : "Anpinnen")" OnClick="TogglePinAsync" />
                     @if (_id is not null)
@@ -42,6 +37,11 @@
                     <MudSpacer />
                     <MudIconButton Icon="@Icons.Material.Filled.Check" Class="notes-tool" aria-label="Fertig" title="Fertig (Strg+Enter)" OnClick="() => Dialog.Close()" />
                 </div>
+                @if (_colorsOpen)
+                {
+                    @* Inline (not a popover), so the swatches are in the dialog's tab order. *@
+                    <div id="@(_inputId)-colors" class="notes-sticky-editor-colors"><ColorRow Value="@_color" ValueChanged="SetColorAsync" /></div>
+                }
             </div>
         </div>
     </DialogContent>
@@ -112,6 +112,7 @@
         _color = color;
         _colorsOpen = false;
         await SaveAsync();
+        await FocusTextAsync(); // the focused swatch is gone
     }
 
     private async Task TogglePinAsync()
@@ -197,10 +198,26 @@
         Dialog.Close();
     }
 
+    private async Task ToggleColors()
+    {
+        _colorsOpen = !_colorsOpen;
+        StateHasChanged();
+        if (_colorsOpen) await JS.InvokeVoidAsync("notes.focusSwatch", _inputId + "-colors");
+    }
+
+    private async Task FocusTextAsync()
+    {
+        if (!_disposed) await JS.InvokeVoidAsync("notes.focusEditor", _inputId);
+    }
+
     private async Task MoveAsync()
     {
         if (_id is not { } id) return;
-        if (await MoveToContextDialog.PickAsync(Dialogs, ContextId) is not { } target) return;
+        if (await MoveToContextDialog.PickAsync(Dialogs, ContextId) is not { } target)
+        {
+            await FocusTextAsync();
+            return;
+        }
         await SaveAsync();
         var item = new EntityRef(Sticky.TypeName, id);
         await Actions.MoveToContextAsync(item, target);

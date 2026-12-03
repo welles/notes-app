@@ -6,6 +6,7 @@
 @inject EventBus Events
 @inject IDialogService Dialogs
 @inject ISnackbar Snackbar
+@inject IJSRuntime JS
 
 <PageTitle>Kontexte · Notes</PageTitle>
 <h1 class="visually-hidden" tabindex="-1">Kontexte</h1>
@@ -23,7 +24,7 @@
                 <MudMenu Dense="true" AriaLabel="Farbe">
                     <ActivatorContent Context="menu">
                         <button type="button" class="notes-swatch notes-swatch-small" style="background:@NoteColors.Accent(c.Color)"
-                                aria-label="Farbe" title="Farbe" @onclick="@(e => menu.ToggleAsync(e))"></button>
+                                aria-label="Farbe" title="Farbe" @onclick="@(async e => { await menu.ToggleAsync(e); await JS.InvokeVoidAsync("notes.focusSwatch", null); })"></button>
                     </ActivatorContent>
                     <ChildContent>
                         <div class="pa-2"><ColorRow Accent="true" Value="@c.Color" ValueChanged="color => Contexts.UpdateAsync(c.Id, color: color)" /></div>
@@ -114,8 +115,15 @@
     private async Task MoveAllAsync(Context from)
     {
         if (await MoveToContextDialog.PickAsync(Dialogs, from.Id, $"Alles aus „{from.Name}“ verschieben nach …") is not { } to) return;
-        await Contexts.MoveAllAsync(from.Id, to);
-        Snackbar.Add("Alles verschoben", Severity.Normal);
+        var moved = await Actions.ListInContextAsync(from.Id);
+        await Actions.MoveToContextAsync(moved, to);
+        Snackbar.Add("Alles verschoben", Severity.Normal, o =>
+        {
+            o.Action = "Rückgängig";
+            o.ActionColor = Color.Primary;
+            o.VisibleStateDuration = 5000;
+            o.OnClick = async _ => await Actions.MoveToContextAsync(moved, from.Id); // only what was moved, not what came later
+        });
     }
 
     private async Task DeleteAsync(Context c)
