@@ -96,7 +96,6 @@ import org.koin.compose.viewmodel.koinViewModel
 import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.rememberReorderableLazyGridState
 
-private const val PIN_ZONE = "pin-zone"
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -108,7 +107,6 @@ fun StickiesScreen(navigator: Navigator, routeEdit: EditRequest? = null) {
     val latest by rememberUpdatedState(stickies)
     // After a drop the local order stays until the database has the new one (no snap back).
     var settling by remember { mutableStateOf(false) }
-    LaunchedEffect(stickies) { settling = false }
     val contexts by vm.contextList.collectAsStateCompat()
     val snackbar = LocalSnackbar.current
     val scope = rememberCoroutineScope()
@@ -116,7 +114,10 @@ fun StickiesScreen(navigator: Navigator, routeEdit: EditRequest? = null) {
     // Local order while dragging; stored on drop.
     var items by remember { mutableStateOf(emptyList<Sticky>()) }
     var dragging by remember { mutableStateOf(false) }
-    LaunchedEffect(stickies, dragging) { if (!dragging) items = stickies.orEmpty() }
+    // Keyed only on the data: ending a drag must not put the old order back before the new one arrives.
+    LaunchedEffect(stickies) { if (!dragging) items = stickies.orEmpty(); settling = false }
+    // A drop that writes nothing visible (or fails) never emits: show the data again after a moment.
+    LaunchedEffect(settling) { if (settling) { delay(2_000); items = stickies.orEmpty(); settling = false } }
 
     // Opened from the board: local state, so the board keeps its scroll position.
     // Opened via route (widget, desktop window): closing goes back.
@@ -141,12 +142,6 @@ fun StickiesScreen(navigator: Navigator, routeEdit: EditRequest? = null) {
     val reorderState = rememberReorderableLazyGridState(gridState) { from, to ->
         val fromIdx = items.indexOfFirst { it.id == from.key }
         if (fromIdx < 0) return@rememberReorderableLazyGridState
-        if ((to.key as? String)?.startsWith(PIN_ZONE) == true) {
-            // Dropped on the empty "Angepinnt" zone: becomes the first pinned post-it.
-            val moved = items[fromIdx].copy(pinned = true)
-            items = items.toMutableList().apply { removeAt(fromIdx); add(0, moved) }
-            return@rememberReorderableLazyGridState
-        }
         val toIdx = items.indexOfFirst { it.id == to.key }
         if (toIdx < 0) return@rememberReorderableLazyGridState
         // Across the section boundary the post-it takes the section of its new neighbour (pins or unpins).
@@ -166,7 +161,11 @@ fun StickiesScreen(navigator: Navigator, routeEdit: EditRequest? = null) {
     }
 
     val list = stickies
-    if (list == null) return
+    if (list == null) {
+        // Opened from a widget or desktop window: the editor does not wait for the board.
+        if (routeEdit != null) key(routeEdit) { StickyEditorDialog(routeEdit.id, onClose = navigator::back) }
+        return
+    }
     // While dragging the local order, otherwise always the latest data (no stale first frame).
     val shown = if (dragging || settling) items else list
     val pinned = shown.filter { it.pinned }
@@ -176,8 +175,6 @@ fun StickiesScreen(navigator: Navigator, routeEdit: EditRequest? = null) {
         val now = latest ?: return
         items = now
         dragging = true
-        // The empty "Angepinnt" zone appears above the first card: keep it in view.
-        if (now.none { it.pinned } && gridState.firstVisibleItemIndex == 0) gridState.requestScrollToItem(0)
     }
 
     val board = @Composable {
@@ -189,8 +186,6 @@ fun StickiesScreen(navigator: Navigator, routeEdit: EditRequest? = null) {
                 maxWidth < 840.dp -> Triple(16.dp, 16.dp, 200.dp)
                 else -> Triple(24.dp, 16.dp, 220.dp)
             }
-            // Same count as GridCells.Adaptive.
-            val columns = ((maxWidth - gutter * 2 + gap) / (card + gap)).toInt().coerceAtLeast(1)
             LazyVerticalGrid(
                 columns = GridCells.Adaptive(card),
                 state = gridState,
@@ -199,20 +194,12 @@ fun StickiesScreen(navigator: Navigator, routeEdit: EditRequest? = null) {
                 verticalArrangement = Arrangement.spacedBy(gap),
                 modifier = Modifier.fillMaxSize(),
             ) {
-                val showHeaders = pinned.isNotEmpty() || dragging
+                // From the stored data, so starting or moving a drag never shifts the board under the pointer.
+                // Pinning without pins yet: pin button or menu; afterwards drags move across the sections.
+                val showHeaders = list.any { it.pinned }
                 if (showHeaders) item(key = "header-pinned", span = { GridItemSpan(maxLineSpan) }) { SectionLabel("Angepinnt", Modifier.padding(top = 4.dp)) }
-                // One target per column: the library moves to an item only when the dragged card covers its centre.
-                if (pinned.isEmpty() && dragging) items(columns, key = { "$PIN_ZONE-$it" }) { i ->
-                    ReorderableItem(reorderState, key = "$PIN_ZONE-$i") {
-                        Box(
-                            Modifier.fillMaxWidth().height(72.dp)
-                                .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(8.dp)),
-                            contentAlignment = Alignment.Center,
-                        ) { Icon(Icons.Outlined.PushPin, "Hier anpinnen", tint = MaterialTheme.colorScheme.onSurfaceVariant) }
-                    }
-                }
                 for ((label, section) in listOf("Angepinnt" to pinned, "Weitere" to others)) {
-                    if (label == "Weitere" && showHeaders && others.isNotEmpty()) item(key = "header-others", span = { GridItemSpan(maxLineSpan) }) {
+                    if (label == "Weitere" && showHeaders && list.any { !it.pinned }) item(key = "header-others", span = { GridItemSpan(maxLineSpan) }) {
                         SectionLabel("Weitere", Modifier.padding(top = 8.dp))
                     }
                     items(section, key = { it.id }) { sticky ->
