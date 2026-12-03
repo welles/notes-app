@@ -126,8 +126,9 @@ fun NotesShell(
 
     // Quick capture from outside (widget "+"): the default target's own editor if it has one.
     val captureFeature = remember { features.firstOrNull { it.key == shell.targets.default.key } }
-    LaunchedEffect(Unit) { captureRequests.collect { startNew(captureFeature) } }
-    LaunchedEffect(Unit) { navigationRequests.collect { if (it == NAV_BACK) nav.back() else if (it != nav.current) nav.navigate(it) } }
+    // An editor already open stays the only one (e.g. Strg+N while editing).
+    LaunchedEffect(Unit) { captureRequests.collect { if (creatingIn == null && !capturing) startNew(captureFeature) } }
+    LaunchedEffect(Unit) { navigationRequests.collect { if (it != nav.current) nav.navigate(it) } }
     LaunchedEffect(notice) {
         notice?.let {
             snackbar.showSnackbar("Kontext gelöscht · jetzt in ${contexts.firstOrNull { c -> c.isDefault }?.name ?: "Privat"}")

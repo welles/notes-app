@@ -33,8 +33,8 @@ class ShareActivity : Activity() {
             val result = runCatching {
                 contexts.ensureDefaultContext()
                 actions.capture(CaptureContent(subject, text))
-                val id = contexts.activeIdOrDefault()
-                contexts.contexts.first().firstOrNull { it.id == id }?.name
+                // Only for the message: a failed lookup must not turn a saved post-it into an error.
+                runCatching { val id = contexts.activeIdOrDefault(); contexts.contexts.first().firstOrNull { it.id == id }?.name }.getOrNull()
             }
             withContext(Dispatchers.Main) {
                 val message = result.fold({ name -> if (name != null) "Post-it in $name" else "Post-it angelegt" }, { "Konnte nicht gespeichert werden" })

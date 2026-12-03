@@ -72,9 +72,12 @@ class SingleStickyWidgetConfigActivity : ComponentActivity() {
                 var background by rememberSaveable { mutableStateOf<WidgetBackground?>(null) }
                 // Choose first, then "Fertig". Starts with the post-it shown so far (reconfiguring).
                 var chosen by rememberSaveable { mutableStateOf<String?>(null) }
+                // The post-it shown so far may be in another context (not in the list): keeping it is allowed.
+                var stored by remember { mutableStateOf<String?>(null) }
                 val scope = rememberCoroutineScope()
                 LaunchedEffect(Unit) {
-                    if (chosen == null) chosen = settings.get(WidgetConfig.key(appWidgetId))
+                    stored = settings.get(WidgetConfig.key(appWidgetId))
+                    if (chosen == null) chosen = stored
                     if (background == null) background = WidgetConfig.background(settings, appWidgetId)
                     stickies = repository.observe(contexts.activeIdOrDefault()).first()
                 }
@@ -116,7 +119,7 @@ class SingleStickyWidgetConfigActivity : ComponentActivity() {
                             }
                         }
                         Row(Modifier.fillMaxWidth().padding(16.dp), horizontalArrangement = Arrangement.End) {
-                            Button(onClick = { save() }, enabled = background != null && chosen != null && stickies?.any { it.id == chosen } != false) { Text("Fertig") }
+                            Button(onClick = { save() }, enabled = background != null && chosen != null && (chosen == stored || stickies?.any { it.id == chosen } != false)) { Text("Fertig") }
                         }
                     }
                 }

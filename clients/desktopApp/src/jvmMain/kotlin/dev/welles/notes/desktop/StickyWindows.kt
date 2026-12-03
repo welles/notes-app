@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PushPin
-import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.MoveToInbox
 import androidx.compose.material.icons.outlined.OpenInNew
 import androidx.compose.material.icons.outlined.Palette
@@ -282,7 +281,7 @@ private fun StickyWindowContent(
     Column(Modifier.fillMaxSize()) {
         // Drag bar (moves the window) + tools, visible on hover.
         Row(
-            Modifier.fillMaxWidth().height(30.dp).moveWindow(window).padding(horizontal = 4.dp),
+            Modifier.fillMaxWidth().height(36.dp).moveWindow(window).padding(horizontal = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Spacer(Modifier.weight(1f))
@@ -314,12 +313,6 @@ private fun StickyWindowContent(
                             text = { Text(if (s.pinned) "Lösen" else "Anpinnen") },
                             leadingIcon = { Icon(if (s.pinned) Icons.Filled.PushPin else Icons.Outlined.PushPin, null) },
                             onClick = { moreMenu = false; scope.launch { repository.setPinned(stickyId, !s.pinned) } },
-                        )
-                        DropdownMenuItem(
-                            text = { Text("Löschen") },
-                            leadingIcon = { Icon(Icons.Outlined.Delete, null) },
-                            // The window closes once the deletion arrives (onGone).
-                            onClick = { moreMenu = false; scope.launch { repository.delete(stickyId) } },
                         )
                     }
                 }
