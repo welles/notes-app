@@ -61,7 +61,8 @@ class StickyRepository(private val dao: StickyDao, private val store: LocalStore
 
     /** Drop after a drag: pin state and position in one write, so observers never see one without the other. */
     suspend fun place(id: String, after: String?, before: String?, pinned: Boolean?) {
-        val sticky = dao.get(id) ?: return
+        // Deleted meanwhile (e.g. by sync during the drag): a drop must not bring it back.
+        val sticky = dao.get(id)?.takeIf { it.deletedAt == null } ?: return
         val pin = pinned?.takeIf { it != sticky.pinned }?.let { mapOf("pinned" to JsonPrimitive(it)) }.orEmpty()
         val list = dao.listInContext(sticky.contextId).filter { it.id != id }
         val a = after?.let { x -> list.firstOrNull { it.id == x } }
