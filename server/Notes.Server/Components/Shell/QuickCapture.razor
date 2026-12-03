@@ -1,5 +1,6 @@
-@* Global quick capture: always reachable, "N" focuses it, Enter saves into the default capture target of the active context.
-   Enter is handled in JS (read + clear immediately) so fast typing never mixes two notes. *@
+@* Quick capture in the app bar (wide screens): "N" focuses it, Enter saves into the default capture target of the
+   active context, the expand icon opens the full editor with what was typed so far. Enter is handled in JS (read + clear
+   immediately) so fast typing never mixes two notes. Narrow screens use the "Neu" button instead. *@
 @implements IAsyncDisposable
 @inject EntityActions Actions
 @inject CaptureTargetRegistry Targets
@@ -10,7 +11,8 @@
 <div class="notes-capture">
     <MudTextField T="string" Placeholder="Schnell notieren …"
                   Variant="Variant.Outlined" Margin="Margin.Dense" InputId="notes-capture-input"
-                  Adornment="Adornment.End" AdornmentIcon="@Icons.Material.Filled.Add" OnAdornmentClick="SubmitFromButtonAsync" />
+                  Adornment="Adornment.End" AdornmentIcon="@Icons.Material.Filled.OpenInFull" AdornmentAriaLabel="Im Editor öffnen"
+                  OnAdornmentClick="ExpandAsync" />
 </div>
 
 @code {
@@ -27,7 +29,14 @@
         await JS.InvokeVoidAsync("notes.attachCapture", "notes-capture-input", _ref);
     }
 
-    private async Task SubmitFromButtonAsync() => await JS.InvokeVoidAsync("notes.submitCapture", "notes-capture-input");
+    /// <summary>Opens the full editor with the text typed so far.</summary>
+    [Parameter] public EventCallback<string> OnExpand { get; set; }
+
+    private async Task ExpandAsync()
+    {
+        var text = await JS.InvokeAsync<string>("notes.takeCapture", "notes-capture-input");
+        await OnExpand.InvokeAsync(text);
+    }
 
     [JSInvokable]
     public async Task CaptureAsync(string text)
@@ -35,7 +44,7 @@
         text = text.Trim();
         if (text.Length == 0) return;
         await Actions.CaptureAsync(new CaptureContent(null, text), Active.Id);
-        await InvokeAsync(() => Snackbar.Add($"{Targets.Default.DisplayName} angelegt", Severity.Success, o => o.VisibleStateDuration = 1500));
+        await InvokeAsync(() => Snackbar.Add($"{Targets.Default.DisplayName} angelegt", Severity.Normal, o => o.VisibleStateDuration = 1500));
     }
 
     public ValueTask DisposeAsync()

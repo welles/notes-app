@@ -1,21 +1,43 @@
-@* The dialog is the post-it itself: same paper, fold and shadow as on the board. *@
+@* The editor is the post-it itself, floating over the board. Like on Android and the desktop it saves on its own:
+   600 ms after typing stops and whenever it closes (✓, Esc, click next to it). "Änderungen verwerfen" restores the
+   state it was opened with. *@
+@implements IAsyncDisposable
+@inject StickyService Stickies
+@inject EntityActions Actions
+@inject IDialogService Dialogs
+@inject ISnackbar Snackbar
+@inject IJSRuntime JS
+
 <MudDialog Class="notes-sticky-dialog" ContentClass="pa-0">
     <DialogContent>
         <div class="notes-sticky notes-sticky-large" style="--note:@NoteColors.Background(_color)">
             <div class="notes-sticky-card notes-sticky-editor" style="color:@NoteColors.NoteText">
-                <MudTextField @bind-Value="_text" Placeholder="Notiz …" Variant="Variant.Text" Underline="false"
-                              Lines="8" Sizing="InputSizing.Auto" MaxLines="24" Immediate="true" AutoFocus="true" Class="notes-sticky-text" />
-                <div class="d-flex align-center flex-wrap gap-1 mt-3 notes-sticky-editor-tools">
-                    @foreach (var c in StickyColors.All)
+                <div class="notes-editor">
+                    <div class="notes-editor-highlight md-source" aria-hidden="true"></div>
+                    <textarea id="@_inputId" class="notes-editor-input" placeholder="Notiz …" aria-label="Notiz" spellcheck="true"
+                              @oninput="OnInput">@_initialText</textarea>
+                </div>
+                <div class="notes-sticky-editor-tools">
+                    <MudMenu Icon="@Icons.Material.Outlined.Palette" AriaLabel="Farbe" title="Farbe" Dense="true" Class="notes-tool"
+                             AnchorOrigin="Origin.TopLeft" TransformOrigin="Origin.BottomLeft">
+                        <div class="pa-2"><ColorRow Value="@_color" ValueChanged="SetColorAsync" /></div>
+                    </MudMenu>
+                    <MudIconButton Icon="@(_pinned ? Icons.Material.Filled.PushPin : Icons.Material.Outlined.PushPin)" Class="notes-tool"
+                                   aria-label="@(_pinned ? "Lösen" : "Anpinnen")" title="@(_pinned ? "Lösen" : "Anpinnen")" OnClick="TogglePinAsync" />
+                    @if (_id is not null)
                     {
-                        <button type="button" title="@NoteColors.Label(c)" class="notes-swatch @(c == _color ? "selected" : "")"
-                                style="background:@NoteColors.Background(c)" @onclick="() => _color = c"></button>
+                        <MudIconButton Icon="@Icons.Material.Outlined.Delete" Class="notes-tool" aria-label="Löschen" title="Löschen" OnClick="DeleteAsync" />
                     }
-                    <MudToggleIconButton @bind-Toggled="_pinned" Icon="@Icons.Material.Outlined.PushPin" ToggledIcon="@Icons.Material.Filled.PushPin"
-                                         Size="Size.Small" Style="@($"color:{NoteColors.NoteText}")" title="Anpinnen" />
+                    <MudMenu Icon="@Icons.Material.Filled.MoreVert" AriaLabel="Mehr" title="Mehr" Dense="true" Class="notes-tool"
+                             AnchorOrigin="Origin.TopLeft" TransformOrigin="Origin.BottomLeft">
+                        @if (_id is not null)
+                        {
+                            <MudMenuItem Icon="@Icons.Material.Outlined.DriveFileMove" OnClick="MoveAsync">In Kontext verschieben …</MudMenuItem>
+                        }
+                        <MudMenuItem Icon="@Icons.Material.Outlined.Undo" OnClick="DiscardAsync">Änderungen verwerfen</MudMenuItem>
+                    </MudMenu>
                     <MudSpacer />
-                    <MudButton OnClick="() => Dialog.Cancel()" Size="Size.Small" Style="@($"color:{NoteColors.NoteText}")">Abbrechen</MudButton>
-                    <MudButton OnClick="Save" Size="Size.Small" Variant="Variant.Filled" Color="Color.Dark">Speichern</MudButton>
+                    <MudIconButton Icon="@Icons.Material.Filled.Check" Class="notes-tool" aria-label="Fertig" title="Fertig (Strg+Enter)" OnClick="() => Dialog.Close()" />
                 </div>
             </div>
         </div>
@@ -23,31 +45,211 @@
 </MudDialog>
 
 @code {
-    public sealed record Result(string Text, string Color, bool Pinned);
+    private sealed record State(string Text, string Color, bool Pinned);
 
     [CascadingParameter] public required IMudDialogInstance Dialog { get; set; }
+
+    /// <summary>The post-it to edit; null creates a new one in <see cref="ContextId"/> once there is text.</summary>
     [Parameter] public Sticky? Sticky { get; set; }
 
+    [Parameter] public Guid ContextId { get; set; }
+
+    /// <summary>Text to start a new post-it with (from quick capture).</summary>
+    [Parameter] public string InitialText { get; set; } = "";
+
+    private readonly string _inputId = "notes-editor-" + Guid.NewGuid().ToString("N");
+    private readonly SemaphoreSlim _saving = new(1, 1);
+    private CancellationTokenSource? _debounce;
+
+    // The textarea's content is only ever set once: re-rendering it from the server would lose keystrokes typed meanwhile.
+    private string _initialText = "";
     private string _text = "";
     private string _color = StickyColors.Default;
     private bool _pinned;
 
+    private Guid? _id;
+    private long _version;
+    private State? _original;   // as opened (null for a new post-it)
+    private State? _saved;      // last state written
+    private bool _finished;     // deleted or discarded: nothing more to save
+    private bool _disposed;
+
+    private State Current => new(_text, _color, _pinned);
+
     protected override void OnInitialized()
     {
-        if (Sticky is null) return;
-        _text = StickyText.Of(Sticky);
-        _color = Sticky.Color;
-        _pinned = Sticky.Pinned;
+        if (Sticky is { } s)
+        {
+            _id = s.Id;
+            _version = s.Version;
+            _original = _saved = new State(StickyText.Of(s), s.Color, s.Pinned);
+            (_text, _color, _pinned) = (_original.Text, _original.Color, _original.Pinned);
+        }
+        else _text = InitialText;
+        _initialText = _text;
     }
 
-    private void Save() => Dialog.Close(DialogResult.Ok(new Result(_text ?? "", _color, _pinned)));
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender) await JS.InvokeVoidAsync("notes.attachEditor", _inputId);
+    }
 
-    public static async Task<Result?> ShowAsync(IDialogService dialogs, Sticky? sticky)
+    private void OnInput(ChangeEventArgs e)
+    {
+        _text = e.Value as string ?? "";
+        _debounce?.Cancel();
+        _debounce = new CancellationTokenSource();
+        var token = _debounce.Token;
+        _ = Task.Delay(600, token).ContinueWith(_ => InvokeAsync(SaveAsync), token, TaskContinuationOptions.OnlyOnRanToCompletion, TaskScheduler.Default);
+    }
+
+    private async Task SetColorAsync(string color)
+    {
+        _color = color;
+        await SaveAsync();
+    }
+
+    private async Task TogglePinAsync()
+    {
+        _pinned = !_pinned;
+        await SaveAsync();
+    }
+
+    private async Task SaveAsync()
+    {
+        await _saving.WaitAsync();
+        try
+        {
+            if (_finished) return;
+            var state = Current;
+            if (_id is null)
+            {
+                if (string.IsNullOrWhiteSpace(state.Text)) return;
+                var id = await Stickies.CreateAsync(ContextId, state.Text, state.Color);
+                var created = await Stickies.GetAsync(id);
+                if (state.Pinned && created is not null)
+                    await Stickies.UpdateAsync(id, created.Version, new StickyPatch(Pinned: true));
+                _id = id;
+                await RefreshVersionAsync();
+                _saved = state;
+                if (!_disposed) await InvokeAsync(StateHasChanged); // shows "Löschen" and "Verschieben"
+                return;
+            }
+            if (state == _saved || await Stickies.GetAsync(_id.Value) is not { } current) return;
+            var patch = (state.Text != _saved?.Text ? StickyPatch.Text(current, state.Text) : new StickyPatch()) with
+            {
+                Color = state.Color != _saved?.Color ? state.Color : null,
+                Pinned = state.Pinned != _saved?.Pinned ? state.Pinned : null,
+            };
+            if (patch != new StickyPatch())
+            {
+                var result = await Stickies.UpdateAsync(_id.Value, _version, patch);
+                if (result.Status == PushStatus.Conflict)
+                    Snackbar.Add(result.ConflictCopy is null ? "Woanders geändert" : "Woanders geändert · Konfliktkopie angelegt", Severity.Warning);
+            }
+            _saved = state;
+            await RefreshVersionAsync();
+        }
+        finally
+        {
+            _saving.Release();
+        }
+    }
+
+    private async Task RefreshVersionAsync()
+    {
+        if (_id is { } id && await Stickies.GetAsync(id) is { } s) _version = s.Version;
+    }
+
+    private async Task DeleteAsync()
+    {
+        _debounce?.Cancel();
+        await SaveAsync();
+        await _saving.WaitAsync();
+        try
+        {
+            if (_id is not { } id) return;
+            var result = await Stickies.DeleteAsync(id, _version);
+            if (result.Status != PushStatus.Accepted)
+            {
+                Snackbar.Add("Woanders geändert · nicht gelöscht", Severity.Warning);
+                return;
+            }
+            _finished = true;
+            Snackbar.Add("Post-it gelöscht", Severity.Normal, o =>
+            {
+                o.Action = "Rückgängig";
+                o.ActionColor = Color.Primary;
+                o.VisibleStateDuration = 5000;
+                o.OnClick = async _ => await Stickies.RestoreAsync(id);
+            });
+        }
+        finally
+        {
+            _saving.Release();
+        }
+        Dialog.Close();
+    }
+
+    private async Task MoveAsync()
+    {
+        if (_id is not { } id) return;
+        if (await MoveToContextDialog.PickAsync(Dialogs, ContextId) is not { } target) return;
+        await SaveAsync();
+        await Actions.MoveToContextAsync(new EntityRef(Sticky.TypeName, id), target);
+        Snackbar.Add("Post-it verschoben", Severity.Normal);
+        Dialog.Close();
+    }
+
+    private async Task DiscardAsync()
+    {
+        _debounce?.Cancel();
+        await _saving.WaitAsync();
+        try
+        {
+            _finished = true;
+            if (_id is { } id && await Stickies.GetAsync(id) is { } current)
+            {
+                if (_original is null) await Stickies.DeleteAsync(id, current.Version);
+                else if (_saved != _original)
+                    await Stickies.UpdateAsync(id, current.Version, StickyPatch.Text(current, _original.Text) with
+                    {
+                        Color = _original.Color != current.Color ? _original.Color : null,
+                        Pinned = _original.Pinned != current.Pinned ? _original.Pinned : null,
+                    });
+            }
+        }
+        finally
+        {
+            _saving.Release();
+        }
+        Dialog.Close();
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        // Closing in any way saves (✓, Esc, click next to the post-it, navigating away).
+        _disposed = true;
+        _debounce?.Cancel();
+        await SaveAsync();
+    }
+
+    private static DialogOptions Options => new()
+    {
+        MaxWidth = MaxWidth.Small, FullWidth = true, CloseOnEscapeKey = true, BackdropClick = true, NoHeader = true,
+    };
+
+    public static async Task OpenAsync(IDialogService dialogs, Sticky sticky)
     {
         var reference = await dialogs.ShowAsync<StickyEditDialog>(null,
-            new DialogParameters<StickyEditDialog> { { x => x.Sticky, sticky } },
-            new DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true, CloseOnEscapeKey = true, NoHeader = true });
-        var result = await reference.Result;
-        return result is { Canceled: false, Data: Result r } ? r : null;
+            new DialogParameters<StickyEditDialog> { { x => x.Sticky, sticky }, { x => x.ContextId, sticky.ContextId } }, Options);
+        await reference.Result;
+    }
+
+    public static async Task OpenNewAsync(IDialogService dialogs, Guid contextId, string text)
+    {
+        var reference = await dialogs.ShowAsync<StickyEditDialog>(null,
+            new DialogParameters<StickyEditDialog> { { x => x.ContextId, contextId }, { x => x.InitialText, text } }, Options);
+        await reference.Result;
     }
 }

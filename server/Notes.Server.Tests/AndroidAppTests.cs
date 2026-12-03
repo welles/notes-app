@@ -44,12 +44,12 @@ public sealed class AndroidAppTests : IDisposable
         await File.WriteAllTextAsync(Path.Combine(_folder, "version.json"), """{"versionCode": 42, "versionName": "a1b2c3d"}""");
         await using var factory = new NotesWebFactory(androidAppPath: _folder);
 
-        var response = await factory.CreateClient().GetAsync("/");
+        var response = await factory.CreateClient().GetAsync("/settings");
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         var html = await response.Content.ReadAsStringAsync();
         Assert.Contains("href=\"/api/app/android/notes.apk\"", html);
         Assert.Contains("download=\"notes.apk\"", html);
-        Assert.Contains("Android-App (a1b2c3d)", html);
+        Assert.Contains("a1b2c3d", html);
     }
 
     [Fact]

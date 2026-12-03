@@ -30,6 +30,52 @@ public sealed class ContextTests
     }
 
     [Fact]
+    public async Task New_contexts_get_the_least_used_accent_colour()
+    {
+        await using var app = await CreateProductionAsync();
+
+        var work = await app.Contexts.CreateAsync("Arbeit");
+        var club = await app.Contexts.CreateAsync("Verein");
+        var given = await app.Contexts.CreateAsync("Eigen", "pink");
+
+        Assert.Equal("blue", (await app.Contexts.GetAsync(work))!.Color);
+        Assert.Equal("green", (await app.Contexts.GetAsync(club))!.Color);
+        Assert.Equal("pink", (await app.Contexts.GetAsync(given))!.Color);
+        Assert.Equal("blue", ContextService.NextColor(["green", "orange", "purple", "pink", "yellow"]));
+        Assert.Equal("green", ContextService.NextColor(["blue", "blue", "orange", "purple", "pink", "yellow", "green", "orange"]));
+    }
+
+    [Fact]
+    public async Task Missing_colours_are_assigned_as_synced_changes()
+    {
+        await using var app = await CreateProductionAsync();
+        var work = await app.Contexts.CreateAsync("Arbeit"); // blue
+        var before = (await app.Contexts.GetAsync(Context.DefaultId))!;
+        Assert.Null(before.Color);
+
+        await app.Contexts.AssignMissingColorsAsync();
+        await app.Contexts.AssignMissingColorsAsync(); // idempotent
+
+        var privat = (await app.Contexts.GetAsync(Context.DefaultId))!;
+        Assert.Equal("green", privat.Color);
+        Assert.True(privat.Version > before.Version);
+        Assert.Equal("blue", (await app.Contexts.GetAsync(work))!.Color);
+    }
+
+    [Fact]
+    public async Task Deleted_context_can_be_restored()
+    {
+        await using var app = await CreateProductionAsync();
+        var work = await app.Contexts.CreateAsync("Arbeit");
+
+        Assert.True(await app.Contexts.TryDeleteAsync(work));
+        Assert.Null(await app.Contexts.GetAsync(work));
+        await app.Contexts.RestoreAsync(work);
+
+        Assert.Equal("Arbeit", (await app.Contexts.GetAsync(work))!.Name);
+    }
+
+    [Fact]
     public async Task Listing_filters_by_context_across_types()
     {
         await using var app = await CreateAsync();

@@ -27,6 +27,8 @@ public sealed class NotesWebFactory(bool cloudflareAccess = false, string? andro
         builder.UseSetting("CloudflareAccess:TeamDomain", TeamDomain);
         builder.UseSetting("CloudflareAccess:Audience", Audience);
         builder.UseSetting("Notes:MinClientVersion:android", "120");
+        // Tests start from the seeded state (colourless "Privat"); ContextTests cover the colour assignment.
+        builder.UseSetting("Notes:AssignContextColors", "false");
         // An empty folder unless a test brings an app: the build output has none either way.
         builder.UseSetting("Notes:AndroidAppPath", androidAppPath ?? Path.Combine(Path.GetTempPath(), "notes-test-no-android"));
         builder.UseSetting("Notes:DataProtectionKeysPath", Path.Combine(Path.GetTempPath(), "notes-test-keys"));

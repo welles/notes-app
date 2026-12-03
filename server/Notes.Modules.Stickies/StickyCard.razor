@@ -1,19 +1,20 @@
+@* A post-it on the board. The whole card opens it (click, Enter); Entf deletes. Pin and ⋮ show on hover with a
+   mouse and stay visible on touch screens. *@
 <div class="notes-sticky" style="--note:@NoteColors.Background(Sticky.Color)">
-    <div class="notes-sticky-card" style="color:@NoteColors.NoteText" @onclick="OnOpen">
+    <div class="notes-sticky-card" style="color:@NoteColors.NoteText" role="button" tabindex="0" aria-label="@Label"
+         @onclick="OnOpen" @onkeydown="OnKeyDownAsync">
         <div class="notes-sticky-card-content md">@((MarkupString)Markdown.ToHtml(StickyText.Of(Sticky)))</div>
-        <div class="notes-sticky-card-actions" @onclick:stopPropagation="true">
-            <MudIconButton Size="Size.Small" Icon="@(Sticky.Pinned ? Icons.Material.Filled.PushPin : Icons.Material.Outlined.PushPin)"
-                           Style="@($"color:{NoteColors.NoteText}")" title="@(Sticky.Pinned ? "Lösen" : "Anpinnen")" OnClick="OnTogglePin" />
-            <MudMenu Icon="@Icons.Material.Outlined.Palette" Size="Size.Small" Dense="true" title="Farbe" Style="@($"color:{NoteColors.NoteText}")">
-                <div class="d-flex flex-wrap gap-1 pa-2" style="max-width:150px">
-                    @foreach (var c in StickyColors.All)
-                    {
-                        <button type="button" title="@NoteColors.Label(c)" class="notes-swatch @(c == Sticky.Color ? "selected" : "")"
-                                style="background:@NoteColors.Background(c)" @onclick="() => OnColor.InvokeAsync(c)"></button>
-                    }
-                </div>
-            </MudMenu>
-            <MudMenu Icon="@Icons.Material.Filled.MoreVert" Size="Size.Small" Dense="true" Style="@($"color:{NoteColors.NoteText}")">
+        @if (Sticky.Pinned)
+        {
+            <svg class="notes-sticky-pin" viewBox="0 0 24 24" aria-hidden="true">@((MarkupString)Icons.Material.Filled.PushPin)</svg>
+        }
+        <div class="notes-sticky-card-actions" @onclick:stopPropagation="true" @onkeydown:stopPropagation="true">
+            <MudIconButton Icon="@(Sticky.Pinned ? Icons.Material.Filled.PushPin : Icons.Material.Outlined.PushPin)" Class="notes-tool"
+                           aria-label="@(Sticky.Pinned ? "Lösen" : "Anpinnen")" title="@(Sticky.Pinned ? "Lösen" : "Anpinnen")" OnClick="OnTogglePin" />
+            <MudMenu Icon="@Icons.Material.Filled.MoreVert" AriaLabel="Mehr" title="Mehr" Dense="true" Class="notes-tool">
+                <div class="px-3 pt-2 pb-1"><ColorRow Value="@Sticky.Color" ValueChanged="OnColor" /></div>
+                <MudDivider Class="my-1" />
+                <MudMenuItem Icon="@(Sticky.Pinned ? Icons.Material.Filled.PushPin : Icons.Material.Outlined.PushPin)" OnClick="OnTogglePin">@(Sticky.Pinned ? "Lösen" : "Anpinnen")</MudMenuItem>
                 <MudMenuItem Icon="@Icons.Material.Outlined.DriveFileMove" OnClick="OnMove">In Kontext verschieben …</MudMenuItem>
                 @foreach (var target in ConvertTargets)
                 {
@@ -34,4 +35,20 @@
     [Parameter] public EventCallback OnMove { get; set; }
     [Parameter] public EventCallback<ICaptureTarget> OnConvert { get; set; }
     [Parameter] public EventCallback OnDelete { get; set; }
+
+    /// <summary>First line of the text, for screen readers.</summary>
+    private string Label
+    {
+        get
+        {
+            var line = StickyText.Of(Sticky).Split('\n').Select(l => l.Trim().TrimStart('#', '-', '*', ' ')).FirstOrDefault(l => l.Length > 0) ?? "";
+            return line.Length == 0 ? "Leeres Post-it" : line.Length > 80 ? line[..80] + "…" : line;
+        }
+    }
+
+    private async Task OnKeyDownAsync(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter") await OnOpen.InvokeAsync();
+        else if (e.Key == "Delete") await OnDelete.InvokeAsync();
+    }
 }

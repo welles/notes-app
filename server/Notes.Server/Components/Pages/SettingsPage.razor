@@ -1,0 +1,52 @@
+@page "/settings"
+@inject ContextService Contexts
+@inject Notes.Server.Api.AndroidAppRelease AndroidApp
+
+<PageTitle>Einstellungen · Notes</PageTitle>
+<h1 class="visually-hidden" tabindex="-1">Einstellungen</h1>
+
+<div class="notes-narrow">
+    <nav class="notes-list" aria-label="Einstellungen">
+        <a class="notes-row" href="/contexts">
+            <MudIcon Icon="@Icons.Material.Outlined.Layers" />
+            <span class="notes-row-text"><span>Kontexte</span><small>@_contextCount</small></span>
+            <MudIcon Icon="@Icons.Material.Filled.ChevronRight" Class="notes-row-end" />
+        </a>
+    </nav>
+
+    <MudText Typo="Typo.overline" HtmlTag="h2" Class="notes-section">App</MudText>
+    <div class="notes-list">
+        <a class="notes-row" href="@(AppVersion.Commit is { } sha ? $"https://github.com/welles/notes-app/commit/{sha}" : null)" target="_blank" rel="noopener">
+            <MudIcon Icon="@Icons.Material.Outlined.Info" />
+            <span class="notes-row-text"><span>Version</span><small>@AppVersion.Display</small></span>
+            <MudIcon Icon="@Icons.Material.Filled.OpenInNew" Class="notes-row-end" />
+        </a>
+        @if (AndroidApp.Get() is { } app)
+        {
+            <a class="notes-row" href="@($"/api/app/android/{Notes.Server.Api.AndroidAppRelease.ApkName}")" download="@Notes.Server.Api.AndroidAppRelease.ApkName">
+                <MudIcon Icon="@Icons.Material.Outlined.Android" />
+                <span class="notes-row-text"><span>Android-App</span><small>@app.VersionName</small></span>
+                <MudIcon Icon="@Icons.Material.Outlined.FileDownload" Class="notes-row-end" />
+            </a>
+        }
+    </div>
+
+    <MudText Typo="Typo.overline" HtmlTag="h2" Class="notes-section">Daten</MudText>
+    <div class="notes-list">
+        <a class="notes-row" href="/api/export" download>
+            <MudIcon Icon="@Icons.Material.Outlined.Archive" />
+            <span class="notes-row-text"><span>Export</span><small>JSON</small></span>
+            <MudIcon Icon="@Icons.Material.Outlined.FileDownload" Class="notes-row-end" />
+        </a>
+    </div>
+</div>
+
+@code {
+    private string _contextCount = "";
+
+    protected override async Task OnInitializedAsync()
+    {
+        var count = (await Contexts.ListAsync()).Count;
+        _contextCount = count == 1 ? "1 Kontext" : $"{count} Kontexte";
+    }
+}

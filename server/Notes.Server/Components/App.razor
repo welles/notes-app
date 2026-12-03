@@ -13,6 +13,13 @@
 </head>
 <body>
     <Routes @rendermode="InteractiveServer" InitialContextId="@_contextId" />
+    @* Replaces Blazor's default reconnect overlay; blazor.web.js sets the components-reconnect-* classes. *@
+    <div id="components-reconnect-modal" class="notes-reconnect" role="status" aria-live="polite">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19.35 10.04A7.49 7.49 0 0 0 12 4c-1.48 0-2.85.43-4.01 1.17l1.46 1.46A5.5 5.5 0 0 1 17.5 11.5v.5H19a3 3 0 0 1 1.13 5.78l1.45 1.45A5 5 0 0 0 19.35 10.04zM3 5.27l2.75 2.74C2.56 8.15 0 10.77 0 14c0 3.31 2.69 6 6 6h11.73l2 2L21 20.73 4.27 4 3 5.27zM7.73 10l8 8H6c-2.21 0-4-1.79-4-4s1.79-4 4-4h1.73z" /></svg>
+        <span class="notes-reconnect-retrying">Verbinde neu …</span>
+        <span class="notes-reconnect-failed">Getrennt</span>
+        <button type="button" class="notes-reconnect-failed" onclick="location.reload()">Neu laden</button>
+    </div>
     <script src="@Assets["_framework/blazor.web.js"]"></script>
     <script src="@Assets["_content/MudBlazor/MudBlazor.min.js"]"></script>
     <script src="@Assets["app.js"]"></script>

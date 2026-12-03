@@ -1,0 +1,23 @@
+@* The one colour picker: a row of circles, the chosen one with a check mark. Used for post-its and context accents. *@
+<div class="notes-color-row" role="radiogroup" aria-label="Farbe">
+    @foreach (var c in NoteColors.Names)
+    {
+        var selected = c == Value;
+        <button type="button" role="radio" aria-checked="@(selected ? "true" : "false")" aria-label="@NoteColors.Label(c)" title="@NoteColors.Label(c)"
+                class="notes-swatch @(selected ? "selected" : "")" style="background:@(Accent ? NoteColors.Accent(c) : NoteColors.Background(c))"
+                @onclick="() => ValueChanged.InvokeAsync(c)">
+            @if (selected)
+            {
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 16.2 4.8 12l-1.4 1.4L9 19 21 7l-1.4-1.4z" /></svg>
+            }
+        </button>
+    }
+</div>
+
+@code {
+    [Parameter] public string? Value { get; set; }
+    [Parameter] public EventCallback<string> ValueChanged { get; set; }
+
+    /// <summary>Show the strong accent colours (contexts) instead of the paper colours (post-its).</summary>
+    [Parameter] public bool Accent { get; set; }
+}

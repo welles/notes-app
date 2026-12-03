@@ -1,38 +1,93 @@
-html, body { font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", sans-serif; }
+/* "Rahmen und Papier" (docs/ui.md): neutral frame, colour only on the paper and the active context's accent.
+   Spacing scale 4 · 8 · 12 · 16 · 24 · 32. Width classes: compact < 600, medium 600–839, wide ≥ 840. */
+:root { --notes-gutter: 24px; --notes-gap: 16px; --notes-card: 220px; --notes-hit: 32px; }
+@media (max-width: 839.98px) { :root { --notes-gutter: 16px; --notes-gap: 16px; --notes-card: 200px; } }
+@media (max-width: 599.98px) { :root { --notes-gutter: 12px; --notes-gap: 12px; --notes-card: 150px; } }
+@media (hover: none) { :root { --notes-hit: 44px; } }
 
-.notes-appbar .mud-toolbar { gap: 12px; }
-.notes-logo { white-space: nowrap; }
-.notes-capture { flex: 1 1 auto; max-width: 640px; margin-left: auto; }
+body { background: var(--mud-palette-background); }
+.visually-hidden { position: absolute !important; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+/* ---- App bar --------------------------------------------------------------------------------------------------- */
+.notes-appbar { border-bottom: 3px solid var(--notes-accent); }
+.notes-appbar .mud-toolbar { gap: 8px; padding-left: var(--notes-gutter); padding-right: var(--notes-gutter); }
+.notes-appbar-title { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.notes-capture { flex: 1 1 auto; max-width: 560px; margin: 0 auto; }
 .notes-capture .mud-input-control { margin: 0; }
-.notes-context-button { text-transform: none !important; }
-.notes-context-name { max-width: 14ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.notes-dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; flex: none; }
+@media (max-width: 599.98px) { .notes-capture { display: none; } }
 
-/* Subtle hint of the active context's accent colour, so I never capture in the wrong context by accident. */
-.notes-accent { border-top: 3px solid var(--notes-accent); }
+/* Context chip */
+.notes-chip {
+  display: inline-flex; align-items: center; gap: 8px; height: 40px; padding: 0 8px 0 12px; max-width: 220px;
+  border: 1px solid var(--mud-palette-lines-default); border-radius: 20px; background: transparent; color: inherit;
+  font: inherit; font-weight: 500; cursor: pointer;
+}
+.notes-chip:hover { background: var(--mud-palette-action-default-hover); }
+.notes-chip:focus-visible { outline: 2px solid var(--mud-palette-primary); outline-offset: 2px; }
+.notes-chip-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.notes-chip svg { width: 20px; height: 20px; fill: currentColor; flex: none; opacity: .7; }
+.notes-dot { display: inline-block; width: 12px; height: 12px; border-radius: 50%; flex: none; }
+.notes-menu-context { min-width: 180px; }
 
-.notes-board { display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-start; min-height: 48px; }
-.notes-board-empty { min-height: 24px; border: 1px dashed var(--mud-palette-lines-default); border-radius: 8px; }
-.notes-board > div { width: 240px; }
+/* ---- Page ------------------------------------------------------------------------------------------------------ */
+.notes-page { padding: var(--notes-gutter); padding-bottom: 96px; }
+.notes-narrow { max-width: 640px; margin: 0 auto; }
+.notes-section { display: block; color: var(--mud-palette-text-secondary); margin: 24px 0 8px; }
+.notes-section:first-child { margin-top: 0; }
+.notes-empty { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 48px 16px; color: var(--mud-palette-text-secondary); text-align: center; }
+.notes-empty .mud-icon-root { font-size: 48px; }
+
+/* "Neu" on narrow screens (wide screens use quick capture in the app bar). */
+.notes-fab { position: fixed !important; right: 16px; bottom: 16px; z-index: 10; }
+@media (min-width: 600px) { .notes-fab { display: none !important; } }
+
+/* Snackbar above the FAB, never covering the app bar. */
+.mud-snackbar-location-bottom-center { bottom: 88px !important; }
+@media (min-width: 600px) { .mud-snackbar-location-bottom-center { bottom: 24px !important; } }
+
+/* Reconnect status (replaces Blazor's default overlay). */
+.notes-reconnect {
+  display: none; position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); z-index: 2000;
+  align-items: center; gap: 12px; padding: 8px 16px; border-radius: 8px;
+  background: var(--mud-palette-surface, #24252d); color: var(--mud-palette-text-primary, #e6e6ec);
+  box-shadow: 0 4px 16px rgba(0,0,0,.25); font: 500 .875rem system-ui, sans-serif;
+}
+.notes-reconnect svg { width: 20px; height: 20px; fill: currentColor; }
+.notes-reconnect button { font: inherit; color: var(--mud-palette-primary, #8c96ff); background: none; border: 0; padding: 8px; cursor: pointer; }
+.notes-reconnect.components-reconnect-show, .notes-reconnect.components-reconnect-retrying,
+.notes-reconnect.components-reconnect-failed, .notes-reconnect.components-reconnect-rejected { display: flex; }
+.notes-reconnect .notes-reconnect-failed { display: none; }
+.notes-reconnect.components-reconnect-failed .notes-reconnect-failed, .notes-reconnect.components-reconnect-rejected .notes-reconnect-failed { display: inline; }
+.notes-reconnect.components-reconnect-failed .notes-reconnect-retrying, .notes-reconnect.components-reconnect-rejected .notes-reconnect-retrying { display: none; }
+
+/* ---- Board ----------------------------------------------------------------------------------------------------- */
+.notes-board { display: grid; grid-template-columns: repeat(auto-fill, minmax(var(--notes-card), 1fr)); gap: var(--notes-gap); align-items: start; }
+/* The pinned zone is only a target while dragging, and only then visible when empty. */
+.notes-board-empty { display: block; min-height: 0; }
+.notes-board-empty.notes-can-drop {
+  min-height: 72px; border: 1px dashed var(--mud-palette-lines-default); border-radius: 8px;
+  background: no-repeat center / 24px url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='%23888'%3E%3Cpath d='M16 9V4h1c.55 0 1-.45 1-1s-.45-1-1-1H7c-.55 0-1 .45-1 1s.45 1 1 1h1v5c0 1.66-1.34 3-3 3v2h5.97v7l1 1 1-1v-7H19v-2c-1.66 0-3-1.34-3-3z'/%3E%3C/svg%3E");
+}
 
 /* Post-it: square paper with a hint of adhesive strip at the top, a folded lower right corner and a soft,
-   lifted shadow (drop-shadow follows the folded outline). Used on the board and as the edit dialog. */
+   lifted shadow (drop-shadow follows the folded outline). Used on the board and as the editor. */
 .notes-sticky {
   --fold: 20px;
-  position: relative; width: 240px;
+  position: relative; min-width: 0;
   filter: drop-shadow(0 1px 1px rgba(0,0,0,.16)) drop-shadow(0 3px 6px rgba(0,0,0,.10));
   transition: filter .18s ease, transform .18s ease;
 }
-.notes-sticky:hover { filter: drop-shadow(0 2px 2px rgba(0,0,0,.18)) drop-shadow(0 10px 18px rgba(0,0,0,.16)); transform: translateY(-1px); }
+@media (hover: hover) { .notes-sticky:hover { filter: drop-shadow(0 2px 2px rgba(0,0,0,.18)) drop-shadow(0 10px 18px rgba(0,0,0,.16)); transform: translateY(-1px); } }
 .notes-sticky-card {
-  position: relative; box-sizing: border-box; min-height: 120px; max-height: 360px; overflow: hidden;
-  padding: 14px 14px 36px; border-radius: 2px; cursor: pointer;
+  position: relative; box-sizing: border-box; min-height: 120px;
+  padding: 14px 14px calc(var(--notes-hit) + 6px); border-radius: 2px; cursor: pointer;
   background:
     linear-gradient(to bottom, rgba(0,0,0,.045), rgba(0,0,0,0) 18px),
     linear-gradient(170deg, rgba(255,255,255,.35), rgba(255,255,255,0) 45%, rgba(0,0,0,.035)),
     var(--note);
   clip-path: polygon(0 0, 100% 0, 100% calc(100% - var(--fold)), calc(100% - var(--fold)) 100%, 0 100%);
 }
+.notes-sticky-card:focus-visible { outline: none; box-shadow: inset 0 0 0 2px #202124; }
 /* The flap folded over the corner. */
 .notes-sticky-card::after {
   content: ""; position: absolute; right: 0; bottom: 0; width: var(--fold); height: var(--fold); pointer-events: none;
@@ -40,19 +95,30 @@ html, body { font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sa
   clip-path: polygon(0 0, 100% 0, 0 100%);
   box-shadow: inset 1px 1px 0 rgba(255,255,255,.3);
 }
-.notes-sticky-card-content { overflow-wrap: anywhere; font-size: .95rem; line-height: 1.4; }
+/* At most 12 lines; longer notes fade out instead of being cut mid-line. */
+.notes-sticky-card-content {
+  overflow-wrap: anywhere; font-size: .9375rem; line-height: 1.4667; max-height: calc(12 * 1.4667em); overflow: hidden;
+  -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 2em), transparent); mask-image: linear-gradient(to bottom, #000 calc(100% - 2em), transparent);
+  -webkit-mask-size: 100% calc(12 * 1.4667em); mask-size: 100% calc(12 * 1.4667em); -webkit-mask-repeat: no-repeat; mask-repeat: no-repeat;
+}
+.notes-sticky-pin { position: absolute; top: 6px; right: 6px; width: 16px; height: 16px; fill: #202124; opacity: .55; }
 .notes-sticky-card-actions {
   position: absolute; left: 4px; right: calc(var(--fold) + 2px); bottom: 2px; display: flex; justify-content: flex-end;
   opacity: 0; transition: opacity .15s ease;
 }
 .notes-sticky:hover .notes-sticky-card-actions, .notes-sticky-card:focus-within .notes-sticky-card-actions { opacity: 1; }
-@media (hover: none) { .notes-sticky-card-actions { opacity: .8; } .notes-sticky:hover { transform: none; } }
+@media (hover: none) { .notes-sticky-card-actions { opacity: 1; } .notes-sticky-card-actions .notes-tool:first-child { display: none; } }
+
+/* Icon buttons on paper: always dark, at least the hit size of the input method. */
+.notes-tool, .notes-tool .mud-icon-button { color: #202124 !important; }
+.notes-tool.mud-icon-button, .notes-tool .mud-icon-button { width: var(--notes-hit); height: var(--notes-hit); padding: 0; }
+.notes-tool .mud-icon-root, .notes-tool.mud-icon-button .mud-icon-root { font-size: 20px; }
 
 /* Markdown (Notes.Core.Web.Markdown): one block per line, line breaks as typed. */
 .md > div { white-space: pre-wrap; min-height: 1.4em; }
 .md .md-blank { min-height: .7em; }
-.md .md-h1 { font-size: 1.2em; font-weight: 700; line-height: 1.25; margin: .1em 0 .15em; }
-.md .md-h2 { font-size: 1.08em; font-weight: 700; line-height: 1.3; }
+.md .md-h1 { font-size: 1.25em; font-weight: 700; line-height: 1.25; margin: .1em 0 .15em; }
+.md .md-h2 { font-size: 1.1em; font-weight: 700; line-height: 1.3; }
 .md .md-h3 { font-weight: 700; }
 .md .md-li { display: flex; gap: .45em; padding-left: calc(var(--md-indent, 0) * 1.1em); }
 .md .md-marker { flex: none; min-width: .7em; opacity: .75; }
@@ -61,27 +127,74 @@ html, body { font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sa
 .md code { font-family: ui-monospace, "Cascadia Mono", "DejaVu Sans Mono", monospace; font-size: .9em; background: rgba(0,0,0,.07); border-radius: 3px; padding: 0 .25em; }
 .md a { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
 
-/* Edit dialog = a large post-it. */
+/* ---- Editor = a large post-it ---------------------------------------------------------------------------------- */
 .notes-sticky-dialog { background: transparent !important; box-shadow: none !important; overflow: visible !important; }
 .notes-sticky-dialog .mud-dialog-content { padding: 0 !important; overflow: visible; }
 .notes-sticky-large { --fold: 32px; width: 100%; }
-.notes-sticky-large:hover { transform: none; }
-.notes-sticky-large, .notes-sticky-large:hover { filter: drop-shadow(0 2px 3px rgba(0,0,0,.22)) drop-shadow(0 16px 32px rgba(0,0,0,.28)); }
-.notes-sticky-editor { max-height: none; min-height: 320px; padding: 20px 22px calc(var(--fold) + 6px); cursor: auto; }
-.notes-sticky-editor .mud-input, .notes-sticky-editor textarea { color: #202124 !important; font-size: 1rem; line-height: 1.45; }
-.notes-sticky-editor-tools { padding-right: calc(var(--fold) - 14px); }
+.notes-sticky-large, .notes-sticky-large:hover { transform: none; filter: drop-shadow(0 2px 3px rgba(0,0,0,.22)) drop-shadow(0 16px 32px rgba(0,0,0,.28)); }
+.notes-sticky-editor { min-height: 320px; padding: 20px 22px calc(var(--fold) + 4px); cursor: auto; }
+.notes-sticky-editor-tools { display: flex; align-items: center; gap: 2px; margin-top: 12px; padding-right: calc(var(--fold) - 14px); }
 
-.notes-swatch { width: 26px; height: 26px; border-radius: 50%; border: 2px solid rgba(0,0,0,.15); cursor: pointer; padding: 0; }
-.notes-swatch.selected { border-color: #202124; box-shadow: 0 0 0 2px rgba(255,255,255,.7) inset; }
+/* The textarea is transparent on top of a highlighted copy of its own text: same font, size and wrapping. */
+.notes-editor { position: relative; }
+.notes-editor-input, .notes-editor-highlight {
+  display: block; box-sizing: border-box; width: 100%; margin: 0; padding: 0; border: 0;
+  font: 400 1rem/1.5 system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", sans-serif;
+  letter-spacing: normal; white-space: pre-wrap; overflow-wrap: anywhere; tab-size: 4;
+}
+.notes-editor-input {
+  position: relative; min-height: 12em; max-height: 60vh; resize: none; outline: none; overflow-y: auto;
+  background: transparent; color: transparent; caret-color: #202124;
+}
+.notes-editor-input::placeholder { color: rgba(32,33,36,.55); }
+.notes-editor-input::selection { background: rgba(79,91,213,.28); color: transparent; }
+.notes-editor-highlight { position: absolute; inset: 0; overflow: hidden; color: #202124; pointer-events: none; }
+.md-source b { font-weight: inherit; text-shadow: .03em 0 0 currentColor, -.03em 0 0 currentColor; }
+.md-source .md-syn { opacity: .4; }
+.md-source .md-mark { opacity: .7; }
+.md-source .md-done { opacity: .6; }
+.md-source code { background: rgba(0,0,0,.07); border-radius: 3px; font: inherit; }
+.md-source u { text-underline-offset: 2px; }
 
-.notes-empty { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 48px 16px; opacity: .7; text-align: center; }
+/* ---- Colour row ------------------------------------------------------------------------------------------------ */
+.notes-color-row { display: flex; flex-wrap: wrap; gap: 4px; max-width: 288px; }
+.notes-swatch {
+  display: inline-grid; place-items: center; width: 40px; height: 40px; padding: 0; border: 0; border-radius: 50%;
+  background-clip: content-box !important; box-sizing: border-box; padding: 4px; cursor: pointer; position: relative;
+}
+.notes-swatch::before { content: ""; position: absolute; inset: 4px; border-radius: 50%; box-shadow: inset 0 0 0 1px rgba(0,0,0,.18); }
+.notes-swatch svg { width: 20px; height: 20px; fill: #202124; position: relative; }
+.notes-swatch:focus-visible { outline: 2px solid var(--mud-palette-primary); }
+.notes-swatch-small { width: 32px; height: 32px; padding: 6px; }
+.notes-swatch-small::before { inset: 6px; }
+
+/* ---- Lists (settings, contexts) -------------------------------------------------------------------------------- */
+.notes-list { background: var(--mud-palette-surface); border: 1px solid var(--mud-palette-lines-default); border-radius: 12px; overflow: hidden; }
+.notes-row {
+  display: flex; align-items: center; gap: 16px; min-height: 56px; padding: 8px 16px; color: inherit; text-decoration: none;
+  border-bottom: 1px solid var(--mud-palette-lines-default);
+}
+.notes-list > .notes-row:last-child, .notes-list .mud-drop-item:last-child .notes-row { border-bottom: 0; }
+a.notes-row:hover { background: var(--mud-palette-action-default-hover); }
+.notes-row-text { display: flex; flex-direction: column; flex: 1 1 auto; min-width: 0; }
+.notes-row-text small { color: var(--mud-palette-text-secondary); font-size: .75rem; }
+.notes-row-end { color: var(--mud-palette-text-secondary); }
+.notes-context-row { gap: 8px; padding: 4px 4px 4px 8px; background: var(--mud-palette-surface); }
+.notes-drag { cursor: grab; color: var(--mud-palette-text-secondary); }
+.notes-inline-input {
+  flex: 1 1 auto; min-width: 0; height: 40px; padding: 0 8px; border: 1px solid transparent; border-radius: 8px;
+  background: transparent; color: inherit; font: inherit; font-size: 1rem;
+}
+.notes-inline-input:hover { border-color: var(--mud-palette-lines-default); }
+.notes-inline-input:focus { outline: none; border-color: var(--mud-palette-primary); }
+.notes-count { display: inline-flex; align-items: center; gap: 4px; color: var(--mud-palette-text-secondary); font-size: .75rem; min-width: 40px; }
+.notes-active { display: inline-flex; width: 24px; justify-content: center; color: var(--mud-palette-primary); }
+.notes-new-context { display: flex; align-items: center; gap: 8px; margin-top: 16px; }
+.notes-new-context .mud-input-control { margin: 0; }
+
 kbd { border: 1px solid var(--mud-palette-lines-default); border-radius: 4px; padding: 0 4px; font-size: .85em; }
 
-@media (max-width: 600px) {
-  .notes-logo, .notes-version { display: none; }
-  .notes-appbar .mud-toolbar { gap: 4px; }
-  .notes-board > div, .notes-sticky { width: calc(50vw - 24px); }
-}
-@media (max-width: 380px) {
-  .notes-board > div, .notes-sticky { width: calc(100vw - 32px); }
+/* Editor on phones: full width with the page gutter on both sides. */
+@media (max-width: 599.98px) {
+  .notes-sticky-dialog { margin: 12px !important; width: calc(100% - 24px) !important; max-width: none !important; }
 }
