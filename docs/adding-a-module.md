@@ -14,7 +14,7 @@ Vorher lesen: Kompatibilitätsregeln in der Spec, Abschnitt 5.2 (nur additiv, un
    Vorlage: `StickyConfiguration`.
 4. **Sync-Handler** `TodoSyncHandler : SyncHandler<Todo>`: `Fields`, `Write`, `Parse` (erst alles validieren, dann zuweisen), optional `NeedsConflictCopy`/`PrepareConflictCopy`, `Export` (→ `CaptureContent`), `DataSchema`.
    Vorlage: `StickySyncHandler.cs`.
-5. **Capture-Ziel** (falls aus Text etwas entstehen kann): `ICaptureTarget`. Ab dem zweiten Ziel erscheint „Umwandeln in …“ in Web und Clients automatisch.
+5. **Capture-Ziel** (falls aus Text etwas entstehen kann): `ICaptureTarget`. Ab dem zweiten Ziel erscheint „Umwandeln in …“ in Web und Clients automatisch. Für „Neu“ in der Web-Shell zusätzlich einen `ICaptureEditor` registrieren, der den Editor des Moduls öffnet (Vorlage: `StickyCaptureEditor`).
    Vorlage: `StickyCaptureTarget.cs`.
 6. **Service** für die Web-UI; alle Schreibzugriffe als Push über `SyncService.PushAsync(…, PushOrigin.Local)`.
    Vorlage: `StickyService.cs`.

@@ -8,7 +8,11 @@
         </Found>
         <NotFound>
             <LayoutView Layout="typeof(MainLayout)">
-                <MudText>Seite nicht gefunden.</MudText>
+                <div class="notes-empty">
+                    <MudIcon Icon="@Icons.Material.Outlined.SearchOff" Style="font-size:48px" />
+                    <MudText HtmlTag="h1">Seite nicht gefunden</MudText>
+                    <MudButton Href="/" Variant="Variant.Text" Color="Color.Primary">Zur Startseite</MudButton>
+                </div>
             </LayoutView>
         </NotFound>
     </Router>

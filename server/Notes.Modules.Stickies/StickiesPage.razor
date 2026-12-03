@@ -10,11 +10,7 @@
 
 <PageTitle>Post-its · Notes</PageTitle>
 
-<div class="d-flex align-center mb-4 gap-2">
-    <MudText Typo="Typo.h6">Post-its</MudText>
-    <MudSpacer />
-    <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" OnClick="CreateAsync">Neues Post-it</MudButton>
-</div>
+<MudText Typo="Typo.h6" HtmlTag="h1" Class="mb-4" tabindex="-1">Post-its</MudText>
 
 @if (_items is null)
 {
@@ -30,17 +26,18 @@ else if (_items.Count == 0)
 else
 {
     <MudDropContainer T="Sticky" @ref="_container" Items="_items" ItemsSelector="@((s, zone) => zone == (s.Pinned ? PinnedZone : OtherZone))"
-                      ItemDropped="OnDroppedAsync" Class="d-flex flex-column gap-4">
+                      ItemDropped="OnDroppedAsync" Class="d-flex flex-column gap-3"
+                      ApplyDropClassesOnDragStarted="true" CanDropClass="notes-can-drop">
         <ChildContent>
             @if (_items.Any(s => s.Pinned))
             {
-                <MudText Typo="Typo.overline">Angepinnt</MudText>
+                <MudText Typo="Typo.overline" Class="notes-section">Angepinnt</MudText>
             }
             <MudDropZone T="Sticky" Identifier="@PinnedZone" AllowReorder="true"
                          Class="@(_items.Any(s => s.Pinned) ? "notes-board" : "notes-board notes-board-empty")" />
             @if (_items.Any(s => s.Pinned))
             {
-                <MudText Typo="Typo.overline">Weitere</MudText>
+                <MudText Typo="Typo.overline" Class="notes-section">Weitere</MudText>
             }
             <MudDropZone T="Sticky" Identifier="@OtherZone" AllowReorder="true" Class="notes-board" />
         </ChildContent>
@@ -84,36 +81,13 @@ else
         _container?.Refresh();
     }
 
-    private async Task CreateAsync()
-    {
-        if (await StickyEditDialog.ShowAsync(Dialogs, null) is not { } r) return;
-        if (string.IsNullOrWhiteSpace(r.Text)) return;
-        var id = await Stickies.CreateAsync(Active.Id, r.Text, r.Color);
-        if (r.Pinned && await Stickies.GetAsync(id) is { } created)
-            await Stickies.UpdateAsync(id, created.Version, new StickyPatch(Pinned: true));
-    }
-
-    private async Task EditAsync(Sticky sticky)
-    {
-        if (await StickyEditDialog.ShowAsync(Dialogs, sticky) is not { } r) return;
-        // A legacy title is only moved into the text when the text was actually edited.
-        var text = r.Text != StickyText.Of(sticky) ? StickyPatch.Text(sticky, r.Text) : new StickyPatch();
-        var patch = text with
-        {
-            Color = r.Color != sticky.Color ? r.Color : null,
-            Pinned = r.Pinned != sticky.Pinned ? r.Pinned : null,
-        };
-        if (patch == new StickyPatch()) return;
-        await UpdateAsync(sticky, patch);
-    }
+    private Task EditAsync(Sticky sticky) => StickyEditDialog.OpenAsync(Dialogs, sticky);
 
     private async Task UpdateAsync(Sticky sticky, StickyPatch patch)
     {
         var result = await Stickies.UpdateAsync(sticky.Id, sticky.Version, patch);
         if (result.Status == PushStatus.Conflict)
-            Snackbar.Add(result.ConflictCopy is null
-                ? "Das Post-it wurde inzwischen woanders geändert."
-                : "Das Post-it wurde inzwischen woanders geändert – eine Konfliktkopie wurde angelegt.", Severity.Warning);
+            Snackbar.Add(result.ConflictCopy is null ? "Woanders geändert" : "Woanders geändert · Konfliktkopie angelegt", Severity.Warning);
     }
 
     private async Task DeleteAsync(Sticky sticky)
@@ -121,13 +95,14 @@ else
         var result = await Stickies.DeleteAsync(sticky.Id, sticky.Version);
         if (result.Status != PushStatus.Accepted)
         {
-            Snackbar.Add("Das Post-it wurde inzwischen woanders geändert und deshalb nicht gelöscht.", Severity.Warning);
+            Snackbar.Add("Woanders geändert · nicht gelöscht", Severity.Warning);
             return;
         }
         Snackbar.Add("Post-it gelöscht", Severity.Normal, o =>
         {
             o.Action = "Rückgängig";
             o.ActionColor = Color.Primary;
+            o.VisibleStateDuration = 5000;
             o.OnClick = async _ => await Stickies.RestoreAsync(sticky.Id);
         });
     }
@@ -135,8 +110,16 @@ else
     private async Task MoveAsync(Sticky sticky)
     {
         if (await MoveToContextDialog.PickAsync(Dialogs, sticky.ContextId) is not { } target) return;
-        await Actions.MoveToContextAsync(new EntityRef(Sticky.TypeName, sticky.Id), target);
-        Snackbar.Add("Post-it verschoben", Severity.Normal);
+        var from = sticky.ContextId;
+        var reference = new EntityRef(Sticky.TypeName, sticky.Id);
+        await Actions.MoveToContextAsync(reference, target);
+        Snackbar.Add("Post-it verschoben", Severity.Normal, o =>
+        {
+            o.Action = "Rückgängig";
+            o.ActionColor = Color.Primary;
+            o.VisibleStateDuration = 5000;
+            o.OnClick = async _ => await Actions.MoveToContextAsync(reference, from);
+        });
     }
 
     private async Task ConvertAsync(Sticky sticky, ICaptureTarget target)
@@ -145,7 +128,7 @@ else
             "Soll das Post-it danach gelöscht werden?", yesText: "Umwandeln & löschen", noText: "Umwandeln & behalten", cancelText: "Abbrechen");
         if (delete is null) return;
         await Actions.ConvertAsync(new EntityRef(Sticky.TypeName, sticky.Id), target.Key, delete.Value);
-        Snackbar.Add($"In {target.DisplayName} umgewandelt", Severity.Success);
+        Snackbar.Add($"In {target.DisplayName} umgewandelt", Severity.Normal);
     }
 
     private async Task OnDroppedAsync(MudItemDropInfo<Sticky> drop)

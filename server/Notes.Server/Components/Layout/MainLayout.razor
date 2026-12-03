@@ -7,36 +7,40 @@
 @inject IDialogService Dialogs
 @inject ISnackbar Snackbar
 @inject IJSRuntime JS
-@inject Notes.Server.Api.AndroidAppRelease AndroidApp
+@inject NavigationManager Navigation
+@inject CaptureTargetRegistry Targets
+@inject IEnumerable<ICaptureEditor> Editors
 
-<MudThemeProvider @ref="_themeProvider" Theme="_theme" @bind-IsDarkMode="_dark" />
+<MudThemeProvider @ref="_themeProvider" Theme="NotesTheme.Theme" @bind-IsDarkMode="_dark" />
 <MudPopoverProvider />
 <MudDialogProvider />
 <MudSnackbarProvider />
 
 <MudLayout>
-    <MudAppBar Elevation="1" Dense="true" Color="Color.Default" Class="notes-appbar">
-        @if (ShowNavigation)
+    <MudAppBar Elevation="0" Color="Color.Default" Class="notes-appbar" Style="@AccentStyle">
+        @if (Subpage is { } sub)
         {
-            <MudIconButton Icon="@Icons.Material.Filled.Menu" Edge="Edge.Start" OnClick="() => _drawer = !_drawer" />
+            <MudIconButton Icon="@Icons.Material.Filled.ArrowBack" Edge="Edge.Start" aria-label="Zurück" title="Zurück" Href="@sub.Back" />
+            <MudText Typo="Typo.h6" Class="notes-appbar-title">@sub.Title</MudText>
         }
-        <MudLink Href="/" Typo="Typo.h6" Color="Color.Inherit" Underline="Underline.None" Class="notes-logo">Notes</MudLink>
-        <ContextSwitcher Contexts="_contexts" OnSwitch="SwitchAsync" />
-        <QuickCapture />
-        <MudIconButton Icon="@Icons.Material.Outlined.Download" Href="/api/export" title="Export (JSON)" Size="Size.Small" />
-        @if (AndroidApp.Get() is { } app)
+        else
         {
-            <MudIconButton Icon="@Icons.Material.Filled.Android" Href="@($"/api/app/android/{Notes.Server.Api.AndroidAppRelease.ApkName}")" Size="Size.Small"
-                           title="@($"Android-App ({app.VersionName})")" download="@Notes.Server.Api.AndroidAppRelease.ApkName" />
+            @if (ShowNavigation)
+            {
+                <MudIconButton Icon="@Icons.Material.Filled.Menu" Edge="Edge.Start" aria-label="Module" title="Module" OnClick="() => _drawer = !_drawer" />
+            }
+            <ContextSwitcher Contexts="_contexts" OnSwitch="SwitchFromMenuAsync" />
+            <QuickCapture OnExpand="OpenEditorAsync" />
         }
-        <MudLink Href="@(AppVersion.Commit is { } sha ? $"https://github.com/welles/notes-app/commit/{sha}" : null)" Target="_blank"
-                 Color="Color.Inherit" Underline="Underline.None" Class="notes-version">
-            <MudText Typo="Typo.caption" Style="opacity:.6;white-space:nowrap" title="Laufende Version">@AppVersion.Display</MudText>
-        </MudLink>
+        <MudSpacer />
+        @if (Subpage is null)
+        {
+            <MudIconButton Icon="@Icons.Material.Outlined.Settings" Edge="Edge.End" aria-label="Einstellungen" title="Einstellungen" Href="/settings" />
+        }
     </MudAppBar>
-    @if (ShowNavigation)
+    @if (ShowNavigation && Subpage is null)
     {
-        <MudDrawer @bind-Open="_drawer" ClipMode="DrawerClipMode.Always" Elevation="1">
+        <MudDrawer @bind-Open="_drawer" ClipMode="DrawerClipMode.Always" Elevation="0" Variant="DrawerVariant.Responsive">
             <MudNavMenu>
                 @foreach (var m in Modules.Modules)
                 {
@@ -46,35 +50,69 @@
         </MudDrawer>
     }
     <MudMainContent>
-        <MudContainer MaxWidth="MaxWidth.ExtraLarge" Class="py-4 notes-accent" Style="@($"--notes-accent:{NoteColors.Accent(Active.Current?.Color, "gray")}")">
+        <div class="notes-page">
             @if (_ready)
             {
                 @Body
             }
-        </MudContainer>
+        </div>
+        @if (Subpage is null && _ready)
+        {
+            <MudFab Class="notes-fab" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" Label="Neu" aria-label="Neu" OnClick="() => OpenEditorAsync(string.Empty)" />
+        }
     </MudMainContent>
 </MudLayout>
 
 @code {
     [CascadingParameter(Name = "InitialContextId")] public string? InitialContextId { get; set; }
 
-    private readonly MudTheme _theme = new()
-    {
-        PaletteLight = new PaletteLight { Primary = "#4f5bd5", AppbarBackground = "#ffffff" },
-        PaletteDark = new PaletteDark { Primary = "#8c96ff" },
-        LayoutProperties = new LayoutProperties { DefaultBorderRadius = "8px" },
-    };
+    /// <summary>Pages of the settings area: back arrow and title instead of the context chip.</summary>
+    private sealed record SubpageInfo(string Title, string Back);
 
     private MudThemeProvider? _themeProvider;
     private bool _dark;
     private bool _drawer = true;
     private bool _ready;
     private bool _askForContext;
+    private bool _staleCookie;   // the browser's context no longer exists: store the fallback once
     private IReadOnlyList<Context> _contexts = [];
     private IDisposable? _subscription;
 
     /// <summary>A drawer is only shown once there is more than one module.</summary>
     private bool ShowNavigation => Modules.Modules.Count > 1;
+
+    private string AccentStyle => $"--notes-accent:{NoteColors.Accent(Active.Current?.Color)}";
+
+    private SubpageInfo? Subpage => Navigation.ToBaseRelativePath(Navigation.Uri).Split('?', '#')[0].TrimEnd('/') switch
+    {
+        "settings" => new("Einstellungen", "/"),
+        "contexts" => new("Kontexte", "/settings"),
+        _ => null,
+    };
+
+    protected override void OnInitialized()
+    {
+        Navigation.LocationChanged += OnLocationChanged;
+        Active.Changed += OnActiveChanged;
+    }
+
+    private void OnLocationChanged(object? sender, Microsoft.AspNetCore.Components.Routing.LocationChangedEventArgs e) => InvokeAsync(StateHasChanged);
+
+    private Task OnActiveChanged() => InvokeAsync(StateHasChanged);
+
+    /// <summary>"Neu": the editor of the default capture target, in the active context.</summary>
+    private async Task OpenEditorAsync(string text)
+    {
+        if (Editors.FirstOrDefault(e => e.TargetKey == Targets.Default.Key) is { } editor)
+            await editor.OpenNewAsync(Dialogs, Active.Id, text);
+    }
+
+    private async Task SwitchFromMenuAsync(Guid id)
+    {
+        if (id == Active.Id) return;
+        await SwitchAsync(id);
+        Snackbar.Add(Active.Current!.Name, Severity.Normal);
+    }
 
     protected override async Task OnInitializedAsync()
     {
@@ -82,8 +120,9 @@
         var wanted = Guid.TryParse(InitialContextId, out var id) ? _contexts.FirstOrDefault(c => c.Id == id) : null;
         _askForContext = InitialContextId is null;
         await Active.SetAsync(wanted ?? _contexts.First(c => c.Id == Context.DefaultId));
-        if (InitialContextId is not null && wanted is null)
-            Snackbar.Add($"Der gewählte Kontext existiert nicht mehr – zurück zu „{Active.Current!.Name}“.", Severity.Info);
+        _staleCookie = InitialContextId is not null && wanted is null;
+        if (_staleCookie)
+            Snackbar.Add($"Kontext nicht mehr da · jetzt in {Active.Current!.Name}", Severity.Normal);
         _ready = true;
         _subscription = Events.Subscribe(new HashSet<string> { Context.TypeName }, _ => InvokeAsync(OnContextsChangedAsync));
     }
@@ -98,11 +137,12 @@
             StateHasChanged();
         }
         await JS.InvokeVoidAsync("notes.init");
+        if (_staleCookie) await JS.InvokeVoidAsync("notes.setCookie", App.ContextCookie, Active.Id.ToString());
         if (_askForContext)
         {
             // First start in this browser: ask once which context to work in.
             var reference = await Dialogs.ShowAsync<ContextPickerDialog>("Kontext",
-                new DialogOptions { MaxWidth = MaxWidth.ExtraSmall, FullWidth = true, BackdropClick = false, CloseOnEscapeKey = false });
+                new DialogOptions { MaxWidth = MaxWidth.ExtraSmall, FullWidth = true, BackdropClick = false, CloseOnEscapeKey = false, Position = DialogPosition.Center });
             if (await reference.Result is { Canceled: false, Data: Guid chosen }) await SwitchAsync(chosen);
             else await SwitchAsync(Active.Id);
         }
@@ -125,10 +165,15 @@
         else
         {
             await SwitchAsync(Context.DefaultId);
-            Snackbar.Add($"Der aktive Kontext wurde gelöscht – zurück zu „{Active.Current!.Name}“.", Severity.Info);
+            Snackbar.Add($"Kontext gelöscht · jetzt in {Active.Current!.Name}", Severity.Normal);
         }
         StateHasChanged();
     }
 
-    public void Dispose() => _subscription?.Dispose();
+    public void Dispose()
+    {
+        _subscription?.Dispose();
+        Navigation.LocationChanged -= OnLocationChanged;
+        Active.Changed -= OnActiveChanged;
+    }
 }

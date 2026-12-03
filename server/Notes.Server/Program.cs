@@ -23,7 +23,20 @@ builder.Services.AddCloudflareAccess(builder.Configuration);
 builder.Services.AddNotesOpenApi();
 builder.Services.ConfigureHttpJsonOptions(o => o.SerializerOptions.NumberHandling = System.Text.Json.Serialization.JsonNumberHandling.Strict);
 builder.Services.AddRazorComponents().AddInteractiveServerComponents();
-builder.Services.AddMudServices();
+builder.Services.AddMudServices(o =>
+{
+    // Feedback at the bottom centre, neutral, short: it must never cover the actions it reports on.
+    o.SnackbarConfiguration.PositionClass = MudBlazor.Defaults.Classes.Position.BottomCenter;
+    o.SnackbarConfiguration.SnackbarVariant = MudBlazor.Variant.Filled;
+    o.SnackbarConfiguration.HideIcon = true;
+    o.SnackbarConfiguration.ShowCloseIcon = false;
+    o.SnackbarConfiguration.PreventDuplicates = false;
+    o.SnackbarConfiguration.NewestOnTop = true;
+    o.SnackbarConfiguration.MaxDisplayedSnackbars = 2;
+    o.SnackbarConfiguration.VisibleStateDuration = 2000;
+    o.SnackbarConfiguration.ShowTransitionDuration = 150;
+    o.SnackbarConfiguration.HideTransitionDuration = 150;
+});
 // Persist keys so a container restart does not break open browser tabs (antiforgery, circuits).
 builder.Services.AddDataProtection()
     .SetApplicationName("Notes")
@@ -47,6 +60,8 @@ if (!generatingOpenApi)
     var factory = scope.ServiceProvider.GetRequiredService<IDbContextFactory<NotesDbContext>>();
     await using var db = await factory.CreateDbContextAsync();
     await db.Database.MigrateAsync();
+    if (app.Configuration.GetValue("Notes:AssignContextColors", true))
+        await scope.ServiceProvider.GetRequiredService<Notes.Core.Contexts.ContextService>().AssignMissingColorsAsync();
 }
 
 app.UseForwardedHeaders();

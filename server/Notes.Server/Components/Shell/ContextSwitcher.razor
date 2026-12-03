@@ -1,25 +1,31 @@
-@* Unobtrusive context switch: name of the active context, click opens the selection. *@
+@* The context chip: accent dot and name of the active context; opens the list of contexts. *@
 @inject ActiveContext Active
 @inject NavigationManager Navigation
 
 <MudMenu AnchorOrigin="Origin.BottomLeft" TransformOrigin="Origin.TopLeft" Dense="true">
     <ActivatorContent>
-        <MudButton Variant="Variant.Text" Size="Size.Small" EndIcon="@Icons.Material.Filled.ArrowDropDown" Class="notes-context-button" title="Kontext wechseln" OnClick="@(e => context.ToggleAsync(e))">
+        <button type="button" class="notes-chip" aria-haspopup="menu" aria-label="@($"Kontext: {Active.Current?.Name}")" title="Kontext wechseln"
+                @onclick="@(e => context.ToggleAsync(e))">
             <span class="notes-dot" style="background:@NoteColors.Accent(Active.Current?.Color)"></span>
-            <span class="notes-context-name">@Active.Current?.Name</span>
-        </MudButton>
+            <span class="notes-chip-name">@Active.Current?.Name</span>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10l5 5 5-5z" /></svg>
+        </button>
     </ActivatorContent>
     <ChildContent>
         @foreach (var c in Contexts)
         {
             <MudMenuItem OnClick="() => OnSwitch.InvokeAsync(c.Id)">
-                <div class="d-flex align-center gap-2">
+                <div class="d-flex align-center gap-2 notes-menu-context">
                     <span class="notes-dot" style="background:@NoteColors.Accent(c.Color)"></span>
-                    <span class="@(c.Id == Active.Id ? "font-weight-bold" : "")">@c.Name</span>
+                    <span class="flex-grow-1">@c.Name</span>
+                    @if (c.Id == Active.Id)
+                    {
+                        <MudIcon Icon="@Icons.Material.Filled.Check" Size="Size.Small" aria-label="aktiv" />
+                    }
                 </div>
             </MudMenuItem>
         }
-        <MudDivider />
+        <MudDivider Class="my-1" />
         <MudMenuItem Icon="@Icons.Material.Outlined.Settings" OnClick="@(() => Navigation.NavigateTo("/contexts"))">Kontexte verwalten …</MudMenuItem>
     </ChildContent>
 </MudMenu>

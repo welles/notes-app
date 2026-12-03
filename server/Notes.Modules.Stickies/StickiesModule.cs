@@ -20,6 +20,7 @@ public sealed class StickiesModule : IModule
         services.AddSingleton<ISyncHandler, StickySyncHandler>();
         services.AddSingleton<ICaptureTarget, StickyCaptureTarget>();
         services.AddSingleton<StickyService>();
+        services.AddSingleton<Notes.Core.Web.ICaptureEditor, StickyCaptureEditor>();
     }
 
     public void ConfigureModel(ModelBuilder modelBuilder) => modelBuilder.ApplyConfiguration(new StickyConfiguration());
