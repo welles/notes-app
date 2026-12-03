@@ -14,10 +14,14 @@ if (args.Contains("--healthcheck")) return await Healthcheck.RunAsync();
 // Online backup of the SQLite database: `Notes.Server --backup /data/backup.db` (VACUUM INTO).
 if (args is ["--backup", var backupPath]) return await Backup.RunAsync(backupPath);
 
+// Build-time OpenAPI generation (GetDocument.Insider) runs this file without real configuration or database.
+var generatingOpenApi = System.Reflection.Assembly.GetEntryAssembly()?.GetName().Name == "GetDocument.Insider";
+
 var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddNotes();
-builder.Services.AddHostedService<TombstonePurgeService>();
+// Not while generating the OpenAPI document: it would touch the (missing) database and fail the build at random.
+if (!generatingOpenApi) builder.Services.AddHostedService<TombstonePurgeService>();
 builder.Services.AddSingleton<Notes.Server.Api.AndroidAppRelease>();
 builder.Services.AddCloudflareAccess(builder.Configuration);
 builder.Services.AddNotesOpenApi();
@@ -51,8 +55,6 @@ builder.Services.Configure<ForwardedHeadersOptions>(o =>
 
 var app = builder.Build();
 
-// Build-time OpenAPI generation (GetDocument.Insider) runs this file without real configuration or database.
-var generatingOpenApi = System.Reflection.Assembly.GetEntryAssembly()?.GetName().Name == "GetDocument.Insider";
 if (!generatingOpenApi)
 {
     app.ValidateCloudflareAccess();
