@@ -72,6 +72,8 @@ class ContextStickiesWidgetConfigActivity : ComponentActivity() {
                 var chosen by rememberSaveable { mutableStateOf<String?>(null) }
                 val scope = rememberCoroutineScope()
                 LaunchedEffect(Unit) {
+                    // Placed before the app was ever opened: "Privat" must exist to be chosen.
+                    contexts.ensureDefaultContext()
                     if (chosen == null) chosen = settings.get(WidgetConfig.contextKey(appWidgetId)) ?: contexts.activeIdOrDefault()
                     if (background == null) background = WidgetConfig.background(settings, appWidgetId)
                     list = contexts.contexts.first()

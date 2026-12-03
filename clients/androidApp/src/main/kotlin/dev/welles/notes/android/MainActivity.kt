@@ -9,7 +9,9 @@ import dev.welles.notes.app.NotesApp
 import androidx.lifecycle.lifecycleScope
 import dev.welles.notes.core.data.ContextRepository
 import dev.welles.notes.core.ui.AppIntents
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.launch
 import org.koin.core.context.GlobalContext
 
@@ -19,9 +21,16 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
-        handle(intent)
+        // Recreated (rotation, process death) or reopened from Recents: the system hands back the original
+        // launch intent, whose widget extras must not act again (e.g. switch the context a second time).
+        val relaunched = savedInstanceState != null || (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0
+        if (!relaunched) handle(intent)
         setContent {
-            NotesApp(startupError = app.startupError, captureRequests = app.captureRequests, navigationRequests = app.navigationRequests)
+            NotesApp(
+                startupError = app.startupError,
+                captureRequests = app.captureRequests.receiveAsFlow(),
+                navigationRequests = app.navigationRequests.receiveAsFlow(),
+            )
         }
     }
 
@@ -38,12 +47,15 @@ class MainActivity : ComponentActivity() {
         intent?.removeExtra(EXTRA_CAPTURE); intent?.removeExtra(EXTRA_OPEN_STICKY); intent?.removeExtra(AppIntents.EXTRA_CONTEXT)
         lifecycleScope.launch {
             // Context widget: show (and capture into) its context. Only an existing one; Koin may be missing after a failed start.
-            if (context != null) runCatching {
+            if (context != null) try {
                 val contexts = GlobalContext.get().get<ContextRepository>()
                 if (contexts.contexts.first().any { it.id == context }) contexts.setActive(context)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
             }
-            if (capture) app.captureRequests.tryEmit(Unit)
-            open?.let { app.navigationRequests.tryEmit("stickies/edit?id=$it") }
+            if (capture) app.captureRequests.trySend(Unit)
+            open?.let { app.navigationRequests.trySend("stickies/edit?id=$it") }
         }
     }
 
