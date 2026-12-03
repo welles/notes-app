@@ -15,10 +15,10 @@
                 <div class="px-3 pt-2 pb-1"><ColorRow Value="@Sticky.Color" ValueChanged="OnColor" /></div>
                 <MudDivider Class="my-1" />
                 <MudMenuItem Icon="@(Sticky.Pinned ? Icons.Material.Filled.PushPin : Icons.Material.Outlined.PushPin)" OnClick="OnTogglePin">@(Sticky.Pinned ? "Lösen" : "Anpinnen")</MudMenuItem>
-                <MudMenuItem Icon="@Icons.Material.Outlined.DriveFileMove" OnClick="OnMove">In Kontext verschieben …</MudMenuItem>
+                <MudMenuItem Icon="@Icons.Material.Outlined.DriveFileMove" OnClick="() => Detach(() => OnMove.InvokeAsync())">In Kontext verschieben …</MudMenuItem>
                 @foreach (var target in ConvertTargets)
                 {
-                    <MudMenuItem Icon="@Icons.Material.Outlined.Transform" OnClick="() => OnConvert.InvokeAsync(target)">Umwandeln in @target.DisplayName …</MudMenuItem>
+                    <MudMenuItem Icon="@Icons.Material.Outlined.Transform" OnClick="() => Detach(() => OnConvert.InvokeAsync(target))">Umwandeln in @target.DisplayName …</MudMenuItem>
                 }
                 <MudMenuItem Icon="@Icons.Material.Outlined.Delete" OnClick="OnDelete">Löschen</MudMenuItem>
             </MudMenu>
@@ -51,4 +51,7 @@
         if (e.Key == "Enter") await OnOpen.InvokeAsync();
         else if (e.Key == "Delete") await OnDelete.InvokeAsync();
     }
+
+    // Menu items that open a dialog must not await it: the menu would stay open on top of the dialog.
+    private void Detach(Func<Task> action) => _ = InvokeAsync(action);
 }
