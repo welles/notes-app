@@ -29,7 +29,7 @@
                         <div class="pa-2"><ColorRow Accent="true" Value="@c.Color" ValueChanged="color => Contexts.UpdateAsync(c.Id, color: color)" /></div>
                     </ChildContent>
                 </MudMenu>
-                <input class="notes-inline-input" value="@c.Name" aria-label="Name" maxlength="80"
+                <input class="notes-inline-input" value="@c.Name" data-original="@c.Name" aria-label="Name" maxlength="80"
                        @onchange="e => RenameAsync(c, e.Value as string)" />
                 <span class="notes-count" title="@(count == 1 ? "1 Eintrag" : $"{count} Einträge")">
                     <MudIcon Icon="@Icons.Material.Outlined.StickyNote2" Size="Size.Small" />@count

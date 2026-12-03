@@ -3,7 +3,7 @@
 :root { --notes-gutter: 24px; --notes-gap: 16px; --notes-card: 220px; --notes-hit: 32px; }
 @media (max-width: 839.98px) { :root { --notes-gutter: 16px; --notes-gap: 16px; --notes-card: 200px; } }
 @media (max-width: 599.98px) { :root { --notes-gutter: 12px; --notes-gap: 12px; --notes-card: 150px; } }
-@media (hover: none) { :root { --notes-hit: 44px; } }
+@media (hover: none) { :root { --notes-hit: 48px; } }
 
 body { background: var(--mud-palette-background); }
 .visually-hidden { position: absolute !important; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
@@ -136,19 +136,19 @@ body { background: var(--mud-palette-background); }
 .notes-sticky-editor-tools { display: flex; align-items: center; gap: 2px; margin-top: 12px; padding-right: calc(var(--fold) - 14px); }
 
 /* The textarea is transparent on top of a highlighted copy of its own text: same font, size and wrapping. */
-.notes-editor { position: relative; }
+.notes-editor { position: relative; max-height: 60vh; overflow-y: auto; }
 .notes-editor-input, .notes-editor-highlight {
   display: block; box-sizing: border-box; width: 100%; margin: 0; padding: 0; border: 0;
   font: 400 1rem/1.5 system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", sans-serif;
   letter-spacing: normal; white-space: pre-wrap; overflow-wrap: anywhere; tab-size: 4;
 }
 .notes-editor-input {
-  position: relative; min-height: 12em; max-height: 60vh; resize: none; outline: none; overflow-y: auto;
+  position: relative; min-height: 12em; resize: none; outline: none; overflow: hidden;
   background: transparent; color: transparent; caret-color: #202124;
 }
 .notes-editor-input::placeholder { color: rgba(32,33,36,.55); }
 .notes-editor-input::selection { background: rgba(79,91,213,.28); color: transparent; }
-.notes-editor-highlight { position: absolute; inset: 0; overflow: hidden; color: #202124; pointer-events: none; }
+.notes-editor-highlight { position: absolute; top: 0; left: 0; right: 0; overflow: hidden; color: #202124; pointer-events: none; }
 .md-source b { font-weight: inherit; text-shadow: .03em 0 0 currentColor, -.03em 0 0 currentColor; }
 .md-source .md-syn { opacity: .4; }
 .md-source .md-mark { opacity: .7; }

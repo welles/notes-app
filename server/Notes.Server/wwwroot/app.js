@@ -35,6 +35,7 @@ window.notes = {
     const input = document.getElementById(id);
     if (!input) return;
     const layer = input.previousElementSibling;
+    // Textarea and layer always have the full text height; the wrapper (.notes-editor) scrolls both together.
     const update = () => {
       layer.innerHTML = window.notes.highlight(input.value) + "\n";
       input.style.height = "auto";
@@ -43,8 +44,13 @@ window.notes = {
     };
     input.addEventListener("input", update);
     update();
-    input.focus();
-    input.setSelectionRange(input.value.length, input.value.length);
+    const focus = () => {
+      input.focus({ preventScroll: true });
+      input.setSelectionRange(input.value.length, input.value.length);
+    };
+    focus();
+    // MudDialog may move focus to its own focus trap right after opening.
+    setTimeout(() => { if (document.activeElement !== input && input.isConnected) focus(); }, 150);
   },
   /**
    * Markdown highlighting that keeps every character where it is (the caret belongs to the textarea on top):
@@ -70,28 +76,39 @@ window.notes = {
   init() {
     if (window.notes._initialized) return;
     window.notes._initialized = true;
+    // The topmost open dialog, if any (MudBlazor renders each in its own container, newest last).
+    const topDialog = () => {
+      const all = document.querySelectorAll(".mud-dialog-container");
+      return all.length ? all[all.length - 1] : null;
+    };
     document.addEventListener("keydown", (e) => {
       const t = e.target;
       const typing = t && (t.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(t.tagName));
-      // "N" focuses quick capture on wide screens, or opens "Neu" on narrow ones.
-      if ((e.key === "n" || e.key === "N") && !typing && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      const dialog = topDialog();
+      // "N" focuses quick capture on wide screens, or opens "Neu" on narrow ones (not while a dialog is open).
+      if ((e.key === "n" || e.key === "N") && !typing && !dialog && !e.ctrlKey && !e.metaKey && !e.altKey) {
         const input = document.getElementById("notes-capture-input");
         if (input && input.offsetParent) { e.preventDefault(); input.focus(); return; }
         const fab = document.querySelector(".notes-fab");
         if (fab) { e.preventDefault(); fab.click(); }
         return;
       }
-      // Ctrl+Enter in the editor closes it (it saves on closing).
+      // Ctrl+Enter in the editor closes it (it saves on closing) – only when the editor is the topmost dialog.
       if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
-        const done = document.querySelector(".notes-sticky-dialog [aria-label='Fertig']");
+        const done = dialog && dialog.querySelector(".notes-sticky-dialog [aria-label='Fertig']");
         if (done) { e.preventDefault(); done.click(); }
         return;
       }
       // Inline name fields: Enter confirms, Escape restores.
       if (t && t.classList && t.classList.contains("notes-inline-input")) {
         if (e.key === "Enter") { e.preventDefault(); t.blur(); }
-        else if (e.key === "Escape") { t.value = t.defaultValue; t.blur(); }
+        else if (e.key === "Escape") { e.preventDefault(); t.value = t.dataset.original ?? t.value; t.blur(); }
       }
+    });
+    // Inline name fields carry their stored name in data-original: Escape and an emptied field go back to it.
+    document.addEventListener("focusout", (e) => {
+      const t = e.target;
+      if (t && t.classList && t.classList.contains("notes-inline-input") && !t.value.trim() && t.dataset.original) t.value = t.dataset.original;
     });
     // Links in rendered Markdown open (new tab) without also opening the post-it they are on.
     window.addEventListener("click", (e) => {

@@ -169,6 +169,7 @@
         try
         {
             if (_id is not { } id) return;
+            await RefreshVersionAsync(); // it may have been changed elsewhere (pin, order) since the last save
             var result = await Stickies.DeleteAsync(id, _version);
             if (result.Status != PushStatus.Accepted)
             {
@@ -196,8 +197,15 @@
         if (_id is not { } id) return;
         if (await MoveToContextDialog.PickAsync(Dialogs, ContextId) is not { } target) return;
         await SaveAsync();
-        await Actions.MoveToContextAsync(new EntityRef(Sticky.TypeName, id), target);
-        Snackbar.Add("Post-it verschoben", Severity.Normal);
+        var item = new EntityRef(Sticky.TypeName, id);
+        await Actions.MoveToContextAsync(item, target);
+        Snackbar.Add("Post-it verschoben", Severity.Normal, o =>
+        {
+            o.Action = "Rückgängig";
+            o.ActionColor = Color.Primary;
+            o.VisibleStateDuration = 5000;
+            o.OnClick = async _ => await Actions.MoveToContextAsync(item, ContextId);
+        });
         Dialog.Close();
     }
 
@@ -237,6 +245,7 @@
     private static DialogOptions Options => new()
     {
         MaxWidth = MaxWidth.Small, FullWidth = true, CloseOnEscapeKey = true, BackdropClick = true, NoHeader = true,
+        DefaultFocus = DefaultFocus.None, // the textarea focuses itself (app.js attachEditor)
     };
 
     public static async Task OpenAsync(IDialogService dialogs, Sticky sticky)
