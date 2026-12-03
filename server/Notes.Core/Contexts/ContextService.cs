@@ -26,7 +26,7 @@ public sealed class ContextService(
         return await db.Contexts.AsNoTracking().FirstOrDefaultAsync(c => c.Id == id && c.DeletedAt == null, ct);
     }
 
-    /// <summary>Order in which new contexts get their accent colour (grey only once all others are taken twice over).</summary>
+    /// <summary>Order in which new contexts get their accent colour (grey is never assigned automatically).</summary>
     public static readonly IReadOnlyList<string> AccentOrder = ["blue", "green", "orange", "purple", "pink", "yellow"];
 
     /// <summary>The accent colour used least by <paramref name="taken"/>, earliest in <see cref="AccentOrder"/> on ties.</summary>
