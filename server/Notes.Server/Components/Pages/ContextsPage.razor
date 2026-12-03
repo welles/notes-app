@@ -41,7 +41,9 @@
                     }
                 </span>
                 <MudMenu Icon="@Icons.Material.Filled.MoreVert" AriaLabel="Mehr" title="Mehr" Dense="true">
-                    <MudMenuItem Icon="@Icons.Material.Outlined.DriveFileMove" Disabled="count == 0" OnClick="() => MoveAllAsync(c)">Alles verschieben …</MudMenuItem>
+                    <MudMenuItem Icon="@Icons.Material.Outlined.ArrowUpward" Disabled="_contexts.IndexOf(c) == 0" OnClick="() => MoveByAsync(c, -1)">Nach oben</MudMenuItem>
+                    <MudMenuItem Icon="@Icons.Material.Outlined.ArrowDownward" Disabled="_contexts.IndexOf(c) == _contexts.Count - 1" OnClick="() => MoveByAsync(c, 1)">Nach unten</MudMenuItem>
+                    <MudMenuItem Icon="@Icons.Material.Outlined.DriveFileMove" Disabled="count == 0" OnClick="() => Detach(() => MoveAllAsync(c))">Alles verschieben …</MudMenuItem>
                     <MudMenuItem Icon="@Icons.Material.Outlined.Delete" Disabled="c.Id == Context.DefaultId || count > 0" OnClick="() => DeleteAsync(c)">Löschen</MudMenuItem>
                 </MudMenu>
             </div>
@@ -90,11 +92,20 @@
         if (name.Trim() != c.Name) await Contexts.UpdateAsync(c.Id, name: name);
     }
 
-    private async Task OnDroppedAsync(MudItemDropInfo<Context> drop)
+    private Task OnDroppedAsync(MudItemDropInfo<Context> drop) =>
+        drop.Item is { } item ? PlaceAsync(item, drop.IndexInZone) : Task.CompletedTask;
+
+    // Keyboard path for sorting (the drag handle needs a pointer).
+    private async Task MoveByAsync(Context c, int delta)
     {
-        if (drop.Item is not { } item) return;
+        await PlaceAsync(c, _contexts.IndexOf(c) + delta);
+        _container?.Refresh();
+    }
+
+    private async Task PlaceAsync(Context item, int index)
+    {
         var list = _contexts.Where(c => c.Id != item.Id).ToList();
-        list.Insert(Math.Clamp(drop.IndexInZone, 0, list.Count), item);
+        list.Insert(Math.Clamp(index, 0, list.Count), item);
         _contexts = list;
         for (var i = 0; i < list.Count; i++)
             if (list[i].Position != i) await Contexts.UpdateAsync(list[i].Id, position: i);
@@ -140,4 +151,7 @@
         Active.Changed -= OnActiveChanged;
         _subscription?.Dispose();
     }
+
+    // Menu items that open a dialog must not await it: the menu would stay open on top of the dialog.
+    private void Detach(Func<Task> action) => _ = InvokeAsync(action);
 }

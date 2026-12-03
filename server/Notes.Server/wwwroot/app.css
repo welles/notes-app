@@ -157,7 +157,8 @@ body { background: var(--mud-palette-background); }
 .md-source u { text-underline-offset: 2px; }
 
 /* ---- Colour row ------------------------------------------------------------------------------------------------ */
-.notes-color-row { display: flex; flex-wrap: wrap; gap: 4px; max-width: 288px; }
+.notes-color-row { display: flex; flex-wrap: wrap; gap: 4px; max-width: 304px; }
+.notes-sticky-editor-colors { padding: 4px 0 0; }
 .notes-swatch {
   display: inline-grid; place-items: center; width: 40px; height: 40px; padding: 0; border: 0; border-radius: 50%;
   background-clip: content-box !important; box-sizing: border-box; padding: 4px; cursor: pointer; position: relative;

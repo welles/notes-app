@@ -35,6 +35,7 @@ window.notes = {
     const input = document.getElementById(id);
     if (!input) return;
     const layer = input.previousElementSibling;
+    input.closest("[role=dialog]")?.setAttribute("aria-label", "Post-it"); // the dialog has no visible title
     // Textarea and layer always have the full text height; the wrapper (.notes-editor) scrolls both together.
     const update = () => {
       layer.innerHTML = window.notes.highlight(input.value) + "\n";
@@ -47,6 +48,7 @@ window.notes = {
     const focus = () => {
       input.focus({ preventScroll: true });
       input.setSelectionRange(input.value.length, input.value.length);
+      input.parentElement.scrollTop = input.parentElement.scrollHeight; // caret at the end is in view
     };
     focus();
     // MudDialog may move focus to its own focus trap right after opening.
