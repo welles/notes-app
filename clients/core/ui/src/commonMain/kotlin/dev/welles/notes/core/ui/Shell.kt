@@ -150,7 +150,7 @@ fun NotesShell(
         else -> null
     }
 
-    CompositionLocalProvider(LocalSnackbar provides snackbar, LocalActiveContext provides activeContext) {
+    CompositionLocalProvider(LocalSnackbar provides snackbar, LocalActiveContext provides activeContext, LocalAppScope provides scope) {
         Scaffold(
             topBar = {
                 Column {

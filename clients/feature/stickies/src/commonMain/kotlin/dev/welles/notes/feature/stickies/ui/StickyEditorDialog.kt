@@ -40,7 +40,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -58,6 +57,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import dev.welles.notes.core.model.NoteColorNames
 import dev.welles.notes.core.ui.ColorRow
+import dev.welles.notes.core.ui.LocalAppScope
 import dev.welles.notes.core.ui.LocalSnackbar
 import dev.welles.notes.core.ui.MarkdownHighlight
 import dev.welles.notes.core.ui.MoveToContextDialog
@@ -79,7 +79,8 @@ fun StickyEditorDialog(id: String?, onClose: () -> Unit) {
     val vm: StickyEditorViewModel = koinViewModel()
     val contexts by vm.contextList.collectAsStateCompat()
     val snackbar = LocalSnackbar.current
-    val scope = rememberCoroutineScope()
+    // Snackbars outlive the editor (it closes before "Rückgängig" can be tapped).
+    val scope = LocalAppScope.current ?: rememberCoroutineScope()
     val desktop: StickyDesktopPlacement? = getKoin().getOrNull()
     var loaded by remember { mutableStateOf(id == null) }
     var text by remember { mutableStateOf("") }
@@ -101,12 +102,10 @@ fun StickyEditorDialog(id: String?, onClose: () -> Unit) {
         runCatching { focus.requestFocus() }
     }
 
-    val latest by rememberUpdatedState(EditorState(text, color, pinned, finished, loaded))
+    // Reads the states themselves at dispose time: a handler that sets `finished` and closes in the same event
+    // removes the dialog before it recomposes, so a remembered snapshot would still say "not finished".
     DisposableEffect(id) {
-        onDispose {
-            val s = latest
-            if (s.loaded && !s.finished) vm.save(id, s.text, s.color, s.pinned)
-        }
+        onDispose { if (loaded && !finished) vm.save(id, text, color, pinned) }
     }
 
     Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
@@ -203,4 +202,3 @@ fun StickyEditorDialog(id: String?, onClose: () -> Unit) {
     }
 }
 
-private data class EditorState(val text: String, val color: String, val pinned: Boolean, val finished: Boolean, val loaded: Boolean)

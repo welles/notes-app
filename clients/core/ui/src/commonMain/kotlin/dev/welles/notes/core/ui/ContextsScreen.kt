@@ -47,6 +47,11 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
@@ -97,7 +102,14 @@ fun ContextsScreen() {
                             grip = Modifier.draggableHandle(
                                 onDragStarted = { dragging = true },
                                 onDragStopped = { dragging = false; vm.reorder(order.map { it.context.id }) },
-                            ),
+                            ).semantics {
+                                // Screen readers and keyboards cannot drag: the same move as actions.
+                                val i = order.indexOf(row)
+                                customActions = listOfNotNull(
+                                    if (i > 0) CustomAccessibilityAction("Nach oben") { vm.reorder(order.map { it.context.id }.toMutableList().apply { add(i - 1, removeAt(i)) }); true } else null,
+                                    if (i in 0 until order.lastIndex) CustomAccessibilityAction("Nach unten") { vm.reorder(order.map { it.context.id }.toMutableList().apply { add(i + 1, removeAt(i)) }); true } else null,
+                                )
+                            },
                             onColor = { vm.setColor(row.context.id, it) },
                             onRename = { renaming = row },
                             onMoveAll = { movingFrom = row },
@@ -159,7 +171,7 @@ private fun ContextRow(
                 Icon(Icons.Filled.DragIndicator, "Verschieben", tint = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             Box {
-                Box(Modifier.size(48.dp).clickable(onClickLabel = "Farbe") { colors = true }, contentAlignment = Alignment.Center) {
+                Box(Modifier.size(48.dp).clickable(role = Role.Button, onClickLabel = "Farbe") { colors = true }.semantics { contentDescription = "Farbe" }, contentAlignment = Alignment.Center) {
                     ColorDot(NoteColors.accent(row.context.color), size = 16)
                 }
                 DropdownMenu(colors, { colors = false }) {

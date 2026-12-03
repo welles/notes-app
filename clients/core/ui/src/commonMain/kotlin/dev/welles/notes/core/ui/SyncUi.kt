@@ -39,6 +39,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -94,13 +95,21 @@ class StatusSlot(private val controller: SyncController) : TopBarAction {
             else -> null
         }
 
+        // A retry (Syncing) must not hide the problem or close an open popover: keep the last problem until it is solved.
+        var lastProblem by remember { mutableStateOf<Look?>(null) }
+        SideEffect {
+            if (look != null) lastProblem = look
+            else if (status != SyncStatus.Syncing) lastProblem = null
+        }
+        val shownLook = look ?: lastProblem.takeIf { status == SyncStatus.Syncing }
+
         var slow by remember { mutableStateOf(false) }
         LaunchedEffect(status == SyncStatus.Syncing) {
             slow = false
             if (status == SyncStatus.Syncing) { delay(1000); slow = true }
         }
 
-        if (look == null) {
+        if (shownLook == null) {
             if (slow && status == SyncStatus.Syncing) Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
                 CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
             }
@@ -111,11 +120,11 @@ class StatusSlot(private val controller: SyncController) : TopBarAction {
             BadgedBox(badge = {
                 if (status is SyncStatus.Failed && status.offline && state.pending > 0) Badge(Modifier.padding(top = 10.dp, end = 10.dp)) { Text("${state.pending}") }
             }) {
-                ToolButton(look.icon, look.label, { open = true }, tint = look.tint)
+                ToolButton(shownLook.icon, shownLook.label, { open = true }, tint = shownLook.tint)
             }
             DropdownMenu(open, { open = false }, Modifier.widthIn(min = 240.dp, max = 320.dp)) {
                 Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(look.label, style = MaterialTheme.typography.titleSmall, color = if (look.alert) colors.error else colors.onSurface)
+                    Text(shownLook.label, style = MaterialTheme.typography.titleSmall, color = if (shownLook.alert) colors.error else colors.onSurface)
                     for (line in detailLines(state, release?.let { "Version ${it.versionName}" })) {
                         Text(line, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
                     }
@@ -165,6 +174,7 @@ class ConnectionSection(private val controller: SyncController) : SettingsSectio
     override val icon = Icons.Outlined.Cloud
 
     private data class Outcome(val text: String, val ok: Boolean)
+    private data class Loaded(val config: ServerConfig?)
 
     @Composable
     override fun status(): SettingsStatus {
@@ -186,7 +196,8 @@ class ConnectionSection(private val controller: SyncController) : SettingsSectio
         val scanner: QrScanner? = getKoin().getOrNull()
         val scope = rememberCoroutineScope()
         var reload by remember { mutableIntStateOf(0) }
-        val saved by produceState<ServerConfig?>(null, reload) { value = controller.loadCredentials() }
+        val loaded by produceState<Loaded?>(null, reload) { value = Loaded(controller.loadCredentials()) }
+        val saved = loaded?.config
         var editing by remember { mutableStateOf(false) }
         var manual by remember { mutableStateOf(false) }
         var url by remember { mutableStateOf(ServerConfig.DEFAULT_URL) }
@@ -202,8 +213,9 @@ class ConnectionSection(private val controller: SyncController) : SettingsSectio
             url = config.url; clientId = config.clientId; secret = config.clientSecret
             scope.launch {
                 busy = true
-                controller.saveCredentials(config)
                 val result = controller.testConnection(config)
+                // A first setup is kept even offline (it syncs later); changing a working connection needs a successful test.
+                if (result.isSuccess || !editing) controller.saveCredentials(config)
                 outcome = result.fold({ Outcome(it, true) }, { Outcome(it.text(), false) })
                 busy = false
                 reload++
@@ -212,6 +224,7 @@ class ConnectionSection(private val controller: SyncController) : SettingsSectio
         }
 
         val current = saved
+        if (loaded == null) return
         FormColumn {
             Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 if (current != null && state.status != SyncStatus.NotConfigured && !editing) {
