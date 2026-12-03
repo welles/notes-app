@@ -54,6 +54,19 @@ window.notes = {
     // MudDialog may move focus to its own focus trap right after opening.
     setTimeout(() => { if (document.activeElement !== input && input.isConnected) focus(); }, 150);
   },
+  /** Focuses the editor's text field again (e.g. after a colour was picked). */
+  focusEditor(id) {
+    const input = document.getElementById(id);
+    if (input) input.focus({ preventScroll: true });
+  },
+  /** Moves focus into a colour row (by container id, or the open popover): the selected swatch, else the first. */
+  focusSwatch(containerId) {
+    setTimeout(() => {
+      const root = containerId ? document.getElementById(containerId) : document.querySelector(".mud-popover-open");
+      const swatch = root && (root.querySelector(".notes-swatch[aria-checked='true']") || root.querySelector(".notes-swatch"));
+      if (swatch) swatch.focus();
+    }, 60);
+  },
   /**
    * Markdown highlighting that keeps every character where it is (the caret belongs to the textarea on top):
    * no size or font changes, only colour, faux bold (text-shadow), underline and strike-through.
