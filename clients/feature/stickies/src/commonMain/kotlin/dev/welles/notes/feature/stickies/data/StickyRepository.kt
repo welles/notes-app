@@ -57,8 +57,12 @@ class StickyRepository(private val dao: StickyDao, private val store: LocalStore
      * Moves a post-it between two neighbours (midpoint). Renormalises all positions of the context
      * in one batch when the gap becomes too small.
      */
-    suspend fun reorder(id: String, after: String?, before: String?) {
+    suspend fun reorder(id: String, after: String?, before: String?) = place(id, after, before, pinned = null)
+
+    /** Drop after a drag: pin state and position in one write, so observers never see one without the other. */
+    suspend fun place(id: String, after: String?, before: String?, pinned: Boolean?) {
         val sticky = dao.get(id) ?: return
+        val pin = pinned?.takeIf { it != sticky.pinned }?.let { mapOf("pinned" to JsonPrimitive(it)) }.orEmpty()
         val list = dao.listInContext(sticky.contextId).filter { it.id != id }
         val a = after?.let { x -> list.firstOrNull { it.id == x } }
         val b = before?.let { x -> list.firstOrNull { it.id == x } }
@@ -66,7 +70,8 @@ class StickyRepository(private val dao: StickyDao, private val store: LocalStore
             val ordered = list.toMutableList().apply { add(indexOf(a) + 1, sticky) }
             store.batch {
                 ordered.forEachIndexed { i, s ->
-                    if (s.position != i.toDouble() || s.id == id) change(STICKY_TYPE, s.id, mapOf("position" to JsonPrimitive(i.toDouble())))
+                    if (s.id == id) change(STICKY_TYPE, s.id, pin + ("position" to JsonPrimitive(i.toDouble())))
+                    else if (s.position != i.toDouble()) change(STICKY_TYPE, s.id, mapOf("position" to JsonPrimitive(i.toDouble())))
                 }
             }
             return
@@ -77,7 +82,8 @@ class StickyRepository(private val dao: StickyDao, private val store: LocalStore
             b != null -> b.position - 1
             else -> 0.0
         }
-        if (position != sticky.position) store.change(STICKY_TYPE, id, mapOf("position" to JsonPrimitive(position)))
+        val patch = if (position != sticky.position) pin + ("position" to JsonPrimitive(position)) else pin
+        if (patch.isNotEmpty()) store.change(STICKY_TYPE, id, patch)
     }
 
     private suspend fun topPosition(contextId: String): Double = (dao.minPosition(contextId) ?: 1.0) - 1
