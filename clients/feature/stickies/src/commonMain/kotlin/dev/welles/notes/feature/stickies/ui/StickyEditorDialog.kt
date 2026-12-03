@@ -134,7 +134,8 @@ fun StickyEditorDialog(id: String?, onClose: () -> Unit) {
                         cursorBrush = SolidColor(NoteColors.text),
                         visualTransformation = MarkdownHighlight,
                         minLines = 8,
-                        modifier = Modifier.fillMaxWidth().padding(end = 12.dp).heightIn(max = 520.dp)
+                        // weight(fill = false): with the keyboard open the toolbar below stays visible.
+                        modifier = Modifier.weight(1f, fill = false).fillMaxWidth().padding(end = 12.dp).heightIn(max = 520.dp)
                             .verticalScroll(rememberScrollState()).focusRequester(focus),
                         decorationBox = { inner ->
                             Box {
@@ -164,7 +165,7 @@ fun StickyEditorDialog(id: String?, onClose: () -> Unit) {
                         Box {
                             ToolButton(Icons.Filled.MoreVert, "Mehr", { menu = true }, tint = NoteColors.text)
                             DropdownMenu(menu, { menu = false }) {
-                                if (id != null) DropdownMenuItem(
+                                if (id != null && contexts.size > 1) DropdownMenuItem(
                                     text = { Text("In Kontext verschieben …") }, leadingIcon = { Icon(Icons.Outlined.DriveFileMove, null) },
                                     onClick = { menu = false; moving = true },
                                 )
