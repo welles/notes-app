@@ -300,9 +300,10 @@ internal fun StickyListContent(
                     Column(GlanceModifier.fillMaxWidth().padding(bottom = 6.dp)) {
                         Column(
                             GlanceModifier.fillMaxWidth().cornerRadius(12.dp).background(NoteColors.background(s.color)).padding(10.dp)
-                                .clickable(actionStartActivity(appIntent(context) { putExtra(AppIntents.EXTRA_OPEN_STICKY, s.id) })),
+                                .clickable(actionStartActivity(appIntent(context) { inContext(); putExtra(AppIntents.EXTRA_OPEN_STICKY, s.id) })),
                         ) {
-                            val (heading, body) = s.preview()
+                            // Bounded: the whole list travels to the launcher in one RemoteViews transaction.
+                            val (heading, body) = s.preview().let { (h, b) -> h?.take(120) to b.take(400) }
                             Row(GlanceModifier.fillMaxWidth()) {
                                 Column(GlanceModifier.defaultWeight()) {
                                     heading?.let { Text(it, style = TextStyle(fontWeight = FontWeight.Bold, color = NoteText), maxLines = 1) }

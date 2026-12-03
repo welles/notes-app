@@ -5,7 +5,7 @@ import dev.welles.notes.app.NotesDatabase
 import dev.welles.notes.app.androidDatabaseModule
 import dev.welles.notes.app.androidPlatformModule
 import dev.welles.notes.app.notesModules
-import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.runBlocking
 import org.koin.android.ext.koin.androidContext
 import org.koin.core.context.GlobalContext
@@ -32,8 +32,9 @@ class NotesApplication : Application() {
         private set
 
     /** Requests from outside the UI (widget "+", widget tap on a post-it). */
-    val captureRequests = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
-    val navigationRequests = MutableSharedFlow<String>(extraBufferCapacity = 1)
+    // Channels, not shared flows: a request sent before the UI collects (cold start from a widget) waits for it.
+    val captureRequests = Channel<Unit>(Channel.CONFLATED)
+    val navigationRequests = Channel<String>(Channel.BUFFERED)
 
     override fun onCreate() {
         super.onCreate()
