@@ -1,35 +1,40 @@
 package dev.welles.notes.core.ui
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.safeDrawing
-import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowDropDown
-import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.outlined.Label
+import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -39,8 +44,8 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -53,6 +58,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.backhandler.BackHandler
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.welles.notes.core.data.NotesContext
@@ -62,7 +70,7 @@ import kotlinx.coroutines.launch
 import org.koin.compose.getKoin
 import org.koin.compose.viewmodel.koinViewModel
 
-/** Extra actions in the top bar contributed by other core parts (e.g. sync status). */
+/** Extra actions in the top bar contributed by other core parts (e.g. the status slot). */
 interface TopBarAction {
     @Composable
     fun Content(navigator: Navigator)
@@ -71,10 +79,14 @@ interface TopBarAction {
 const val ROUTE_SETTINGS = "settings"
 const val ROUTE_CONTEXTS = "contexts"
 
+/** Route of a settings page (Verbindung, App, …). */
+fun settingsRoute(key: String) = "$ROUTE_SETTINGS/$key"
+
 /**
- * App shell shared by Android and desktop: context switch, quick capture (FAB), navigation between modules
- * (bar only with more than one module), settings.
- * [captureRequests] opens the capture dialog from outside (widget "+", desktop command).
+ * App shell shared by Android and desktop ("Rahmen und Papier", docs/ui.md): top bar with the context chip on the
+ * boards and a page title with back arrow on subpages, the accent line of the active context, "Neu", navigation
+ * between modules (bar only with more than one module), settings.
+ * [captureRequests] opens "Neu" from outside (widget "+", desktop command).
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalComposeUiApi::class)
 @Composable
@@ -85,6 +97,7 @@ fun NotesShell(
     val koin = getKoin()
     val features = remember { koin.getAll<ClientFeature>().sortedBy { it.key } }
     val topBarActions = remember { koin.getAll<TopBarAction>() }
+    val sections = remember { koin.getAll<SettingsSection>().sortedBy { it.order } }
     val shell: ShellViewModel = koinViewModel()
     val active by shell.active.collectAsStateCompat()
     val contexts by shell.contextList.collectAsStateCompat()
@@ -95,14 +108,20 @@ fun NotesShell(
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     var capturing by remember { mutableStateOf(false) }
+    // The feature whose own "new" editor floats over the current screen.
+    var creatingIn by remember { mutableStateOf<ClientFeature?>(null) }
 
-    // Quick capture from outside (widget "+"): the default target's own "new" screen if it has one.
-    val captureRoute = remember { features.firstOrNull { it.key == shell.targets.default.key }?.createRoute }
-    LaunchedEffect(Unit) { captureRequests.collect { if (captureRoute != null) nav.navigate(captureRoute) else capturing = true } }
+    fun startNew(feature: ClientFeature?) {
+        if (feature?.creator != null) creatingIn = feature else capturing = true
+    }
+
+    // Quick capture from outside (widget "+"): the default target's own editor if it has one.
+    val captureFeature = remember { features.firstOrNull { it.key == shell.targets.default.key } }
+    LaunchedEffect(Unit) { captureRequests.collect { startNew(captureFeature) } }
     LaunchedEffect(Unit) { navigationRequests.collect { nav.navigate(it) } }
     LaunchedEffect(notice) {
         notice?.let {
-            snackbar.showSnackbar("Der aktive Kontext „$it“ wurde gelöscht – zurück zum Standardkontext.")
+            snackbar.showSnackbar("Kontext gelöscht · jetzt in ${contexts.firstOrNull { c -> c.isDefault }?.name ?: "Privat"}")
             shell.dismissNotice()
         }
     }
@@ -113,7 +132,9 @@ fun NotesShell(
         return
     }
     if (state !is ActiveState.Ready) {
-        Surface(Modifier.fillMaxSize()) {}
+        Surface(Modifier.fillMaxSize()) {
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+        }
         return
     }
     val activeContext = state.context
@@ -121,26 +142,41 @@ fun NotesShell(
     BackHandler(enabled = nav.canGoBack) { nav.back() }
     val path = routePath(nav.current)
     val currentFeature = features.firstOrNull { it.route == path }
-    val isFeatureRoot = currentFeature != null
+    val section = if (path.startsWith("$ROUTE_SETTINGS/")) sections.firstOrNull { settingsRoute(it.key) == path } else null
+    val pageTitle = when {
+        path == ROUTE_SETTINGS -> "Einstellungen"
+        path == ROUTE_CONTEXTS -> "Kontexte"
+        section != null -> section.title
+        else -> null
+    }
 
     CompositionLocalProvider(LocalSnackbar provides snackbar, LocalActiveContext provides activeContext) {
         Scaffold(
             topBar = {
-                TopAppBar(
-                    navigationIcon = {
-                        if (nav.canGoBack) IconButton(onClick = nav::back) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Zurück") }
-                    },
-                    title = { ContextSwitcher(activeContext, contexts, onSwitch = shell::switchTo, onManage = { nav.navigate(ROUTE_CONTEXTS) }) },
-                    actions = {
-                        topBarActions.forEach { it.Content(nav) }
-                        if (path != ROUTE_SETTINGS) IconButton(onClick = { nav.navigate(ROUTE_SETTINGS) }) { Icon(Icons.Filled.Settings, "Einstellungen") }
-                    },
-                )
+                Column {
+                    TopAppBar(
+                        navigationIcon = {
+                            if (nav.canGoBack) ToolButton(Icons.AutoMirrored.Filled.ArrowBack, "Zurück", nav::back)
+                        },
+                        title = {
+                            if (pageTitle != null) Text(pageTitle, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            else ContextChip(activeContext, contexts, onSwitch = { id ->
+                                shell.switchTo(id)
+                                contexts.firstOrNull { it.id == id }?.let { c -> scope.launch { snackbar.currentSnackbarData?.dismiss(); snackbar.showSnackbar(c.name) } }
+                            }, onManage = { nav.navigate(ROUTE_CONTEXTS) })
+                        },
+                        actions = {
+                            topBarActions.forEach { it.Content(nav) }
+                            if (pageTitle == null) ToolButton(Icons.Outlined.Settings, "Einstellungen", { nav.navigate(ROUTE_SETTINGS) })
+                        },
+                        colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+                    )
+                    // Accent line of the active context: the frame shows where you are.
+                    Box(Modifier.fillMaxWidth().height(3.dp).background(NoteColors.accent(activeContext.color)))
+                }
             },
             floatingActionButton = {
-                if (isFeatureRoot) FloatingActionButton(onClick = {
-                    currentFeature?.createRoute?.let(nav::navigate) ?: run { capturing = true }
-                }) { Icon(Icons.Filled.Add, "Neu") }
+                if (currentFeature != null) FloatingActionButton(onClick = { startNew(currentFeature) }) { Icon(Icons.Filled.Add, "Neu") }
             },
             snackbarHost = { SnackbarHost(snackbar) },
             bottomBar = {
@@ -155,13 +191,16 @@ fun NotesShell(
             },
         ) { padding ->
             Box(Modifier.padding(padding).fillMaxSize()) {
-                when (path) {
-                    ROUTE_SETTINGS -> SettingsScreen(nav)
-                    ROUTE_CONTEXTS -> ContextsScreen()
-                    else -> routes.screens[path]?.invoke(routeArgs(nav.current), nav) ?: Text("Unbekannte Seite: $path", Modifier.padding(16.dp))
+                when {
+                    path == ROUTE_SETTINGS -> SettingsScreen(sections, contexts.size, nav)
+                    path == ROUTE_CONTEXTS -> ContextsScreen()
+                    section != null -> section.Content(nav)
+                    else -> routes.screens[path]?.invoke(routeArgs(nav.current), nav) ?: LaunchedEffect(path) { nav.resetTo(features.first().route) }
                 }
             }
         }
+
+        creatingIn?.creator?.invoke { creatingIn = null }
     }
 
     if (capturing) {
@@ -180,59 +219,71 @@ fun NotesShell(
 /** The active context – everything shown and captured refers to it. */
 val LocalActiveContext = androidx.compose.runtime.staticCompositionLocalOf<NotesContext> { error("No active context") }
 
+/** Context chip: dot, name, ▾ (40 high, 48 to hit); the menu marks the active context, "Kontexte verwalten …" last. */
 @Composable
-private fun ContextSwitcher(active: NotesContext, contexts: List<NotesContext>, onSwitch: (String) -> Unit, onManage: () -> Unit) {
+private fun ContextChip(active: NotesContext, contexts: List<NotesContext>, onSwitch: (String) -> Unit, onManage: () -> Unit) {
     var open by remember { mutableStateOf(false) }
     Box {
-        Row(Modifier.clickable { open = true }.padding(vertical = 8.dp, horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            ColorDot(NoteColors.accent(active.color))
-            Spacer(Modifier.width(8.dp))
-            Text(active.name, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 220.dp))
-            Icon(Icons.Filled.ArrowDropDown, "Kontext wechseln")
+        Box(Modifier.heightIn(min = 48.dp).clickable(role = Role.Button, onClickLabel = "Kontext wechseln") { open = true }
+            .semantics { contentDescription = "Kontext: ${active.name}" }, contentAlignment = Alignment.Center) {
+            Surface(shape = CircleShape, color = MaterialTheme.colorScheme.surfaceVariant) {
+                Row(Modifier.height(40.dp).padding(start = 14.dp, end = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    ColorDot(NoteColors.accent(active.color), size = 10)
+                    Spacer(Modifier.width(8.dp))
+                    Text(active.name, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 200.dp))
+                    Icon(Icons.Filled.ArrowDropDown, null)
+                }
+            }
         }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
             for (c in contexts) DropdownMenuItem(
-                text = { Text(c.name, style = if (c.id == active.id) MaterialTheme.typography.titleSmall else MaterialTheme.typography.bodyMedium) },
-                leadingIcon = { ColorDot(NoteColors.accent(c.color)) },
-                onClick = { open = false; onSwitch(c.id) },
+                text = { Text(c.name) },
+                leadingIcon = { ColorDot(NoteColors.accent(c.color), size = 12) },
+                trailingIcon = { if (c.id == active.id) Icon(Icons.Filled.Check, "aktiv") },
+                onClick = { open = false; if (c.id != active.id) onSwitch(c.id) },
             )
             HorizontalDivider()
-            DropdownMenuItem(text = { Text("Kontexte verwalten …") }, leadingIcon = { Icon(Icons.Filled.Settings, null) }, onClick = { open = false; onManage() })
+            DropdownMenuItem(text = { Text("Kontexte verwalten …") }, leadingIcon = { Icon(Icons.Outlined.Label, null) }, onClick = { open = false; onManage() })
         }
     }
 }
 
+/** First start on a device: pick or create the context to work in (centred, at most 480 wide). */
 @Composable
 fun ContextPickerScreen(contexts: List<NotesContext>, onPick: (String) -> Unit, onCreate: (String) -> Unit) {
     var name by remember { mutableStateOf("") }
     Surface(Modifier.fillMaxSize()) {
-        Column(Modifier.windowInsetsPadding(WindowInsets.safeDrawing).padding(24.dp).widthIn(max = 480.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text("Kontext", style = MaterialTheme.typography.headlineSmall)
-            for (c in contexts) {
-                Row(Modifier.fillMaxWidth().clickable { onPick(c.id) }.padding(vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-                    ColorDot(NoteColors.accent(c.color), size = 14)
-                    Spacer(Modifier.width(12.dp))
-                    Text(c.name, style = MaterialTheme.typography.titleMedium)
+        Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).verticalScroll(rememberScrollState()), contentAlignment = Alignment.Center) {
+            Column(Modifier.widthIn(max = 480.dp).fillMaxWidth().padding(24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Kontext", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(bottom = 8.dp))
+                for (c in contexts) {
+                    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(role = Role.Button) { onPick(c.id) }, verticalAlignment = Alignment.CenterVertically) {
+                        ColorDot(NoteColors.accent(c.color), size = 12)
+                        Spacer(Modifier.width(12.dp))
+                        Text(c.name, style = MaterialTheme.typography.bodyLarge)
+                    }
                 }
+                HorizontalDivider(Modifier.padding(vertical = 8.dp))
+                OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Neuer Kontext") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                Button(onClick = { onCreate(name) }, enabled = name.isNotBlank()) { Text("Anlegen") }
             }
-            HorizontalDivider()
-            OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Neuer Kontext") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-            Button(onClick = { onCreate(name) }, enabled = name.isNotBlank()) { Text("Anlegen") }
         }
     }
 }
 
+/** Settings: one row per area (Kontexte, then the contributed sections), each leading to its page. */
 @Composable
-fun SettingsScreen(navigator: Navigator) {
-    val koin = getKoin()
-    val sections = remember { koin.getAll<SettingsSection>().sortedBy { it.order } }
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        Text("Einstellungen", style = MaterialTheme.typography.headlineSmall)
-        TextButton(onClick = { navigator.navigate(ROUTE_CONTEXTS) }) { Text("Kontexte verwalten …") }
+private fun SettingsScreen(sections: List<SettingsSection>, contextCount: Int, navigator: Navigator) {
+    FormColumn {
+        SettingsRow(Icons.Outlined.Label, "Kontexte", "$contextCount", onClick = { navigator.navigate(ROUTE_CONTEXTS) })
         for (s in sections) {
-            HorizontalDivider()
-            s.Content(navigator)
+            val status = s.status()
+            SettingsRow(
+                s.icon, s.title, status?.text,
+                onClick = { s.action?.invoke() ?: navigator.navigate(settingsRoute(s.key)) },
+                chevron = s.action == null,
+                statusColor = if (status?.alert == true) MaterialTheme.colorScheme.error else androidx.compose.ui.graphics.Color.Unspecified,
+            )
         }
-        Spacer(Modifier.height(32.dp))
     }
 }

@@ -70,7 +70,7 @@ class ContextRepository(
                 Contexts.DEFAULT_ID, 0, false,
                 jsonOf(
                     "id" to Contexts.DEFAULT_ID, "createdAt" to "2026-01-01T00:00:00.000Z", "modifiedAt" to "2026-01-01T00:00:00.000Z",
-                    "deletedAt" to null, "version" to 0, "name" to Contexts.DEFAULT_NAME, "color" to null, "position" to 0.0,
+                    "deletedAt" to null, "version" to 0, "name" to Contexts.DEFAULT_NAME, "color" to Contexts.ACCENT_ORDER.first(), "position" to 0.0,
                 ),
             ),
         )
@@ -98,10 +98,16 @@ class ContextRepository(
 
     suspend fun dismissFallbackNotice() = settings.remove(FALLBACK_NOTICE_KEY)
 
+    /** A new context gets the next free accent colour unless one is given. */
     suspend fun create(name: String, color: String? = null): String {
-        val position = (dao.all().maxOfOrNull { it.position } ?: 0.0) + 1
-        return store.create(Contexts.TYPE, jsonOf("name" to name.trim(), "color" to color, "position" to position))
+        val live = dao.all().filter { it.deletedAt == null }
+        val position = (live.maxOfOrNull { it.position } ?: 0.0) + 1
+        val chosen = color ?: Contexts.nextColor(live.map { it.color })
+        return store.create(Contexts.TYPE, jsonOf("name" to name.trim(), "color" to chosen, "position" to position))
     }
+
+    /** Brings back a deleted context (undo). */
+    suspend fun restore(id: String) = store.restore(Contexts.TYPE, id)
 
     suspend fun rename(id: String, name: String) = store.change(Contexts.TYPE, id, mapOf("name" to JsonPrimitive(name.trim())))
     suspend fun setColor(id: String, color: String?) = store.change(Contexts.TYPE, id, mapOf("color" to color.toJson()))

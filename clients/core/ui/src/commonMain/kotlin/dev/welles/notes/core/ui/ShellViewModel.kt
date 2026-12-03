@@ -61,11 +61,11 @@ class ContextsViewModel(private val contexts: ContextRepository, private val act
     fun rename(id: String, name: String) = viewModelScope.launch { if (name.isNotBlank()) contexts.rename(id, name) }
     fun setColor(id: String, color: String?) = viewModelScope.launch { contexts.setColor(id, color) }
     fun delete(id: String, onResult: (Boolean) -> Unit) = viewModelScope.launch { onResult(contexts.delete(id)) }
+    fun restore(id: String) = viewModelScope.launch { contexts.restore(id) }
     fun moveAll(from: String, to: String) = viewModelScope.launch { actions.moveAll(from, to) }
-    fun move(index: Int, delta: Int) = viewModelScope.launch {
-        val list = rows.value.map { it.context }.toMutableList()
-        val item = list.removeAt(index)
-        list.add((index + delta).coerceIn(0, list.size), item)
-        list.forEachIndexed { i, c -> if (c.position != i.toDouble()) contexts.setPosition(c.id, i.toDouble()) }
+    /** Stores the order after a drag ([ids] top to bottom); only changed positions are written. */
+    fun reorder(ids: List<String>) = viewModelScope.launch {
+        val byId = rows.value.associateBy { it.context.id }
+        ids.forEachIndexed { i, id -> byId[id]?.context?.let { c -> if (c.position != i.toDouble()) contexts.setPosition(c.id, i.toDouble()) } }
     }
 }

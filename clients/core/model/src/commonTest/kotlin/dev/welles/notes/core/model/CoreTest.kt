@@ -21,4 +21,13 @@ class CoreTest {
         assertEquals("2026-11-20T10:00:00.120Z", SyncTime.format(Instant.parse("2026-11-20T10:00:00.12Z")))
         assertEquals("2026-11-20T10:00:00.123Z", SyncTime.format(Instant.parse("2026-11-20T10:00:00.123456Z")))
     }
+
+    @Test
+    fun new_contexts_get_the_least_used_accent_colour_like_the_server() {
+        assertEquals("blue", Contexts.nextColor(emptyList()))
+        assertEquals("green", Contexts.nextColor(listOf("blue", null)))
+        assertEquals("orange", Contexts.nextColor(listOf("blue", "green", "gray")))
+        assertEquals("blue", Contexts.nextColor(Contexts.ACCENT_ORDER))
+        assertEquals("green", Contexts.nextColor(Contexts.ACCENT_ORDER + "blue"))
+    }
 }

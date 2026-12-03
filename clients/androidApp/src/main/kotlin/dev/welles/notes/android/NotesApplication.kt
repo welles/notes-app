@@ -21,10 +21,8 @@ import dev.welles.notes.core.sync.CredentialStore
 import dev.welles.notes.core.sync.QrScanner
 import dev.welles.notes.core.sync.SyncController
 import dev.welles.notes.core.sync.LiveSync
-import dev.welles.notes.core.ui.AppUpdateIndicator
 import dev.welles.notes.core.ui.AppUpdateSection
 import dev.welles.notes.core.ui.SettingsSection
-import dev.welles.notes.core.ui.TopBarAction
 import dev.welles.notes.feature.stickies.widget.stickiesAndroidModule
 import org.koin.dsl.bind
 
@@ -78,7 +76,6 @@ class NotesApplication : Application() {
     ) + listOfNotNull(
         if (BuildConfig.DEBUG) null else module {
             single<AppUpdater> { AndroidAppUpdater(get(), get(), BuildConfig.VERSION_CODE, BuildConfig.VERSION_NAME) }
-            single { AppUpdateIndicator(get()) } bind TopBarAction::class
             single { AppUpdateSection(get()) } bind SettingsSection::class
         },
     )

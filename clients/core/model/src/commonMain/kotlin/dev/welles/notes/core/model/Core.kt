@@ -17,6 +17,15 @@ object Contexts {
     /** Fixed, well-known id of the default context "Privat" (same as on the server). */
     const val DEFAULT_ID = "019a0000-0000-7000-8000-000000000001"
     const val DEFAULT_NAME = "Privat"
+
+    /** Order in which new contexts get their accent colour (same as the server's ContextService.AccentOrder). */
+    val ACCENT_ORDER = listOf("blue", "green", "orange", "purple", "pink", "yellow")
+
+    /** The accent colour used least by [taken], earliest in [ACCENT_ORDER] on ties. */
+    fun nextColor(taken: List<String?>): String {
+        val counts = taken.filterNotNull().groupingBy { it }.eachCount()
+        return ACCENT_ORDER.minBy { counts[it] ?: 0 }
+    }
 }
 
 /** Shared colour names (post-its and context accents). Unknown names are kept, the UI falls back for display. */

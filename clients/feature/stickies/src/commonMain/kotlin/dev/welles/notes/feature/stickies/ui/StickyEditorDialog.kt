@@ -2,7 +2,6 @@ package dev.welles.notes.feature.stickies.ui
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -13,20 +12,23 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.Undo
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Palette
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PushPin
+import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.DriveFileMove
+import androidx.compose.material.icons.outlined.Palette
+import androidx.compose.material.icons.outlined.PictureInPictureAlt
 import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarResult
@@ -45,48 +47,65 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isCtrlPressed
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import dev.welles.notes.core.model.NoteColorNames
-import dev.welles.notes.core.ui.ColorSwatches
+import dev.welles.notes.core.ui.ColorRow
 import dev.welles.notes.core.ui.LocalSnackbar
 import dev.welles.notes.core.ui.MarkdownHighlight
+import dev.welles.notes.core.ui.MoveToContextDialog
 import dev.welles.notes.core.ui.NoteColors
+import dev.welles.notes.core.ui.ToolButton
+import dev.welles.notes.core.ui.collectAsStateCompat
+import dev.welles.notes.feature.stickies.StickyDesktopPlacement
 import kotlinx.coroutines.launch
+import org.koin.compose.getKoin
 import org.koin.compose.viewmodel.koinViewModel
 
 /**
  * Creating and editing look the same: a large post-it floating over the board, so a new one already looks
- * like the post-it it becomes. Saves automatically when closed (back, tap outside, ✓), like Keep.
- * [id] null creates a new post-it (only if something was entered).
+ * like the post-it it becomes. Closing in any way (✓, back, Esc, tap next to it, Strg+Enter) saves;
+ * ⋮ › "Änderungen verwerfen" leaves it as it was. [id] null creates a new post-it (only if something was entered).
  */
 @Composable
 fun StickyEditorDialog(id: String?, onClose: () -> Unit) {
     val vm: StickyEditorViewModel = koinViewModel()
+    val contexts by vm.contextList.collectAsStateCompat()
     val snackbar = LocalSnackbar.current
     val scope = rememberCoroutineScope()
+    val desktop: StickyDesktopPlacement? = getKoin().getOrNull()
     var loaded by remember { mutableStateOf(id == null) }
     var text by remember { mutableStateOf("") }
     var color by remember { mutableStateOf(NoteColorNames.DEFAULT) }
     var pinned by remember { mutableStateOf(false) }
-    var deleted by remember { mutableStateOf(false) }
+    var contextId by remember { mutableStateOf<String?>(null) }
+    // Deleted, moved or discarded: nothing more to save on closing.
+    var finished by remember { mutableStateOf(false) }
     var colors by remember { mutableStateOf(false) }
+    var menu by remember { mutableStateOf(false) }
+    var moving by remember { mutableStateOf(false) }
     val focus = remember { FocusRequester() }
 
     LaunchedEffect(id) {
         if (id != null) vm.load(id)?.let { s ->
-            text = s.text; color = s.color; pinned = s.pinned
+            text = s.text; color = s.color; pinned = s.pinned; contextId = s.contextId
         }
         loaded = true
-        if (id == null) runCatching { focus.requestFocus() }
+        runCatching { focus.requestFocus() }
     }
 
-    val latest by rememberUpdatedState(EditorState(text, color, pinned, deleted, loaded))
+    val latest by rememberUpdatedState(EditorState(text, color, pinned, finished, loaded))
     DisposableEffect(id) {
         onDispose {
             val s = latest
-            if (s.loaded && !s.deleted) vm.save(id, s.text, s.color, s.pinned)
+            if (s.loaded && !s.finished) vm.save(id, s.text, s.color, s.pinned)
         }
     }
 
@@ -94,7 +113,10 @@ fun StickyEditorDialog(id: String?, onClose: () -> Unit) {
         // Tapping next to the post-it closes it (and saves).
         Box(
             Modifier.fillMaxSize().clickable(MutableInteractionSource(), indication = null, onClick = onClose)
-                .safeDrawingPadding().imePadding().padding(20.dp),
+                .safeDrawingPadding().imePadding().padding(20.dp)
+                .onPreviewKeyEvent {
+                    if (it.type == KeyEventType.KeyDown && it.key == Key.Enter && it.isCtrlPressed) { onClose(); true } else false
+                },
             contentAlignment = Alignment.Center,
         ) {
             StickyPaper(
@@ -105,7 +127,7 @@ fun StickyEditorDialog(id: String?, onClose: () -> Unit) {
                     // Taps on the paper itself must not close it.
                     .clickable(MutableInteractionSource(), indication = null) { runCatching { focus.requestFocus() } },
             ) {
-                Column(Modifier.padding(start = 20.dp, top = 18.dp, end = 12.dp, bottom = 8.dp)) {
+                Column(Modifier.padding(start = 20.dp, top = 18.dp, end = 8.dp, bottom = 4.dp)) {
                     BasicTextField(
                         value = text,
                         onValueChange = { text = it },
@@ -113,47 +135,72 @@ fun StickyEditorDialog(id: String?, onClose: () -> Unit) {
                         cursorBrush = SolidColor(NoteColors.text),
                         visualTransformation = MarkdownHighlight,
                         minLines = 8,
-                        modifier = Modifier.fillMaxWidth().padding(end = 8.dp).heightIn(max = 520.dp)
+                        modifier = Modifier.fillMaxWidth().padding(end = 12.dp).heightIn(max = 520.dp)
                             .verticalScroll(rememberScrollState()).focusRequester(focus),
                         decorationBox = { inner ->
                             Box {
-                                if (text.isEmpty()) Text("Notiz …", style = MaterialTheme.typography.bodyLarge, color = NoteColors.text.copy(alpha = .45f))
+                                if (text.isEmpty()) Text("Notiz …", style = MaterialTheme.typography.bodyLarge, color = NoteColors.text.copy(alpha = .55f))
                                 inner()
                             }
                         },
                     )
-                    // Tools along the bottom edge, leaving the folded corner free.
-                    Row(
-                        Modifier.fillMaxWidth().padding(top = 8.dp, end = 26.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(2.dp),
-                    ) {
+                    // [Farbe] [Pin] [Löschen] [⋮] … [✓] along the bottom edge, leaving the folded corner free.
+                    Row(Modifier.fillMaxWidth().padding(top = 4.dp, end = 22.dp), verticalAlignment = Alignment.CenterVertically) {
                         Box {
-                            ToolIcon(Icons.Filled.Palette, "Farbe") { colors = true }
+                            ToolButton(Icons.Outlined.Palette, "Farbe", { colors = true }, tint = NoteColors.text)
                             DropdownMenu(colors, { colors = false }) {
-                                Box(Modifier.padding(horizontal = 12.dp, vertical = 4.dp)) { ColorSwatches(color, { color = it; colors = false }) }
+                                ColorRow(color, { color = it; colors = false }, modifier = Modifier.padding(horizontal = 8.dp).widthIn(max = 48.dp * 7))
                             }
                         }
-                        ToolIcon(if (pinned) Icons.Filled.PushPin else Icons.Outlined.PushPin, if (pinned) "Lösen" else "Anpinnen") { pinned = !pinned }
-                        if (id != null) ToolIcon(Icons.Filled.Delete, "Löschen") {
-                            deleted = true
+                        ToolButton(if (pinned) Icons.Filled.PushPin else Icons.Outlined.PushPin, if (pinned) "Lösen" else "Anpinnen", { pinned = !pinned }, tint = NoteColors.text)
+                        if (id != null) ToolButton(Icons.Outlined.Delete, "Löschen", {
+                            finished = true
                             vm.delete(id)
                             onClose()
                             scope.launch {
+                                snackbar.currentSnackbarData?.dismiss()
                                 if (snackbar.showSnackbar("Post-it gelöscht", "Rückgängig", duration = SnackbarDuration.Short) == SnackbarResult.ActionPerformed) vm.restore(id)
+                            }
+                        }, tint = NoteColors.text)
+                        Box {
+                            ToolButton(Icons.Filled.MoreVert, "Mehr", { menu = true }, tint = NoteColors.text)
+                            DropdownMenu(menu, { menu = false }) {
+                                if (id != null) DropdownMenuItem(
+                                    text = { Text("In Kontext verschieben …") }, leadingIcon = { Icon(Icons.Outlined.DriveFileMove, null) },
+                                    onClick = { menu = false; moving = true },
+                                )
+                                if (id != null && desktop != null) DropdownMenuItem(
+                                    text = { Text("Auf den Desktop legen") }, leadingIcon = { Icon(Icons.Outlined.PictureInPictureAlt, null) },
+                                    onClick = { menu = false; onClose(); desktop.place(id) },
+                                )
+                                DropdownMenuItem(
+                                    text = { Text("Änderungen verwerfen") }, leadingIcon = { Icon(Icons.AutoMirrored.Outlined.Undo, null) },
+                                    onClick = { menu = false; finished = true; onClose() },
+                                )
                             }
                         }
                         Spacer(Modifier.weight(1f))
-                        ToolIcon(Icons.Filled.Check, "Fertig", onClose)
+                        ToolButton(Icons.Filled.Check, "Fertig", onClose, tint = NoteColors.text)
                     }
                 }
             }
         }
     }
+
+    if (moving && id != null) {
+        MoveToContextDialog(contexts, exclude = contextId, onPick = { target ->
+            val from = contextId
+            moving = false
+            finished = true
+            vm.saveAndMove(id, text, color, pinned, target)
+            onClose()
+            scope.launch {
+                snackbar.currentSnackbarData?.dismiss()
+                val r = snackbar.showSnackbar("Post-it verschoben", "Rückgängig", duration = SnackbarDuration.Short)
+                if (r == SnackbarResult.ActionPerformed && from != null) vm.moveTo(id, from)
+            }
+        }, onDismiss = { moving = false })
+    }
 }
 
-@Composable
-private fun ToolIcon(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, onClick: () -> Unit) =
-    IconButton(onClick = onClick, modifier = Modifier.size(40.dp)) { Icon(icon, label, tint = NoteColors.text, modifier = Modifier.size(22.dp)) }
-
-private data class EditorState(val text: String, val color: String, val pinned: Boolean, val deleted: Boolean, val loaded: Boolean)
+private data class EditorState(val text: String, val color: String, val pinned: Boolean, val finished: Boolean, val loaded: Boolean)

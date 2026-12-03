@@ -17,3 +17,5 @@ actual fun dynamicColorSchemeOrNull(dark: Boolean): ColorScheme? {
 
 @Composable
 actual fun systemDarkMode(): Boolean = isSystemInDarkTheme()
+
+actual val touchFirst: Boolean = true
