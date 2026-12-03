@@ -13,6 +13,21 @@
             </intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/sticky_pinned_widget" />
         </receiver>
+        <receiver android:name="dev.welles.notes.feature.stickies.widget.ContextStickiesWidgetReceiver" android:exported="true" android:label="Kontext">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/sticky_context_widget" />
+        </receiver>
+        <activity
+            android:name="dev.welles.notes.feature.stickies.widget.ContextStickiesWidgetConfigActivity"
+            android:exported="true"
+            android:label="Kontext auswählen"
+            android:theme="@style/Theme.Notes">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" />
+            </intent-filter>
+        </activity>
         <activity
             android:name="dev.welles.notes.feature.stickies.widget.PinnedStickiesWidgetConfigActivity"
             android:exported="true"

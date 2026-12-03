@@ -2,4 +2,5 @@
 <resources>
     <string name="widget_single_description">Ein Post-it direkt auf dem Homescreen</string>
     <string name="widget_pinned_description">Angepinnte Post-its und Schnellerfassung</string>
+    <string name="widget_context_description">Alle Post-its eines Kontexts</string>
 </resources>
