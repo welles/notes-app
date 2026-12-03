@@ -1,6 +1,21 @@
 package dev.welles.notes.desktop
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.PushPin
+import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.MoveToInbox
+import androidx.compose.material.icons.outlined.OpenInNew
+import androidx.compose.material.icons.outlined.Palette
+import androidx.compose.material.icons.outlined.PushPin
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.pointer.PointerIcon
+import androidx.compose.ui.input.pointer.pointerHoverIcon
+import dev.welles.notes.core.ui.ToolButton
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -13,16 +28,12 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Layers
-import androidx.compose.material.icons.filled.OpenInNew
-import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.VerticalAlignBottom
 import androidx.compose.material.icons.filled.VerticalAlignTop
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -233,6 +244,9 @@ private fun StickyWindowContent(
     var text by remember { mutableStateOf("") }
     var hovered by remember { mutableStateOf(false) }
     var colorMenu by remember { mutableStateOf(false) }
+    var layerMenu by remember { mutableStateOf(false) }
+    var moreMenu by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
     var layer by remember { mutableStateOf(initialLayer) }
 
     // Initial load + live updates from sync (unless the user is typing the same text).
@@ -272,20 +286,43 @@ private fun StickyWindowContent(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Spacer(Modifier.weight(1f))
-            if (hovered) {
+            if (hovered || colorMenu || layerMenu || moreMenu) {
                 Box {
-                    ToolButton(Icons.Filled.Palette, "Farbe") { colorMenu = true }
+                    ToolButton(Icons.Outlined.Palette, "Farbe", { colorMenu = true }, tint = NoteColors.text, size = 32.dp, iconSize = 18.dp)
                     DropdownMenu(colorMenu, { colorMenu = false }) {
-                        Box(Modifier.padding(8.dp)) { ColorRow(s.color, { c -> colorMenu = false; kotlinx.coroutines.MainScope().launch { repository.setColor(stickyId, c) } }) }
+                        ColorRow(s.color, { c -> colorMenu = false; scope.launch { repository.setColor(stickyId, c) } },
+                            modifier = Modifier.padding(horizontal = 8.dp).widthIn(max = 48.dp * 7))
                     }
                 }
-                val next = when (layer) { X11Hints.Layer.Normal -> X11Hints.Layer.Above; X11Hints.Layer.Above -> X11Hints.Layer.Below; X11Hints.Layer.Below -> X11Hints.Layer.Normal }
-                ToolButton(
-                    when (layer) { X11Hints.Layer.Above -> Icons.Filled.VerticalAlignTop; X11Hints.Layer.Below -> Icons.Filled.VerticalAlignBottom; else -> Icons.Filled.Layers },
-                    "Ebene: ${layerLabel(layer)} → ${layerLabel(next)}",
-                ) { layer = next; onLayer(next) }
-                ToolButton(Icons.Filled.OpenInNew, "Im Hauptfenster öffnen", onOpenInMain)
-                ToolButton(Icons.Filled.Close, "Vom Desktop nehmen", onClose)
+                Box {
+                    ToolButton(layerIcon(layer), "Ebene: ${layerLabel(layer)}", { layerMenu = true }, tint = NoteColors.text, size = 32.dp, iconSize = 18.dp)
+                    DropdownMenu(layerMenu, { layerMenu = false }) {
+                        for (l in listOf(X11Hints.Layer.Above, X11Hints.Layer.Normal, X11Hints.Layer.Below)) DropdownMenuItem(
+                            text = { Text(layerLabel(l)) },
+                            leadingIcon = { Icon(layerIcon(l), null) },
+                            trailingIcon = { if (l == layer) Icon(Icons.Filled.Check, "aktiv") },
+                            onClick = { layerMenu = false; layer = l; onLayer(l) },
+                        )
+                    }
+                }
+                ToolButton(Icons.Outlined.OpenInNew, "Im Hauptfenster öffnen", onOpenInMain, tint = NoteColors.text, size = 32.dp, iconSize = 18.dp)
+                ToolButton(Icons.Outlined.MoveToInbox, "Vom Desktop nehmen", onClose, tint = NoteColors.text, size = 32.dp, iconSize = 18.dp)
+                Box {
+                    ToolButton(Icons.Filled.MoreVert, "Mehr", { moreMenu = true }, tint = NoteColors.text, size = 32.dp, iconSize = 18.dp)
+                    DropdownMenu(moreMenu, { moreMenu = false }) {
+                        DropdownMenuItem(
+                            text = { Text(if (s.pinned) "Lösen" else "Anpinnen") },
+                            leadingIcon = { Icon(if (s.pinned) Icons.Filled.PushPin else Icons.Outlined.PushPin, null) },
+                            onClick = { moreMenu = false; scope.launch { repository.setPinned(stickyId, !s.pinned) } },
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Löschen") },
+                            leadingIcon = { Icon(Icons.Outlined.Delete, null) },
+                            // The window closes once the deletion arrives (onGone).
+                            onClick = { moreMenu = false; scope.launch { repository.delete(stickyId) } },
+                        )
+                    }
+                }
             }
         }
         BasicTextField(
@@ -295,18 +332,30 @@ private fun StickyWindowContent(
             visualTransformation = MarkdownHighlight,
             modifier = Modifier.fillMaxWidth().weight(1f).padding(horizontal = 12.dp, vertical = 2.dp),
         )
-        Box(Modifier.fillMaxWidth().height(14.dp)) {
-            Box(Modifier.align(Alignment.BottomEnd).size(14.dp).resizeWindow(window))
+        Box(Modifier.fillMaxWidth().height(16.dp)) {
+            Box(Modifier.align(Alignment.BottomEnd).size(16.dp).resizeWindow(window).pointerHoverIcon(PointerIcon(java.awt.Cursor(java.awt.Cursor.SE_RESIZE_CURSOR)))) {
+                if (hovered) ResizeGrip(Modifier.fillMaxSize().padding(3.dp))
+            }
         }
     }
     }
 }
 
-private fun layerLabel(l: X11Hints.Layer) = when (l) { X11Hints.Layer.Normal -> "normal"; X11Hints.Layer.Above -> "immer oben"; X11Hints.Layer.Below -> "auf dem Desktop" }
+private fun layerLabel(l: X11Hints.Layer) = when (l) { X11Hints.Layer.Normal -> "Normal"; X11Hints.Layer.Above -> "Immer oben"; X11Hints.Layer.Below -> "Auf dem Desktop" }
 
+private fun layerIcon(l: X11Hints.Layer) = when (l) {
+    X11Hints.Layer.Above -> Icons.Filled.VerticalAlignTop
+    X11Hints.Layer.Below -> Icons.Filled.VerticalAlignBottom
+    X11Hints.Layer.Normal -> Icons.Filled.Layers
+}
+
+/** Three short diagonal strokes in the bottom right corner. */
 @Composable
-private fun ToolButton(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, onClick: () -> Unit) =
-    IconButton(onClick = onClick, modifier = Modifier.size(26.dp)) { Icon(icon, label, tint = NoteColors.text, modifier = Modifier.size(16.dp)) }
+private fun ResizeGrip(modifier: Modifier) = Canvas(modifier) {
+    val c = NoteColors.text.copy(alpha = .45f)
+    val w = size.width; val h = size.height
+    for (f in listOf(1f, .66f, .33f)) drawLine(c, Offset(w * (1 - f), h), Offset(w, h * (1 - f)), strokeWidth = 1.2f.dp.toPx())
+}
 
 /** Moves an undecorated window with the mouse (absolute screen coordinates – no jitter). */
 private fun Modifier.moveWindow(window: ComposeWindow) = pointerInput(Unit) {

@@ -22,7 +22,7 @@ interface ClientFeature {
      * scroll position). If set, "Neu" (and quick capture from outside, when the module is the default capture target)
      * opens it instead of the generic capture dialog.
      */
-    val creator: (@Composable (onClose: () -> Unit) -> Unit)? get() = null
+    val creator: (@Composable (initialText: String, onClose: () -> Unit) -> Unit)? get() = null
 
     fun routes(builder: FeatureRoutes)
 }
@@ -31,6 +31,9 @@ interface ClientFeature {
 interface FeatureRoutes {
     fun screen(route: String, content: @Composable (args: Map<String, String>, navigator: Navigator) -> Unit)
 }
+
+/** Navigation request meaning "one step back" (e.g. Esc in the desktop main window). */
+const val NAV_BACK = ":back"
 
 interface Navigator {
     fun navigate(route: String)

@@ -10,7 +10,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.glance.GlanceId
 import androidx.glance.GlanceModifier
+import androidx.glance.ColorFilter
 import androidx.glance.GlanceTheme
+import androidx.glance.Image
+import androidx.glance.ImageProvider
 import androidx.glance.action.clickable
 import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.GlanceAppWidgetManager
@@ -40,6 +43,8 @@ import androidx.glance.text.Text
 import androidx.glance.text.TextStyle
 import androidx.glance.unit.ColorProvider
 import dev.welles.notes.core.data.ContextRepository
+import dev.welles.notes.core.data.NotesContext
+import dev.welles.notes.feature.stickies.R
 import dev.welles.notes.core.data.LocalSetting
 import dev.welles.notes.core.data.LocalSettingsDao
 import dev.welles.notes.core.sync.SyncObserver
@@ -201,12 +206,16 @@ class SingleStickyWidget : GlanceAppWidget(), KoinComponent {
     @Composable
     private fun Empty(context: Context, title: String, background: WidgetBackground) {
         val frame = GlanceModifier.fillMaxSize()
+        val color = if (background.transparent) background.onWallpaper() else NoteText
         Column(
-            (if (background.transparent) frame else frame.cornerRadius(16.dp).background(Color(0xFFE3E3E3))).padding(12.dp)
+            (if (background.transparent) frame else frame.cornerRadius(16.dp).background(NoteColors.background("gray"))).padding(12.dp)
                 .clickable(actionStartActivity(appIntent(context) {})),
             verticalAlignment = Alignment.CenterVertically,
+            horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Text(title, style = TextStyle(fontWeight = FontWeight.Medium, color = if (background.transparent) background.onWallpaper() else NoteText))
+            Image(ImageProvider(R.drawable.ic_widget_note), null, GlanceModifier.size(28.dp), colorFilter = ColorFilter.tint(color))
+            Spacer(GlanceModifier.height(6.dp))
+            Text(title, style = TextStyle(fontWeight = FontWeight.Medium, color = color), maxLines = 2)
         }
     }
 }
@@ -228,39 +237,45 @@ class PinnedStickiesWidget : GlanceAppWidget(), KoinComponent {
         val data = combine(contexts.contexts, contexts.activeContextId) { list, active ->
             list.firstOrNull { it.id == (active ?: Contexts.DEFAULT_ID) } ?: list.firstOrNull { it.isDefault }
         }.flatMapLatest { ctx ->
-            if (ctx == null) flowOf("" to emptyList()) else repository.observePinned(ctx.id).map { ctx.name to it }
+            if (ctx == null) flowOf(null to emptyList()) else repository.observePinned(ctx.id).map { ctx to it }
         }
         val backgrounds = WidgetConfig.observeBackground(settings, appWidgetId)
         val initial = data.first()
         val initialBackground = backgrounds.first()
         provideContent {
-            val (name, pinned) = data.collectAsState(initial).value
+            val (ctx, pinned) = data.collectAsState(initial).value
             val background by backgrounds.collectAsState(initialBackground)
-            GlanceTheme { Content(context, name, pinned, background) }
+            GlanceTheme { Content(context, ctx, pinned, background) }
         }
     }
 
     @Composable
-    private fun Content(context: Context, contextName: String, pinned: List<Sticky>, background: WidgetBackground) {
+    private fun Content(context: Context, ctx: NotesContext?, pinned: List<Sticky>, background: WidgetBackground) {
         // Transparent: only the frame disappears, the post-its keep their paper colour.
         val frame = GlanceModifier.fillMaxSize()
         val transparent = background.transparent
         val onFrame = if (transparent) background.onWallpaper() else GlanceTheme.colors.onSurface
         val onFrameVariant = if (transparent) background.onWallpaperVariant() else GlanceTheme.colors.onSurfaceVariant
         Column((if (transparent) frame else frame.cornerRadius(20.dp).background(GlanceTheme.colors.widgetBackground)).padding(8.dp)) {
-            Row(GlanceModifier.fillMaxWidth().padding(start = 4.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                Column(GlanceModifier.defaultWeight().clickable(actionStartActivity(appIntent(context) {}))) {
-                    Text("Angepinnt", style = TextStyle(fontWeight = FontWeight.Bold, color = onFrame))
-                    Text(contextName, style = TextStyle(fontSize = 12.sp, color = onFrameVariant))
+            // Header like the app's top bar: context (dot + name) and "+".
+            Row(GlanceModifier.fillMaxWidth().padding(start = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(GlanceModifier.defaultWeight().clickable(actionStartActivity(appIntent(context) {})), verticalAlignment = Alignment.CenterVertically) {
+                    Box(GlanceModifier.size(10.dp).cornerRadius(5.dp).background(NoteColors.accent(ctx?.color))) {}
+                    Spacer(GlanceModifier.width(8.dp))
+                    Text(ctx?.name.orEmpty(), style = TextStyle(fontWeight = FontWeight.Medium, fontSize = 15.sp, color = onFrame), maxLines = 1)
                 }
                 Box(
                     GlanceModifier.size(40.dp).cornerRadius(20.dp).background(GlanceTheme.colors.primary)
                         .clickable(actionStartActivity(appIntent(context) { putExtra(AppIntents.EXTRA_CAPTURE, true) })),
                     contentAlignment = Alignment.Center,
-                ) { Text("+", style = TextStyle(fontSize = 22.sp, fontWeight = FontWeight.Bold, color = GlanceTheme.colors.onPrimary)) }
+                ) {
+                    Image(ImageProvider(R.drawable.ic_widget_add), "Neu", GlanceModifier.size(24.dp), colorFilter = ColorFilter.tint(GlanceTheme.colors.onPrimary))
+                }
             }
             if (pinned.isEmpty()) {
-                Text("—", modifier = GlanceModifier.padding(4.dp), style = TextStyle(color = onFrameVariant))
+                Box(GlanceModifier.fillMaxSize().clickable(actionStartActivity(appIntent(context) {})), contentAlignment = Alignment.Center) {
+                    Image(ImageProvider(R.drawable.ic_widget_pin), "Nichts angepinnt", GlanceModifier.size(32.dp), colorFilter = ColorFilter.tint(onFrameVariant))
+                }
             } else {
                 LazyColumn {
                     items(pinned, itemId = { it.id.hashCode().toLong() }) { s ->

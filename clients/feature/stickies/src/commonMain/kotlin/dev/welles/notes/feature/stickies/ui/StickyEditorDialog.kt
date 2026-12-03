@@ -75,7 +75,7 @@ import org.koin.compose.viewmodel.koinViewModel
  * ⋮ › "Änderungen verwerfen" leaves it as it was. [id] null creates a new post-it (only if something was entered).
  */
 @Composable
-fun StickyEditorDialog(id: String?, onClose: () -> Unit) {
+fun StickyEditorDialog(id: String?, onClose: () -> Unit, initialText: String = "") {
     val vm: StickyEditorViewModel = koinViewModel()
     val contexts by vm.contextList.collectAsStateCompat()
     val snackbar = LocalSnackbar.current
@@ -83,7 +83,7 @@ fun StickyEditorDialog(id: String?, onClose: () -> Unit) {
     val scope = LocalAppScope.current ?: rememberCoroutineScope()
     val desktop: StickyDesktopPlacement? = getKoin().getOrNull()
     var loaded by remember { mutableStateOf(id == null) }
-    var text by remember { mutableStateOf("") }
+    var text by remember { mutableStateOf(if (id == null) initialText else "") }
     var color by remember { mutableStateOf(NoteColorNames.DEFAULT) }
     var pinned by remember { mutableStateOf(false) }
     var contextId by remember { mutableStateOf<String?>(null) }

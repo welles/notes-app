@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -61,6 +62,12 @@ import androidx.compose.ui.backhandler.BackHandler
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.material.icons.outlined.OpenInFull
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.welles.notes.core.data.NotesContext
@@ -110,15 +117,17 @@ fun NotesShell(
     var capturing by remember { mutableStateOf(false) }
     // The feature whose own "new" editor floats over the current screen.
     var creatingIn by remember { mutableStateOf<ClientFeature?>(null) }
+    var creatingText by remember { mutableStateOf("") }
 
-    fun startNew(feature: ClientFeature?) {
+    fun startNew(feature: ClientFeature?, text: String = "") {
+        creatingText = text
         if (feature?.creator != null) creatingIn = feature else capturing = true
     }
 
     // Quick capture from outside (widget "+"): the default target's own editor if it has one.
     val captureFeature = remember { features.firstOrNull { it.key == shell.targets.default.key } }
     LaunchedEffect(Unit) { captureRequests.collect { startNew(captureFeature) } }
-    LaunchedEffect(Unit) { navigationRequests.collect { nav.navigate(it) } }
+    LaunchedEffect(Unit) { navigationRequests.collect { if (it == NAV_BACK) nav.back() else if (it != nav.current) nav.navigate(it) } }
     LaunchedEffect(notice) {
         notice?.let {
             snackbar.showSnackbar("Kontext gelöscht · jetzt in ${contexts.firstOrNull { c -> c.isDefault }?.name ?: "Privat"}")
@@ -151,6 +160,9 @@ fun NotesShell(
     }
 
     CompositionLocalProvider(LocalSnackbar provides snackbar, LocalActiveContext provides activeContext, LocalAppScope provides scope) {
+      BoxWithConstraints(Modifier.fillMaxSize()) {
+        // Wide windows with a mouse: a capture row in the top bar replaces the FAB.
+        val captureRow = !touchFirst && maxWidth >= 840.dp && currentFeature != null
         Scaffold(
             topBar = {
                 Column {
@@ -160,10 +172,23 @@ fun NotesShell(
                         },
                         title = {
                             if (pageTitle != null) Text(pageTitle, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            else ContextChip(activeContext, contexts, onSwitch = { id ->
-                                shell.switchTo(id)
-                                contexts.firstOrNull { it.id == id }?.let { c -> scope.launch { snackbar.currentSnackbarData?.dismiss(); snackbar.showSnackbar(c.name) } }
-                            }, onManage = { nav.navigate(ROUTE_CONTEXTS) })
+                            else Row(verticalAlignment = Alignment.CenterVertically) {
+                                ContextChip(activeContext, contexts, onSwitch = { id ->
+                                    shell.switchTo(id)
+                                    contexts.firstOrNull { it.id == id }?.let { c -> scope.launch { snackbar.currentSnackbarData?.dismiss(); snackbar.showSnackbar(c.name) } }
+                                }, onManage = { nav.navigate(ROUTE_CONTEXTS) })
+                                if (captureRow) Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                                    CaptureRow(
+                                        onCapture = { text ->
+                                            shell.capture(text) {
+                                                scope.launch { snackbar.currentSnackbarData?.dismiss(); snackbar.showSnackbar("${shell.targets.default.displayName} angelegt") }
+                                            }
+                                        },
+                                        onExpand = { text -> startNew(currentFeature, text) },
+                                        modifier = Modifier.padding(horizontal = 16.dp).widthIn(max = 560.dp).fillMaxWidth(),
+                                    )
+                                }
+                            }
                         },
                         actions = {
                             topBarActions.forEach { it.Content(nav) }
@@ -176,7 +201,7 @@ fun NotesShell(
                 }
             },
             floatingActionButton = {
-                if (currentFeature != null) FloatingActionButton(onClick = { startNew(currentFeature) }) { Icon(Icons.Filled.Add, "Neu") }
+                if (currentFeature != null && !captureRow) FloatingActionButton(onClick = { startNew(currentFeature) }) { Icon(Icons.Filled.Add, "Neu") }
             },
             snackbarHost = { SnackbarHost(snackbar) },
             bottomBar = {
@@ -200,7 +225,8 @@ fun NotesShell(
             }
         }
 
-        creatingIn?.creator?.invoke { creatingIn = null }
+      }
+        creatingIn?.creator?.invoke(creatingText) { creatingIn = null }
     }
 
     if (capturing) {
@@ -284,6 +310,38 @@ private fun SettingsScreen(sections: List<SettingsSection>, contextCount: Int, n
                 chevron = s.action == null,
                 statusColor = if (status?.alert == true) MaterialTheme.colorScheme.error else androidx.compose.ui.graphics.Color.Unspecified,
             )
+        }
+    }
+}
+
+/** Quick capture in the top bar (wide desktop windows): Enter saves, the expand icon opens the editor with the text, Esc clears. */
+@Composable
+private fun CaptureRow(onCapture: (String) -> Unit, onExpand: (String) -> Unit, modifier: Modifier = Modifier) {
+    var text by remember { mutableStateOf("") }
+    Surface(shape = MaterialTheme.shapes.small, color = MaterialTheme.colorScheme.surfaceVariant, modifier = modifier.height(40.dp)) {
+        Row(Modifier.padding(start = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+            androidx.compose.foundation.text.BasicTextField(
+                value = text,
+                onValueChange = { text = it },
+                singleLine = true,
+                textStyle = MaterialTheme.typography.bodyMedium.copy(color = MaterialTheme.colorScheme.onSurface),
+                cursorBrush = androidx.compose.ui.graphics.SolidColor(MaterialTheme.colorScheme.onSurface),
+                modifier = Modifier.weight(1f).semantics { contentDescription = "Schnell notieren" }.onPreviewKeyEvent {
+                    if (it.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                    when (it.key) {
+                        Key.Enter, Key.NumPadEnter -> { if (text.isNotBlank()) onCapture(text.trim()); text = ""; true }
+                        Key.Escape -> { if (text.isEmpty()) false else { text = ""; true } }
+                        else -> false
+                    }
+                },
+                decorationBox = { inner ->
+                    Box(contentAlignment = Alignment.CenterStart) {
+                        if (text.isEmpty()) Text("Schnell notieren …", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        inner()
+                    }
+                },
+            )
+            ToolButton(Icons.Outlined.OpenInFull, "Im Editor öffnen", { onExpand(text); text = "" }, size = 40.dp, iconSize = 18.dp)
         }
     }
 }

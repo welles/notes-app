@@ -63,6 +63,9 @@ import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.isSecondaryPressed
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -294,6 +297,18 @@ private fun StickyCard(
         elevation = if (dragging) 12.dp else 3.dp,
         modifier = modifier.fillMaxWidth().heightIn(min = 120.dp)
             .hoverable(interaction)
+            // Right click opens the card's menu (mouse).
+            .pointerInput(Unit) {
+                awaitPointerEventScope {
+                    while (true) {
+                        val e = awaitPointerEvent()
+                        if (e.type == PointerEventType.Press && e.buttons.isSecondaryPressed) {
+                            e.changes.forEach { it.consume() }
+                            menu = true
+                        }
+                    }
+                }
+            }
             .clickable(interaction, indication = null, role = Role.Button, onClickLabel = "Öffnen", onClick = onOpen)
             .onKeyEvent {
                 if (it.type == KeyEventType.KeyDown && it.key == Key.Delete) { onDelete(); true } else false
