@@ -69,18 +69,22 @@ import org.koin.core.component.inject
 
 private val NoteText = ColorProvider(NoteColors.text)
 
-/** Background of a widget. Transparent: text directly on the wallpaper, in the colour that suits it (Glance has no text shadow). */
-internal enum class WidgetBackground(val stored: String?) {
-    Opaque(null), TransparentLight("light"), TransparentDark("dark");
+/** List widgets show at most this many post-its (the rest as "+N", which opens the app). */
+private const val MAX_LIST_ITEMS = 30
 
-    val transparent get() = this != Opaque
+/**
+ * Widgets have no background of their own: only their elements (post-its on paper) and text directly on the
+ * wallpaper, whose colour is the only choice (Glance has no text shadow). Old "opaque" settings read as light.
+ */
+internal enum class WidgetBackground(val stored: String) {
+    TransparentLight("light"), TransparentDark("dark");
 
     companion object {
-        fun of(stored: String?) = entries.firstOrNull { it.stored == stored && stored != null } ?: Opaque
+        fun of(stored: String?) = entries.firstOrNull { it.stored == stored } ?: TransparentLight
     }
 }
 
-/** Text colours on the wallpaper (only used for transparent backgrounds). */
+/** Text colours on the wallpaper. */
 private fun WidgetBackground.onWallpaper() =
     if (this == WidgetBackground.TransparentDark) NoteText else ColorProvider(Color.White)
 
@@ -97,7 +101,7 @@ internal object WidgetConfig {
     /** Which context a context widget shows. */
     fun contextKey(appWidgetId: Int) = "${PREFIX}context.$appWidgetId"
 
-    /** [WidgetBackground.stored]; absent = opaque. */
+    /** [WidgetBackground.stored]; absent = light text. */
     fun backgroundKey(appWidgetId: Int) = "${PREFIX}background.$appWidgetId"
 
     fun observeBackground(settings: LocalSettingsDao, appWidgetId: Int): Flow<WidgetBackground> =
@@ -106,8 +110,7 @@ internal object WidgetConfig {
     suspend fun background(settings: LocalSettingsDao, appWidgetId: Int) = WidgetBackground.of(settings.get(backgroundKey(appWidgetId)))
 
     suspend fun setBackground(settings: LocalSettingsDao, appWidgetId: Int, background: WidgetBackground) {
-        val stored = background.stored
-        if (stored != null) settings.put(LocalSetting(backgroundKey(appWidgetId), stored)) else settings.remove(backgroundKey(appWidgetId))
+        settings.put(LocalSetting(backgroundKey(appWidgetId), background.stored))
     }
 
     /** Widgets removed from the home screen leave no settings behind. */
@@ -166,37 +169,27 @@ class SingleStickyWidget : GlanceAppWidget(), KoinComponent {
                     }
                 }
             }
-        val backgrounds = WidgetConfig.observeBackground(settings, appWidgetId)
         val initial = states.first()
-        val initialBackground = backgrounds.first()
         provideContent {
             val state by states.collectAsState(initial)
-            val background by backgrounds.collectAsState(initialBackground)
-            GlanceTheme { Content(context, state, background) }
+            GlanceTheme { Content(context, state) }
         }
     }
 
     @Composable
-    private fun Content(context: Context, state: State, background: WidgetBackground) {
+    /** The widget is the post-it itself: its paper, no frame around it. */
+    private fun Content(context: Context, state: State) {
         when (state) {
             is State.Show -> {
                 val s = state.sticky
                 val open = actionStartActivity(appIntent(context) { putExtra(AppIntents.EXTRA_OPEN_STICKY, s.id) })
-                if (background.transparent) {
-                    // Without the paper, a narrow strip in the post-it's colour keeps it recognisable.
-                    Row(GlanceModifier.fillMaxSize().padding(8.dp).clickable(open)) {
-                        Box(GlanceModifier.width(4.dp).fillMaxHeight().cornerRadius(2.dp).background(NoteColors.accent(s.color))) {}
-                        Column(GlanceModifier.defaultWeight().fillMaxHeight().padding(start = 8.dp)) { StickyText(s, background.onWallpaper()) }
-                    }
-                } else {
-                    Column(GlanceModifier.fillMaxSize().cornerRadius(16.dp).background(NoteColors.background(s.color)).padding(12.dp).clickable(open)) {
-                        StickyText(s, NoteText)
-                    }
+                Column(GlanceModifier.fillMaxSize().cornerRadius(16.dp).background(NoteColors.background(s.color)).padding(12.dp).clickable(open)) {
+                    StickyText(s, NoteText)
                 }
             }
-            State.Deleted -> Empty(context, "Gelöscht", background)
-            is State.OtherContext -> Empty(context, "Anderer Kontext", background)
-            State.NotConfigured -> Empty(context, "Kein Post-it", background)
+            State.Deleted -> Empty(context, "Gelöscht")
+            is State.OtherContext -> Empty(context, "Anderer Kontext")
+            State.NotConfigured -> Empty(context, "Kein Post-it")
         }
     }
 
@@ -208,11 +201,11 @@ class SingleStickyWidget : GlanceAppWidget(), KoinComponent {
     }
 
     @Composable
-    private fun Empty(context: Context, title: String, background: WidgetBackground) {
-        val frame = GlanceModifier.fillMaxSize()
-        val color = if (background.transparent) background.onWallpaper() else NoteText
+    /** Grey paper: still a post-it shape, so readable on any wallpaper. */
+    private fun Empty(context: Context, title: String) {
+        val color = NoteText
         Column(
-            (if (background.transparent) frame else frame.cornerRadius(16.dp).background(NoteColors.background("gray"))).padding(12.dp)
+            GlanceModifier.fillMaxSize().cornerRadius(16.dp).background(NoteColors.background("gray")).padding(12.dp)
                 .clickable(actionStartActivity(appIntent(context) {})),
             verticalAlignment = Alignment.CenterVertically,
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -230,7 +223,8 @@ class PinnedStickiesWidget : GlanceAppWidget(), KoinComponent {
     private val contexts: ContextRepository by inject()
     private val settings: LocalSettingsDao by inject()
 
-    override val sizeMode = SizeMode.Exact
+    // One layout for all sizes (the list is fluid): Exact would send one copy per size.
+    override val sizeMode = SizeMode.Single
 
     override suspend fun onDelete(context: Context, glanceId: GlanceId) =
         WidgetConfig.remove(settings, GlanceAppWidgetManager(context).getAppWidgetId(glanceId))
@@ -269,13 +263,11 @@ internal fun StickyListContent(
     showPins: Boolean = false,
     inContext: Intent.() -> Unit = {},
 ) {
-    // Transparent: only the frame disappears, the post-its keep their paper colour.
-    val frame = GlanceModifier.fillMaxSize()
-    val transparent = background.transparent
-    val onFrame = if (transparent) background.onWallpaper() else GlanceTheme.colors.onSurface
-    val onFrameVariant = if (transparent) background.onWallpaperVariant() else GlanceTheme.colors.onSurfaceVariant
+    // No frame: header and "+" sit on the wallpaper, the post-its keep their paper.
+    val onFrame = background.onWallpaper()
+    val onFrameVariant = background.onWallpaperVariant()
     val openApp = actionStartActivity(appIntent(context, inContext))
-    Column((if (transparent) frame else frame.cornerRadius(20.dp).background(GlanceTheme.colors.widgetBackground)).padding(8.dp)) {
+    Column(GlanceModifier.fillMaxSize().padding(8.dp)) {
         Row(GlanceModifier.fillMaxWidth().padding(start = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             Row(GlanceModifier.defaultWeight().clickable(openApp), verticalAlignment = Alignment.CenterVertically) {
                 Box(GlanceModifier.size(10.dp).cornerRadius(5.dp).background(NoteColors.accent(ctx?.color))) {}
@@ -295,15 +287,18 @@ internal fun StickyListContent(
                 Image(ImageProvider(emptyIcon), emptyLabel, GlanceModifier.size(32.dp), colorFilter = ColorFilter.tint(onFrameVariant))
             }
         } else {
+            // Bounded: the whole list travels to the launcher in one RemoteViews transaction; too large and
+            // Android rejects it, leaving the widget on "loading" for good.
+            val shown = stickies.take(MAX_LIST_ITEMS)
+            val more = stickies.size - shown.size
             LazyColumn {
-                items(stickies, itemId = { it.id.hashCode().toLong() }) { s ->
+                items(shown, itemId = { it.id.hashCode().toLong() }) { s ->
                     Column(GlanceModifier.fillMaxWidth().padding(bottom = 6.dp)) {
                         Column(
                             GlanceModifier.fillMaxWidth().cornerRadius(12.dp).background(NoteColors.background(s.color)).padding(10.dp)
                                 .clickable(actionStartActivity(appIntent(context) { inContext(); putExtra(AppIntents.EXTRA_OPEN_STICKY, s.id) })),
                         ) {
-                            // Bounded: the whole list travels to the launcher in one RemoteViews transaction.
-                            val (heading, body) = s.preview().let { (h, b) -> h?.take(120) to b.take(400) }
+                            val (heading, body) = s.preview().let { (h, b) -> h?.take(80) to b.take(240) }
                             Row(GlanceModifier.fillMaxWidth()) {
                                 Column(GlanceModifier.defaultWeight()) {
                                     heading?.let { Text(it, style = TextStyle(fontWeight = FontWeight.Bold, color = NoteText), maxLines = 1) }
@@ -314,6 +309,11 @@ internal fun StickyListContent(
                             }
                         }
                         Spacer(GlanceModifier.height(0.dp))
+                    }
+                }
+                if (more > 0) item(itemId = Long.MIN_VALUE) {
+                    Box(GlanceModifier.fillMaxWidth().padding(vertical = 8.dp).clickable(openApp), contentAlignment = Alignment.Center) {
+                        Text("+$more", style = TextStyle(fontWeight = FontWeight.Medium, color = onFrameVariant))
                     }
                 }
             }

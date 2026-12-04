@@ -53,7 +53,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import org.koin.android.ext.android.inject
 
-/** Shown when placing (or reconfiguring) a single post-it widget: choose the post-it (from the active context) and the background. */
+/** Shown when placing (or reconfiguring) a single post-it widget: choose the post-it (from the active context). */
 class SingleStickyWidgetConfigActivity : ComponentActivity() {
     private val repository: StickyRepository by inject()
     private val contexts: ContextRepository by inject()
@@ -69,7 +69,6 @@ class SingleStickyWidgetConfigActivity : ComponentActivity() {
         setContent {
             NotesTheme {
                 var stickies by remember { mutableStateOf<List<Sticky>?>(null) }
-                var background by rememberSaveable { mutableStateOf<WidgetBackground?>(null) }
                 // Choose first, then "Fertig". Starts with the post-it shown so far (reconfiguring).
                 var chosen by rememberSaveable { mutableStateOf<String?>(null) }
                 // The post-it shown so far may be in another context (not in the list): keeping it is allowed.
@@ -78,12 +77,10 @@ class SingleStickyWidgetConfigActivity : ComponentActivity() {
                 LaunchedEffect(Unit) {
                     stored = settings.get(WidgetConfig.key(appWidgetId))
                     if (chosen == null) chosen = stored
-                    if (background == null) background = WidgetConfig.background(settings, appWidgetId)
                     stickies = repository.observe(contexts.activeIdOrDefault()).first()
                 }
                 fun save() = scope.launch {
                     chosen?.let { saveWidgetSticky(settings, appWidgetId, it) }
-                    background?.let { WidgetConfig.setBackground(settings, appWidgetId, it) }
                     finishConfiguration(appWidgetId, SingleStickyWidget())
                 }
                 Surface(Modifier.fillMaxSize()) {
@@ -94,8 +91,6 @@ class SingleStickyWidgetConfigActivity : ComponentActivity() {
                             verticalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
                             item { Text("Post-it", style = MaterialTheme.typography.titleLarge) }
-                            background?.let { current -> item { WidgetBackgroundChoice(current) { background = it } } }
-                            item { SectionLabel("Post-it", Modifier.padding(top = 8.dp)) }
                             if (stickies?.isEmpty() == true) item {
                                 Icon(Icons.Outlined.StickyNote2, "Keine Post-its", tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                     modifier = Modifier.fillMaxWidth().padding(24.dp).size(40.dp))
@@ -119,7 +114,7 @@ class SingleStickyWidgetConfigActivity : ComponentActivity() {
                             }
                         }
                         Row(Modifier.fillMaxWidth().padding(16.dp), horizontalArrangement = Arrangement.End) {
-                            Button(onClick = { save() }, enabled = background != null && chosen != null && (chosen == stored || stickies?.any { it.id == chosen } != false)) { Text("Fertig") }
+                            Button(onClick = { save() }, enabled = chosen != null && (chosen == stored || stickies?.any { it.id == chosen } != false)) { Text("Fertig") }
                         }
                     }
                 }

@@ -19,7 +19,9 @@ import dev.welles.notes.feature.stickies.R
 import dev.welles.notes.feature.stickies.data.Sticky
 import dev.welles.notes.feature.stickies.data.StickyRepository
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
@@ -36,7 +38,8 @@ class ContextStickiesWidget : GlanceAppWidget(), KoinComponent {
     private val contexts: ContextRepository by inject()
     private val settings: LocalSettingsDao by inject()
 
-    override val sizeMode = SizeMode.Exact
+    // One layout for all sizes (the list is fluid): Exact would send one copy per size.
+    override val sizeMode = SizeMode.Single
 
     override suspend fun onDelete(context: Context, glanceId: GlanceId) =
         WidgetConfig.remove(settings, GlanceAppWidgetManager(context).getAppWidgetId(glanceId))
@@ -51,8 +54,9 @@ class ContextStickiesWidget : GlanceAppWidget(), KoinComponent {
             else repository.observe(ctx.id).map { ctx to it }
         }
         val backgrounds = WidgetConfig.observeBackground(settings, appWidgetId)
-        val initial = data.first()
-        val initialBackground = backgrounds.first()
+        // Never stay on "loading": show an empty list rather than wait forever for the first data.
+        val initial = withTimeoutOrNull(5.seconds) { data.first() } ?: (null to emptyList())
+        val initialBackground = withTimeoutOrNull(5.seconds) { backgrounds.first() } ?: WidgetBackground.TransparentLight
         provideContent {
             val (ctx, stickies) = data.collectAsState(initial).value
             val background by backgrounds.collectAsState(initialBackground)
