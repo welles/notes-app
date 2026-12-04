@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
@@ -72,7 +71,7 @@ private fun WidgetBackground.label() = when (this) {
 @Composable
 internal fun WidgetBackgroundChoice(selected: WidgetBackground, onSelect: (WidgetBackground) -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        SectionLabel("Hintergrund")
+        SectionLabel("Schrift")
         Row(Modifier.fillMaxWidth().selectableGroup(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             WidgetBackground.entries.forEach { option ->
                 val isSelected = option == selected
