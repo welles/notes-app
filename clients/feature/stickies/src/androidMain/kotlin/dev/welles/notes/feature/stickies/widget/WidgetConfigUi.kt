@@ -64,12 +64,11 @@ internal suspend fun ComponentActivity.finishConfiguration(appWidgetId: Int, wid
 }
 
 private fun WidgetBackground.label() = when (this) {
-    WidgetBackground.Opaque -> "Deckend"
     WidgetBackground.TransparentLight -> "Helle Schrift"
     WidgetBackground.TransparentDark -> "Dunkle Schrift"
 }
 
-/** Background option shared by the widget configuration screens: three small previews of the widget. */
+/** Background option shared by the widget configuration screens: light or dark text on the wallpaper. */
 @Composable
 internal fun WidgetBackgroundChoice(selected: WidgetBackground, onSelect: (WidgetBackground) -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -97,7 +96,6 @@ private fun Preview(option: WidgetBackground, selected: Boolean) {
     val wallpaper = when (option) {
         WidgetBackground.TransparentLight -> Color(0xFF37474F)
         WidgetBackground.TransparentDark -> Color(0xFFCFD8DC)
-        WidgetBackground.Opaque -> Color(0xFF78909C)
     }
     val ink = when (option) {
         WidgetBackground.TransparentLight -> Color.White
@@ -108,12 +106,16 @@ private fun Preview(option: WidgetBackground, selected: Boolean) {
         Modifier.fillMaxWidth().aspectRatio(1f).clip(MaterialTheme.shapes.medium).background(wallpaper)
             .border(border, MaterialTheme.shapes.medium).padding(10.dp),
     ) {
-        val paper = if (option == WidgetBackground.Opaque) Modifier.background(NoteColors.background(NoteColorNames.DEFAULT), MaterialTheme.shapes.small) else Modifier
-        Column(Modifier.fillMaxSize().then(paper).padding(8.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-            if (option != WidgetBackground.Opaque) Box(Modifier.width(3.dp).height(12.dp).background(NoteColors.accent(NoteColorNames.DEFAULT)))
-            Box(Modifier.fillMaxWidth(.8f).height(5.dp).background(ink, MaterialTheme.shapes.extraSmall))
-            Box(Modifier.fillMaxWidth(.6f).height(5.dp).background(ink.copy(alpha = .7f), MaterialTheme.shapes.extraSmall))
-            Box(Modifier.fillMaxWidth(.7f).height(5.dp).background(ink.copy(alpha = .7f), MaterialTheme.shapes.extraSmall))
+        // Header text on the wallpaper, below it a post-it on its paper.
+        Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Box(Modifier.fillMaxWidth(.6f).height(6.dp).background(ink, MaterialTheme.shapes.extraSmall))
+            Column(
+                Modifier.fillMaxWidth().weight(1f).background(NoteColors.background(NoteColorNames.DEFAULT), MaterialTheme.shapes.small).padding(6.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Box(Modifier.fillMaxWidth(.8f).height(4.dp).background(NoteColors.text, MaterialTheme.shapes.extraSmall))
+                Box(Modifier.fillMaxWidth(.6f).height(4.dp).background(NoteColors.text.copy(alpha = .7f), MaterialTheme.shapes.extraSmall))
+            }
         }
         if (selected) Icon(Icons.Filled.CheckCircle, "gewählt", tint = MaterialTheme.colorScheme.primary,
             modifier = Modifier.align(Alignment.TopEnd).size(20.dp).background(MaterialTheme.colorScheme.surface, CircleShape))
