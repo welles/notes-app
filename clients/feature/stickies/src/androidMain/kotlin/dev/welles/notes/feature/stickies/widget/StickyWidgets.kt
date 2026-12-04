@@ -31,7 +31,6 @@ import androidx.glance.layout.Box
 import androidx.glance.layout.Column
 import androidx.glance.layout.Row
 import androidx.glance.layout.Spacer
-import androidx.glance.layout.fillMaxHeight
 import androidx.glance.layout.fillMaxSize
 import androidx.glance.layout.fillMaxWidth
 import androidx.glance.layout.height
@@ -142,7 +141,7 @@ class SingleStickyWidget : GlanceAppWidget(), KoinComponent {
     private val contexts: ContextRepository by inject()
     private val settings: LocalSettingsDao by inject()
 
-    override val sizeMode = SizeMode.Exact
+    override val sizeMode = SizeMode.Single
 
     override suspend fun onDelete(context: Context, glanceId: GlanceId) =
         WidgetConfig.remove(settings, GlanceAppWidgetManager(context).getAppWidgetId(glanceId))
@@ -311,7 +310,7 @@ internal fun StickyListContent(
                         Spacer(GlanceModifier.height(0.dp))
                     }
                 }
-                if (more > 0) item(itemId = Long.MIN_VALUE) {
+                if (more > 0) item {
                     Box(GlanceModifier.fillMaxWidth().padding(vertical = 8.dp).clickable(openApp), contentAlignment = Alignment.Center) {
                         Text("+$more", style = TextStyle(fontWeight = FontWeight.Medium, color = onFrameVariant))
                     }
