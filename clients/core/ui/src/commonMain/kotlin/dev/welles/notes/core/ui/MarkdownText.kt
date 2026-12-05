@@ -42,7 +42,7 @@ object MarkdownStyles {
     }
 }
 
-/** Rendered Markdown (markup removed, links clickable) for display, e.g. on post-it cards. */
+/** Rendered Markdown (markup removed, links clickable) for display, e.g. on sticky cards. */
 fun markdownAnnotated(text: String): AnnotatedString = buildAnnotatedString {
     Markdown.parse(text).forEachIndexed { i, block ->
         if (i > 0) append('\n')

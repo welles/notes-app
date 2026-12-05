@@ -62,14 +62,14 @@ private object DesktopApp
 
 private const val USAGE = """Stickies – Notizzettel auf dem Desktop
 
-  notes                      Hauptfenster öffnen (startet Notes, falls nötig)
+  notes                      Hauptfenster öffnen (startet Stickies, falls nötig)
   notes --capture            Schnellerfassung (für ein globales Tastenkürzel)
   notes --capture-text TEXT  Sticky ohne Fenster anlegen (Skripte)
   notes --background         im Hintergrund starten (Autostart), ohne Hauptfenster
   notes --quit               laufende Instanz beenden
 """
 
-/** WM_CLASS "notes" for the main window (matches StartupWMClass in the .desktop file); post-it windows use "notes-sticky". */
+/** WM_CLASS "notes" for the main window (matches StartupWMClass in the .desktop file); sticky windows use "notes-sticky". */
 private fun setWmClass() = runCatching {
     val toolkit = java.awt.Toolkit.getDefaultToolkit()
     toolkit.javaClass.getDeclaredField("awtAppClassName").apply { isAccessible = true }.set(toolkit, "notes")
@@ -137,7 +137,7 @@ fun main(args: Array<String>) {
     if (sync != null) {
         sync.requestSync()
         sync.startPeriodic(5.minutes)
-        // Desktop post-its are always visible, so the live connection stays open while Notes runs.
+        // Desktop stickies are always visible, so the live connection stays open while Stickies runs.
         koin!!.get<dev.welles.notes.core.sync.LiveSync>().start()
         stickyWindows?.start()
     }
@@ -148,7 +148,7 @@ fun main(args: Array<String>) {
         val capturing by captureOpen.collectAsState()
         val windowState = rememberWindowState(width = 1000.dp, height = 720.dp)
 
-        // The main window stays in the composition (hidden when closed) so Notes keeps running in the background.
+        // The main window stays in the composition (hidden when closed) so Stickies keeps running in the background.
         Window(
             onCloseRequest = { showMain.value = false },
             visible = mainVisible,

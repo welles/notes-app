@@ -47,7 +47,7 @@ import org.koin.core.context.GlobalContext
  * never changes (the installer reports to it across the update).
  */
 data class AndroidAppSpec(
-    /** Shown in messages ("Keine Notes-APK"). */
+    /** Shown in messages ("Keine Stickies-APK"). */
     val name: String,
     /** Platform the server checks the minimum version against (`Notes__MinClientVersion__<platform>`); own per app. */
     val clientPlatform: String,

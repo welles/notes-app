@@ -147,7 +147,7 @@ fun StickiesScreen(navigator: Navigator, routeEdit: EditRequest? = null) {
         if (fromIdx < 0) return@rememberReorderableLazyGridState
         val toIdx = items.indexOfFirst { it.id == to.key }
         if (toIdx < 0) return@rememberReorderableLazyGridState
-        // Across the section boundary the post-it takes the section of its new neighbour (pins or unpins).
+        // Across the section boundary the sticky takes the section of its new neighbour (pins or unpins).
         val moved = items[fromIdx].copy(pinned = items[toIdx].pinned)
         items = items.toMutableList().apply { removeAt(fromIdx); add(toIdx, moved) }
     }
@@ -265,11 +265,11 @@ fun StickiesScreen(navigator: Navigator, routeEdit: EditRequest? = null) {
     if (routeEdit == null) editing?.let { e -> key(e) { StickyEditorDialog(e.id, onClose = { editing = null }) } }
 }
 
-/** Which post-it the editor shows; [id] null = a new one. */
+/** Which sticky the editor shows; [id] null = a new one. */
 data class EditRequest(val id: String?)
 
 /**
- * A post-it on the board. The whole card opens it (tap, Enter); Entf deletes. Pin shows when pinned; with a mouse
+ * A sticky on the board. The whole card opens it (tap, Enter); Entf deletes. Pin shows when pinned; with a mouse
  * pin and ⋮ appear on hover, on touch ⋮ stays visible (48 dp).
  * Menu: colour row · Anpinnen/Lösen · In Kontext verschieben … · Auf den Desktop legen · Umwandeln in … · Löschen.
  */

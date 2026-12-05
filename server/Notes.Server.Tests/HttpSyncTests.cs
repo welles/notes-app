@@ -42,7 +42,7 @@ public sealed class HttpSyncTests
         await phone.SyncAsync();
         await desktop.SyncAsync();
 
-        // Offline phase: both edit the same post-it, the phone deletes another one the desktop edits, both create new ones.
+        // Offline phase: both edit the same sticky, the phone deletes another one the desktop edits, both create new ones.
         phone.Edit(shared, new() { ["content"] = "vom Handy" });
         phone.Delete(keep);
         for (var i = 0; i < 4; i++) phone.Create(Sticky, StickyData($"handy {i}"));

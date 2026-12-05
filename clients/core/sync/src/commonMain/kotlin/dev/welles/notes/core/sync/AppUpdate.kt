@@ -51,7 +51,7 @@ sealed interface UpdateState {
     data object Checking : UpdateState
     data object UpToDate : UpdateState
     data class Available(val release: AppRelease) : UpdateState
-    /** The system setting "Install unknown apps" must be allowed for Notes first. */
+    /** The system setting "Install unknown apps" must be allowed for the app first. */
     data class NeedsPermission(val release: AppRelease) : UpdateState
     /** [progress] 0..1, null while the size is unknown. */
     data class Downloading(val release: AppRelease, val progress: Float?) : UpdateState

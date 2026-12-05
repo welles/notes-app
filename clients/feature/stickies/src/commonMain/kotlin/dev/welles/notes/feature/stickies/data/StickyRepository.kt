@@ -34,7 +34,7 @@ class StickyRepository(private val dao: StickyDao, private val store: LocalStore
             "position" to topPosition(contextId),
         )
 
-    /** Only changed fields are written. Editing the text of a legacy post-it moves its title into the text. */
+    /** Only changed fields are written. Editing the text of a legacy sticky moves its title into the text. */
     suspend fun update(id: String, text: String, color: String, pinned: Boolean) {
         val current = dao.get(id) ?: return
         val patch = buildMap<String, JsonElement> {
@@ -54,7 +54,7 @@ class StickyRepository(private val dao: StickyDao, private val store: LocalStore
     suspend fun restore(id: String) = store.restore(STICKY_TYPE, id)
 
     /**
-     * Moves a post-it between two neighbours (midpoint). Renormalises all positions of the context
+     * Moves a sticky between two neighbours (midpoint). Renormalises all positions of the context
      * in one batch when the gap becomes too small.
      */
     suspend fun reorder(id: String, after: String?, before: String?) = place(id, after, before, pinned = null)

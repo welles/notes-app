@@ -124,7 +124,7 @@ body { background: var(--mud-palette-background); }
 .md code { font-family: ui-monospace, "Cascadia Mono", "DejaVu Sans Mono", monospace; font-size: .9em; background: rgba(0,0,0,.07); border-radius: 3px; padding: 0 .25em; }
 .md a { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
 
-/* ---- Editor = a large post-it ---------------------------------------------------------------------------------- */
+/* ---- Editor = a large sticky ---------------------------------------------------------------------------------- */
 .notes-sticky-dialog { background: transparent !important; box-shadow: none !important; overflow: visible !important; }
 .notes-sticky-dialog .mud-dialog-content { padding: 0 !important; overflow: visible; }
 .notes-sticky-large { --fold: 32px; width: 100%; }

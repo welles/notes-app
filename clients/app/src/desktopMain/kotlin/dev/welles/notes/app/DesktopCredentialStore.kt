@@ -27,7 +27,7 @@ class DesktopCredentialStore(private val configDir: File = DesktopDirs.config) :
 
     override suspend fun save(config: ServerConfig): Unit = withContext(Dispatchers.IO) {
         val text = json.encodeToString(ServerConfig.serializer(), config)
-        if (run(listOf("secret-tool", "store", "--label=Notes (${config.url})") + attributes, stdin = text) != null) {
+        if (run(listOf("secret-tool", "store", "--label=Stickies (${config.url})") + attributes, stdin = text) != null) {
             fallback.delete()
         } else {
             System.err.println("WARNUNG: Kein Secret Service erreichbar – Zugangsdaten werden in ${fallback.path} (0600) gespeichert.")

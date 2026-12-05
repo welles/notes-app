@@ -262,7 +262,7 @@ public sealed class SyncConflictTests
             if (!page.HasMore) break;
         }
 
-        Assert.Equal(3, pages); // 1 default context + 7 post-its = 8 changes
+        Assert.Equal(3, pages); // 1 default context + 7 stickies = 8 changes
         Assert.Equal(8, versions.Count);
         Assert.Equal(versions.Order(), versions);
         Assert.Empty((await app.Sync.PullAsync(cursor, 3)).Changes);

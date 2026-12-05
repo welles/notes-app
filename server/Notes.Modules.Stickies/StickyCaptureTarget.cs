@@ -5,7 +5,7 @@ using Notes.Core.Data;
 
 namespace Notes.Modules.Stickies;
 
-/// <summary>Creates a post-it from captured text. New post-its go to the top of the list.</summary>
+/// <summary>Creates a sticky from captured text. New stickies go to the top of the list.</summary>
 public sealed class StickyCaptureTarget : ICaptureTarget
 {
     public string Key => StickiesModule.ModuleKey;

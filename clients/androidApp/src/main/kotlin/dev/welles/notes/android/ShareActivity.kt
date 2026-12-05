@@ -15,7 +15,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.koin.android.ext.android.inject
 
-/** "Teilen mit Notes": creates a post-it from shared text in the active context, without opening the app. */
+/** "Teilen mit Stickies": creates a sticky from shared text in the active context, without opening the app. */
 class ShareActivity : Activity() {
     private val actions: EntityActions by inject()
     private val contexts: ContextRepository by inject()
@@ -33,7 +33,7 @@ class ShareActivity : Activity() {
             val result = runCatching {
                 contexts.ensureDefaultContext()
                 actions.capture(CaptureContent(subject, text))
-                // Only for the message: a failed lookup must not turn a saved post-it into an error.
+                // Only for the message: a failed lookup must not turn a saved sticky into an error.
                 runCatching { val id = contexts.activeIdOrDefault(); contexts.contexts.first().firstOrNull { it.id == id }?.name }.getOrNull()
             }
             withContext(Dispatchers.Main) {

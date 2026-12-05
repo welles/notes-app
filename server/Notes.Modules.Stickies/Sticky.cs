@@ -4,13 +4,13 @@ using Notes.Core.Sync;
 
 namespace Notes.Modules.Stickies;
 
-/// <summary>A post-it. Entity type <c>stickies.sticky</c>.</summary>
+/// <summary>A sticky. Entity type <c>stickies.sticky</c>.</summary>
 [SyncEntityType(TypeName)]
 public sealed class Sticky : ContextScopedEntity
 {
     public const string TypeName = "stickies.sticky";
 
-    /// <summary>Legacy: post-its no longer have a title. Shown as a heading above <see cref="Content"/> (<see cref="StickyText"/>).</summary>
+    /// <summary>Legacy: stickies no longer have a title. Shown as a heading above <see cref="Content"/> (<see cref="StickyText"/>).</summary>
     public string? Title { get; set; }
 
     /// <summary>Basic Markdown (headings, lists, emphasis, links), line breaks preserved.</summary>
@@ -48,7 +48,7 @@ internal sealed class StickyConfiguration : IEntityTypeConfiguration<Sticky>
 [System.ComponentModel.Description("data of entity type stickies.sticky")]
 public sealed record StickyData(
     Guid Id, DateTime CreatedAt, DateTime ModifiedAt, DateTime? DeletedAt, long Version,
-    [property: System.ComponentModel.Description("Context the post-it belongs to.")] Guid ContextId,
+    [property: System.ComponentModel.Description("Context the sticky belongs to.")] Guid ContextId,
     [property: System.ComponentModel.Description("Legacy, current clients write null. If set, show it as a level-1 heading above content; current clients move it into content on the next edit.")] string? Title,
     [property: System.ComponentModel.Description("Basic Markdown (headings, lists, checkboxes, bold, italic, strikethrough, code, links), line breaks preserved.")] string Content,
     [property: System.ComponentModel.Description("yellow, green, blue, pink, purple, orange, gray. Unknown values must be preserved and displayed as yellow.")] string Color,

@@ -31,7 +31,7 @@ class DesktopAppSection(private val version: String) : SettingsSection {
     }
 }
 
-/** "Beenden" as the last settings row: closing the window only hides Notes, this ends it. */
+/** "Beenden" as the last settings row: closing the window only hides Stickies, this ends it. */
 class QuitSection(private val quit: () -> Unit) : SettingsSection {
     override val order = 99
     override val key = "quit"

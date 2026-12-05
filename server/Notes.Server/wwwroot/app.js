@@ -130,7 +130,7 @@ window.notes = {
       const t = e.target;
       if (t && t.classList && t.classList.contains("notes-inline-input") && !t.value.trim() && t.dataset.original) t.value = t.dataset.original;
     });
-    // Links in rendered Markdown open (new tab) without also opening the post-it they are on.
+    // Links in rendered Markdown open (new tab) without also opening the sticky they are on.
     window.addEventListener("click", (e) => {
       if (e.target instanceof Element && e.target.closest(".md a")) e.stopPropagation();
     }, true);

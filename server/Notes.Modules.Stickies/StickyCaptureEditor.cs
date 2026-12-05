@@ -3,7 +3,7 @@ using Notes.Core.Web;
 
 namespace Notes.Modules.Stickies;
 
-/// <summary>"Neu" in the web shell opens the post-it editor.</summary>
+/// <summary>"Neu" in the web shell opens the sticky editor.</summary>
 internal sealed class StickyCaptureEditor : ICaptureEditor
 {
     public string TargetKey => StickiesModule.ModuleKey;

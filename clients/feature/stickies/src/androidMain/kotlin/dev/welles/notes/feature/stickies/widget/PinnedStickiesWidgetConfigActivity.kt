@@ -29,7 +29,7 @@ import dev.welles.notes.core.ui.NotesTheme
 import kotlinx.coroutines.launch
 import org.koin.android.ext.android.inject
 
-/** Background of the pinned post-its widget: on reconfiguring, and on Android < 12 also when placing it. */
+/** Background of the pinned stickies widget: on reconfiguring, and on Android < 12 also when placing it. */
 class PinnedStickiesWidgetConfigActivity : ComponentActivity() {
     private val settings: LocalSettingsDao by inject()
 

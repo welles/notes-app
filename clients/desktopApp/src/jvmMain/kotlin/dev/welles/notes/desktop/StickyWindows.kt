@@ -86,7 +86,7 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
 
-/** Device-local state of one desktop post-it window (core_local_setting, per context). */
+/** Device-local state of one desktop sticky window (core_local_setting, per context). */
 @Serializable
 data class StickyWindowState(
     val stickyId: String,
@@ -114,7 +114,7 @@ class DesktopStickyWindows(
     private var contextId: String = Contexts.DEFAULT_ID
     private var saveJob: Job? = null
 
-    /** Opens the post-it in the main window (set by Main). */
+    /** Opens the sticky in the main window (set by Main). */
     var openInMainWindow: (String) -> Unit = {}
 
     fun start() = scope.launch(Dispatchers.Swing) {
@@ -194,7 +194,7 @@ class DesktopStickyWindows(
         save()
     }
 
-    /** Takes the post-it off the desktop (the post-it itself stays). */
+    /** Takes the sticky off the desktop (the sticky itself stays). */
     fun close(id: String) {
         scope.launch(Dispatchers.Swing) {
             windows.remove(id)?.dispose()

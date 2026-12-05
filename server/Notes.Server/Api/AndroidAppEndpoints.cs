@@ -68,6 +68,23 @@ public static class AndroidAppEndpoints
     /// </summary>
     public static void MapAndroidAppEndpoints(this IEndpointRouteBuilder app)
     {
+        // The single-app routes of the old Notes app (dev.welles.notes, replaced by Stickies): it now sees no update.
+        // Kept as deprecated for the API compatibility gate; remove once a server with the per-app routes is deployed.
+        app.MapGet("/api/app/android", () => Results.NotFound())
+            .Produces<AndroidAppInfo>()
+            .Produces(StatusCodes.Status404NotFound)
+            .WithTags("App")
+            .WithName("GetLegacyAndroidApp")
+            .WithSummary("Deprecated: the old Notes app. Always 404; see /api/app/{app}.")
+            .AddOpenApiOperationTransformer((op, _, _) => { op.Deprecated = true; return Task.CompletedTask; });
+        app.MapGet("/api/app/android/notes.apk", () => Results.NotFound())
+            .Produces(StatusCodes.Status200OK, contentType: "application/vnd.android.package-archive")
+            .Produces(StatusCodes.Status404NotFound)
+            .WithTags("App")
+            .WithName("DownloadLegacyAndroidApp")
+            .WithSummary("Deprecated: the old Notes app. Always 404; see /api/app/{app}/{file}.")
+            .AddOpenApiOperationTransformer((op, _, _) => { op.Deprecated = true; return Task.CompletedTask; });
+
         app.MapGet("/api/app/{app}", (string app, AndroidApps apps) =>
                 apps.Get(app) is { } info ? Results.Ok(info) : Results.NotFound())
             .Produces<AndroidAppInfo>()

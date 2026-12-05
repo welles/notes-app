@@ -1,5 +1,5 @@
 {
-  "description": "Sticky from a future version: unknown colour, new scalar, object and array fields",
+  "description": "Post-it from a future version: unknown colour, new scalar, object and array fields",
   "expect": "roundtrip",
   "envelope": {
     "entityType": "stickies.sticky",

@@ -22,7 +22,7 @@ public sealed class GenericModuleTests
 
         var response = await app.PushAsync(
             new PushEnvelope(Dummy.TypeName, dummy, null, T0, false, new() { ["contextId"] = Context.DefaultId.ToString(), ["text"] = "hello" }),
-            NewSticky(sticky, T0, "post-it"));
+            NewSticky(sticky, T0, "sticky"));
         Assert.All(response.Results, r => Assert.Equal(PushStatus.Accepted, r.Status));
 
         var v = response.Results[0].Server!.Version;

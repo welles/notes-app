@@ -1,4 +1,4 @@
-@* The editor is the post-it itself, floating over the board. Like on Android and the desktop it saves on its own:
+@* The editor is the sticky itself, floating over the board. Like on Android and the desktop it saves on its own:
    600 ms after typing stops and whenever it closes (✓, Esc, click next to it). "Änderungen verwerfen" restores the
    state it was opened with. *@
 @implements IAsyncDisposable
@@ -52,12 +52,12 @@
 
     [CascadingParameter] public required IMudDialogInstance Dialog { get; set; }
 
-    /// <summary>The post-it to edit; null creates a new one in <see cref="ContextId"/> once there is text.</summary>
+    /// <summary>The sticky to edit; null creates a new one in <see cref="ContextId"/> once there is text.</summary>
     [Parameter] public Sticky? Sticky { get; set; }
 
     [Parameter] public Guid ContextId { get; set; }
 
-    /// <summary>Text to start a new post-it with (from quick capture).</summary>
+    /// <summary>Text to start a new sticky with (from quick capture).</summary>
     [Parameter] public string InitialText { get; set; } = "";
 
     private readonly string _inputId = "notes-editor-" + Guid.NewGuid().ToString("N");
@@ -73,7 +73,7 @@
 
     private Guid? _id;
     private long _version;
-    private State? _original;   // as opened (null for a new post-it)
+    private State? _original;   // as opened (null for a new sticky)
     private State? _saved;      // last state written
     private bool _finished;     // deleted or discarded: nothing more to save
     private bool _disposed;
@@ -258,7 +258,7 @@
 
     public async ValueTask DisposeAsync()
     {
-        // Closing in any way saves (✓, Esc, click next to the post-it, navigating away).
+        // Closing in any way saves (✓, Esc, click next to the sticky, navigating away).
         _disposed = true;
         _debounce?.Cancel();
         await SaveAsync();

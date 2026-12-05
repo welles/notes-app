@@ -12,7 +12,7 @@ import kotlinx.coroutines.channels.Channel
 import org.koin.core.context.GlobalContext
 
 class NotesApplication : ClientApplication() {
-    /** Requests from outside the UI (widget "+", widget tap on a post-it). */
+    /** Requests from outside the UI (widget "+", widget tap on a sticky). */
     // Channels, not shared flows: a request sent before the UI collects (cold start from a widget) waits for it.
     val captureRequests = Channel<Unit>(Channel.CONFLATED)
     val navigationRequests = Channel<String>(Channel.BUFFERED)
