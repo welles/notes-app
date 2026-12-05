@@ -45,9 +45,10 @@ Vorher lesen: Kompatibilitätsregeln in der Spec, Abschnitt 5.2 (nur additiv, un
 8. **Datenbank** (`app/.../NotesDatabase.kt`): `TodoEntity` in `entities`, DAO-Accessor, **`VERSION` erhöhen** und eine `Migration` (bzw. `AutoMigration`) ergänzen; das exportierte Schema unter `app/schemas/` committen. Ein älterer Client erkennt die neuere DB und meldet sie.
 9. **Komposition**: DAO in `databaseModule`, `todosModule` in `notesModules(...)`; Modul-Abhängigkeit in `app/build.gradle.kts`.
 10. **Sync**: nichts weiter zu tun. Nach dem Update kennt der Client einen Typ mehr und macht automatisch einen vollständigen Resync, damit vorher übersprungene `todos.todo`-Einträge ankommen.
-11. **Android-Widgets** (optional) in `feature/todos/src/androidMain`, Receiver im Modul-Manifest, Updater als `SyncObserver` in einem Android-Koin-Modul (Vorlage: `stickiesAndroidModule`), in `NotesApplication.appModules()` registrieren.
-12. **Tests**: `app/src/desktopTest` – Fixtures für den neuen Typ laufen über `ContractFixtureTest` automatisch mit.
-13. **Nix-Lock** aktualisieren, falls neue Bibliotheken dazukommen: `nix build .#notes-desktop.mitmCache.updateScript -o update-deps && ./update-deps`.
+11. **Eigene App** (optional, wie Einkauf): ein Android-Modul wie `shoppingApp` mit eigener Room-Datenbank (Core-Tabellen + die des Moduls), `storeModule` statt `coreModule` (ohne Kontexte), `syncModule(pullOwnTypesOnly = true)` (holt nur die eigenen Typen), eigene `ClientApplication` mit `AndroidAppSpec` (Name, Plattform, Update-Kanal) und festen Klassennamen für Sync-Worker und Install-Receiver; Eintrag in `AndroidApps.All` auf dem Server und in der Schleife „Collect APKs“ in `server.yml`.
+12. **Android-Widgets** (optional) in `feature/todos/src/androidMain`, Receiver im Modul-Manifest, Updater als `SyncObserver` in einem Android-Koin-Modul (Vorlage: `stickiesAndroidModule`), in `NotesApplication.appModules()` registrieren.
+13. **Tests**: `app/src/desktopTest` – Fixtures für den neuen Typ laufen über `ContractFixtureTest` automatisch mit.
+14. **Nix-Lock** aktualisieren, falls neue Bibliotheken dazukommen: `nix build .#notes-desktop.mitmCache.updateScript -o update-deps && ./update-deps`.
 
 ## Modulübergreifend
 

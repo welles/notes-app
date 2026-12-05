@@ -20,7 +20,7 @@ public sealed record AndroidAppInfo(int VersionCode, string VersionName, long Si
 public sealed class AndroidApps(IConfiguration config, IWebHostEnvironment environment)
 {
     /// <summary>Key (path segment, file name) and display name of every app.</summary>
-    public static readonly IReadOnlyList<(string Key, string Name)> All = [("stickies", "Stickies")];
+    public static readonly IReadOnlyList<(string Key, string Name)> All = [("stickies", "Stickies"), ("shopping", "Einkauf")];
 
     public const string VersionName = "version.json";
 

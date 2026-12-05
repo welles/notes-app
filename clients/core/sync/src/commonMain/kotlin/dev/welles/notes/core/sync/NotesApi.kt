@@ -42,7 +42,8 @@ sealed class ApiException(message: String) : Exception(message) {
 
 interface NotesApi {
     suspend fun meta(): MetaResponse
-    suspend fun pull(since: Long, limit: Int): PullResponse
+    /** [types]: only these entity types (capability `sync.types`); null = all. The cursor still advances past the others. */
+    suspend fun pull(since: Long, limit: Int, types: Set<String>? = null): PullResponse
     suspend fun push(changes: List<PushEnvelope>): PushResponse
 
     /** Live hints (capability `sync.events`): the latest server version, first on connect, then on every change. */
@@ -70,8 +71,12 @@ class KtorNotesApi(private val config: ServerConfig, private val client: ClientI
 
     override suspend fun meta(): MetaResponse = call(MetaResponse.serializer()) { http.get("$base/api/meta") }
 
-    override suspend fun pull(since: Long, limit: Int): PullResponse = call(PullResponse.serializer()) {
-        http.get("$base/api/sync/changes") { parameter("since", since); parameter("limit", limit) }
+    override suspend fun pull(since: Long, limit: Int, types: Set<String>?): PullResponse = call(PullResponse.serializer()) {
+        http.get("$base/api/sync/changes") {
+            parameter("since", since)
+            parameter("limit", limit)
+            if (types != null) parameter("types", types.sorted().joinToString(","))
+        }
     }
 
     override suspend fun push(changes: List<PushEnvelope>): PushResponse = call(PushResponse.serializer()) {

@@ -21,11 +21,13 @@ clients/                   Gradle-KMP-Projekt (Android + Desktop/JVM)
   core/model/              DTOs (API-Vertrag), IDs, Zeit
   core/data/               Room-Entities/DAOs für Outbox, Sync-Status, lokale Einstellungen, Kontexte; LocalStore, Capture, Aktionen
   core/sync/               Sync-Engine, API-Client, Scheduler
-  core/ui/                 Theme, Shell (Navigation, Kontextwechsel, Schnellerfassung), Einstellungen, Core-/Sync-Koin-Module
+  core/ui/                 Theme, Shell (Navigation, Kontextwechsel, Schnellerfassung), Einstellungen, Koin-Module (Store, Kontexte, Sync)
   core/android/            nur Android, für jede App: Selbst-Update, Zugangsdaten, QR, Hintergrund-Sync, Application-Start
   feature/stickies/        Modul Stickies (Room, Repository, ViewModels, Screens; androidMain: Widgets)
+  feature/shopping/        Modul Einkauf (Room, Repository, Liste, Shell der Einkauf-App); nur im Android-Build
   app/                     Komposition der Stickies-App: Room-Datenbank (alle Entities), Koin-Module, Root-Composable
   androidApp/, desktopApp/ Einstiegspunkte der Stickies-App
+  shoppingApp/             Android-App Einkauf: eigene Datenbank, synchronisiert nur `shopping.*`, AppFunctions für Gemini
 docs/decisions.md          Entscheidungslog
 flake.nix                  Dev-Shell (später auch Desktop-Paket)
 ```
@@ -180,11 +182,11 @@ Fensterklasse der Stickies: `notes-sticky`. Für KDE Plasma liegt eine importier
 
 ## Android-Apps und Updates
 
-Es gibt keine App-Releases: Die Server-Action baut bei jedem Commit auf `main` die signierte APK und legt sie ins Image (`/app/android/stickies/stickies.apk` und `version.json`). App und Server stammen also immer aus demselben Commit. `versionCode` ist die Zahl der Commits, die `clients/` geändert haben (eine reine Server-Änderung ist keine neue App-Version), `versionName` der letzte davon.
+Es gibt keine App-Releases: Die Server-Action baut bei jedem Commit auf `main` die signierten APKs und legt sie ins Image, je App ein Ordner (`/app/android/stickies/stickies.apk`, `/app/android/shopping/shopping.apk`, jeweils mit `version.json`). Beide Apps haben dieselbe Version und denselben Schlüssel, aber eigene Paketnamen (`dev.welles.notes.stickies`, `dev.welles.notes.shopping`) und eigene Update-Kanäle. App und Server stammen also immer aus demselben Commit. `versionCode` ist die Zahl der Commits, die `clients/` geändert haben (eine reine Server-Änderung ist keine neue App-Version), `versionName` der letzte davon.
 
-**Erste Installation:** In der Web-App unter *Einstellungen → App* (`/api/app/stickies/stickies.apk`, hinter Cloudflare Access wie die Web-App).
+**Erste Installation:** In der Web-App unter *Einstellungen → App* (`/api/app/stickies/stickies.apk` bzw. `/api/app/shopping/shopping.apk`, hinter Cloudflare Access wie die Web-App). Jede App wird einzeln verbunden (QR-Code oder Einfügen); ein Gerät kann für beide denselben Service-Token nehmen.
 
-**Updates:** Die App fragt beim Wechsel in den Vordergrund (höchstens alle fünf Minuten) und über *Einstellungen → App-Version → Nach Updates suchen* den Server (`/api/app/stickies`, mit dem Service-Token der Synchronisation). Bringt er eine neuere App mit, erscheint ein Download-Symbol in der App-Leiste; *Aktualisieren* lädt die APK und prüft Größe, SHA-256 und Paketnamen. Bleibt man dabei in den Einstellungen, startet die Installation sofort, sonst erst mit *Installieren* – das Update beendet die App, und ein gerade offenes Sticky soll nicht verloren gehen. Android prüft die Signatur und fragt beim ersten Mal nach der Berechtigung „Unbekannte Apps installieren“ für Stickies. Stickies installiert sich ohne Rückfrage, sobald es sich einmal selbst installiert hat. Ein Update erscheint erst, wenn der Server die neue Version läuft. Debug-Builds haben die Funktion nicht (anderer Schlüssel).
+**Updates:** Die App fragt beim Wechsel in den Vordergrund (höchstens alle fünf Minuten) und über *Einstellungen → App-Version → Nach Updates suchen* den Server (`/api/app/stickies` bzw. `/api/app/shopping`, mit dem Service-Token der Synchronisation). Bringt er eine neuere App mit, erscheint ein Download-Symbol in der App-Leiste; *Aktualisieren* lädt die APK und prüft Größe, SHA-256 und Paketnamen. Bleibt man dabei in den Einstellungen, startet die Installation sofort, sonst erst mit *Installieren* – das Update beendet die App, und ein gerade offenes Sticky soll nicht verloren gehen. Android prüft die Signatur und fragt beim ersten Mal nach der Berechtigung „Unbekannte Apps installieren“ für Stickies. Stickies installiert sich ohne Rückfrage, sobald es sich einmal selbst installiert hat. Ein Update erscheint erst, wenn der Server die neue Version läuft. Debug-Builds haben die Funktion nicht (anderer Schlüssel).
 
 ### Signaturschlüssel
 
@@ -221,8 +223,8 @@ gh secret set NOTES_KEY_PASSWORD
 | `CloudflareAccess__TeamDomain` | – | z. B. `meinteam.cloudflareaccess.com` |
 | `CloudflareAccess__Audience` | – | AUD-Tag der Access-Application |
 | `Notes__DataProtectionKeysPath` | `/data/keys` | Data-Protection-Schlüssel (überleben Neustarts) |
-| `Notes__MinClientVersion__android` | – | Android-Apps mit kleinerem `versionCode` bekommen den Hinweis „Update empfohlen“ |
-| `Notes__AndroidAppPath` | `android/` neben dem Server | Ordner mit einem Unterordner je App (`stickies/stickies.apk` und `version.json`, kommt im Image mit) |
+| `Notes__MinClientVersion__android` | – | Stickies-Apps mit kleinerem `versionCode` bekommen den Hinweis „Update empfohlen“ (Einkauf: `…__android-shopping`) |
+| `Notes__AndroidAppPath` | `android/` neben dem Server | Ordner mit einem Unterordner je App (`stickies/stickies.apk`, `shopping/shopping.apk`, jeweils mit `version.json`; kommt im Image mit) |
 | `Notes__Ai__ApiKey` (oder `ANTHROPIC_API_KEY`) | – | Anthropic-API-Schlüssel: Kategorie und Emoji neuer Einkaufsartikel per Claude Haiku 5.5. Ohne Schlüssel kommen sie nur aus bekannten Produkten. Mit Schlüssel gehen die Namen neuer Artikel an die Anthropic-API |
 | `ASPNETCORE_HTTP_PORTS` | `8080` (Image) | Port im Container |
 

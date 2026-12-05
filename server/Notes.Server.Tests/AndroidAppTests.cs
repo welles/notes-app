@@ -68,6 +68,23 @@ public sealed class AndroidAppTests : IDisposable
     }
 
     [Fact]
+    public async Task Each_app_has_its_own_channel()
+    {
+        var shopping = Directory.CreateDirectory(Path.Combine(_folder, "shopping")).FullName;
+        await File.WriteAllBytesAsync(Path.Combine(shopping, "shopping.apk"), [4, 5, 6]);
+        await File.WriteAllTextAsync(Path.Combine(shopping, "version.json"), """{"versionCode": 7, "versionName": "b2c3d4e"}""");
+        await using var factory = new NotesWebFactory(androidAppPath: _folder);
+        var http = factory.CreateClient();
+
+        Assert.Equal(HttpStatusCode.NotFound, (await http.GetAsync("/api/app/stickies")).StatusCode);
+        Assert.Equal(7, (await http.GetFromJsonAsync<AndroidAppInfo>("/api/app/shopping"))!.VersionCode);
+        Assert.Equal([4, 5, 6], await http.GetByteArrayAsync("/api/app/shopping/shopping.apk"));
+        var html = await http.GetStringAsync("/settings");
+        Assert.Contains("href=\"/api/app/shopping/shopping.apk\"", html);
+        Assert.Contains("Einkauf", html);
+    }
+
+    [Fact]
     public async Task Unreadable_version_counts_as_no_app()
     {
         await File.WriteAllBytesAsync(App("stickies.apk"), [1, 2, 3]);

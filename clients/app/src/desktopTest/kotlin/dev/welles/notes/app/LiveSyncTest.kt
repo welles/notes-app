@@ -29,7 +29,7 @@ private class LiveFakeServer : NotesApi by FakeServer() {
     var failNextConnects = 0
 
     override suspend fun meta() = inner.meta().copy(capabilities = listOf("sync.v1", "sync.events"))
-    override suspend fun pull(since: Long, limit: Int) = inner.pull(since, limit)
+    override suspend fun pull(since: Long, limit: Int, types: Set<String>?) = inner.pull(since, limit, types)
     override suspend fun push(changes: List<dev.welles.notes.core.model.PushEnvelope>) =
         inner.push(changes).also { pushes.tryEmit(inner.rows.values.maxOf { it.version }) }
 

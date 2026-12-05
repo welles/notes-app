@@ -25,10 +25,13 @@ class FakeServer(var entityTypes: List<String> = listOf("core.context", "stickie
     var protocol = ProtocolRange(1, 1)
     var fullResyncOnce = false
     val pushes = mutableListOf<List<PushEnvelope>>()
+    var capabilities = listOf("sync.v1", "sync.types")
+    /** Type filter of every pull (null = all). */
+    val pulledTypes = mutableListOf<Set<String>?>()
 
     override suspend fun meta(): MetaResponse {
         if (1 < protocol.min || 1 > protocol.max) throw ApiException.ProtocolUnsupported()
-        return MetaResponse("test", protocol, entityTypes, listOf("sync.v1"), emptyMap())
+        return MetaResponse("test", protocol, entityTypes, capabilities, emptyMap())
     }
 
     /** Simulates a change made elsewhere (other device / web). */
@@ -38,14 +41,16 @@ class FakeServer(var entityTypes: List<String> = listOf("core.context", "stickie
         return Row(type, id, v, deleted, full, modifiedAt).also { rows.remove(type to id); rows[type to id] = it }
     }
 
-    override suspend fun pull(since: Long, limit: Int): PullResponse {
+    override suspend fun pull(since: Long, limit: Int, types: Set<String>?): PullResponse {
         if (fullResyncOnce && since > 0) {
             fullResyncOnce = false
             return PullResponse(emptyList(), since, false, true)
         }
+        pulledTypes += types
         val changes = rows.values.filter { it.version > since }.sortedBy { it.version }
         val page = changes.take(limit)
-        return PullResponse(page.map { it.envelope() }, page.lastOrNull()?.version ?: since, changes.size > limit, false)
+        // Like the server: other types are left out, the cursor still moves past them.
+        return PullResponse(page.filter { types == null || it.type in types }.map { it.envelope() }, page.lastOrNull()?.version ?: since, changes.size > limit, false)
     }
 
     override suspend fun push(changes: List<PushEnvelope>): PushResponse {

@@ -48,7 +48,7 @@ jobs:
       - name: No breaking API changes against the deployed server, published fixtures unchanged
         run: scripts/check-api-compat.sh
 
-  # The Android app, built with every image, which brings it along under /app/android: app and server always come from
+  # The Android apps (Stickies, Einkauf), built with every image, which brings it along under /app/android: app and server always come from
   # the same commit, and the app sees its update once the server runs it. versionCode = commits that changed clients/
   # (a server-only change is no new app version), versionName = the last of them. Signed with the release key from the
   # secrets NOTES_KEYSTORE_BASE64, NOTES_KEYSTORE_PASSWORD, NOTES_KEY_ALIAS, NOTES_KEY_PASSWORD; pull requests get no
@@ -89,7 +89,7 @@ jobs:
             echo "::notice::No signing key (pull request, or NOTES_KEYSTORE_BASE64 not set); the image gets no APK."
             echo "signed=false" >> "$GITHUB_OUTPUT"
           fi
-      - name: Build release APK (R8)
+      - name: Build release APKs (R8)
         if: steps.sign.outputs.signed == 'true'
         env:
           NOTES_KEYSTORE_PASSWORD: ${{ secrets.NOTES_KEYSTORE_PASSWORD }}
@@ -97,19 +97,23 @@ jobs:
           NOTES_KEY_PASSWORD: ${{ secrets.NOTES_KEY_PASSWORD }}
           CODE: ${{ steps.version.outputs.code }}
           NAME: ${{ steps.version.outputs.name }}
-        run: ./gradlew :androidApp:assembleRelease "-Pnotes.versionCode=$CODE" "-Pnotes.versionName=$NAME"
-      - name: Collect APK
+        run: ./gradlew :androidApp:assembleRelease :shoppingApp:assembleRelease "-Pnotes.versionCode=$CODE" "-Pnotes.versionName=$NAME"
+      - name: Collect APKs
         if: steps.sign.outputs.signed == 'true'
         env:
           CODE: ${{ steps.version.outputs.code }}
           NAME: ${{ steps.version.outputs.name }}
         run: |
-          apk=$(ls androidApp/build/outputs/apk/release/stickies-*.apk)
-          "$ANDROID_HOME/build-tools/37.0.0/apksigner" verify --print-certs "$apk"
-          mkdir -p ../android-dist/stickies
-          cp "$apk" ../android-dist/stickies/stickies.apk
-          printf '{"versionCode": %s, "versionName": "%s"}\n' "$CODE" "$NAME" > ../android-dist/stickies/version.json
-          cat ../android-dist/stickies/version.json
+          # <module>:<app key>; the server serves android-dist/<key>/<key>.apk (AndroidApps.All)
+          for pair in androidApp:stickies shoppingApp:shopping; do
+            module=${pair%%:*} key=${pair##*:}
+            apk=$(ls "$module/build/outputs/apk/release/$key"-*.apk)
+            "$ANDROID_HOME/build-tools/37.0.0/apksigner" verify --print-certs "$apk"
+            mkdir -p "../android-dist/$key"
+            cp "$apk" "../android-dist/$key/$key.apk"
+            printf '{"versionCode": %s, "versionName": "%s"}\n' "$CODE" "$NAME" > "../android-dist/$key/version.json"
+            cat "../android-dist/$key/version.json"
+          done
       - uses: actions/upload-artifact@v4
         if: steps.sign.outputs.signed == 'true'
         with:
