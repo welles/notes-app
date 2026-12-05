@@ -17,8 +17,11 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.backhandler.BackHandler
@@ -43,12 +46,9 @@ import dev.welles.notes.feature.shopping.data.ShoppingRepository
 import dev.welles.notes.feature.shopping.data.ShoppingStoreHandler
 import dev.welles.notes.feature.shopping.ui.ShoppingScreen
 import dev.welles.notes.feature.shopping.ui.ShoppingViewModel
-import org.koin.compose.getKoin
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.setValue
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
+import org.koin.compose.getKoin
 import org.koin.core.module.dsl.viewModelOf
 import org.koin.dsl.bind
 import org.koin.dsl.module
@@ -84,11 +84,12 @@ private fun ShoppingShell(addRequests: Flow<Unit>) {
     val nav = remember { NavStack(ROUTE_LIST) }
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
-    var focusInput by remember { mutableIntStateOf(0) }
+    // One-shot: set by a request, cleared by the screen once it focused the input (not again after Einstellungen).
+    var focusInput by remember { mutableStateOf(false) }
     LaunchedEffect(addRequests) {
         addRequests.collect {
             nav.resetTo(ROUTE_LIST)
-            focusInput++
+            focusInput = true
         }
     }
 
@@ -118,7 +119,7 @@ private fun ShoppingShell(addRequests: Flow<Unit>) {
         ) { padding ->
             Box(Modifier.padding(padding).fillMaxSize()) {
                 when {
-                    path == ROUTE_LIST -> ShoppingScreen(focusInput = focusInput)
+                    path == ROUTE_LIST -> ShoppingScreen(focusInput = focusInput, onInputFocused = { focusInput = false })
                     path == ROUTE_SETTINGS -> FormColumn {
                         for (s in sections) {
                             val status = s.status()

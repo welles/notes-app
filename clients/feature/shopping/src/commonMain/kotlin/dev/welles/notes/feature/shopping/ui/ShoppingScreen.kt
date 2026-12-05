@@ -32,16 +32,16 @@ import androidx.compose.material3.TextButton
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.withFrameNanos
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -65,20 +65,21 @@ import org.koin.compose.viewmodel.koinViewModel
 
 /**
  * The list: shop chips, the input with suggestions, waiting items by category, then "Im Wagen".
- * Each new value of [focusInput] (above 0) scrolls to the input and focuses it with the keyboard open.
+ * [focusInput]: scroll to the input and focus it with the keyboard open, then report it with [onInputFocused].
  */
 @Composable
-fun ShoppingScreen(vm: ShoppingViewModel = koinViewModel(), focusInput: Int = 0) {
+fun ShoppingScreen(vm: ShoppingViewModel = koinViewModel(), focusInput: Boolean = false, onInputFocused: () -> Unit = {}) {
     val state by vm.state.collectAsStateCompat()
     val listState = rememberLazyListState()
     val inputFocus = remember { FocusRequester() }
     val keyboard = LocalSoftwareKeyboardController.current
     LaunchedEffect(focusInput) {
-        if (focusInput == 0) return@LaunchedEffect
+        if (!focusInput) return@LaunchedEffect
         listState.scrollToItem(0)
         withFrameNanos { }
         runCatching { inputFocus.requestFocus() }
         keyboard?.show()
+        onInputFocused()
     }
     val snackbar = LocalSnackbar.current
     val scope = LocalAppScope.current ?: androidx.compose.runtime.rememberCoroutineScope()

@@ -2,9 +2,6 @@ package dev.welles.notes.shopping
 
 import android.content.Context
 import android.content.Intent
-import dev.welles.notes.shopping.widget.shoppingWidgetModule
-import kotlinx.coroutines.channels.Channel
-import kotlinx.coroutines.flow.receiveAsFlow
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -19,6 +16,9 @@ import dev.welles.notes.core.ui.storeModule
 import dev.welles.notes.core.ui.syncModule
 import dev.welles.notes.feature.shopping.ShoppingApp
 import dev.welles.notes.feature.shopping.shoppingModule
+import dev.welles.notes.shopping.widget.shoppingWidgetModule
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.receiveAsFlow
 import org.koin.core.context.GlobalContext
 import org.koin.dsl.module
 
@@ -65,7 +65,9 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun handle(intent: Intent?) {
-        if (intent?.getBooleanExtra(EXTRA_ADD, false) == true) app.addRequests.trySend(Unit)
+        // Reopened from the recent apps, the old "+" intent comes back: it is not a new request.
+        val fromHistory = intent != null && intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0
+        if (!fromHistory && intent?.getBooleanExtra(EXTRA_ADD, false) == true) app.addRequests.trySend(Unit)
         intent?.removeExtra(EXTRA_ADD)
     }
 
