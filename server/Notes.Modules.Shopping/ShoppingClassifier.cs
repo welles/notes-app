@@ -64,6 +64,7 @@ public sealed class ShoppingClassifier(
         {
             // 1. Ask (slow, outside the write lock). The snapshot only decides whom to ask.
             var answers = new Dictionary<Guid, (string Name, string? Category, string? Emoji)>();
+            // An answer only counts for what was asked: a category one of the entries already has is not overruled.
             var (open, products) = await LoadAsync(ct);
             if (open.Count == 0) return 0;
             foreach (var group in open.GroupBy(i => ShoppingText.ProductId(i.Name)))
@@ -76,7 +77,7 @@ public sealed class ShoppingClassifier(
                 {
                     var name = product?.Name ?? group.First().Name;
                     var (category, emoji) = await AskAsync(name, ct);
-                    answers[group.Key] = (name, category, emoji);
+                    answers[group.Key] = (name, needsCategory ? category : null, needsEmoji ? emoji : null);
                 }
             }
 
@@ -93,8 +94,8 @@ public sealed class ShoppingClassifier(
                     var group = groups.GetValueOrDefault(key) ?? [];
                     var stored = current.GetValueOrDefault(key);
                     var product = stored is { DeletedAt: null } ? stored : null;
-                    var category = product?.Category;
-                    var emoji = product?.Emoji;
+                    var category = product?.Category ?? group.Select(i => i.Category).FirstOrDefault(c => c is not null);
+                    var emoji = product?.Emoji ?? group.Select(i => i.Emoji).FirstOrDefault(e => e is not null);
                     if (answers.TryGetValue(key, out var answer))
                     {
                         var remember = new JsonObject();
@@ -107,6 +108,9 @@ public sealed class ShoppingClassifier(
                                 remember["createdAt"] = JsonFields.Value(now);
                                 remember["name"] = answer.Name;
                                 remember["purchaseCount"] = 0;
+                                // A revived tombstone starts empty: its old values do not count.
+                                if (!remember.ContainsKey("category")) remember["category"] = null;
+                                if (!remember.ContainsKey("emoji")) remember["emoji"] = null;
                             }
                             entries.Add(new(ShoppingProduct.TypeName, key, stored?.Version, product?.ModifiedAt ?? now, false, remember));
                         }

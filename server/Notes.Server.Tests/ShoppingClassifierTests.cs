@@ -217,6 +217,41 @@ public sealed class ShoppingClassifierTests
     }
 
     [Fact]
+    public async Task A_category_from_an_entry_is_not_overruled_by_the_answer()
+    {
+        var ai = new FakeAi(new() { ["Eier"] = ("dairy", "🥚") });
+        await using var app = await TestApp.CreateProductionAsync(ai);
+        var id = Guid.CreateVersion7();
+        await app.PushOneAsync(new(ShoppingItem.TypeName, id, null, app.Time.UtcNow, false, new JsonObject { ["name"] = "Eier", ["category"] = "breakfast" }));
+
+        await app.Classifier.RunAsync();
+
+        Assert.Equal(("breakfast", "🥚"), ((await app.Shopping.GetItemAsync(id))!.Category, (await app.Shopping.GetItemAsync(id))!.Emoji));
+        Assert.Null((await app.Shopping.GetProductAsync("Eier"))!.Category);
+    }
+
+    [Fact]
+    public async Task A_deleted_product_comes_back_without_its_old_values()
+    {
+        var ai = new FakeAi(new() { ["Erbsen"] = ("none", "🫛") });
+        await using var app = await TestApp.CreateProductionAsync(ai);
+        var productId = ShoppingText.ProductId("Erbsen");
+        await app.PushOneAsync(new(ShoppingProduct.TypeName, productId, null, app.Time.UtcNow, true,
+            new JsonObject { ["name"] = "Erbsen", ["category"] = "frozen", ["purchaseCount"] = 3 }));
+        var id = Guid.CreateVersion7();
+        app.Time.Advance(TimeSpan.FromSeconds(1));
+        await app.PushOneAsync(new(ShoppingItem.TypeName, id, null, app.Time.UtcNow, false, new JsonObject { ["name"] = "Erbsen", ["category"] = "pantry" }));
+
+        await app.Classifier.RunAsync();
+        await app.Classifier.RunAsync();
+
+        var product = (await app.Shopping.GetProductAsync("Erbsen"))!;
+        Assert.Null(product.DeletedAt);
+        Assert.Equal((null, "🫛", 0), (product.Category, product.Emoji, product.PurchaseCount));
+        Assert.Equal("pantry", (await app.Shopping.GetItemAsync(id))!.Category);
+    }
+
+    [Fact]
     public async Task Choosing_no_category_is_remembered()
     {
         var ai = new FakeAi(new() { ["Kerzen"] = ("household", "🕯️") });
@@ -324,11 +359,13 @@ public sealed class ClaudeStructuredAiTests
     }
 
     [Fact]
-    public async Task An_unreachable_api_gives_no_answer_and_no_exception()
+    public async Task An_unreachable_api_gives_no_answer_and_pauses_briefly()
     {
-        var (ai, _) = Create($"http://127.0.0.1:{FreePort()}/");
+        var (ai, time) = Create($"http://127.0.0.1:{FreePort()}/");
 
         Assert.Null(await ai.AskAsync("sort it", "Milch", Schema));
+        Assert.False(ai.Available);
+        time.Advance(ClaudeStructuredAi.UnreachablePause);
         Assert.True(ai.Available);
     }
 }

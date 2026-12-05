@@ -35,13 +35,16 @@ public sealed class ClaudeStructuredAi : IStructuredAi
     /// <summary>Pause after a key, permission or model error (needs someone to fix the configuration).</summary>
     public static readonly TimeSpan ConfigErrorPause = TimeSpan.FromHours(6);
 
-    /// <summary>Pause after a rate limit or overload.</summary>
+    /// <summary>Pause after a rate limit, overload or a request the API refused.</summary>
     public static readonly TimeSpan BusyPause = TimeSpan.FromMinutes(10);
+
+    /// <summary>Pause after a timeout or network error (a hanging API would otherwise cost 40 s per question).</summary>
+    public static readonly TimeSpan UnreachablePause = TimeSpan.FromMinutes(2);
 
     private readonly IAnthropicClient? _client;
     private readonly TimeProvider _time;
     private readonly ILogger<ClaudeStructuredAi> _log;
-    private DateTimeOffset _pausedUntil;
+    private long _pausedUntilTicks; // UTC ticks; read and written from any thread
 
     public ClaudeStructuredAi(IConfiguration? config, TimeProvider time, ILogger<ClaudeStructuredAi> log)
     {
@@ -55,7 +58,7 @@ public sealed class ClaudeStructuredAi : IStructuredAi
 
     public bool Enabled => _client is not null;
 
-    public bool Available => _client is not null && _time.GetUtcNow() >= _pausedUntil;
+    public bool Available => _client is not null && _time.GetUtcNow().UtcTicks >= Interlocked.Read(ref _pausedUntilTicks);
 
     public async Task<JsonObject?> AskAsync(string instructions, string input, JsonObject schema, CancellationToken ct = default)
     {
@@ -86,25 +89,29 @@ public sealed class ClaudeStructuredAi : IStructuredAi
             var text = string.Concat(response.Content.Select(b => b.Value).OfType<TextBlock>().Select(t => t.Text));
             return JsonNode.Parse(text) as JsonObject;
         }
-        catch (Exception ex) when (ex is AnthropicUnauthorizedException or AnthropicForbiddenException or AnthropicNotFoundException or AnthropicBadRequestException)
+        catch (Exception ex) when (ex is AnthropicUnauthorizedException or AnthropicForbiddenException or AnthropicNotFoundException)
         {
             Pause(ConfigErrorPause, ex, "AI configuration error (key, permission or model)");
         }
-        catch (Exception ex) when (ex is AnthropicRateLimitException or AnthropicOverloadedException)
+        catch (Exception ex) when (ex is AnthropicRateLimitException or AnthropicOverloadedException or AnthropicBadRequestException)
         {
-            Pause(BusyPause, ex, "AI rate limited or overloaded");
+            Pause(BusyPause, ex, "AI rate limited, overloaded or refused the request");
         }
-        catch (Exception ex) when (ex is AnthropicException or HttpRequestException or JsonException
-                                       || ex is OperationCanceledException && !ct.IsCancellationRequested)
+        catch (Exception ex) when (ex is AnthropicIOException or HttpRequestException || ex is OperationCanceledException && !ct.IsCancellationRequested)
         {
-            _log.LogWarning("AI request failed: {Error}", ex.Message); // timeout, network, server error, unusable answer
+            Pause(UnreachablePause, ex, "AI not reachable");
+        }
+        catch (Exception ex) when (ex is AnthropicException or JsonException)
+        {
+            _log.LogWarning("AI request failed: {Error}", ex.Message); // server error, unusable answer
         }
         return null;
     }
 
     private void Pause(TimeSpan duration, Exception ex, string message)
     {
-        _pausedUntil = _time.GetUtcNow() + duration;
-        _log.LogWarning("{Message}, pausing until {Until}: {Error}", message, _pausedUntil, ex.Message);
+        var until = _time.GetUtcNow() + duration;
+        Interlocked.Exchange(ref _pausedUntilTicks, until.UtcTicks);
+        _log.LogWarning("{Message}, pausing until {Until}: {Error}", message, until, ex.Message);
     }
 }
