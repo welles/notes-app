@@ -46,8 +46,11 @@ interface NotesApi {
     suspend fun pull(since: Long, limit: Int, types: Set<String>? = null): PullResponse
     suspend fun push(changes: List<PushEnvelope>): PushResponse
 
-    /** Live hints (capability `sync.events`): the latest server version, first on connect, then on every change. */
-    fun events(): Flow<Long> = emptyFlow()
+    /**
+     * Live hints (capability `sync.events`): the latest server version, first on connect, then on every change.
+     * With [types] (capability `sync.types`) only changes of those types send a hint.
+     */
+    fun events(types: Set<String>? = null): Flow<Long> = emptyFlow()
 }
 
 /** Ktor implementation. Redirects are not followed: Cloudflare's login redirect must surface as [ApiException.Unauthorized]. */
@@ -83,9 +86,10 @@ class KtorNotesApi(private val config: ServerConfig, private val client: ClientI
         http.post("$base/api/sync/push") { json(); setBody(PushRequest(changes)) }
     }
 
-    override fun events(): Flow<Long> = flow {
+    override fun events(types: Set<String>?): Flow<Long> = flow {
         try {
             http.sse("$base/api/sync/events", request = {
+                if (types != null) parameter("types", types.sorted().joinToString(","))
                 // Open-ended stream; heartbeats every 25 s keep the socket busy, so a dead connection shows up within 90 s.
                 timeout { requestTimeoutMillis = Long.MAX_VALUE; socketTimeoutMillis = 90_000 }
             }) {

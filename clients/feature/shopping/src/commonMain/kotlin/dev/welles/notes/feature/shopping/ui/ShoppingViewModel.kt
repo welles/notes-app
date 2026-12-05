@@ -13,8 +13,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 
 data class ShoppingUiState(
     val loading: Boolean = true,
@@ -35,7 +33,6 @@ data class ShoppingUiState(
 class ShoppingViewModel(private val repository: ShoppingRepository) : ViewModel() {
     private val selected = MutableStateFlow<String?>(null)
     private val query = MutableStateFlow("")
-    private val adding = Mutex()
 
     val state: StateFlow<ShoppingUiState> = combine(repository.items, repository.stores, repository.products, selected, query) { items, stores, products, sel, q ->
         val store = sel?.takeIf { s -> stores.any { it.id == s } }
@@ -64,20 +61,20 @@ class ShoppingViewModel(private val repository: ShoppingRepository) : ViewModel(
     }
 
     /**
-     * A quick second add waits for the first instead of racing it. [onExisting] gets the message when the product is
-     * already waiting on the list (with its shop if that view does not show it).
+     * [onExisting] gets the message when the product is already waiting on the list (with its shop if that view does
+     * not show it).
      */
     fun add(text: String, split: Boolean = true, onExisting: (String) -> Unit = {}) = viewModelScope.launch {
         if (text.isBlank()) return@launch
         val view = state.value
-        val result = adding.withLock { repository.add(text, view.store, split) } ?: return@launch
+        val result = repository.add(text, view.store, split) ?: return@launch
         if (!result.existed) return@launch
         val shop = repository.item(result.id)?.let(view::storeOf)
         onExisting(if (view.store != null && shop != null && shop.id != view.store) "Steht schon drauf · ${shop.name}" else "Steht schon drauf")
     }
 
     fun setChecked(item: ShoppingItem, checked: Boolean) = viewModelScope.launch { repository.setChecked(item.id, checked) }
-    fun update(item: ShoppingItem, edit: ItemEdit) = viewModelScope.launch { repository.update(item.id, edit) }
+    fun update(item: ShoppingItem, edit: ItemEdit) = viewModelScope.launch { repository.update(item, edit) }
     fun delete(item: ShoppingItem, onDone: () -> Unit = {}) = viewModelScope.launch { repository.delete(item.id); onDone() }
     fun restore(id: String) = viewModelScope.launch { repository.restore(id) }
     fun complete(onDone: (Int) -> Unit) = viewModelScope.launch { onDone(repository.complete()) }

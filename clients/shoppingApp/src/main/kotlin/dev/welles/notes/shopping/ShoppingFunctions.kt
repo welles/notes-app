@@ -62,8 +62,12 @@ abstract class ShoppingFunctions : AppFunctionService() {
      */
     @AppFunctionDeclaration(isDescribedByKDoc = true)
     suspend fun checkShoppingItem(item: String): ShoppingListEntry {
-        val wanted = ShoppingText.productId(ShoppingText.split(item).second)
-        val match = repository.openItems().firstOrNull { ShoppingText.productId(it.name) == wanted }
+        val open = repository.openItems()
+        // The whole name first ("7 Up"), then without a leading amount ("2 Milch").
+        val match = listOf(ShoppingText.clean(item), ShoppingText.split(item).second).asSequence()
+            .filter { it.isNotEmpty() }
+            .map(ShoppingText::productId)
+            .firstNotNullOfOrNull { wanted -> open.firstOrNull { ShoppingText.productId(it.name) == wanted } }
             ?: throw AppFunctionElementNotFoundException("$item is not on the shopping list")
         repository.setChecked(match.id, true)
         sync.requestSync()

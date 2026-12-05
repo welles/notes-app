@@ -30,6 +30,9 @@ public abstract class SyncHandler<T> : ISyncHandler where T : SyncEntity, new()
     /// <summary>Parses the module-specific fields present in <paramref name="data"/> (throwing on bad input) and returns the mutation.</summary>
     protected abstract Action<T> Parse(JsonObject data);
 
+    /// <summary>Mutation for a change that was not made on the stored version (see <see cref="ISyncHandler.PrepareStaleApply"/>).</summary>
+    protected virtual Action<T> ParseStale(JsonObject data) => Parse(data);
+
     protected virtual bool NeedsConflictCopy(T winner, T loser) => false;
     protected virtual void PrepareConflictCopy(T copy) { }
     protected virtual CaptureContent? Export(T entity) => null;
@@ -72,14 +75,18 @@ public abstract class SyncHandler<T> : ISyncHandler where T : SyncEntity, new()
         return data;
     }
 
-    public Action<SyncEntity> PrepareApply(JsonObject data)
+    public Action<SyncEntity> PrepareApply(JsonObject data) => Prepare(data, stale: false);
+
+    public Action<SyncEntity> PrepareStaleApply(JsonObject data) => Prepare(data, stale: true);
+
+    private Action<SyncEntity> Prepare(JsonObject data, bool stale)
     {
         Guid? contextId = null;
         if (IsContextScoped && JsonFields.Has(data, "contextId", out var ctxNode))
             contextId = JsonFields.Guid(ctxNode, "contextId");
         DateTime? createdAt = JsonFields.Has(data, "createdAt", out var createdNode) ? JsonFields.DateTime(createdNode, "createdAt") : null;
 
-        var apply = Parse(data);
+        var apply = stale ? ParseStale(data) : Parse(data);
 
         var unknown = data.Where(p => !Known.Contains(p.Key)).Select(p => (p.Key, Value: p.Value?.DeepClone())).ToList();
 

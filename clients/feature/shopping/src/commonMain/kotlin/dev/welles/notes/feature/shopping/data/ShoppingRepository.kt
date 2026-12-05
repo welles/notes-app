@@ -7,6 +7,8 @@ import dev.welles.notes.feature.shopping.ShoppingText
 import kotlin.time.Clock
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
@@ -32,6 +34,9 @@ class ShoppingRepository(
     val stores: Flow<List<ShoppingStore>> = storeDao.observeAll().map { l -> l.map { it.toModel() } }
     val products: Flow<List<ShoppingProduct>> = productDao.observeAll().map { l -> l.map { it.toModel() } }
 
+    /** A second add (the screen, an assistant) waits for the first, so the same product is never listed twice. */
+    private val adding = Mutex()
+
     suspend fun item(id: String): ShoppingItem? = itemDao.get(id)?.takeIf { it.deletedAt == null }?.toModel()
     suspend fun openItems(): List<ShoppingItem> = itemDao.all().map { it.toModel() }.filter { !it.checked }
 
@@ -40,7 +45,9 @@ class ShoppingRepository(
      * if the product is already waiting on the list; a quantity typed for it replaces its quantity.
      * With [split] false the input is the name as it is (a suggestion such as "7 Up").
      */
-    suspend fun add(input: String, storeId: String? = null, split: Boolean = true): AddResult? {
+    suspend fun add(input: String, storeId: String? = null, split: Boolean = true): AddResult? = adding.withLock { addLocked(input, storeId, split) }
+
+    private suspend fun addLocked(input: String, storeId: String?, split: Boolean): AddResult? {
         val (quantity, name) = if (split) ShoppingText.split(input) else null to ShoppingText.clean(input)
         if (name.isEmpty()) return null
         val productId = ShoppingText.productId(name)
@@ -77,9 +84,14 @@ class ShoppingRepository(
         return AddResult(id, existed = false)
     }
 
-    /** Saves the dialog. Category and emoji also go to the product, so the next "Milch" gets them right away. */
-    suspend fun update(id: String, edit: ItemEdit) {
-        val current = itemDao.get(id)?.takeIf { it.deletedAt == null } ?: return
+    /**
+     * Saves the dialog. Category and emoji also go to the product, so the next "Milch" gets them right away.
+     * Only what differs from [current] (the entry as the dialog opened with it) counts as changed: values that arrived
+     * meanwhile, such as the server's category and emoji, are not overwritten with the empty ones the dialog showed.
+     */
+    suspend fun update(current: ShoppingItem, edit: ItemEdit) {
+        val id = current.id
+        if (itemDao.get(id).let { it == null || it.deletedAt != null }) return
         val name = ShoppingText.clean(edit.name).ifEmpty { current.name }
         val quantity = edit.quantity?.trim()?.ifEmpty { null }
         val emoji = edit.emoji?.trim()?.ifEmpty { null }

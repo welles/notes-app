@@ -33,7 +33,7 @@ private class LiveFakeServer : NotesApi by FakeServer() {
     override suspend fun push(changes: List<dev.welles.notes.core.model.PushEnvelope>) =
         inner.push(changes).also { pushes.tryEmit(inner.rows.values.maxOf { it.version }) }
 
-    override fun events(): Flow<Long> = flow {
+    override fun events(types: Set<String>?): Flow<Long> = flow {
         connections++
         if (failNextConnects > 0) { failNextConnects--; throw ApiException.Network(RuntimeException("connection refused")) }
         emit(inner.rows.values.maxOfOrNull { it.version } ?: 1)

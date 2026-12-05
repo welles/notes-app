@@ -63,7 +63,8 @@ fun ItemDialog(item: ShoppingItem, stores: List<ShoppingStore>, onSave: (ItemEdi
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(emoji, { emoji = it.take(16) }, Modifier.width(88.dp), label = { Text("Emoji") }, singleLine = true)
+                    // Too long is refused rather than cut: cutting could split an emoji sequence.
+                    OutlinedTextField(emoji, { if (it.length <= 32) emoji = it }, Modifier.width(88.dp), label = { Text("Emoji") }, singleLine = true)
                     OutlinedTextField(
                         name, { name = it.take(120) }, Modifier.weight(1f), label = { Text("Name") }, singleLine = true,
                         keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
@@ -74,7 +75,8 @@ fun ItemDialog(item: ShoppingItem, stores: List<ShoppingStore>, onSave: (ItemEdi
                     label = "Kategorie",
                     selected = category,
                     options = listOf<Pair<String?, String>>(null to "Keine") + ShoppingCategories.all,
-                    display = { key -> key?.let(ShoppingCategories::label) ?: "Keine" },
+                    // An unknown category is listed without a heading, so it reads as "Keine" here too (and is kept on save).
+                    display = { key -> ShoppingCategories.known(key)?.let(ShoppingCategories::label) ?: "Keine" },
                     onSelect = { category = it },
                 )
                 Picker(
