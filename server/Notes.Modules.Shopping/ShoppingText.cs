@@ -23,6 +23,9 @@ public static class ShoppingCategories
         ("household", "Haushalt"),
     ];
 
+    /// <summary>Deliberately no category (chosen by the user or answered by the AI): shown like none, never filled in.</summary>
+    public const string None = "none";
+
     /// <summary>Known key or null: unknown keys (from newer versions) are shown as no category but kept in the data.</summary>
     public static string? Known(string? key) => key is not null && All.Any(c => c.Key == key) ? key : null;
 

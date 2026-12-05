@@ -32,7 +32,11 @@ public sealed class NotesWebFactory(bool cloudflareAccess = false, string? andro
         // An empty folder unless a test brings an app: the build output has none either way.
         builder.UseSetting("Notes:AndroidAppPath", androidAppPath ?? Path.Combine(Path.GetTempPath(), "notes-test-no-android"));
         builder.UseSetting("Notes:DataProtectionKeysPath", Path.Combine(Path.GetTempPath(), "notes-test-keys"));
-        builder.ConfigureServices(s => s.Replace(ServiceDescriptor.Singleton<ICloudflareKeyProvider>(new StaticKeyProvider(SigningKey))));
+        builder.ConfigureServices(s =>
+        {
+            s.Replace(ServiceDescriptor.Singleton<ICloudflareKeyProvider>(new StaticKeyProvider(SigningKey)));
+            s.Replace(ServiceDescriptor.Singleton<Notes.Core.Ai.IStructuredAi>(NoAi.Instance)); // never the real API
+        });
     }
 
     public static string CreateJwt(

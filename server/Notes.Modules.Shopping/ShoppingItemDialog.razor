@@ -52,14 +52,15 @@
         _name = Item.Name;
         _quantity = Item.Quantity;
         _emoji = Item.Emoji;
-        _category = ShoppingCategories.Known(Item.Category) ?? (Item.Category is null ? None : Item.Category);
+        _category = Item.Category is null or ShoppingCategories.None ? None : Item.Category;
         _store = Item.StoreId is { } id && Stores.Any(s => s.Id == id) ? id : Guid.Empty;
     }
 
     private void Save()
     {
+        // "Keine" is remembered as a choice (nothing fills it in later); still undecided stays undecided.
         // An unknown category from a newer version stays as it is unless something else was picked.
-        var category = _category == None ? null : _category;
+        var category = _category != None ? _category : Item.Category is null ? null : ShoppingCategories.None;
         Dialog.Close(DialogResult.Ok(new ShoppingItemEdit(_name ?? "", _quantity, category, _emoji,
             _store == Guid.Empty ? (Item.StoreId is { } old && Stores.All(s => s.Id != old) ? old : null) : _store)));
     }

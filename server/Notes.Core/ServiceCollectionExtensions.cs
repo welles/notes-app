@@ -33,6 +33,7 @@ public static class ServiceCollectionExtensions
         services.AddScoped<Web.ActiveContext>();
         services.TryAddSingleton<Ai.IStructuredAi>(sp => new Ai.ClaudeStructuredAi(
             sp.GetService<Microsoft.Extensions.Configuration.IConfiguration>(),
+            sp.GetRequiredService<TimeProvider>(),
             sp.GetService<Microsoft.Extensions.Logging.ILogger<Ai.ClaudeStructuredAi>>() ?? Microsoft.Extensions.Logging.Abstractions.NullLogger<Ai.ClaudeStructuredAi>.Instance));
 
         foreach (var module in modules) module.ConfigureServices(services);

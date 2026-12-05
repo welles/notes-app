@@ -81,32 +81,55 @@ public sealed class SyncService(
         await _writeLock.WaitAsync(ct);
         try
         {
-            await using var db = await dbFactory.CreateDbContextAsync(ct);
-            await using var tx = await db.Database.BeginTransactionAsync(ct);
-
-            var outcomes = new Outcome[entries.Count];
-            foreach (var i in Enumerable.Range(0, entries.Count).OrderBy(i => Phase(entries[i])))
-            {
-                outcomes[i] = await ApplyAsync(db, entries[i], origin, ct);
-                await db.SaveChangesAsync(ct);
-            }
-
-            if (atomic && outcomes.Any(o => o.Status != PushStatus.Accepted))
-            {
-                await tx.RollbackAsync(ct);
-                throw new SyncRejectedException(outcomes.Select((o, i) => o.ToResult(entries[i], null)).ToList());
-            }
-
-            await tx.CommitAsync(ct);
-            events.Publish(db.TakeSavedChanges());
-
-            return new PushResponse(outcomes.Select((o, i) =>
-                o.ToResult(entries[i], o.Entity is null ? null : ToEnvelope(handlers.Get(entries[i].EntityType), o.Entity))).ToList());
+            return await PushLockedAsync(entries, origin, atomic, ct);
         }
         finally
         {
             _writeLock.Release();
         }
+    }
+
+    /// <summary>
+    /// Server-side change derived from the current state: <paramref name="build"/> reads what it needs and returns the
+    /// entries, and nothing else is written in between (no stale snapshot can overwrite a newer edit or a deletion).
+    /// </summary>
+    public async Task<PushResponse> PushCurrentAsync(Func<CancellationToken, Task<IReadOnlyList<PushEnvelope>>> build, CancellationToken ct = default)
+    {
+        await _writeLock.WaitAsync(ct);
+        try
+        {
+            var entries = await build(ct);
+            return entries.Count == 0 ? new PushResponse([]) : await PushLockedAsync(entries, PushOrigin.Local, false, ct);
+        }
+        finally
+        {
+            _writeLock.Release();
+        }
+    }
+
+    private async Task<PushResponse> PushLockedAsync(IReadOnlyList<PushEnvelope> entries, PushOrigin origin, bool atomic, CancellationToken ct)
+    {
+        await using var db = await dbFactory.CreateDbContextAsync(ct);
+        await using var tx = await db.Database.BeginTransactionAsync(ct);
+
+        var outcomes = new Outcome[entries.Count];
+        foreach (var i in Enumerable.Range(0, entries.Count).OrderBy(i => Phase(entries[i])))
+        {
+            outcomes[i] = await ApplyAsync(db, entries[i], origin, ct);
+            await db.SaveChangesAsync(ct);
+        }
+
+        if (atomic && outcomes.Any(o => o.Status != PushStatus.Accepted))
+        {
+            await tx.RollbackAsync(ct);
+            throw new SyncRejectedException(outcomes.Select((o, i) => o.ToResult(entries[i], null)).ToList());
+        }
+
+        await tx.CommitAsync(ct);
+        events.Publish(db.TakeSavedChanges());
+
+        return new PushResponse(outcomes.Select((o, i) =>
+            o.ToResult(entries[i], o.Entity is null ? null : ToEnvelope(handlers.Get(entries[i].EntityType), o.Entity))).ToList());
     }
 
     /// <summary>Hard-deletes tombstones (and push log entries) older than <paramref name="maxAge"/>.</summary>
