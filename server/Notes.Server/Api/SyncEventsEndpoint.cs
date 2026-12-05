@@ -1,4 +1,5 @@
 using System.Threading.Channels;
+using Notes.Core.Data;
 using Notes.Core.Events;
 using Notes.Core.Sync;
 
@@ -14,7 +15,7 @@ public static class SyncEventsEndpoint
     public static TimeSpan Heartbeat { get; set; } = TimeSpan.FromSeconds(25);
 
     public static void MapSyncEventsEndpoint(this IEndpointRouteBuilder app) =>
-        app.MapGet("/api/sync/events", async (HttpContext http, SyncService sync, EventBus events, IHostApplicationLifetime lifetime, CancellationToken requestAborted) =>
+        app.MapGet("/api/sync/events", async (HttpContext http, string? types, SyncService sync, EventBus events, IHostApplicationLifetime lifetime, CancellationToken requestAborted) =>
             {
                 // End streams immediately on shutdown – otherwise Kestrel keeps them open until its shutdown timeout
                 // and clients stay attached to a dying server instead of reconnecting to the new one.
@@ -26,7 +27,11 @@ public static class SyncEventsEndpoint
 
                 // Only the latest version matters; older pending hints are dropped.
                 var versions = Channel.CreateBounded<long>(new BoundedChannelOptions(1) { FullMode = BoundedChannelFullMode.DropOldest });
-                using var subscription = events.Subscribe(changes => versions.Writer.TryWrite(changes.Max(c => c.Version)));
+                // With types (same as for pull) only changes of those types wake the client.
+                Action<IReadOnlyList<EntityChange>> notify = changes => versions.Writer.TryWrite(changes.Max(c => c.Version));
+                using var subscription = SyncEndpoints.ParseTypes(types) is { } wanted
+                    ? events.Subscribe(wanted.ToHashSet(), notify)
+                    : events.Subscribe(notify);
 
                 // Initial event: lets a (re)connecting client catch up on what it missed.
                 await WriteAsync(http, $"event: changed\ndata: {await sync.GetLatestVersionAsync(ct)}\n\n", ct);

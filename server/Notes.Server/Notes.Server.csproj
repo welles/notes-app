@@ -25,6 +25,7 @@
   <ItemGroup>
     <ProjectReference Include="..\Notes.Core\Notes.Core.csproj" />
     <ProjectReference Include="..\Notes.Modules.Stickies\Notes.Modules.Stickies.csproj" />
+    <ProjectReference Include="..\Notes.Modules.Shopping\Notes.Modules.Shopping.csproj" />
   </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="Notes.Server.Tests" />

@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore.Design;
 using Notes.Core;
 using Notes.Core.Data;
 using Notes.Core.Modules;
+using Notes.Modules.Shopping;
 using Notes.Modules.Stickies;
 
 namespace Notes.Server;
@@ -12,7 +13,7 @@ public static class NotesComposition
 {
     public const string DefaultConnectionString = "Data Source=/data/notes.db";
 
-    public static IModule[] Modules() => [new StickiesModule()];
+    public static IModule[] Modules() => [new StickiesModule(), new ShoppingModule()];
 
     public static IServiceCollection AddNotes(this IServiceCollection services) =>
         services.AddNotesCore(

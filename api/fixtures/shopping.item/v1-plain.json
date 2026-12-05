@@ -1,0 +1,23 @@
+{
+  "description": "Entry without quantity, category, emoji or shop",
+  "expect": "roundtrip",
+  "envelope": {
+    "entityType": "shopping.item",
+    "id": "019a9a00-0000-7000-8000-00000000b002",
+    "version": 22,
+    "deleted": false,
+    "data": {
+      "id": "019a9a00-0000-7000-8000-00000000b002",
+      "createdAt": "2026-12-05T08:00:00.000Z",
+      "modifiedAt": "2026-12-05T08:00:00.000Z",
+      "deletedAt": null,
+      "version": 22,
+      "name": "Brot",
+      "quantity": null,
+      "category": null,
+      "emoji": null,
+      "storeId": null,
+      "checkedAt": null
+    }
+  }
+}

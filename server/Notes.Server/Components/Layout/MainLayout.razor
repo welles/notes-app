@@ -29,8 +29,15 @@
             {
                 <MudIconButton Icon="@Icons.Material.Filled.Menu" Edge="Edge.Start" aria-label="Module" title="Module" OnClick="() => _drawer = !_drawer" />
             }
-            <ContextSwitcher Contexts="_contexts" OnSwitch="SwitchFromMenuAsync" />
-            <QuickCapture OnExpand="OpenEditorAsync" />
+            @if (InContext)
+            {
+                <ContextSwitcher Contexts="_contexts" OnSwitch="SwitchFromMenuAsync" />
+                <QuickCapture OnExpand="OpenEditorAsync" />
+            }
+            else if (CurrentModule is { } module)
+            {
+                <MudText Typo="Typo.h6" Class="notes-appbar-title">@module.Navigation.Title</MudText>
+            }
         }
         <MudSpacer />
         @if (Subpage is null)
@@ -56,7 +63,7 @@
                 @Body
             }
         </div>
-        @if (Subpage is null && _ready)
+        @if (Subpage is null && _ready && InContext)
         {
             <MudFab Class="notes-fab" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" Label="Neu" aria-label="Neu" OnClick="() => OpenEditorAsync(string.Empty)" />
         }
@@ -81,13 +88,22 @@
     /// <summary>A drawer is only shown once there is more than one module.</summary>
     private bool ShowNavigation => Modules.Modules.Count > 1;
 
-    private string AccentStyle => $"--notes-accent:{NoteColors.Accent(Active.Current?.Color)}";
+    private string AccentStyle => InContext ? $"--notes-accent:{NoteColors.Accent(Active.Current?.Color)}" : "--notes-accent:transparent";
 
-    private SubpageInfo? Subpage => Navigation.ToBaseRelativePath(Navigation.Uri).Split('?', '#')[0].TrimEnd('/') switch
+    private string CurrentPath => Navigation.ToBaseRelativePath(Navigation.Uri).Split('?', '#')[0].TrimEnd('/');
+
+    /// <summary>The module whose page is shown (by the start of the path).</summary>
+    private IModule? CurrentModule => Modules.Modules.FirstOrDefault(m =>
+        CurrentPath == m.Navigation.Href.Trim('/') || CurrentPath.StartsWith(m.Navigation.Href.Trim('/') + "/", StringComparison.Ordinal));
+
+    /// <summary>Context switcher, quick capture and "Neu" only where the page works in a context.</summary>
+    private bool InContext => CurrentModule?.UsesContexts ?? true;
+
+    private SubpageInfo? Subpage => CurrentPath switch
     {
         "settings" => new("Einstellungen", "/"),
         "contexts" => new("Kontexte", "/settings"),
-        _ => null,
+        var path => Modules.Modules.SelectMany(m => m.Subpages).FirstOrDefault(p => p.Path == path) is { } p ? new(p.Title, p.Back) : null,
     };
 
     protected override void OnInitialized()
@@ -96,7 +112,8 @@
         Active.Changed += OnActiveChanged;
     }
 
-    private void OnLocationChanged(object? sender, Microsoft.AspNetCore.Components.Routing.LocationChangedEventArgs e) => InvokeAsync(StateHasChanged);
+    private void OnLocationChanged(object? sender, Microsoft.AspNetCore.Components.Routing.LocationChangedEventArgs e) =>
+        InvokeAsync(async () => { StateHasChanged(); await AskForContextAsync(); });
 
     private Task OnActiveChanged() => InvokeAsync(StateHasChanged);
 
@@ -138,14 +155,18 @@
         }
         await JS.InvokeVoidAsync("notes.init");
         if (_staleCookie) await JS.InvokeVoidAsync("notes.setCookie", App.ContextCookie, Active.Id.ToString());
-        if (_askForContext)
-        {
-            // First start in this browser: ask once which context to work in.
-            var reference = await Dialogs.ShowAsync<ContextPickerDialog>("Kontext",
-                new DialogOptions { MaxWidth = MaxWidth.ExtraSmall, FullWidth = true, BackdropClick = false, CloseOnEscapeKey = false, Position = DialogPosition.Center });
-            if (await reference.Result is { Canceled: false, Data: Guid chosen }) await SwitchAsync(chosen);
-            else await SwitchAsync(Active.Id);
-        }
+        await AskForContextAsync();
+    }
+
+    /// <summary>First start in this browser: ask once which context to work in – on the first page that uses one.</summary>
+    private async Task AskForContextAsync()
+    {
+        if (!_askForContext || !InContext || Subpage is not null) return;
+        _askForContext = false;
+        var reference = await Dialogs.ShowAsync<ContextPickerDialog>("Kontext",
+            new DialogOptions { MaxWidth = MaxWidth.ExtraSmall, FullWidth = true, BackdropClick = false, CloseOnEscapeKey = false, Position = DialogPosition.Center });
+        if (await reference.Result is { Canceled: false, Data: Guid chosen }) await SwitchAsync(chosen);
+        else await SwitchAsync(Active.Id);
     }
 
     private async Task SwitchAsync(Guid id)

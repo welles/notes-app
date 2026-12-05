@@ -1,6 +1,7 @@
 using Microsoft.OpenApi;
 using Notes.Core.Contexts;
 using Notes.Core.Sync;
+using Notes.Modules.Shopping;
 using Notes.Modules.Stickies;
 
 namespace Notes.Server.Api;
@@ -40,5 +41,8 @@ public static class OpenApiSetup
     [
         (Context.TypeName, typeof(ContextData)),
         (Sticky.TypeName, typeof(StickyData)),
+        (ShoppingItem.TypeName, typeof(ShoppingItemData)),
+        (ShoppingProduct.TypeName, typeof(ShoppingProductData)),
+        (ShoppingStore.TypeName, typeof(ShoppingStoreData)),
     ];
 }

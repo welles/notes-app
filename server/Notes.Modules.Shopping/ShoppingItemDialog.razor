@@ -1,0 +1,66 @@
+@* Edit an entry. Result: ShoppingItemEdit (save) or DeleteRequest. *@
+<MudDialog>
+    <DialogContent>
+        <div class="shopping-dialog">
+            <div class="shopping-dialog-row">
+                <MudTextField @bind-Value="_emoji" Label="Emoji" Variant="Variant.Outlined" Margin="Margin.Dense" MaxLength="16" Class="shopping-dialog-emoji" />
+                <MudTextField @bind-Value="_name" Label="Name" Variant="Variant.Outlined" Margin="Margin.Dense" MaxLength="120" AutoFocus="true" Immediate="true" />
+            </div>
+            <MudTextField @bind-Value="_quantity" Label="Menge" Variant="Variant.Outlined" Margin="Margin.Dense" MaxLength="40" />
+            <MudSelect T="string" @bind-Value="_category" Label="Kategorie" Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true">
+                <MudSelectItem T="string" Value="@None">Keine</MudSelectItem>
+                @foreach (var (key, label) in ShoppingCategories.All)
+                {
+                    <MudSelectItem T="string" Value="@key">@label</MudSelectItem>
+                }
+            </MudSelect>
+            <MudSelect T="Guid" @bind-Value="_store" Label="Laden" Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true">
+                <MudSelectItem T="Guid" Value="Guid.Empty">Egal</MudSelectItem>
+                @foreach (var s in Stores)
+                {
+                    <MudSelectItem T="Guid" Value="s.Id">@s.Name</MudSelectItem>
+                }
+            </MudSelect>
+        </div>
+    </DialogContent>
+    <DialogActions>
+        <MudIconButton Icon="@Icons.Material.Outlined.Delete" aria-label="Löschen" title="Löschen" OnClick="() => Dialog.Close(DialogResult.Ok(new DeleteRequest()))" />
+        <MudSpacer />
+        <MudButton OnClick="() => Dialog.Cancel()">Abbrechen</MudButton>
+        <MudButton Color="Color.Primary" Variant="Variant.Filled" Disabled="string.IsNullOrWhiteSpace(_name)" OnClick="Save">Speichern</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    /// <summary>MudSelect cannot hold null: the empty string stands for "no category".</summary>
+    private const string None = "";
+
+    public sealed record DeleteRequest;
+
+    [CascadingParameter] public IMudDialogInstance Dialog { get; set; } = null!;
+    [Parameter] public ShoppingItem Item { get; set; } = null!;
+    [Parameter] public IReadOnlyList<ShoppingStore> Stores { get; set; } = [];
+
+    private string? _name;
+    private string? _quantity;
+    private string? _emoji;
+    private string _category = None;
+    private Guid _store;
+
+    protected override void OnInitialized()
+    {
+        _name = Item.Name;
+        _quantity = Item.Quantity;
+        _emoji = Item.Emoji;
+        _category = ShoppingCategories.Known(Item.Category) ?? (Item.Category is null ? None : Item.Category);
+        _store = Item.StoreId is { } id && Stores.Any(s => s.Id == id) ? id : Guid.Empty;
+    }
+
+    private void Save()
+    {
+        // An unknown category from a newer version stays as it is unless something else was picked.
+        var category = _category == None ? null : _category;
+        Dialog.Close(DialogResult.Ok(new ShoppingItemEdit(_name ?? "", _quantity, category, _emoji,
+            _store == Guid.Empty ? (Item.StoreId is { } old && Stores.All(s => s.Id != old) ? old : null) : _store)));
+    }
+}

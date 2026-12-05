@@ -205,7 +205,10 @@ class ContractFixtureTest {
 
                 val handler = t.store.handlerOrNull(type)
                 if (handler == null) {
-                    assertEquals("rejected_unknown_type", doc["expect"]!!.jsonPrimitive.content, file.name)
+                    // Modules this app does not include (e.g. shopping.*) are covered by their own app.
+                    val ownModule = type.substringBefore('.') in setOf("core", "stickies")
+                    if (ownModule || doc["expect"]!!.jsonPrimitive.content != "roundtrip")
+                        assertEquals("rejected_unknown_type", doc["expect"]!!.jsonPrimitive.content, file.name)
                     continue
                 }
                 // Edit one known field locally (restores tombstones, like an edit would) and push.

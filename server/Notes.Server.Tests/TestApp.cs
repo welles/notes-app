@@ -30,6 +30,7 @@ public sealed class TestApp : IAsyncDisposable
     public EntityActions Actions => _services.GetRequiredService<EntityActions>();
     public ContextService Contexts => _services.GetRequiredService<ContextService>();
     public StickyService Stickies => _services.GetRequiredService<StickyService>();
+    public Notes.Modules.Shopping.ShoppingService Shopping => _services.GetRequiredService<Notes.Modules.Shopping.ShoppingService>();
     public CaptureTargetRegistry Targets => _services.GetRequiredService<CaptureTargetRegistry>();
     public IDbContextFactory<NotesDbContext> Db => _services.GetRequiredService<IDbContextFactory<NotesDbContext>>();
 

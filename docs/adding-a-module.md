@@ -6,7 +6,7 @@ Vorher lesen: Kompatibilitätsregeln in der Spec, Abschnitt 5.2 (nur additiv, un
 
 ## Server (`server/`)
 
-1. **Projekt** `Notes.Modules.Todos` (Razor Class Library, `Microsoft.NET.Sdk.Razor`) mit Referenz auf `Notes.Core`; in `Notes.slnx` und als Referenz in `Notes.Server.csproj` aufnehmen.
+1. **Projekt** `Notes.Modules.Todos` (Razor Class Library, `Microsoft.NET.Sdk.Razor`) mit Referenz auf `Notes.Core`; in `Notes.slnx`, als Referenz in `Notes.Server.csproj` und im `Dockerfile` (csproj-Kopie vor dem Restore) aufnehmen.
    Vorlage: `Notes.Modules.Stickies/Notes.Modules.Stickies.csproj`.
 2. **Entität** `Todo : ContextScopedEntity` mit `[SyncEntityType("todos.todo")]`; Aufzählungswerte als `string` speichern.
    Vorlage: `Sticky.cs`.
@@ -18,7 +18,7 @@ Vorher lesen: Kompatibilitätsregeln in der Spec, Abschnitt 5.2 (nur additiv, un
    Vorlage: `StickyCaptureTarget.cs`.
 6. **Service** für die Web-UI; alle Schreibzugriffe als Push über `SyncService.PushAsync(…, PushOrigin.Local)`.
    Vorlage: `StickyService.cs`.
-7. **`IModule`** implementieren: `Key`, `DisplayName`, `Navigation` (Seite des Moduls), `ConfigureServices` (Handler, Capture-Ziel, Service), `ConfigureModel`.
+7. **`IModule`** implementieren: `Key`, `DisplayName`, `Navigation` (Seite des Moduls), `ConfigureServices` (Handler, Capture-Ziel, Service), `ConfigureModel`; ohne Kontexte `UsesContexts = false` und Entitäten von `SyncEntity` statt `ContextScopedEntity` ableiten, Unterseiten über `Subpages`.
    Vorlage: `StickiesModule.cs`.
 8. **Komposition**: in `Notes.Server/NotesComposition.Modules()` eintragen.
 9. **Web-UI**: Seite mit `@page "/todos"` im Modulprojekt; `ActiveContext` für den Kontext, `EventBus` für Live-Updates, `MoveToContextDialog` für „In Kontext verschieben …“.

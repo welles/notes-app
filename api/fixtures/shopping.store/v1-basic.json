@@ -1,0 +1,20 @@
+{
+  "description": "Shop as of protocol v1",
+  "expect": "roundtrip",
+  "envelope": {
+    "entityType": "shopping.store",
+    "id": "019a9a00-0000-7000-8000-00000000c001",
+    "version": 20,
+    "deleted": false,
+    "data": {
+      "id": "019a9a00-0000-7000-8000-00000000c001",
+      "createdAt": "2026-12-01T12:00:00.000Z",
+      "modifiedAt": "2026-12-01T12:00:00.000Z",
+      "deletedAt": null,
+      "version": 20,
+      "name": "Edeka",
+      "color": "blue",
+      "position": 0
+    }
+  }
+}

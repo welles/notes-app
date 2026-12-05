@@ -1,0 +1,197 @@
+@page "/shopping"
+@implements IDisposable
+@inject ShoppingService Shopping
+@inject EventBus Events
+@inject IDialogService Dialogs
+@inject ISnackbar Snackbar
+
+<PageTitle>Einkauf · Notes</PageTitle>
+<h1 class="visually-hidden" tabindex="-1">Einkauf</h1>
+
+<div class="notes-narrow shopping">
+    <div class="shopping-stores" role="radiogroup" aria-label="Laden">
+        @if (_stores.Count > 0)
+        {
+            <button type="button" role="radio" aria-checked="@(_store is null ? "true" : "false")" class="shopping-store-chip @(_store is null ? "selected" : "")"
+                    @onclick="() => SelectStore(null)">Alle</button>
+            @foreach (var s in _stores)
+            {
+                <button type="button" role="radio" aria-checked="@(_store == s.Id ? "true" : "false")" class="shopping-store-chip @(_store == s.Id ? "selected" : "")"
+                        @onclick="() => SelectStore(s.Id)">
+                    <span class="notes-dot" style="background:@NoteColors.Accent(s.Color)"></span>@s.Name
+                </button>
+            }
+        }
+        <MudIconButton Icon="@Icons.Material.Outlined.Storefront" Size="Size.Small" Href="/shopping/stores" aria-label="Läden" title="Läden" />
+    </div>
+
+    <div class="shopping-input">
+        <MudTextField @ref="_input" T="string" Value="_text" ValueChanged="OnTextChangedAsync" Immediate="true"
+                      Placeholder="Hinzufügen" Variant="Variant.Outlined" Margin="Margin.Dense" MaxLength="120" aria-label="Hinzufügen"
+                      Adornment="Adornment.End" AdornmentIcon="@Icons.Material.Filled.Add" OnAdornmentClick="() => AddAsync(_text)"
+                      AdornmentAriaLabel="Hinzufügen" OnKeyDown="OnKeyDownAsync" />
+    </div>
+    @if (_suggestions.Count > 0)
+    {
+        <div class="shopping-suggestions" aria-label="Vorschläge">
+            @foreach (var p in _suggestions)
+            {
+                <button type="button" class="shopping-suggestion" @onclick="() => AddAsync(p.Name)">
+                    <span class="shopping-emoji" aria-hidden="true">@p.Emoji</span>@p.Name
+                </button>
+            }
+        </div>
+    }
+
+    @if (_items is null)
+    {
+        <MudProgressLinear Indeterminate="true" />
+    }
+    else if (Visible.Count == 0)
+    {
+        <div class="notes-empty">
+            <MudIcon Icon="@Icons.Material.Outlined.ShoppingCart" Size="Size.Large" />
+            <MudText>Nichts zu kaufen</MudText>
+        </div>
+    }
+    else
+    {
+        @foreach (var group in Waiting.GroupBy(i => ShoppingCategories.Known(i.Category)).OrderBy(g => ShoppingCategories.Order(g.Key)))
+        {
+            @if (group.Key is { } category)
+            {
+                <MudText Typo="Typo.overline" HtmlTag="h2" Class="notes-section">@ShoppingCategories.Label(category)</MudText>
+            }
+            <ul class="notes-list shopping-list">
+                @foreach (var item in group)
+                {
+                    @Row(item)
+                }
+            </ul>
+        }
+        @if (InCart.Count > 0)
+        {
+            <div class="shopping-cart-header">
+                <MudText Typo="Typo.overline" HtmlTag="h2" Class="notes-section">Im Wagen</MudText>
+                <MudButton Variant="Variant.Text" Color="Color.Primary" Size="Size.Small" StartIcon="@Icons.Material.Filled.DoneAll" OnClick="CompleteAsync">Fertig</MudButton>
+            </div>
+            <ul class="notes-list shopping-list shopping-cart">
+                @foreach (var item in InCart)
+                {
+                    @Row(item)
+                }
+            </ul>
+        }
+    }
+</div>
+
+@code {
+    private List<ShoppingItem>? _items;
+    private List<ShoppingStore> _stores = [];
+    private IReadOnlyList<ShoppingProduct> _suggestions = [];
+    private Guid? _store;
+    private string? _text;
+    private MudTextField<string>? _input;
+    private IDisposable? _subscription;
+
+    private static readonly HashSet<string> Types = [ShoppingItem.TypeName, ShoppingProduct.TypeName, ShoppingStore.TypeName];
+
+    /// <summary>A deleted or unknown shop counts as "any shop".</summary>
+    private Guid? StoreOf(ShoppingItem item) => item.StoreId is { } id && _stores.Any(s => s.Id == id) ? id : null;
+
+    /// <summary>In a shop's view: its items plus those for any shop.</summary>
+    private List<ShoppingItem> Visible => (_items ?? []).Where(i => _store is null || StoreOf(i) is null || StoreOf(i) == _store).ToList();
+    private List<ShoppingItem> Waiting => Visible.Where(i => i.CheckedAt is null).ToList();
+    private List<ShoppingItem> InCart => Visible.Where(i => i.CheckedAt is not null).OrderByDescending(i => i.CheckedAt).ToList();
+
+    private RenderFragment Row(ShoppingItem item) => __builder =>
+    {
+        var store = _store is null && StoreOf(item) is { } sid ? _stores.First(s => s.Id == sid) : null;
+        <li class="notes-row shopping-row @(item.CheckedAt is null ? "" : "done")" @key="item.Id">
+            <MudCheckBox T="bool" Value="item.CheckedAt is not null" ValueChanged="v => Shopping.SetCheckedAsync(item, v)"
+                         Color="Color.Primary" aria-label="@($"{item.Name} im Wagen")" Dense="true" />
+            <button type="button" class="shopping-item" @onclick="() => EditAsync(item)" aria-label="@($"{item.Name} bearbeiten")">
+                <span class="shopping-emoji" aria-hidden="true">@item.Emoji</span>
+                <span class="shopping-name">@item.Name</span>
+                @if (item.Quantity is { } q)
+                {
+                    <span class="shopping-quantity">@q</span>
+                }
+                @if (store is not null)
+                {
+                    <span class="shopping-store"><span class="notes-dot" style="background:@NoteColors.Accent(store.Color)"></span>@store.Name</span>
+                }
+            </button>
+        </li>
+    };
+
+    protected override async Task OnInitializedAsync()
+    {
+        _subscription = Events.Subscribe(Types, _ => InvokeAsync(ReloadAsync));
+        await ReloadAsync();
+    }
+
+    private async Task ReloadAsync()
+    {
+        _stores = (await Shopping.ListStoresAsync()).ToList();
+        if (_store is { } s && _stores.All(x => x.Id != s)) _store = null;
+        _items = (await Shopping.ListItemsAsync()).ToList();
+        _suggestions = await Shopping.SuggestAsync(_text);
+        StateHasChanged();
+    }
+
+    private async Task OnTextChangedAsync(string? text)
+    {
+        _text = text;
+        _suggestions = await Shopping.SuggestAsync(text);
+    }
+
+    private void SelectStore(Guid? id) => _store = id;
+
+    private async Task OnKeyDownAsync(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter") await AddAsync(_text);
+    }
+
+    private async Task AddAsync(string? text)
+    {
+        if (string.IsNullOrWhiteSpace(text)) return;
+        var (_, existed) = await Shopping.AddAsync(text, _store);
+        if (existed) Snackbar.Add("Steht schon drauf", Severity.Normal);
+        _text = null;
+        if (_input is not null) await _input.ClearAsync();
+        await ReloadAsync();
+    }
+
+    private async Task EditAsync(ShoppingItem item)
+    {
+        var parameters = new DialogParameters<ShoppingItemDialog> { { d => d.Item, item }, { d => d.Stores, _stores } };
+        var reference = await Dialogs.ShowAsync<ShoppingItemDialog>(item.Name, parameters,
+            new DialogOptions { MaxWidth = MaxWidth.ExtraSmall, FullWidth = true, CloseButton = true });
+        if (await reference.Result is not { Canceled: false, Data: var data }) return;
+        if (data is ShoppingItemEdit edit)
+            await Shopping.UpdateAsync(item, edit);
+        else if (data is ShoppingItemDialog.DeleteRequest)
+            await DeleteAsync(item);
+    }
+
+    private async Task DeleteAsync(ShoppingItem item)
+    {
+        if ((await Shopping.DeleteItemAsync(item)).Status != PushStatus.Accepted) return;
+        Snackbar.Add($"{item.Name} gelöscht", Severity.Normal, o =>
+        {
+            o.Action = "Rückgängig";
+            o.ActionColor = Color.Primary;
+            o.VisibleStateDuration = 5000;
+            o.OnClick = async _ => await Shopping.RestoreItemAsync(item.Id);
+        });
+    }
+
+    private async Task CompleteAsync()
+    {
+        var count = await Shopping.CompleteAsync();
+        if (count > 0) Snackbar.Add(count == 1 ? "1 Sache eingekauft" : $"{count} Sachen eingekauft", Severity.Normal);
+    }
+
+    public void Dispose() => _subscription?.Dispose();
+}

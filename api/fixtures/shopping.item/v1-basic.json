@@ -1,0 +1,23 @@
+{
+  "description": "Shopping list entry as of protocol v1",
+  "expect": "roundtrip",
+  "envelope": {
+    "entityType": "shopping.item",
+    "id": "019a9a00-0000-7000-8000-00000000b001",
+    "version": 21,
+    "deleted": false,
+    "data": {
+      "id": "019a9a00-0000-7000-8000-00000000b001",
+      "createdAt": "2026-12-05T08:00:00.000Z",
+      "modifiedAt": "2026-12-05T08:10:00.250Z",
+      "deletedAt": null,
+      "version": 21,
+      "name": "Milch",
+      "quantity": "2 l",
+      "category": "dairy",
+      "emoji": "🥛",
+      "storeId": "019a9a00-0000-7000-8000-00000000c001",
+      "checkedAt": "2026-12-05T08:10:00.250Z"
+    }
+  }
+}

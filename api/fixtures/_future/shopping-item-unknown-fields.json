@@ -1,0 +1,24 @@
+{
+  "description": "Entry of a later version: unknown field and category must survive",
+  "expect": "roundtrip",
+  "envelope": {
+    "entityType": "shopping.item",
+    "id": "019a9a00-0000-7000-8000-00000000b004",
+    "version": 25,
+    "deleted": false,
+    "data": {
+      "id": "019a9a00-0000-7000-8000-00000000b004",
+      "createdAt": "2026-12-05T08:00:00.000Z",
+      "modifiedAt": "2026-12-05T08:00:00.000Z",
+      "deletedAt": null,
+      "version": 25,
+      "name": "Kaffee",
+      "quantity": null,
+      "category": "coffee-bar",
+      "emoji": "☕",
+      "storeId": null,
+      "checkedAt": null,
+      "note": "die guten Bohnen"
+    }
+  }
+}

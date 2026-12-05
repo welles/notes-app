@@ -1,0 +1,210 @@
+using System.Text.Json.Nodes;
+using Notes.Core.Sync;
+using Notes.Modules.Shopping;
+
+namespace Notes.Server.Tests;
+
+public sealed class ShoppingTextTests
+{
+    [Theory]
+    [InlineData("Milch", null, "Milch")]
+    [InlineData("2 Milch", "2", "Milch")]
+    [InlineData("2x Milch", "2x", "Milch")]
+    [InlineData("500 g Hackfleisch", "500 g", "Hackfleisch")]
+    [InlineData("500g Hack", "500g", "Hack")]
+    [InlineData("1,5 l Wasser", "1,5 l", "Wasser")]
+    [InlineData("3 Liter Milch", "3 Liter", "Milch")]
+    [InlineData("1 Lachs", "1", "Lachs")]
+    [InlineData("  10   Eier ", "10", "Eier")]
+    [InlineData("7up", null, "7up")]
+    [InlineData("2", null, "2")]
+    public void Quantity_is_split_off_the_front(string input, string? quantity, string name) =>
+        Assert.Equal((quantity, name), ShoppingText.Split(input));
+
+    [Fact]
+    public void Product_id_is_the_uuid5_of_the_normalised_name()
+    {
+        // Same value as Python's uuid.uuid5(namespace, "milch"): every platform must arrive at this id.
+        Assert.Equal(Guid.Parse("d3410c5f-8e56-5ffa-8fb1-b52086ed98da"), ShoppingText.ProductId("Milch"));
+        Assert.Equal(ShoppingText.ProductId("Milch"), ShoppingText.ProductId("  milch "));
+        Assert.Equal(ShoppingText.ProductId("Grüner  Tee"), ShoppingText.ProductId("grüner tee"));
+        Assert.NotEqual(ShoppingText.ProductId("Milch"), ShoppingText.ProductId("Hafermilch"));
+    }
+
+    [Fact]
+    public void Unknown_categories_count_as_none_and_none_comes_first()
+    {
+        Assert.Null(ShoppingCategories.Known("coffee-bar"));
+        Assert.Equal("dairy", ShoppingCategories.Known("dairy"));
+        Assert.True(ShoppingCategories.Order(null) < ShoppingCategories.Order("produce"));
+        Assert.Equal(0, ShoppingCategories.Order("coffee-bar"));
+    }
+}
+
+public sealed class ShoppingServiceTests
+{
+    [Fact]
+    public async Task Adding_creates_the_product_and_does_not_list_it_twice()
+    {
+        await using var app = await TestApp.CreateProductionAsync();
+        var (id, existed) = await app.Shopping.AddAsync("2 Milch");
+        Assert.False(existed);
+
+        var item = (await app.Shopping.GetItemAsync(id))!;
+        Assert.Equal(("Milch", "2"), (item.Name, item.Quantity));
+        Assert.Null(item.Category);
+        Assert.NotNull(await app.Shopping.GetProductAsync("milch"));
+
+        var again = await app.Shopping.AddAsync("milch");
+        Assert.Equal((id, true), again);
+        Assert.Single(await app.Shopping.ListItemsAsync());
+    }
+
+    [Fact]
+    public async Task A_known_product_brings_its_name_category_and_emoji()
+    {
+        await using var app = await TestApp.CreateProductionAsync();
+        var (id, _) = await app.Shopping.AddAsync("Milch");
+        var item = (await app.Shopping.GetItemAsync(id))!;
+        await app.Shopping.UpdateAsync(item, new ShoppingItemEdit("Milch", null, "dairy", "🥛", null));
+        await app.Shopping.DeleteItemAsync((await app.Shopping.GetItemAsync(id))!);
+
+        var (next, _) = await app.Shopping.AddAsync("milch");
+
+        var added = (await app.Shopping.GetItemAsync(next))!;
+        Assert.Equal(("Milch", "dairy", "🥛"), (added.Name, added.Category, added.Emoji));
+    }
+
+    [Fact]
+    public async Task Clearing_the_emoji_clears_it_for_the_product()
+    {
+        await using var app = await TestApp.CreateProductionAsync();
+        var (id, _) = await app.Shopping.AddAsync("Eier");
+        await app.Shopping.UpdateAsync((await app.Shopping.GetItemAsync(id))!, new ShoppingItemEdit("Eier", null, "dairy", "🥚", null));
+        await app.Shopping.UpdateAsync((await app.Shopping.GetItemAsync(id))!, new ShoppingItemEdit("Eier", null, "dairy", " ", null));
+
+        Assert.Null((await app.Shopping.GetItemAsync(id))!.Emoji);
+        Assert.Null((await app.Shopping.GetProductAsync("Eier"))!.Emoji);
+        Assert.Equal("dairy", (await app.Shopping.GetProductAsync("Eier"))!.Category);
+    }
+
+    [Fact]
+    public async Task Completing_puts_checked_items_away_and_counts_them_as_bought()
+    {
+        await using var app = await TestApp.CreateProductionAsync();
+        var store = await app.Shopping.CreateStoreAsync("Aldi");
+        var (milk, _) = await app.Shopping.AddAsync("Milch", store);
+        var (bread, _) = await app.Shopping.AddAsync("Brot");
+        await app.Shopping.SetCheckedAsync((await app.Shopping.GetItemAsync(milk))!, true);
+
+        Assert.Equal(1, await app.Shopping.CompleteAsync());
+
+        Assert.Equal([bread], (await app.Shopping.ListItemsAsync()).Select(i => i.Id));
+        var product = (await app.Shopping.GetProductAsync("Milch"))!;
+        Assert.Equal((1, store), (product.PurchaseCount, product.LastStoreId));
+        Assert.Equal(app.Time.UtcNow, product.LastPurchasedAt);
+    }
+
+    [Fact]
+    public async Task Only_trips_that_are_over_are_completed_automatically()
+    {
+        await using var app = await TestApp.CreateProductionAsync();
+        var (old, _) = await app.Shopping.AddAsync("Milch");
+        await app.Shopping.SetCheckedAsync((await app.Shopping.GetItemAsync(old))!, true);
+        app.Time.Advance(TimeSpan.FromHours(7));
+        var (fresh, _) = await app.Shopping.AddAsync("Brot");
+        await app.Shopping.SetCheckedAsync((await app.Shopping.GetItemAsync(fresh))!, true);
+
+        Assert.Equal(1, await app.Shopping.CompleteAsync(app.Time.UtcNow - ShoppingService.TripLength));
+        Assert.Equal([fresh], (await app.Shopping.ListItemsAsync()).Select(i => i.Id));
+    }
+
+    [Fact]
+    public async Task Suggestions_offer_last_bought_first_and_skip_what_is_on_the_list()
+    {
+        await using var app = await TestApp.CreateProductionAsync();
+        foreach (var name in new[] { "Milch", "Butter", "Buttermilch" })
+        {
+            var (id, _) = await app.Shopping.AddAsync(name);
+            await app.Shopping.SetCheckedAsync((await app.Shopping.GetItemAsync(id))!, true);
+            await app.Shopping.CompleteAsync();
+            app.Time.Advance(TimeSpan.FromMinutes(1));
+        }
+        await app.Shopping.AddAsync("Milch");
+        var (typo, _) = await app.Shopping.AddAsync("Butterkeks"); // removed again without buying: no suggestion
+        await app.Shopping.DeleteItemAsync((await app.Shopping.GetItemAsync(typo))!);
+
+        Assert.Equal(["Buttermilch", "Butter"], (await app.Shopping.SuggestAsync(null)).Select(p => p.Name));
+        Assert.Equal(["Buttermilch", "Butter"], (await app.Shopping.SuggestAsync("butt")).Select(p => p.Name));
+        Assert.Equal(["Buttermilch"], (await app.Shopping.SuggestAsync("2 milch")).Select(p => p.Name));
+    }
+
+    [Fact]
+    public async Task Deleting_a_store_can_be_undone()
+    {
+        await using var app = await TestApp.CreateProductionAsync();
+        var a = await app.Shopping.CreateStoreAsync("Edeka", "blue");
+        var b = await app.Shopping.CreateStoreAsync("Aldi");
+        await app.Shopping.DeleteStoreAsync(a);
+        Assert.Equal([b], (await app.Shopping.ListStoresAsync()).Select(s => s.Id));
+
+        await app.Shopping.RestoreStoreAsync(a);
+        Assert.Equal([a, b], (await app.Shopping.ListStoresAsync()).Select(s => s.Id));
+    }
+
+    [Fact]
+    public async Task Items_are_not_bound_to_a_context()
+    {
+        await using var app = await TestApp.CreateProductionAsync();
+        var id = Guid.CreateVersion7();
+        var result = await app.PushOneAsync(new PushEnvelope(ShoppingItem.TypeName, id, null, app.Time.UtcNow, false,
+            new JsonObject { ["name"] = "Kaffee", ["contextId"] = Guid.NewGuid().ToString() }));
+
+        Assert.Equal(PushStatus.Accepted, result.Status);
+        Assert.False((await app.PullAllAsync()).Single(e => e.Id == id).Data.ContainsKey("contextId"));
+    }
+}
+
+public sealed class PullTypeFilterTests
+{
+    [Fact]
+    public async Task Only_the_wanted_types_come_back_and_the_cursor_moves_past_the_rest()
+    {
+        await using var app = await TestApp.CreateProductionAsync();
+        var (item, _) = await app.Shopping.AddAsync("Milch");
+        await app.Stickies.CreateAsync(Notes.Core.Contexts.Context.DefaultId, "Post-it");
+        var latest = await app.Sync.GetLatestVersionAsync();
+
+        var page = await app.Sync.PullAsync(0, 500, types: [ShoppingItem.TypeName]);
+
+        Assert.Equal([item], page.Changes.Select(c => c.Id));
+        Assert.Equal(latest, page.Cursor);
+        Assert.False(page.HasMore);
+
+        var nothing = await app.Sync.PullAsync(page.Cursor, 500, types: [ShoppingItem.TypeName]);
+        Assert.Empty(nothing.Changes);
+        Assert.Equal(latest, nothing.Cursor);
+    }
+
+    [Fact]
+    public async Task A_full_page_keeps_the_cursor_at_the_last_returned_change()
+    {
+        await using var app = await TestApp.CreateProductionAsync();
+        var (first, _) = await app.Shopping.AddAsync("Milch");
+        await app.Shopping.AddAsync("Brot");
+
+        var page = await app.Sync.PullAsync(0, 1, types: [ShoppingItem.TypeName]);
+
+        Assert.True(page.HasMore);
+        Assert.Equal(page.Changes.Single().Version, page.Cursor);
+        Assert.Equal(first, page.Changes.Single().Id);
+    }
+
+    [Fact]
+    public void Types_parameter_ignores_blanks()
+    {
+        Assert.Null(Api.SyncEndpoints.ParseTypes(null));
+        Assert.Null(Api.SyncEndpoints.ParseTypes(" , "));
+        Assert.Equal(["a.b", "c.d"], Api.SyncEndpoints.ParseTypes("a.b, c.d")!.Order());
+    }
+}

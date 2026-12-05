@@ -16,10 +16,12 @@ public sealed class ApiCompatibilityTests
         Assert.Equal(1, meta["protocol"]!["min"]!.GetValue<int>());
         Assert.Equal(1, meta["protocol"]!["max"]!.GetValue<int>());
         var types = meta["entityTypes"]!.AsArray().Select(t => t!.GetValue<string>()).ToList();
-        Assert.Equal(["core.context", "stickies.sticky"], types);
+        Assert.Equal(["core.context", "stickies.sticky", "shopping.item", "shopping.product", "shopping.store"], types);
         var caps = meta["capabilities"]!.AsArray().Select(t => t!.GetValue<string>()).ToList();
         Assert.Contains("sync.v1", caps);
         Assert.Contains("stickies", caps);
+        Assert.Contains("shopping", caps);
+        Assert.Contains("sync.types", caps);
         Assert.DoesNotContain("convert", caps);
         Assert.Equal("120", meta["minClientVersion"]!["android"]!.GetValue<string>());
         Assert.Equal("dev", meta["serverVersion"]!.GetValue<string>());
