@@ -189,3 +189,10 @@ Kurz und knapp, neueste unten.
 - **Pull und Live-Events mit `types`** (Capability `sync.types`): eine App, die nur einige Module synchronisiert, bekommt nur deren Änderungen; der Cursor springt trotzdem über alles andere.
 - **Kaufzähler ist ein absoluter Wert** (LWW wie alles andere): schließen zwei Geräte offline verschiedene Einkäufe mit demselben Produkt ab, geht eine Zählung verloren. Für die Reihenfolge der Vorschläge reicht das.
 - **Produkt-ID-Normalisierung** hat gemeinsame Testfälle in `api/shopping-product-ids.json` (wie bei Markdown), damit jede Plattform zur selben ID kommt.
+
+## Einkauf (Schritt 2: Kategorie und Emoji per KI)
+
+- **Auf dem Server, nicht in den Apps.** `ShoppingClassifier` läuft kurz nach jeder Änderung an Einträgen und alle 10 Minuten. Er füllt nur leere Felder: zuerst aus dem Produkt, sonst fragt er das Modell einmal pro Produkt und merkt sich die Antwort am Produkt. Was jemand von Hand gesetzt hat, bleibt.
+- **Claude Haiku 5.5** mit strukturierter Ausgabe (Kategorie aus der festen Liste oder `none`, ein Emoji), Aufwand `low`. Bekannte Produkte kosten nichts.
+- **Allgemein im Core:** `IStructuredAi` (Schlüssel `Notes:Ai:ApiKey` oder `ANTHROPIC_API_KEY`). Ohne Schlüssel ist es aus und alles andere funktioniert weiter. Spätere Module (Emoji für To-dos) nutzen dieselbe Schnittstelle.
+- **Fehlschläge** (kein Netz, Limit, unbrauchbare Antwort) lassen den Eintrag ohne Wert. Dasselbe Produkt wird frühestens nach einer Stunde wieder gefragt.
