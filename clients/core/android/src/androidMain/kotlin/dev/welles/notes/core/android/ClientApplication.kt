@@ -37,8 +37,6 @@ abstract class ClientApplication : Application() {
     protected abstract val syncWorker: Class<out PeriodicSyncWorker>
     /** Unique name of the periodic sync in WorkManager (kept across updates). */
     protected abstract val syncWorkName: String
-    /** Platform name the server checks the minimum version against (`Notes__MinClientVersion__<platform>`). */
-    protected open val clientPlatform: String = "android"
 
     /** The app's own Koin modules (database, features). */
     protected abstract fun appModules(): List<Module>
@@ -78,7 +76,7 @@ abstract class ClientApplication : Application() {
     private fun platformModules(): List<Module> = listOfNotNull(
         module {
             single<CredentialStore> { AndroidCredentialStore(get()) }
-            single { ClientInfo(clientPlatform, versionCode.toString()) }
+            single { ClientInfo(spec.clientPlatform, versionCode.toString()) }
             single<QrScanner> { GmsQrScanner(get()) }
         },
         if (debug) null else module {

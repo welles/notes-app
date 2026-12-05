@@ -9,8 +9,6 @@
         android:roundIcon="@mipmap/ic_launcher"
         android:theme="@style/Theme.Notes"
         android:allowBackup="true"
-        android:fullBackupContent="@xml/backup_rules"
-        android:dataExtractionRules="@xml/data_extraction_rules"
         android:supportsRtl="true">
 
         <activity

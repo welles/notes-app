@@ -49,6 +49,8 @@ import org.koin.core.context.GlobalContext
 data class AndroidAppSpec(
     /** Shown in messages ("Keine Notes-APK"). */
     val name: String,
+    /** Platform the server checks the minimum version against (`Notes__MinClientVersion__<platform>`); own per app. */
+    val clientPlatform: String,
     val channel: AppChannel,
     /** Downloaded files, User-Agent: `<prefix>-<versionCode>.apk`, `<prefix>-android/<version>`. */
     val filePrefix: String,
@@ -234,7 +236,7 @@ class AndroidAppUpdater(
         _state.value = notInstalled(release)
     }
 
-    /** The installer needs a confirmation (from [UpdateInstallReceiver]). Blocked while the app is in the background; [checkIfDue] retries. */
+    /** The installer needs a confirmation (from [InstallResultReceiver]). Blocked while the app is in the background; [checkIfDue] retries. */
     internal fun onConfirmationNeeded(session: Int, intent: Intent) {
         if (session != sessionId) return
         confirmation = intent
@@ -247,7 +249,7 @@ class AndroidAppUpdater(
             .onFailure { Log.w(TAG, "Confirmation not shown", it) }
             .isSuccess
 
-    /** Result of the installation session (from [UpdateInstallReceiver]). */
+    /** Result of the installation session (from [InstallResultReceiver]). */
     internal fun onInstallResult(session: Int, status: Int, message: String?) {
         // Late result of a session given up earlier
         if (session != sessionId) return

@@ -19,7 +19,8 @@ private val Context.credentialsStore by preferencesDataStore(name = "credentials
 
 /**
  * Server URL + Cloudflare service token, encrypted with Tink (AES-256-GCM); the key is protected by the Android Keystore.
- * Excluded from backups (each app's res/xml/backup_rules.xml). The names are per app: every app has its own storage.
+ * Excluded from backup and device transfer (res/xml/client_data_extraction_rules.xml, keep the names in sync).
+ * The names are the same in every app (each has its own storage) and must not change: an existing pairing would be lost.
  */
 class AndroidCredentialStore(private val context: Context) : CredentialStore {
     private val key = stringPreferencesKey("config")
