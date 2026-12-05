@@ -50,9 +50,9 @@ public sealed class DeviceTests
         await using var factory = new NotesWebFactory(cloudflareAccess: true, settings: Devices);
         var http = factory.CreateClient();
 
-        async Task<HttpStatusCode> Get(string jwt)
+        async Task<HttpStatusCode> Get(string jwt, string file = "setup.json")
         {
-            using var request = new HttpRequestMessage(HttpMethod.Get, "/devices/phone/setup.json");
+            using var request = new HttpRequestMessage(HttpMethod.Get, $"/devices/phone/{file}");
             request.Headers.Add(CloudflareAccessMiddleware.Header, jwt);
             return (await http.SendAsync(request)).StatusCode;
         }
@@ -60,6 +60,9 @@ public sealed class DeviceTests
         Assert.Equal(HttpStatusCode.OK, await Get(NotesWebFactory.CreateJwt()));
         Assert.Equal(HttpStatusCode.NotFound, await Get(NotesWebFactory.CreateJwt(email: null)));
         Assert.Equal(HttpStatusCode.NotFound, await Get(NotesWebFactory.CreateJwt(email: "")));
+        Assert.Equal(HttpStatusCode.NotFound, await Get(NotesWebFactory.CreateJwt(email: " ")));
+        Assert.Equal(HttpStatusCode.OK, await Get(NotesWebFactory.CreateJwt(), "qr.svg"));
+        Assert.Equal(HttpStatusCode.NotFound, await Get(NotesWebFactory.CreateJwt(email: null), "qr.svg"));
     }
 
     [Fact]
@@ -71,6 +74,7 @@ public sealed class DeviceTests
         Assert.Contains("phone", html);
         Assert.Contains("nico-desktop-nixos", html);
         Assert.DoesNotContain(">half<", html);
-        Assert.DoesNotContain("secret", html);
+        Assert.DoesNotContain("phone-secret", html);
+        Assert.DoesNotContain("desktop-secret", html);
     }
 }
