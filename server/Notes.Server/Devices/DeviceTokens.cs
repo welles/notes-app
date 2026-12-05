@@ -56,6 +56,8 @@ public static class DeviceEndpoints
     private static string? Setup(string name, HttpContext http, DeviceTokens devices)
     {
         http.Response.Headers.CacheControl = "no-store";
+        http.Response.Headers["Cross-Origin-Resource-Policy"] = "same-origin";
+        http.Response.Headers.XContentTypeOptions = "nosniff";
         if (!http.IsPerson() || devices.Get(name) is not { } token) return null;
         return DeviceTokens.SetupJson($"{http.Request.Scheme}://{http.Request.Host}", token);
     }

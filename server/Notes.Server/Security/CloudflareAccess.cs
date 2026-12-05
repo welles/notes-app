@@ -87,8 +87,9 @@ public sealed class CloudflareAccessMiddleware(
             await http.Response.WriteAsync("Forbidden");
             return;
         }
-        // A person (Google login) has an email; a device's service token has none.
-        http.Items[AccessIdentity.PersonKey] = result.Claims.TryGetValue("email", out var email) && email is string { Length: > 0 };
+        // A person (Google login) has an email; a device's service token has none, but a common_name.
+        http.Items[AccessIdentity.PersonKey] = result.Claims.TryGetValue("email", out var email) && email is string e && !string.IsNullOrWhiteSpace(e)
+            && !result.Claims.ContainsKey("common_name");
         await next(http);
     }
 
