@@ -74,27 +74,31 @@ public sealed class CloudflareAccessMiddleware(
     {
         if (!options.Value.Enabled || http.Request.Path.Equals("/healthz", StringComparison.OrdinalIgnoreCase))
         {
+            http.Items[AccessIdentity.PersonKey] = !options.Value.Enabled; // local development: the developer
             await next(http);
             return;
         }
 
         var token = http.Request.Headers[Header].ToString();
-        if (string.IsNullOrEmpty(token) || !await ValidateAsync(token, http.RequestAborted))
+        var result = string.IsNullOrEmpty(token) ? null : await ValidateAsync(token, http.RequestAborted);
+        if (result is not { IsValid: true })
         {
             http.Response.StatusCode = StatusCodes.Status403Forbidden;
             await http.Response.WriteAsync("Forbidden");
             return;
         }
+        // A person (Google login) has an email; a device's service token has none.
+        http.Items[AccessIdentity.PersonKey] = result.Claims.TryGetValue("email", out var email) && email is string { Length: > 0 };
         await next(http);
     }
 
-    private async Task<bool> ValidateAsync(string token, CancellationToken ct)
+    private async Task<TokenValidationResult> ValidateAsync(string token, CancellationToken ct)
     {
         var result = await ValidateWithKeysAsync(token, await keys.GetKeysAsync(false, ct));
         if (result.Exception is SecurityTokenSignatureKeyNotFoundException)
             result = await ValidateWithKeysAsync(token, await keys.GetKeysAsync(true, ct));
         if (!result.IsValid) log.LogWarning("Rejected Cloudflare Access JWT: {Reason}", result.Exception?.GetType().Name);
-        return result.IsValid;
+        return result;
     }
 
     private Task<TokenValidationResult> ValidateWithKeysAsync(string token, IReadOnlyList<SecurityKey> signingKeys) =>
@@ -108,6 +112,15 @@ public sealed class CloudflareAccessMiddleware(
             RequireExpirationTime = true,
             ClockSkew = TimeSpan.FromMinutes(1),
         });
+}
+
+/// <summary>Who a request comes from, as set by <see cref="CloudflareAccessMiddleware"/>.</summary>
+public static class AccessIdentity
+{
+    public const string PersonKey = "notes.access.person";
+
+    /// <summary>True for the owner in the browser (or with the check disabled), false for a device's service token.</summary>
+    public static bool IsPerson(this HttpContext http) => http.Items[PersonKey] is true;
 }
 
 public static class CloudflareAccessExtensions

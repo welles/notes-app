@@ -1,6 +1,8 @@
 @page "/settings"
 @inject ContextService Contexts
 @inject Notes.Server.Api.AndroidApps AndroidApps
+@inject Notes.Server.Devices.DeviceTokens Devices
+@inject IDialogService Dialogs
 
 <PageTitle>Einstellungen · Notes</PageTitle>
 <h1 class="visually-hidden" tabindex="-1">Einstellungen</h1>
@@ -32,6 +34,21 @@
             </a>
         }
     </div>
+
+    @if (Devices.Names is { Count: > 0 } devices)
+    {
+        <MudText Typo="Typo.overline" HtmlTag="h2" Class="notes-section">Geräte</MudText>
+        <div class="notes-list">
+            @foreach (var device in devices)
+            {
+                <button type="button" class="notes-row" @onclick="() => DeviceQrDialog.ShowAsync(Dialogs, device)">
+                    <MudIcon Icon="@(device.Contains("phone", StringComparison.OrdinalIgnoreCase) ? Icons.Material.Outlined.Smartphone : Icons.Material.Outlined.Computer)" />
+                    <span class="notes-row-text"><span>@device</span></span>
+                    <MudIcon Icon="@Icons.Material.Outlined.QrCode2" Class="notes-row-end" />
+                </button>
+            }
+        </div>
+    }
 
     <MudText Typo="Typo.overline" HtmlTag="h2" Class="notes-section">Daten</MudText>
     <div class="notes-list">

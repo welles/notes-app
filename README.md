@@ -96,14 +96,14 @@ Room-Schemas liegen committed unter `clients/app/schemas/` (Grundlage für Migra
 
 In der App: Einstellungen → Synchronisation. Server-URL (vorbelegt `https://notes.welles.app`), CF-Access-Client-ID und -Secret eines Service-Tokens (am besten einer pro Gerät, siehe „Cloudflare Zero Trust einrichten“). Leer gelassene Token-Felder = keine Cloudflare-Header (lokale Entwicklung).
 
-Bequemer per QR-Code (Android) bzw. JSON einfügen (Desktop). Am PC erzeugen:
+Bequemer per QR-Code: Web-App → Einstellungen → Geräte → Gerät antippen. Am Handy „QR-Code scannen“ (Google Code Scanner, braucht Google-Play-Dienste), am Desktop „Kopieren“ und in der App „Einfügen“. Die Geräte kommen aus der Konfiguration `Notes:Devices:<name>:ClientId` / `…:ClientSecret` (env `Notes__Devices__phone__ClientId` …, auf dem Heimserver aus dem sops-Secret `notes`, das `cloudflare/notes-devices-secret.sh` in nixos-config aus der tofu-Ausgabe schreibt). Nur die Google-Anmeldung im Browser bekommt die Zugangsdaten, nie ein Gerät mit seinem Service-Token.
+
+Ohne Web-App am PC erzeugen:
 
 ```bash
 read -rsp "Client-Secret: " SECRET; echo
 qrencode -t ansiutf8 "{\"url\": \"https://notes.welles.app\", \"clientId\": \"<id>.access\", \"clientSecret\": \"$SECRET\"}"
 ```
-
-Am Handy: „QR-Code scannen“ (Google Code Scanner, braucht Google-Play-Dienste). Am Desktop dasselbe JSON in „JSON einfügen“ kopieren.
 
 Die Zugangsdaten liegen verschlüsselt: Android über Tink mit Schlüssel im Android Keystore (nicht im Backup), Desktop im Secret Service (gnome-keyring, KWallet, KeePassXC …) über `secret-tool`; ohne Secret Service als Datei `$XDG_CONFIG_HOME/notes/credentials.json` mit Rechten 0600 (Warnung im Log).
 
