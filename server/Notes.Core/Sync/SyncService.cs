@@ -174,7 +174,15 @@ public sealed class SyncService(
         }
 
         // What the entity would look like with the client's change applied (used for validation and conflict copies).
-        var proposed = existing is null ? handler.Create(env.Id) : handler.Clone(existing);
+        SyncEntity proposed;
+        try
+        {
+            proposed = existing is null ? handler.Create(env.Id) : handler.Clone(existing);
+        }
+        catch (SyncDataException ex)
+        {
+            return Outcome.Rejected(RejectReasons.InvalidData, $"Stored entity is invalid: {ex.Message}");
+        }
         apply(proposed);
         proposed.ModifiedAt = modifiedAt;
         if (proposed.CreatedAt == default) proposed.CreatedAt = modifiedAt;

@@ -155,9 +155,10 @@ public sealed class ShoppingService(IDbContextFactory<NotesDbContext> dbFactory,
 
                 void Merge(string field, string? value, string? known)
                 {
-                    if (data.ContainsKey(field) && (!renamed || value is not null))
+                    if (data.ContainsKey(field))
                     {
-                        if (value != known) remember[field] = value;
+                        // Cleared together with a rename: only this entry loses it, the product keeps what it knows.
+                        if (value != known && !(renamed && value is null)) remember[field] = value;
                     }
                     else if (renamed && value is null && known is not null) data[field] = known;
                     else if (renamed && value is not null && known is null) remember[field] = value;

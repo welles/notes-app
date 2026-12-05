@@ -34,7 +34,10 @@ public abstract class SyncHandler<T> : ISyncHandler where T : SyncEntity, new()
     protected virtual void PrepareConflictCopy(T copy) { }
     protected virtual CaptureContent? Export(T entity) => null;
 
-    /// <summary>Checks the whole entity after a change was applied (fields a create must contain).</summary>
+    /// <summary>
+    /// Checks the whole entity after a change was applied (fields a create must contain). Also runs for a delete of an
+    /// id the server does not know, so such a delete has to carry the full data.
+    /// </summary>
     protected virtual string? Invalid(T entity) => null;
 
     private HashSet<string> Known => _known ??= [.. CommonFields, .. Fields];

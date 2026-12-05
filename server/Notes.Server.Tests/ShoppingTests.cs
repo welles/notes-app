@@ -216,6 +216,22 @@ public sealed class ShoppingServiceTests
     }
 
     [Fact]
+    public async Task Clearing_while_renaming_only_clears_the_entry()
+    {
+        await using var app = await TestApp.CreateProductionAsync();
+        var (milk, _) = await app.Shopping.AddAsync("Milch");
+        await app.Shopping.UpdateAsync((await app.Shopping.GetItemAsync(milk))!, new ShoppingItemEdit("Milch", null, "dairy", "🥛", null));
+        var (typo, _) = await app.Shopping.AddAsync("Mlich");
+        await app.Shopping.UpdateAsync((await app.Shopping.GetItemAsync(typo))!, new ShoppingItemEdit("Mlich", null, null, "🍼", null));
+
+        await app.Shopping.UpdateAsync((await app.Shopping.GetItemAsync(typo))!, new ShoppingItemEdit("Milch", null, null, null, null));
+
+        var item = (await app.Shopping.GetItemAsync(typo))!;
+        Assert.Equal(("dairy", null), (item.Category, item.Emoji));
+        Assert.Equal("🥛", (await app.Shopping.GetProductAsync("Milch"))!.Emoji);
+    }
+
+    [Fact]
     public async Task Clearing_the_emoji_clears_it_for_the_product()
     {
         await using var app = await TestApp.CreateProductionAsync();
