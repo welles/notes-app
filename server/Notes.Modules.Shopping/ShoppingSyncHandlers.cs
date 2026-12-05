@@ -1,0 +1,124 @@
+using System.Text.Json.Nodes;
+using Notes.Core.Sync;
+
+namespace Notes.Modules.Shopping;
+
+/// <summary>Plain last-write-wins for all shopping types: a lost edit of a list entry is not worth a conflict copy.</summary>
+public sealed class ShoppingItemSyncHandler : SyncHandler<ShoppingItem>
+{
+    public override Type DataSchema => typeof(ShoppingItemData);
+
+    protected override IReadOnlyCollection<string> Fields { get; } = ["name", "quantity", "category", "emoji", "storeId", "checkedAt"];
+
+    protected override void Write(ShoppingItem e, JsonObject data)
+    {
+        data["name"] = e.Name;
+        data["quantity"] = e.Quantity;
+        data["category"] = e.Category;
+        data["emoji"] = e.Emoji;
+        data["storeId"] = e.StoreId?.ToString();
+        data["checkedAt"] = JsonFields.Value(e.CheckedAt);
+    }
+
+    protected override Action<ShoppingItem> Parse(JsonObject data)
+    {
+        var name = ShoppingFields.Text(data, "name");
+        var quantity = ShoppingFields.OptionalText(data, "quantity");
+        var category = ShoppingFields.OptionalText(data, "category");
+        var emoji = ShoppingFields.OptionalText(data, "emoji");
+        var store = ShoppingFields.OptionalGuid(data, "storeId");
+        var checkedAt = ShoppingFields.OptionalTime(data, "checkedAt");
+        return e =>
+        {
+            if (name.Present) e.Name = name.Value;
+            if (quantity.Present) e.Quantity = quantity.Value;
+            if (category.Present) e.Category = category.Value;
+            if (emoji.Present) e.Emoji = emoji.Value;
+            if (store.Present) e.StoreId = store.Value;
+            if (checkedAt.Present) e.CheckedAt = checkedAt.Value;
+        };
+    }
+}
+
+public sealed class ShoppingProductSyncHandler : SyncHandler<ShoppingProduct>
+{
+    public override Type DataSchema => typeof(ShoppingProductData);
+
+    protected override IReadOnlyCollection<string> Fields { get; } = ["name", "category", "emoji", "purchaseCount", "lastPurchasedAt", "lastStoreId"];
+
+    protected override void Write(ShoppingProduct e, JsonObject data)
+    {
+        data["name"] = e.Name;
+        data["category"] = e.Category;
+        data["emoji"] = e.Emoji;
+        data["purchaseCount"] = e.PurchaseCount;
+        data["lastPurchasedAt"] = JsonFields.Value(e.LastPurchasedAt);
+        data["lastStoreId"] = e.LastStoreId?.ToString();
+    }
+
+    protected override Action<ShoppingProduct> Parse(JsonObject data)
+    {
+        var name = ShoppingFields.Text(data, "name");
+        var category = ShoppingFields.OptionalText(data, "category");
+        var emoji = ShoppingFields.OptionalText(data, "emoji");
+        var hasCount = JsonFields.Has(data, "purchaseCount", out var countNode);
+        var count = hasCount && countNode is not null ? (int)Math.Clamp(JsonFields.Double(countNode, "purchaseCount"), 0, int.MaxValue) : 0;
+        var last = ShoppingFields.OptionalTime(data, "lastPurchasedAt");
+        var store = ShoppingFields.OptionalGuid(data, "lastStoreId");
+        return e =>
+        {
+            if (name.Present) e.Name = name.Value;
+            if (category.Present) e.Category = category.Value;
+            if (emoji.Present) e.Emoji = emoji.Value;
+            if (hasCount) e.PurchaseCount = count;
+            if (last.Present) e.LastPurchasedAt = last.Value;
+            if (store.Present) e.LastStoreId = store.Value;
+        };
+    }
+}
+
+public sealed class ShoppingStoreSyncHandler : SyncHandler<ShoppingStore>
+{
+    public override Type DataSchema => typeof(ShoppingStoreData);
+
+    protected override IReadOnlyCollection<string> Fields { get; } = ["name", "color", "position"];
+
+    protected override void Write(ShoppingStore e, JsonObject data)
+    {
+        data["name"] = e.Name;
+        data["color"] = e.Color;
+        data["position"] = e.Position;
+    }
+
+    protected override Action<ShoppingStore> Parse(JsonObject data)
+    {
+        var name = ShoppingFields.Text(data, "name");
+        var color = ShoppingFields.OptionalText(data, "color");
+        var hasPos = JsonFields.Has(data, "position", out var posNode);
+        var position = hasPos && posNode is not null ? JsonFields.Double(posNode, "position") : 0;
+        return e =>
+        {
+            if (name.Present) e.Name = name.Value;
+            if (color.Present) e.Color = color.Value;
+            if (hasPos) e.Position = position;
+        };
+    }
+}
+
+/// <summary>Field parsing: validate first, assign later. Empty strings count as null for optional text.</summary>
+internal static class ShoppingFields
+{
+    public readonly record struct Field<T>(bool Present, T Value);
+
+    public static Field<string> Text(JsonObject data, string name) =>
+        JsonFields.Has(data, name, out var n) ? new(true, JsonFields.String(n, name) ?? "") : new(false, "");
+
+    public static Field<string?> OptionalText(JsonObject data, string name) =>
+        JsonFields.Has(data, name, out var n) ? new(true, JsonFields.String(n, name) is { Length: > 0 } s ? s : null) : new(false, null);
+
+    public static Field<Guid?> OptionalGuid(JsonObject data, string name) =>
+        JsonFields.Has(data, name, out var n) ? new(true, n is null ? null : JsonFields.Guid(n, name)) : new(false, null);
+
+    public static Field<DateTime?> OptionalTime(JsonObject data, string name) =>
+        JsonFields.Has(data, name, out var n) ? new(true, JsonFields.DateTime(n, name)) : new(false, null);
+}

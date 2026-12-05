@@ -176,3 +176,14 @@ Kurz und knapp, neueste unten.
 - **Geladene APK wird wiederverwendet**: Nach „Abbrechen“ im Dialog, einer aufgegebenen oder fehlgeschlagenen Installation steht das Update wieder als „bereit“ da, solange die geprüfte Datei existiert.
 - **Committete Session über einen Prozess-Neustart hinweg**: Ihre ID steht in SharedPreferences; das Aufräumen beim Start lässt sie eine Stunde stehen, weil ihr Bestätigungsdialog noch offen sein kann (Prozess z. B. von Widget oder WorkManager neu gestartet).
 - **Zustandswechsel ohne Überholen**: Eine abgebrochene oder überholte Suche schreibt ihr Ergebnis nur, wenn der Zustand noch der vom Start der Suche ist; die Installation einer geladenen APK wartet nicht auf das Ende des Download-Jobs.
+
+## Einkauf (Schritt 1: Server und Web)
+
+- **Kontexte gehören zum Modul.** Der Einkauf hat keine (`IModule.UsesContexts = false`): eine Liste, ein Produktkatalog, eine Menge Läden. Auf seinen Seiten zeigt die Web-Shell weder Kontextwechsel noch Schnellnotiz; nach dem Kontext gefragt wird erst auf einer Seite, die einen nutzt.
+- **Drei Typen:** `shopping.item` (Eintrag), `shopping.product` (Katalog: Kategorie, Emoji, wie oft und wann gekauft), `shopping.store`. Alles reines LWW, keine Konfliktkopien.
+- **Produkt-ID = UUIDv5 des normalisierten Namens** (NFC, getrimmt, Leerraum zusammengefasst, klein; Namespace in `ShoppingText`). So entsteht „Milch“ auf allen Geräten als dasselbe Produkt, auch offline.
+- **Kategorie und Emoji stehen am Eintrag und am Produkt.** Der Eintrag übernimmt sie beim Hinzufügen; was man am Eintrag ändert, merkt sich das Produkt. Keine Standardkategorie: ohne Kategorie steht ein Eintrag oben ohne Überschrift. Feste Kategorienliste, unbekannte Schlüssel bleiben erhalten und gelten als keine.
+- **Laden optional.** Einträge ohne Laden erscheinen in jeder Laden-Ansicht. Ein gelöschter Laden zählt als „egal“, die Einträge behalten seine ID (Rückgängig stellt alles wieder her).
+- **Einkauf abschließen** löscht abgehakte Einträge und zählt sie beim Produkt als gekauft (Anzahl, Datum, Laden). Der Server macht das selbst für alles, was länger als 6 h im Wagen liegt.
+- **Vorschläge** nur aus Produkten, die schon einmal gekauft wurden (Tippfehler kommen nicht wieder); ohne Eingabe die zuletzt gekauften.
+- **Pull und Live-Events mit `types`** (Capability `sync.types`): eine App, die nur einige Module synchronisiert, bekommt nur deren Änderungen; der Cursor springt trotzdem über alles andere.

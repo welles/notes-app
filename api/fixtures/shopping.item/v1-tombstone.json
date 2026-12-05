@@ -1,0 +1,23 @@
+{
+  "description": "Deleted entry (tombstone)",
+  "expect": "roundtrip",
+  "envelope": {
+    "entityType": "shopping.item",
+    "id": "019a9a00-0000-7000-8000-00000000b003",
+    "version": 23,
+    "deleted": true,
+    "data": {
+      "id": "019a9a00-0000-7000-8000-00000000b003",
+      "createdAt": "2026-12-05T08:00:00.000Z",
+      "modifiedAt": "2026-12-05T09:00:00.000Z",
+      "deletedAt": "2026-12-05T09:00:00.000Z",
+      "version": 23,
+      "name": "Eier",
+      "quantity": "10",
+      "category": "dairy",
+      "emoji": "🥚",
+      "storeId": null,
+      "checkedAt": "2026-12-05T08:30:00.000Z"
+    }
+  }
+}

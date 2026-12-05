@@ -20,7 +20,11 @@ public sealed class SyncService(
     // SQLite has a single writer anyway; serialising in-process avoids SQLITE_BUSY between concurrent pushes.
     private readonly SemaphoreSlim _writeLock = new(1, 1);
 
-    public async Task<PullResponse> PullAsync(long since, int limit, CancellationToken ct = default)
+    /// <summary>
+    /// Changes since <paramref name="since"/>. With <paramref name="types"/> only those entity types are returned; the cursor
+    /// then still moves past everything that was looked at, so an app that only syncs some modules is not woken up by the others.
+    /// </summary>
+    public async Task<PullResponse> PullAsync(long since, int limit, CancellationToken ct = default, IReadOnlyCollection<string>? types = null)
     {
         limit = Math.Clamp(limit, 1, 1000);
         await using var db = await dbFactory.CreateDbContextAsync(ct);
@@ -28,8 +32,9 @@ public sealed class SyncService(
         if (since > 0 && since < state.PurgedThroughVersion)
             return new PullResponse([], since, false, FullResyncRequired: true);
 
-        var rows = await db.SyncChanges.AsNoTracking()
-            .Where(c => c.Version > since)
+        var query = db.SyncChanges.AsNoTracking().Where(c => c.Version > since);
+        if (types is not null) query = query.Where(c => types.Contains(c.EntityType));
+        var rows = await query
             .OrderBy(c => c.Version)
             .Take(limit + 1)
             .ToListAsync(ct);
@@ -45,7 +50,10 @@ public sealed class SyncService(
         }
         envelopes.Sort((a, b) => a.Version.CompareTo(b.Version));
 
-        return new PullResponse(envelopes, rows.Count > 0 ? rows[^1].Version : since, hasMore, false);
+        var cursor = rows.Count > 0 ? rows[^1].Version : since;
+        // Filtered and complete: nothing of the wanted types up to the version read before the query.
+        if (types is not null && !hasMore) cursor = Math.Max(cursor, state.LastVersion);
+        return new PullResponse(envelopes, cursor, hasMore, false);
     }
 
     /// <summary>Highest version assigned so far (what a fully synced client's cursor would be at most).</summary>

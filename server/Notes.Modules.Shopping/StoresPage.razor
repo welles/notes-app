@@ -1,0 +1,103 @@
+@page "/shopping/stores"
+@implements IDisposable
+@inject ShoppingService Shopping
+@inject EventBus Events
+@inject ISnackbar Snackbar
+@inject IJSRuntime JS
+
+<PageTitle>Läden · Notes</PageTitle>
+<h1 class="visually-hidden" tabindex="-1">Läden</h1>
+
+<div class="notes-narrow">
+    @if (_stores.Count > 0)
+    {
+        <div class="notes-list">
+            @foreach (var s in _stores)
+            {
+                <div class="notes-row notes-context-row" @key="s.Id">
+                    <MudMenu Dense="true" AriaLabel="Farbe">
+                        <ActivatorContent Context="menu">
+                            <button type="button" class="notes-swatch notes-swatch-small" style="background:@NoteColors.Accent(s.Color)"
+                                    aria-label="Farbe" title="Farbe" @onclick="@(async e => { await menu.ToggleAsync(e); await JS.InvokeVoidAsync("notes.focusSwatch", null); })"></button>
+                        </ActivatorContent>
+                        <ChildContent>
+                            <div class="pa-2"><ColorRow Accent="true" Value="@s.Color" ValueChanged="color => Shopping.UpdateStoreAsync(s.Id, color: color)" /></div>
+                        </ChildContent>
+                    </MudMenu>
+                    <input class="notes-inline-input" value="@s.Name" aria-label="Name" maxlength="80" @onchange="e => RenameAsync(s, e.Value as string)" />
+                    <MudMenu Icon="@Icons.Material.Filled.MoreVert" AriaLabel="Mehr" title="Mehr" Dense="true">
+                        <MudMenuItem Icon="@Icons.Material.Outlined.ArrowUpward" Disabled="_stores.IndexOf(s) == 0" OnClick="() => MoveByAsync(s, -1)">Nach oben</MudMenuItem>
+                        <MudMenuItem Icon="@Icons.Material.Outlined.ArrowDownward" Disabled="_stores.IndexOf(s) == _stores.Count - 1" OnClick="() => MoveByAsync(s, 1)">Nach unten</MudMenuItem>
+                        <MudMenuItem Icon="@Icons.Material.Outlined.Delete" OnClick="() => DeleteAsync(s)">Löschen</MudMenuItem>
+                    </MudMenu>
+                </div>
+            }
+        </div>
+    }
+
+    <div class="notes-new-context">
+        <MudTextField @bind-Value="_newName" Placeholder="Neuer Laden" Immediate="true" Margin="Margin.Dense" Variant="Variant.Outlined"
+                      OnKeyDown="OnNewKeyDown" MaxLength="80" aria-label="Neuer Laden" />
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" Disabled="string.IsNullOrWhiteSpace(_newName)" OnClick="CreateAsync">Anlegen</MudButton>
+    </div>
+</div>
+
+@code {
+    private List<ShoppingStore> _stores = [];
+    private string? _newName;
+    private IDisposable? _subscription;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _subscription = Events.Subscribe(new HashSet<string> { ShoppingStore.TypeName }, _ => InvokeAsync(async () => { await LoadAsync(); StateHasChanged(); }));
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync() => _stores = (await Shopping.ListStoresAsync()).ToList();
+
+    private async Task RenameAsync(ShoppingStore s, string? name)
+    {
+        if (string.IsNullOrWhiteSpace(name))
+        {
+            await LoadAsync(); // empty names are not allowed: show the old one again
+            StateHasChanged();
+            return;
+        }
+        await Shopping.UpdateStoreAsync(s.Id, name: name);
+    }
+
+    private async Task MoveByAsync(ShoppingStore s, int delta)
+    {
+        var list = _stores.Where(x => x.Id != s.Id).ToList();
+        list.Insert(Math.Clamp(_stores.IndexOf(s) + delta, 0, list.Count), s);
+        _stores = list;
+        for (var i = 0; i < list.Count; i++)
+            if (list[i].Position != i) await Shopping.UpdateStoreAsync(list[i].Id, position: i);
+    }
+
+    private async Task DeleteAsync(ShoppingStore s)
+    {
+        await Shopping.DeleteStoreAsync(s.Id);
+        Snackbar.Add($"{s.Name} gelöscht", Severity.Normal, o =>
+        {
+            o.Action = "Rückgängig";
+            o.ActionColor = Color.Primary;
+            o.VisibleStateDuration = 5000;
+            o.OnClick = async _ => await Shopping.RestoreStoreAsync(s.Id);
+        });
+    }
+
+    private async Task OnNewKeyDown(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter") await CreateAsync();
+    }
+
+    private async Task CreateAsync()
+    {
+        if (string.IsNullOrWhiteSpace(_newName)) return;
+        await Shopping.CreateStoreAsync(_newName, NoteColors.Names[_stores.Count % NoteColors.Names.Count]);
+        _newName = null;
+    }
+
+    public void Dispose() => _subscription?.Dispose();
+}

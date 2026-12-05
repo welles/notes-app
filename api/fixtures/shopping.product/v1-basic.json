@@ -1,0 +1,23 @@
+{
+  "description": "Product as of protocol v1; the id is the UUIDv5 of \"milch\"",
+  "expect": "roundtrip",
+  "envelope": {
+    "entityType": "shopping.product",
+    "id": "d3410c5f-8e56-5ffa-8fb1-b52086ed98da",
+    "version": 24,
+    "deleted": false,
+    "data": {
+      "id": "d3410c5f-8e56-5ffa-8fb1-b52086ed98da",
+      "createdAt": "2026-11-28T17:00:00.000Z",
+      "modifiedAt": "2026-12-05T09:00:00.000Z",
+      "deletedAt": null,
+      "version": 24,
+      "name": "Milch",
+      "category": "dairy",
+      "emoji": "🥛",
+      "purchaseCount": 7,
+      "lastPurchasedAt": "2026-12-05T08:10:00.250Z",
+      "lastStoreId": "019a9a00-0000-7000-8000-00000000c001"
+    }
+  }
+}
