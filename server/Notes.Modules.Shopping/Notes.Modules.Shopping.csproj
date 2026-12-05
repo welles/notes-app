@@ -6,4 +6,7 @@
   <ItemGroup>
     <ProjectReference Include="..\Notes.Core\Notes.Core.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Notes.Server.Tests" />
+  </ItemGroup>
 </Project>

@@ -31,15 +31,18 @@ public sealed class TestApp : IAsyncDisposable
     public ContextService Contexts => _services.GetRequiredService<ContextService>();
     public StickyService Stickies => _services.GetRequiredService<StickyService>();
     public Notes.Modules.Shopping.ShoppingService Shopping => _services.GetRequiredService<Notes.Modules.Shopping.ShoppingService>();
+    public Notes.Modules.Shopping.ShoppingClassifier Classifier => _services.GetRequiredService<Notes.Modules.Shopping.ShoppingClassifier>();
     public CaptureTargetRegistry Targets => _services.GetRequiredService<CaptureTargetRegistry>();
     public IDbContextFactory<NotesDbContext> Db => _services.GetRequiredService<IDbContextFactory<NotesDbContext>>();
 
     /// <summary>Production composition (Post-its only), schema created via the real EF migrations.</summary>
-    public static async Task<TestApp> CreateProductionAsync()
+    public static async Task<TestApp> CreateProductionAsync(Notes.Core.Ai.IStructuredAi? ai = null)
     {
         var connection = new SqliteConnection("Data Source=:memory:");
         await connection.OpenAsync();
-        var services = new ServiceCollection()
+        var collection = new ServiceCollection().AddLogging();
+        if (ai is not null) collection.AddSingleton(ai);
+        var services = collection
             .AddSingleton<TimeProvider>(new ManualTimeProvider())
             .AddNotesCore((_, o) => o.UseSqlite(connection, s => s.MigrationsAssembly(typeof(NotesComposition).Assembly.GetName().Name)), NotesComposition.Modules())
             .BuildServiceProvider();

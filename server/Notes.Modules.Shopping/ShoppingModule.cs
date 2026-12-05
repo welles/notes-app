@@ -26,6 +26,8 @@ public sealed class ShoppingModule : IModule
         services.AddSingleton<ISyncHandler, ShoppingStoreSyncHandler>();
         services.AddSingleton<ShoppingService>();
         services.AddHostedService<ShoppingTripService>();
+        services.AddSingleton<ShoppingClassifier>();
+        services.AddHostedService<ShoppingClassifierService>();
     }
 
     public void ConfigureModel(ModelBuilder modelBuilder)
