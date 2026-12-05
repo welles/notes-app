@@ -1,23 +1,26 @@
 using System.Text.Json.Nodes;
+using Microsoft.Extensions.Configuration;
 using Notes.Core.Ai;
+using Notes.Core.Sync;
 using Notes.Modules.Shopping;
 
 namespace Notes.Server.Tests;
 
 public sealed class ShoppingClassifierTests
 {
-    /// <summary>Answers from a table; counts the questions.</summary>
+    /// <summary>Answers from a table; counts the questions. <see cref="During"/> runs while "the model thinks".</summary>
     private sealed class FakeAi(Dictionary<string, (string Category, string Emoji)> answers, bool enabled = true) : IStructuredAi
     {
         public List<string> Asked { get; } = [];
-        public bool Enabled => enabled;
+        public bool Enabled { get; } = enabled;
+        public bool Available { get; set; } = enabled;
+        public Func<Task>? During { get; set; }
 
-        public Task<JsonObject?> AskAsync(string instructions, string input, JsonObject schema, CancellationToken ct = default)
+        public async Task<JsonObject?> AskAsync(string instructions, string input, JsonObject schema, CancellationToken ct = default)
         {
             Asked.Add(input);
-            return Task.FromResult(answers.TryGetValue(input, out var a)
-                ? new JsonObject { ["category"] = a.Category, ["emoji"] = a.Emoji }
-                : null);
+            if (During is { } during) await during();
+            return answers.TryGetValue(input, out var a) ? new JsonObject { ["category"] = a.Category, ["emoji"] = a.Emoji } : null;
         }
     }
 
@@ -95,6 +98,12 @@ public sealed class ShoppingClassifierTests
     [InlineData(" 🧑‍🍳 ", "🧑‍🍳")]
     [InlineData("milk 🥛", null)]
     [InlineData("", null)]
+    [InlineData("!!!", null)]
+    [InlineData("–", null)]
+    [InlineData("Öl", null)]
+    [InlineData("牛乳", null)]
+    [InlineData("🥛🧀", null)]
+    [InlineData("☕", "☕")]
     public void Emoji_answers_are_checked(string answer, string? expected) =>
         Assert.Equal(expected, ShoppingClassifier.Emoji(answer));
 
@@ -103,5 +112,223 @@ public sealed class ShoppingClassifierTests
     {
         var keys = ShoppingClassifier.Schema["properties"]!["category"]!["enum"]!.AsArray().Select(n => n!.GetValue<string>()).ToList();
         Assert.Equal([.. ShoppingCategories.All.Select(c => c.Key), "none"], keys);
+    }
+
+    [Fact]
+    public async Task None_is_an_answer_and_is_not_asked_again()
+    {
+        var ai = new FakeAi(new() { ["Geschenkpapier"] = ("none", "🎁") });
+        await using var app = await TestApp.CreateProductionAsync(ai);
+        var (id, _) = await app.Shopping.AddAsync("Geschenkpapier");
+
+        await app.Classifier.RunAsync();
+        app.Time.Advance(ShoppingClassifier.RetryAfter * 3);
+        await app.Classifier.RunAsync();
+
+        Assert.Single(ai.Asked);
+        var item = (await app.Shopping.GetItemAsync(id))!;
+        Assert.Equal(("none", "🎁"), (item.Category, item.Emoji));
+        Assert.Equal(0, ShoppingCategories.Order(item.Category));
+    }
+
+    [Fact]
+    public async Task An_entry_deleted_while_asking_stays_deleted()
+    {
+        var ai = new FakeAi(new() { ["Milch"] = ("dairy", "🥛") });
+        await using var app = await TestApp.CreateProductionAsync(ai);
+        var (id, _) = await app.Shopping.AddAsync("Milch");
+        ai.During = async () => await app.Shopping.DeleteItemAsync(id);
+
+        Assert.Equal(0, await app.Classifier.RunAsync());
+
+        Assert.NotNull((await app.Shopping.GetItemAsync(id))!.DeletedAt);
+        Assert.Equal("dairy", (await app.Shopping.GetProductAsync("Milch"))!.Category);
+    }
+
+    [Fact]
+    public async Task A_category_set_while_asking_is_kept()
+    {
+        var ai = new FakeAi(new() { ["Eier"] = ("dairy", "🥚") });
+        await using var app = await TestApp.CreateProductionAsync(ai);
+        var (id, _) = await app.Shopping.AddAsync("Eier");
+        ai.During = async () =>
+            await app.Shopping.UpdateAsync((await app.Shopping.GetItemAsync(id))!, new ShoppingItemEdit("Eier", null, "breakfast", null, null));
+
+        await app.Classifier.RunAsync();
+
+        var item = (await app.Shopping.GetItemAsync(id))!;
+        Assert.Equal(("breakfast", "🥚"), (item.Category, item.Emoji));
+        Assert.Equal("breakfast", (await app.Shopping.GetProductAsync("Eier"))!.Category);
+    }
+
+    [Fact]
+    public async Task A_trip_completed_while_asking_is_not_undone()
+    {
+        var ai = new FakeAi(new() { ["Brot"] = ("bakery", "🍞") });
+        await using var app = await TestApp.CreateProductionAsync(ai);
+        var (id, _) = await app.Shopping.AddAsync("Brot");
+        await app.Shopping.SetCheckedAsync((await app.Shopping.GetItemAsync(id))!, true);
+        ai.During = async () => await app.Shopping.CompleteAsync(null);
+
+        await app.Classifier.RunAsync();
+
+        Assert.NotNull((await app.Shopping.GetItemAsync(id))!.DeletedAt);
+        var product = (await app.Shopping.GetProductAsync("Brot"))!;
+        Assert.Equal((1, "bakery"), (product.PurchaseCount, product.Category));
+    }
+
+    [Fact]
+    public async Task An_older_offline_edit_still_wins_over_the_fill_in()
+    {
+        var ai = new FakeAi(new() { ["Käse"] = ("dairy", "🧀") });
+        await using var app = await TestApp.CreateProductionAsync(ai);
+        var (id, _) = await app.Shopping.AddAsync("Käse");
+        var seen = (await app.Shopping.GetItemAsync(id))!;
+        app.Time.Advance(TimeSpan.FromMinutes(1));
+        var offlineEdit = app.Time.UtcNow; // made on the phone before the server filled anything in
+        app.Time.Advance(TimeSpan.FromMinutes(1));
+
+        await app.Classifier.RunAsync();
+        await app.PushOneAsync(new(ShoppingItem.TypeName, id, seen.Version, offlineEdit, false,
+            new JsonObject { ["category"] = "frozen", ["checkedAt"] = JsonFields.Value(offlineEdit) }));
+
+        var item = (await app.Shopping.GetItemAsync(id))!;
+        Assert.Equal(("frozen", "🧀"), (item.Category, item.Emoji));
+        Assert.NotNull(item.CheckedAt);
+    }
+
+    [Fact]
+    public async Task An_unavailable_ai_ends_the_questions_but_not_the_pass()
+    {
+        var ai = new FakeAi([]);
+        await using var app = await TestApp.CreateProductionAsync(ai);
+        var (first, _) = await app.Shopping.AddAsync("Brot");
+        await app.Shopping.UpdateAsync((await app.Shopping.GetItemAsync(first))!, new ShoppingItemEdit("Brot", null, "bakery", "🍞", null));
+        var known = Guid.CreateVersion7();
+        await app.PushOneAsync(new(ShoppingItem.TypeName, known, null, app.Time.UtcNow, false, new JsonObject { ["name"] = "Brot" }));
+        await app.Shopping.AddAsync("Apfel");
+        await app.Shopping.AddAsync("Birne");
+        ai.During = () => { ai.Available = false; return Task.CompletedTask; };
+
+        await app.Classifier.RunAsync();
+
+        Assert.Single(ai.Asked);
+        Assert.Equal("bakery", (await app.Shopping.GetItemAsync(known))!.Category);
+    }
+
+    [Fact]
+    public async Task Choosing_no_category_is_remembered()
+    {
+        var ai = new FakeAi(new() { ["Kerzen"] = ("household", "🕯️") });
+        await using var app = await TestApp.CreateProductionAsync(ai);
+        var (id, _) = await app.Shopping.AddAsync("Kerzen");
+        await app.Classifier.RunAsync();
+        await app.Shopping.UpdateAsync((await app.Shopping.GetItemAsync(id))!, new ShoppingItemEdit("Kerzen", null, ShoppingCategories.None, "🕯️", null));
+
+        app.Time.Advance(ShoppingClassifier.RetryAfter * 2);
+        await app.Classifier.RunAsync();
+
+        Assert.Equal(ShoppingCategories.None, (await app.Shopping.GetItemAsync(id))!.Category);
+        Assert.Single(ai.Asked);
+    }
+}
+
+/// <summary>The real client against a local stand-in for the API (never the real one).</summary>
+public sealed class ClaudeStructuredAiTests
+{
+    private static readonly JsonObject Schema = new() { ["type"] = "object" };
+
+    private static (ClaudeStructuredAi Ai, ManualTimeProvider Time) Create(string baseUrl)
+    {
+        var config = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["Notes:Ai:ApiKey"] = "test-key",
+            ["Notes:Ai:BaseUrl"] = baseUrl,
+        }).Build();
+        var time = new ManualTimeProvider();
+        return (new ClaudeStructuredAi(config, time, Microsoft.Extensions.Logging.Abstractions.NullLogger<ClaudeStructuredAi>.Instance), time);
+    }
+
+    private static int FreePort()
+    {
+        var l = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
+        l.Start();
+        var port = ((System.Net.IPEndPoint)l.LocalEndpoint).Port;
+        l.Stop();
+        return port;
+    }
+
+    /// <summary>Answers every request with <paramref name="status"/> and <paramref name="body"/>; records the request bodies.</summary>
+    private sealed class FakeApi : IDisposable
+    {
+        private readonly System.Net.HttpListener _listener = new();
+        public List<string> Requests { get; } = [];
+        public string Url { get; }
+
+        public FakeApi(int status, string body)
+        {
+            Url = $"http://127.0.0.1:{FreePort()}/";
+            _listener.Prefixes.Add(Url);
+            _listener.Start();
+            _ = Task.Run(async () =>
+            {
+                while (_listener.IsListening)
+                {
+                    System.Net.HttpListenerContext ctx;
+                    try { ctx = await _listener.GetContextAsync(); } catch { return; }
+                    using (var reader = new StreamReader(ctx.Request.InputStream)) lock (Requests) Requests.Add(reader.ReadToEnd());
+                    ctx.Response.StatusCode = status;
+                    ctx.Response.ContentType = "application/json";
+                    var bytes = System.Text.Encoding.UTF8.GetBytes(body);
+                    await ctx.Response.OutputStream.WriteAsync(bytes);
+                    ctx.Response.Close();
+                }
+            });
+        }
+
+        public void Dispose() => _listener.Close();
+    }
+
+    [Fact]
+    public async Task A_structured_answer_is_returned()
+    {
+        var text = System.Text.Json.JsonSerializer.Serialize("""{"category":"dairy","emoji":"🥛"}""");
+        using var api = new FakeApi(200, $$$"""
+            {"id":"msg_1","type":"message","role":"assistant","model":"claude-haiku-5-5",
+             "content":[{"type":"text","text":{{{text}}}}],"stop_reason":"end_turn","stop_sequence":null,
+             "usage":{"input_tokens":10,"output_tokens":5}}
+            """);
+        var (ai, _) = Create(api.Url);
+
+        var answer = await ai.AskAsync("sort it", "Milch", Schema);
+
+        Assert.Equal("dairy", answer?["category"]?.GetValue<string>());
+        var request = JsonNode.Parse(Assert.Single(api.Requests))!;
+        Assert.Equal(ClaudeStructuredAi.Model, request["model"]!.GetValue<string>());
+        Assert.Equal("json_schema", request["output_config"]!["format"]!["type"]!.GetValue<string>());
+    }
+
+    [Fact]
+    public async Task A_key_error_pauses_without_further_calls()
+    {
+        using var api = new FakeApi(401, """{"type":"error","error":{"type":"authentication_error","message":"invalid x-api-key"}}""");
+        var (ai, time) = Create(api.Url);
+
+        Assert.Null(await ai.AskAsync("sort it", "Milch", Schema));
+        Assert.False(ai.Available);
+        Assert.Null(await ai.AskAsync("sort it", "Brot", Schema));
+        Assert.Single(api.Requests);
+
+        time.Advance(ClaudeStructuredAi.ConfigErrorPause);
+        Assert.True(ai.Available);
+    }
+
+    [Fact]
+    public async Task An_unreachable_api_gives_no_answer_and_no_exception()
+    {
+        var (ai, _) = Create($"http://127.0.0.1:{FreePort()}/");
+
+        Assert.Null(await ai.AskAsync("sort it", "Milch", Schema));
+        Assert.True(ai.Available);
     }
 }

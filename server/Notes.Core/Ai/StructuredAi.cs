@@ -14,34 +14,52 @@ namespace Notes.Core.Ai;
 /// </summary>
 public interface IStructuredAi
 {
+    /// <summary>A key is configured.</summary>
     bool Enabled { get; }
 
-    /// <summary>The answer as JSON matching <paramref name="schema"/>, or null when switched off, refused or failed.</summary>
+    /// <summary>Enabled and not paused after an error that asking again would not fix (bad key, rate limit).</summary>
+    bool Available { get; }
+
+    /// <summary>The answer as JSON matching <paramref name="schema"/>, or null when switched off, paused, refused or failed.</summary>
     Task<JsonObject?> AskAsync(string instructions, string input, JsonObject schema, CancellationToken ct = default);
 }
 
 /// <summary>
 /// Claude Haiku 5.5 with structured output. Key from <c>Notes:Ai:ApiKey</c> (env <c>Notes__Ai__ApiKey</c>) or <c>ANTHROPIC_API_KEY</c>.
+/// Short timeout and one retry: answers are nice to have, a hanging API must not hold anything up.
 /// </summary>
 public sealed class ClaudeStructuredAi : IStructuredAi
 {
     public const string Model = "claude-haiku-5-5";
 
-    private readonly AnthropicClient? _client;
-    private readonly ILogger<ClaudeStructuredAi> _log;
+    /// <summary>Pause after a key, permission or model error (needs someone to fix the configuration).</summary>
+    public static readonly TimeSpan ConfigErrorPause = TimeSpan.FromHours(6);
 
-    public ClaudeStructuredAi(IConfiguration? config, ILogger<ClaudeStructuredAi> log)
+    /// <summary>Pause after a rate limit or overload.</summary>
+    public static readonly TimeSpan BusyPause = TimeSpan.FromMinutes(10);
+
+    private readonly IAnthropicClient? _client;
+    private readonly TimeProvider _time;
+    private readonly ILogger<ClaudeStructuredAi> _log;
+    private DateTimeOffset _pausedUntil;
+
+    public ClaudeStructuredAi(IConfiguration? config, TimeProvider time, ILogger<ClaudeStructuredAi> log)
     {
+        _time = time;
         _log = log;
-        var key = config?["Notes:Ai:ApiKey"] is { Length: > 0 } k ? k : Environment.GetEnvironmentVariable("ANTHROPIC_API_KEY");
-        if (!string.IsNullOrWhiteSpace(key)) _client = new AnthropicClient { ApiKey = key };
+        var key = config?["Notes:Ai:ApiKey"] is { } k && !string.IsNullOrWhiteSpace(k) ? k : Environment.GetEnvironmentVariable("ANTHROPIC_API_KEY");
+        if (string.IsNullOrWhiteSpace(key)) return;
+        _client = new AnthropicClient { ApiKey = key.Trim(), Timeout = TimeSpan.FromSeconds(20), MaxRetries = 1 };
+        if (config?["Notes:Ai:BaseUrl"] is { Length: > 0 } url) _client = _client.WithOptions(o => o with { BaseUrl = url }); // proxy, tests
     }
 
     public bool Enabled => _client is not null;
 
+    public bool Available => _client is not null && _time.GetUtcNow() >= _pausedUntil;
+
     public async Task<JsonObject?> AskAsync(string instructions, string input, JsonObject schema, CancellationToken ct = default)
     {
-        if (_client is null) return null;
+        if (_client is null || !Available) return null;
         try
         {
             var response = await _client.Messages.Create(new MessageCreateParams
@@ -68,22 +86,25 @@ public sealed class ClaudeStructuredAi : IStructuredAi
             var text = string.Concat(response.Content.Select(b => b.Value).OfType<TextBlock>().Select(t => t.Text));
             return JsonNode.Parse(text) as JsonObject;
         }
-        catch (AnthropicRateLimitException ex)
+        catch (Exception ex) when (ex is AnthropicUnauthorizedException or AnthropicForbiddenException or AnthropicNotFoundException or AnthropicBadRequestException)
         {
-            _log.LogWarning(ex, "AI rate limited");
+            Pause(ConfigErrorPause, ex, "AI configuration error (key, permission or model)");
         }
-        catch (AnthropicApiException ex)
+        catch (Exception ex) when (ex is AnthropicRateLimitException or AnthropicOverloadedException)
         {
-            _log.LogWarning(ex, "AI request failed");
+            Pause(BusyPause, ex, "AI rate limited or overloaded");
         }
-        catch (HttpRequestException ex)
+        catch (Exception ex) when (ex is AnthropicException or HttpRequestException or JsonException
+                                       || ex is OperationCanceledException && !ct.IsCancellationRequested)
         {
-            _log.LogWarning(ex, "AI not reachable");
-        }
-        catch (JsonException ex)
-        {
-            _log.LogWarning(ex, "AI answer is not JSON");
+            _log.LogWarning("AI request failed: {Error}", ex.Message); // timeout, network, server error, unusable answer
         }
         return null;
+    }
+
+    private void Pause(TimeSpan duration, Exception ex, string message)
+    {
+        _pausedUntil = _time.GetUtcNow() + duration;
+        _log.LogWarning("{Message}, pausing until {Until}: {Error}", message, _pausedUntil, ex.Message);
     }
 }

@@ -192,7 +192,9 @@ Kurz und knapp, neueste unten.
 
 ## Einkauf (Schritt 2: Kategorie und Emoji per KI)
 
-- **Auf dem Server, nicht in den Apps.** `ShoppingClassifier` läuft kurz nach jeder Änderung an Einträgen und alle 10 Minuten. Er füllt nur leere Felder: zuerst aus dem Produkt, sonst fragt er das Modell einmal pro Produkt und merkt sich die Antwort am Produkt. Was jemand von Hand gesetzt hat, bleibt.
-- **Claude Haiku 5.5** mit strukturierter Ausgabe (Kategorie aus der festen Liste oder `none`, ein Emoji), Aufwand `low`. Bekannte Produkte kosten nichts.
+- **Auf dem Server, nicht in den Apps.** `ShoppingClassifier` läuft kurz nach jeder Änderung an Einträgen und alle 10 Minuten (erstmals 30 s nach dem Start). Er füllt nur leere Felder: zuerst aus dem Produkt, sonst fragt er das Modell und merkt sich die Antwort am Produkt. Was jemand von Hand gesetzt hat, bleibt.
+- **Erst fragen, dann aus dem aktuellen Stand schreiben.** Die Antwort kann dauern; geschrieben wird unter der Schreibsperre des Syncs (`SyncService.PushCurrentAsync`) aus frisch gelesenen Daten: nur noch leere Felder, keine gelöschten oder abgeschlossenen Einträge. Als Zeitstempel dient der des Eintrags selbst, damit jede echte Änderung danach (auch offline gemacht) gewinnt.
+- **Kategorie `none` heißt „bewusst keine“** (vom Modell oder im Dialog „Keine“ gewählt) und wird wie keine angezeigt, aber nie mehr gefüllt. `null` heißt „noch offen“. Ein geleertes Emoji wird dagegen neu vergeben.
+- **Claude Haiku 5.5** mit strukturierter Ausgabe (Kategorie aus der festen Liste oder `none`, genau ein Emoji), Aufwand `low`. Bekannte Produkte kosten nichts.
 - **Allgemein im Core:** `IStructuredAi` (Schlüssel `Notes:Ai:ApiKey` oder `ANTHROPIC_API_KEY`). Ohne Schlüssel ist es aus und alles andere funktioniert weiter. Spätere Module (Emoji für To-dos) nutzen dieselbe Schnittstelle.
-- **Fehlschläge** (kein Netz, Limit, unbrauchbare Antwort) lassen den Eintrag ohne Wert. Dasselbe Produkt wird frühestens nach einer Stunde wieder gefragt.
+- **Fehlschläge** lassen den Eintrag ohne Wert: 20 s Timeout, ein Wiederholversuch. Dasselbe Produkt wird frühestens nach einer Stunde wieder gefragt (nur im Speicher, ein Neustart fragt neu). Nach einem Schlüssel- oder Modellfehler pausiert die KI 6 Stunden, nach einem Limit 10 Minuten.

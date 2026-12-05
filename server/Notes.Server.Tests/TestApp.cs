@@ -41,7 +41,7 @@ public sealed class TestApp : IAsyncDisposable
         var connection = new SqliteConnection("Data Source=:memory:");
         await connection.OpenAsync();
         var collection = new ServiceCollection().AddLogging();
-        if (ai is not null) collection.AddSingleton(ai);
+        collection.AddSingleton(ai ?? NoAi.Instance); // never the real API from tests, even with ANTHROPIC_API_KEY set
         var services = collection
             .AddSingleton<TimeProvider>(new ManualTimeProvider())
             .AddNotesCore((_, o) => o.UseSqlite(connection, s => s.MigrationsAssembly(typeof(NotesComposition).Assembly.GetName().Name)), NotesComposition.Modules())
@@ -130,4 +130,13 @@ public sealed class ManualTimeProvider : TimeProvider
     public override DateTimeOffset GetUtcNow() => Now;
     public DateTime UtcNow => Now.UtcDateTime;
     public void Advance(TimeSpan by) => Now += by;
+}
+
+public sealed class NoAi : Notes.Core.Ai.IStructuredAi
+{
+    public static readonly NoAi Instance = new();
+    public bool Enabled => false;
+    public bool Available => false;
+    public Task<System.Text.Json.Nodes.JsonObject?> AskAsync(string instructions, string input, System.Text.Json.Nodes.JsonObject schema, CancellationToken ct = default) =>
+        Task.FromResult<System.Text.Json.Nodes.JsonObject?>(null);
 }

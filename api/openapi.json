@@ -542,7 +542,7 @@
               "null",
               "string"
             ],
-            "description": "Category key (produce, bakery, dairy, meat, frozen, pantry, baking, breakfast, sweets, drinks, drugstore, household) or null. Unknown keys must be preserved and shown as none."
+            "description": "Category key (produce, bakery, dairy, meat, frozen, pantry, baking, breakfast, sweets, drinks, drugstore, household), none for deliberately none, or null while undecided (the server may fill it in). Unknown keys must be preserved and shown as none."
           },
           "emoji": {
             "type": [
