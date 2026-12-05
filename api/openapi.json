@@ -549,7 +549,7 @@
               "null",
               "string"
             ],
-            "description": "One emoji, or null. The server fills it in when empty."
+            "description": "One emoji, or null."
           },
           "storeId": {
             "type": [

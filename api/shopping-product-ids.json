@@ -1,0 +1,46 @@
+{
+  "description": "Product ids of shopping.product: UUIDv5 of the normalised name (NFC, trimmed, any whitespace run collapsed to one space, lower case) in namespace 7566c10e-064b-4eff-a3a0-2ba5474a3cd6. Every platform must produce exactly these.",
+  "namespace": "7566c10e-064b-4eff-a3a0-2ba5474a3cd6",
+  "cases": [
+    {
+      "name": "Milch",
+      "normalized": "milch",
+      "id": "d3410c5f-8e56-5ffa-8fb1-b52086ed98da"
+    },
+    {
+      "name": "  milch ",
+      "normalized": "milch",
+      "id": "d3410c5f-8e56-5ffa-8fb1-b52086ed98da"
+    },
+    {
+      "name": "Grüner\tTee",
+      "normalized": "grüner tee",
+      "id": "4ba99df2-41e1-54c9-a120-d5fb499f28d6"
+    },
+    {
+      "name": "Grüner Tee",
+      "normalized": "grüner tee",
+      "id": "4ba99df2-41e1-54c9-a120-d5fb499f28d6"
+    },
+    {
+      "name": "Hafer Milch",
+      "normalized": "hafer milch",
+      "id": "ddb0dfa3-4e90-51a3-9c3b-1651b81bfd38"
+    },
+    {
+      "name": "STRAßE",
+      "normalized": "straße",
+      "id": "db017ce2-c445-5e45-80be-599c745c4c5f"
+    },
+    {
+      "name": "Äpfel",
+      "normalized": "äpfel",
+      "id": "2031b7ad-abb0-51b3-99c3-e4b98548af87"
+    },
+    {
+      "name": "7 Up",
+      "normalized": "7 up",
+      "id": "03d6764a-14b0-5deb-925f-ca11f212f9ba"
+    }
+  ]
+}

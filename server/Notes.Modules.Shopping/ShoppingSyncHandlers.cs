@@ -62,7 +62,7 @@ public sealed class ShoppingProductSyncHandler : SyncHandler<ShoppingProduct>
         var category = ShoppingFields.OptionalText(data, "category");
         var emoji = ShoppingFields.OptionalText(data, "emoji");
         var hasCount = JsonFields.Has(data, "purchaseCount", out var countNode);
-        var count = hasCount && countNode is not null ? (int)Math.Clamp(JsonFields.Double(countNode, "purchaseCount"), 0, int.MaxValue) : 0;
+        var count = hasCount && countNode is not null ? ShoppingFields.Count(countNode, "purchaseCount") : 0;
         var last = ShoppingFields.OptionalTime(data, "lastPurchasedAt");
         var store = ShoppingFields.OptionalGuid(data, "lastStoreId");
         return e =>
@@ -110,8 +110,18 @@ internal static class ShoppingFields
 {
     public readonly record struct Field<T>(bool Present, T Value);
 
-    public static Field<string> Text(JsonObject data, string name) =>
-        JsonFields.Has(data, name, out var n) ? new(true, JsonFields.String(n, name) ?? "") : new(false, "");
+    /// <summary>Required text: when sent, it must not be empty.</summary>
+    public static Field<string> Text(JsonObject data, string name)
+    {
+        if (!JsonFields.Has(data, name, out var n)) return new(false, "");
+        return JsonFields.String(n, name) is { } s && !string.IsNullOrWhiteSpace(s) ? new(true, s) : throw new SyncDataException($"'{name}' must not be empty.");
+    }
+
+    public static int Count(JsonNode node, string name)
+    {
+        var value = JsonFields.Double(node, name);
+        return value is >= 0 and <= int.MaxValue && value == Math.Floor(value) ? (int)value : throw new SyncDataException($"'{name}' must be a whole number ≥ 0.");
+    }
 
     public static Field<string?> OptionalText(JsonObject data, string name) =>
         JsonFields.Has(data, name, out var n) ? new(true, JsonFields.String(n, name) is { Length: > 0 } s ? s : null) : new(false, null);

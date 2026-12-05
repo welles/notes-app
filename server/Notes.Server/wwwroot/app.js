@@ -4,11 +4,11 @@ window.notes = {
   },
 
   // ---- Quick capture -------------------------------------------------------------------------------------------
-  attachCapture(inputId, dotNetRef) {
+  attachCapture(inputId, dotNetRef, label) {
     const input = document.getElementById(inputId);
     if (!input) return;
     input._notesRef = dotNetRef;
-    input.setAttribute("aria-label", "Schnell notieren");
+    input.setAttribute("aria-label", label || "Schnell notieren");
     input.addEventListener("keydown", (e) => {
       if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); window.notes.submitCapture(inputId); }
       else if (e.key === "Escape") { input.value = ""; input.blur(); }

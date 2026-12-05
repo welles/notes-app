@@ -4,6 +4,7 @@
 @inject EventBus Events
 @inject IDialogService Dialogs
 @inject ISnackbar Snackbar
+@inject IJSRuntime JS
 
 <PageTitle>Einkauf · Notes</PageTitle>
 <h1 class="visually-hidden" tabindex="-1">Einkauf</h1>
@@ -26,17 +27,18 @@
     </div>
 
     <div class="shopping-input">
-        <MudTextField @ref="_input" T="string" Value="_text" ValueChanged="OnTextChangedAsync" Immediate="true"
-                      Placeholder="Hinzufügen" Variant="Variant.Outlined" Margin="Margin.Dense" MaxLength="120" aria-label="Hinzufügen"
-                      Adornment="Adornment.End" AdornmentIcon="@Icons.Material.Filled.Add" OnAdornmentClick="() => AddAsync(_text)"
-                      AdornmentAriaLabel="Hinzufügen" OnKeyDown="OnKeyDownAsync" />
+        @* Enter is handled in JS (read + clear at once) so fast typing never mixes two entries, as in quick capture. *@
+        <MudTextField T="string" Value="_text" ValueChanged="OnTextChangedAsync" Immediate="true" InputId="shopping-input"
+                      Placeholder="Hinzufügen" Variant="Variant.Outlined" Margin="Margin.Dense" MaxLength="120"
+                      Adornment="Adornment.End" AdornmentIcon="@Icons.Material.Filled.Add" OnAdornmentClick="SubmitAsync"
+                      AdornmentAriaLabel="Hinzufügen" />
     </div>
     @if (_suggestions.Count > 0)
     {
         <div class="shopping-suggestions" aria-label="Vorschläge">
             @foreach (var p in _suggestions)
             {
-                <button type="button" class="shopping-suggestion" @onclick="() => AddAsync(p.Name)">
+                <button type="button" class="shopping-suggestion" @onclick="() => AddAsync(p.Name, split: false)">
                     <span class="shopping-emoji" aria-hidden="true">@p.Emoji</span>@p.Name
                 </button>
             }
@@ -91,7 +93,8 @@
     private IReadOnlyList<ShoppingProduct> _suggestions = [];
     private Guid? _store;
     private string? _text;
-    private MudTextField<string>? _input;
+    private int _query;
+    private DotNetObjectReference<ShoppingPage>? _ref;
     private IDisposable? _subscription;
 
     private static readonly HashSet<string> Types = [ShoppingItem.TypeName, ShoppingProduct.TypeName, ShoppingStore.TypeName];
@@ -143,24 +146,47 @@
     private async Task OnTextChangedAsync(string? text)
     {
         _text = text;
-        _suggestions = await Shopping.SuggestAsync(text);
+        var query = ++_query;
+        var suggestions = await Shopping.SuggestAsync(text);
+        if (query == _query) _suggestions = suggestions; // answers can overtake each other
     }
 
     private void SelectStore(Guid? id) => _store = id;
 
-    private async Task OnKeyDownAsync(KeyboardEventArgs e)
+    protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-        if (e.Key == "Enter") await AddAsync(_text);
+        if (!firstRender) return;
+        _ref = DotNetObjectReference.Create(this);
+        await JS.InvokeVoidAsync("notes.attachCapture", "shopping-input", _ref, "Hinzufügen");
     }
 
-    private async Task AddAsync(string? text)
+    private Task SubmitAsync() => JS.InvokeVoidAsync("notes.submitCapture", "shopping-input").AsTask();
+
+    /// <summary>Enter in the input (the field is already empty again).</summary>
+    [JSInvokable]
+    public Task CaptureAsync(string text) => InvokeAsync(async () =>
+    {
+        _text = null;
+        await AddAsync(text);
+    });
+
+    private async Task AddAsync(string? text, bool split = true)
     {
         if (string.IsNullOrWhiteSpace(text)) return;
-        var (_, existed) = await Shopping.AddAsync(text, _store);
-        if (existed) Snackbar.Add("Steht schon drauf", Severity.Normal);
-        _text = null;
-        if (_input is not null) await _input.ClearAsync();
-        await ReloadAsync();
+        try
+        {
+            var (id, existed) = await Shopping.AddAsync(text, _store, split);
+            await ReloadAsync();
+            if (existed && _items?.FirstOrDefault(i => i.Id == id) is { } item)
+                Snackbar.Add(Visible.Contains(item) || StoreOf(item) is not { } sid
+                    ? "Steht schon drauf"
+                    : $"Steht schon drauf · {_stores.First(x => x.Id == sid).Name}", Severity.Normal);
+        }
+        catch (SyncRejectedException)
+        {
+            Snackbar.Add("Gerade woanders geändert · bitte nochmal", Severity.Warning);
+            await ReloadAsync();
+        }
     }
 
     private async Task EditAsync(ShoppingItem item)
@@ -173,11 +199,12 @@
             await Shopping.UpdateAsync(item, edit);
         else if (data is ShoppingItemDialog.DeleteRequest)
             await DeleteAsync(item);
+        await ReloadAsync();
     }
 
     private async Task DeleteAsync(ShoppingItem item)
     {
-        if ((await Shopping.DeleteItemAsync(item)).Status != PushStatus.Accepted) return;
+        if ((await Shopping.DeleteItemAsync(item.Id))?.Status != PushStatus.Accepted) return;
         Snackbar.Add($"{item.Name} gelöscht", Severity.Normal, o =>
         {
             o.Action = "Rückgängig";
@@ -189,9 +216,21 @@
 
     private async Task CompleteAsync()
     {
-        var count = await Shopping.CompleteAsync();
-        if (count > 0) Snackbar.Add(count == 1 ? "1 Sache eingekauft" : $"{count} Sachen eingekauft", Severity.Normal);
+        try
+        {
+            var count = await Shopping.CompleteAsync();
+            if (count > 0) Snackbar.Add(count == 1 ? "1 Sache eingekauft" : $"{count} Sachen eingekauft", Severity.Normal);
+        }
+        catch (SyncRejectedException)
+        {
+            Snackbar.Add("Gerade woanders geändert · bitte nochmal", Severity.Warning);
+        }
+        await ReloadAsync();
     }
 
-    public void Dispose() => _subscription?.Dispose();
+    public void Dispose()
+    {
+        _subscription?.Dispose();
+        _ref?.Dispose();
+    }
 }

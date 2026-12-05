@@ -113,7 +113,12 @@
     }
 
     private void OnLocationChanged(object? sender, Microsoft.AspNetCore.Components.Routing.LocationChangedEventArgs e) =>
-        InvokeAsync(async () => { StateHasChanged(); await AskForContextAsync(); });
+        InvokeAsync(async () =>
+        {
+            StateHasChanged();
+            try { await AskForContextAsync(); }
+            catch (Exception ex) when (ex is JSDisconnectedException or TaskCanceledException) { } // circuit gone
+        });
 
     private Task OnActiveChanged() => InvokeAsync(StateHasChanged);
 

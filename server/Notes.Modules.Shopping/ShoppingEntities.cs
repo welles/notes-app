@@ -85,7 +85,7 @@ public sealed record ShoppingItemData(
     string Name,
     [property: Description("Free text such as \"2\" or \"500 g\", null if none.")] string? Quantity,
     [property: Description("Category key (produce, bakery, dairy, meat, frozen, pantry, baking, breakfast, sweets, drinks, drugstore, household) or null. Unknown keys must be preserved and shown as none.")] string? Category,
-    [property: Description("One emoji, or null. The server fills it in when empty.")] string? Emoji,
+    [property: Description("One emoji, or null.")] string? Emoji,
     [property: Description("shopping.store the item is for, null = any shop. An unknown or deleted store counts as none.")] Guid? StoreId,
     [property: Description("When it was checked off (in the trolley), null = still to buy.")] DateTime? CheckedAt) : SyncDataBase(Id, CreatedAt, ModifiedAt, DeletedAt, Version);
 
