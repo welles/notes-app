@@ -8,7 +8,7 @@ android {
     compileSdk = libs.versions.android.compileSdk.get().toInt()
 
     defaultConfig {
-        applicationId = "dev.welles.notes"
+        applicationId = "dev.welles.notes.stickies"
         minSdk = libs.versions.android.minSdk.get().toInt()
         targetSdk = libs.versions.android.targetSdk.get().toInt()
         // Set by CI for every commit on main: versionCode = commits that changed clients/, versionName = short hash
@@ -61,11 +61,11 @@ dependencies {
     implementation(libs.kotlinx.coroutines.android)
 }
 
-// Release APK named for Obtainium's filter: notes-<version>.apk
+// Release APK: stickies-<version>.apk
 androidComponents {
     onVariants(selector().withBuildType("release")) { variant ->
         variant.outputs.forEach { output ->
-            (output as? com.android.build.api.variant.impl.VariantOutputImpl)?.outputFileName?.set("notes-${output.versionName.get()}.apk")
+            (output as? com.android.build.api.variant.impl.VariantOutputImpl)?.outputFileName?.set("stickies-${output.versionName.get()}.apk")
         }
     }
 }

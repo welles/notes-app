@@ -63,7 +63,7 @@ data class SettingsStatus(val text: String, val alert: Boolean = false)
 /** Coroutine scope of the shell: for snackbars that must outlive the screen or dialog that shows them. */
 val LocalAppScope = androidx.compose.runtime.compositionLocalOf<kotlinx.coroutines.CoroutineScope?> { null }
 
-/** Snackbar host of the shell (e.g. "Post-it gelöscht – Rückgängig"). */
+/** Snackbar host of the shell (e.g. "Sticky gelöscht – Rückgängig"). */
 val LocalSnackbar = staticCompositionLocalOf<SnackbarHostState> { error("No snackbar host") }
 
 /** Intent extras understood by the app's main entry (used by Android widgets and shortcuts). */

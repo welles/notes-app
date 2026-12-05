@@ -60,11 +60,11 @@ val VERSION: String = System.getProperty("notes.version") ?: DesktopApp::class.j
 
 private object DesktopApp
 
-private const val USAGE = """Notes – persönliche Notizen
+private const val USAGE = """Stickies – Notizzettel auf dem Desktop
 
   notes                      Hauptfenster öffnen (startet Notes, falls nötig)
   notes --capture            Schnellerfassung (für ein globales Tastenkürzel)
-  notes --capture-text TEXT  Post-it ohne Fenster anlegen (Skripte)
+  notes --capture-text TEXT  Sticky ohne Fenster anlegen (Skripte)
   notes --background         im Hintergrund starten (Autostart), ohne Hauptfenster
   notes --quit               laufende Instanz beenden
 """
@@ -110,7 +110,7 @@ fun main(args: Array<String>) {
             koin.get<EntityActions>().capture(CaptureContent(null, text))
             withTimeoutOrNull(15.seconds) { sync?.syncNow() }
         }
-        println("Post-it angelegt")
+        println("Sticky angelegt")
         exitProcess(0)
     }
 
@@ -152,7 +152,7 @@ fun main(args: Array<String>) {
         Window(
             onCloseRequest = { showMain.value = false },
             visible = mainVisible,
-            title = "Notes",
+            title = "Stickies",
             state = windowState,
             icon = appIcon(),
             // Esc is not handled here: Compose turns it into "back" after this, so dialogs and menus close first.
@@ -195,8 +195,8 @@ fun main(args: Array<String>) {
 
         // Tray icon only where AWT supports one (X11 XEmbed tray, e.g. Cinnamon). KDE Plasma 6 only offers SNI → no icon.
         if (SystemTray.isSupported()) {
-            Tray(icon = appIcon() ?: return@application, tooltip = "Notes", onAction = { showMain.value = true }) {
-                Item("Notes öffnen") { showMain.value = true }
+            Tray(icon = appIcon() ?: return@application, tooltip = "Stickies", onAction = { showMain.value = true }) {
+                Item("Stickies öffnen") { showMain.value = true }
                 Item("Schnell notieren") { captureOpen.value = true }
                 Item("Beenden") { exitApplication() }
             }

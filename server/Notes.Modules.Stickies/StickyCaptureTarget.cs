@@ -9,7 +9,7 @@ namespace Notes.Modules.Stickies;
 public sealed class StickyCaptureTarget : ICaptureTarget
 {
     public string Key => StickiesModule.ModuleKey;
-    public string DisplayName => "Post-it";
+    public string DisplayName => "Sticky";
     public string EntityType => Sticky.TypeName;
 
     public async Task<JsonObject> CreateDataAsync(NotesDbContext db, CaptureContent content, Guid contextId, CancellationToken ct) => new()

@@ -19,7 +19,7 @@ ENV ASPNETCORE_HTTP_PORTS=8080 \
     DOTNET_CLI_TELEMETRY_OPTOUT=1
 RUN mkdir -p /data/keys && chown -R $APP_UID /data
 COPY --from=build /app .
-# The Android app of the same commit (CI puts it into android-dist/; empty in a local build), see /api/app/android.
+# The Android apps of the same commit (CI puts them into android-dist/<app>/; empty in a local build), see /api/app/<app>.
 COPY android-dist/ /app/android/
 USER $APP_UID
 VOLUME /data

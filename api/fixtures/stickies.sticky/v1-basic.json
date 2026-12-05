@@ -1,5 +1,5 @@
 {
-  "description": "Post-it as of protocol v1",
+  "description": "Sticky as of protocol v1",
   "expect": "roundtrip",
   "envelope": {
     "entityType": "stickies.sticky",

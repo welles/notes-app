@@ -66,7 +66,7 @@ private val LINE = 24.dp
 @Composable
 fun CaptureWindow(contextName: String, contextColor: String?, onSave: (String) -> Unit, onClose: () -> Unit) {
     val state = rememberWindowState(size = DpSize(WIDTH, MIN_HEIGHT), position = WindowPosition(Alignment.Center))
-    Window(onCloseRequest = onClose, title = "Notes – Schnell notieren", state = state, undecorated = true, alwaysOnTop = true, resizable = false) {
+    Window(onCloseRequest = onClose, title = "Stickies – Schnell notieren", state = state, undecorated = true, alwaysOnTop = true, resizable = false) {
         var text by remember { mutableStateOf("") }
         var saved by remember { mutableStateOf(false) }
         val focus = remember { FocusRequester() }

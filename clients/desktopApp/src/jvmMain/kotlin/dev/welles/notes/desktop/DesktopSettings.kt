@@ -27,7 +27,7 @@ class DesktopAppSection(private val version: String) : SettingsSection {
 
     @Composable
     override fun Content(navigator: Navigator) {
-        FormColumn { Text("Notes $version", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(16.dp)) }
+        FormColumn { Text("Stickies $version", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(16.dp)) }
     }
 }
 

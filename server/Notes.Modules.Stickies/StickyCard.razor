@@ -42,7 +42,7 @@
         get
         {
             var line = StickyText.Of(Sticky).Split('\n').Select(l => l.Trim().TrimStart('#', '-', '*', ' ')).FirstOrDefault(l => l.Length > 0) ?? "";
-            return line.Length == 0 ? "Leeres Post-it" : line.Length > 80 ? line[..80] + "…" : line;
+            return line.Length == 0 ? "Leeres Sticky" : line.Length > 80 ? line[..80] + "…" : line;
         }
     }
 

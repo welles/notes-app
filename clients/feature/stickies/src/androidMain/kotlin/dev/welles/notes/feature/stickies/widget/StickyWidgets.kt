@@ -188,7 +188,7 @@ class SingleStickyWidget : GlanceAppWidget(), KoinComponent {
             }
             State.Deleted -> Empty(context, "Gelöscht")
             is State.OtherContext -> Empty(context, "Anderer Kontext")
-            State.NotConfigured -> Empty(context, "Kein Post-it")
+            State.NotConfigured -> Empty(context, "Kein Sticky")
         }
     }
 

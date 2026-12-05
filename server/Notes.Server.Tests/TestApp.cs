@@ -35,7 +35,7 @@ public sealed class TestApp : IAsyncDisposable
     public CaptureTargetRegistry Targets => _services.GetRequiredService<CaptureTargetRegistry>();
     public IDbContextFactory<NotesDbContext> Db => _services.GetRequiredService<IDbContextFactory<NotesDbContext>>();
 
-    /// <summary>Production composition (Post-its only), schema created via the real EF migrations.</summary>
+    /// <summary>Production composition (Stickies only), schema created via the real EF migrations.</summary>
     public static async Task<TestApp> CreateProductionAsync(Notes.Core.Ai.IStructuredAi? ai = null)
     {
         var connection = new SqliteConnection("Data Source=:memory:");
@@ -52,7 +52,7 @@ public sealed class TestApp : IAsyncDisposable
         return app;
     }
 
-    /// <summary>Post-its plus the test-only dummy module (proves the sync and conversion are generic).</summary>
+    /// <summary>Stickies plus the test-only dummy module (proves the sync and conversion are generic).</summary>
     public static async Task<TestApp> CreateAsync()
     {
         var connection = new SqliteConnection("Data Source=:memory:");

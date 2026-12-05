@@ -8,9 +8,9 @@
 @inject IDialogService Dialogs
 @inject ISnackbar Snackbar
 
-<PageTitle>Post-its · Notes</PageTitle>
+<PageTitle>Stickies · Notes</PageTitle>
 
-<MudText Typo="Typo.h6" HtmlTag="h1" Class="mb-4" tabindex="-1">Post-its</MudText>
+<MudText Typo="Typo.h6" HtmlTag="h1" Class="mb-4" tabindex="-1">Stickies</MudText>
 
 @if (_items is null)
 {
@@ -20,7 +20,7 @@ else if (_items.Count == 0)
 {
     <div class="notes-empty">
         <MudIcon Icon="@Icons.Material.Outlined.StickyNote2" Size="Size.Large" />
-        <MudText>Keine Post-its</MudText>
+        <MudText>Keine Stickies</MudText>
     </div>
 }
 else
@@ -98,7 +98,7 @@ else
             Snackbar.Add("Woanders geändert · nicht gelöscht", Severity.Warning);
             return;
         }
-        Snackbar.Add("Post-it gelöscht", Severity.Normal, o =>
+        Snackbar.Add("Sticky gelöscht", Severity.Normal, o =>
         {
             o.Action = "Rückgängig";
             o.ActionColor = Color.Primary;
@@ -113,7 +113,7 @@ else
         var from = sticky.ContextId;
         var reference = new EntityRef(Sticky.TypeName, sticky.Id);
         await Actions.MoveToContextAsync(reference, target);
-        Snackbar.Add("Post-it verschoben", Severity.Normal, o =>
+        Snackbar.Add("Sticky verschoben", Severity.Normal, o =>
         {
             o.Action = "Rückgängig";
             o.ActionColor = Color.Primary;
@@ -125,7 +125,7 @@ else
     private async Task ConvertAsync(Sticky sticky, ICaptureTarget target)
     {
         var delete = await Dialogs.ShowMessageBoxAsync($"In {target.DisplayName} umwandeln",
-            "Soll das Post-it danach gelöscht werden?", yesText: "Umwandeln & löschen", noText: "Umwandeln & behalten", cancelText: "Abbrechen");
+            "Soll das Sticky danach gelöscht werden?", yesText: "Umwandeln & löschen", noText: "Umwandeln & behalten", cancelText: "Abbrechen");
         if (delete is null) return;
         await Actions.ConvertAsync(new EntityRef(Sticky.TypeName, sticky.Id), target.Key, delete.Value);
         Snackbar.Add($"In {target.DisplayName} umgewandelt", Severity.Normal);

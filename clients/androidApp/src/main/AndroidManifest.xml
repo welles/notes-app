@@ -4,7 +4,7 @@
     <!-- Permissions (network, self-update) come from :core:android. -->
     <application
         android:name=".NotesApplication"
-        android:label="Notes"
+        android:label="Stickies"
         android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher"
         android:theme="@style/Theme.Notes"
@@ -22,11 +22,11 @@
             </intent-filter>
         </activity>
 
-        <!-- "Teilen mit Notes": text from other apps becomes a post-it in the active context. -->
+        <!-- "Teilen mit Stickies": text from other apps becomes a sticky in the active context. -->
         <activity
             android:name=".ShareActivity"
             android:exported="true"
-            android:label="Notes"
+            android:label="Stickies"
             android:excludeFromRecents="true"
             android:noHistory="true"
             android:theme="@style/Theme.Notes.Invisible">

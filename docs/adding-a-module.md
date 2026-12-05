@@ -1,6 +1,6 @@
 # Neues Modul hinzufügen
 
-Checkliste am Beispiel eines Moduls `todos` mit dem Entitätstyp `todos.todo`. Referenz ist immer das Modul Post-its (`stickies`). Ein Modul hängt nur vom Core ab, nie von einem anderen Modul.
+Checkliste am Beispiel eines Moduls `todos` mit dem Entitätstyp `todos.todo`. Referenz ist immer das Modul Stickies (`stickies`). Ein Modul hängt nur vom Core ab, nie von einem anderen Modul.
 
 Vorher lesen: Kompatibilitätsregeln in der Spec, Abschnitt 5.2 (nur additiv, unbekannte Felder erhalten).
 

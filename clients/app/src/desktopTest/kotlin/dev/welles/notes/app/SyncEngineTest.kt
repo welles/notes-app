@@ -79,7 +79,7 @@ class SyncEngineTest {
 
     @Test
     fun type_rejected_by_older_server_stays_in_outbox_and_is_retried_later() = runTest {
-        server.entityTypes = listOf("core.context") // old server without the Post-its module
+        server.entityTypes = listOf("core.context") // old server without the Stickies module
         val id = t.stickies.create(Contexts.DEFAULT_ID, "wartet")
 
         val first = engine().sync(server)

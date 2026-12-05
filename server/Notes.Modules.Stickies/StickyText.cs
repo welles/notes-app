@@ -1,7 +1,7 @@
 namespace Notes.Modules.Stickies;
 
 /// <summary>
-/// Post-its have no title of their own any more, only Markdown text. The <c>title</c> field stays in the
+/// Stickies have no title of their own any more, only Markdown text. The <c>title</c> field stays in the
 /// protocol for older clients: where one is set, it is shown as a heading above the text, and the next edit
 /// with a current client moves it into the text for good.
 /// </summary>

@@ -22,7 +22,7 @@ var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddNotes();
 // Not while generating the OpenAPI document: it would touch the (missing) database and fail the build at random.
 if (!generatingOpenApi) builder.Services.AddHostedService<TombstonePurgeService>();
-builder.Services.AddSingleton<Notes.Server.Api.AndroidAppRelease>();
+builder.Services.AddSingleton<Notes.Server.Api.AndroidApps>();
 builder.Services.AddCloudflareAccess(builder.Configuration);
 builder.Services.AddNotesOpenApi();
 builder.Services.ConfigureHttpJsonOptions(o => o.SerializerOptions.NumberHandling = System.Text.Json.Serialization.JsonNumberHandling.Strict);

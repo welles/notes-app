@@ -10,7 +10,7 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
 /**
- * The Android app the server brings along (`/api/app/android`): built by CI from the same commit as the server, so the
+ * An Android app the server brings along (`/api/app/<app>`): built by CI from the same commit as the server, so the
  * app only sees an update once the server runs it. [versionCode] counts the commits that changed the clients.
  */
 data class AppRelease(val versionCode: Int, val versionName: String, val apkUrl: String, val size: Long, val sha256: String?)
@@ -19,11 +19,7 @@ data class AppRelease(val versionCode: Int, val versionName: String, val apkUrl:
  * Where the server offers one of the client apps: `/api/app/<path>` describes it, `/api/app/<path>/<apkName>` is the APK.
  * Each app has its own (and its own versions), so one never sees the other's update.
  */
-data class AppChannel(val path: String, val apkName: String) {
-    companion object {
-        val Notes = AppChannel("android", "notes.apk")
-    }
-}
+data class AppChannel(val path: String, val apkName: String)
 
 object AppReleases {
     private val json = Json { ignoreUnknownKeys = true }

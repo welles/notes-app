@@ -11,9 +11,9 @@ public sealed class StickiesModule : IModule
     public const string ModuleKey = "stickies";
 
     public string Key => ModuleKey;
-    public string DisplayName => "Post-its";
+    public string DisplayName => "Stickies";
 
-    public ModuleNavigation Navigation { get; } = new("Post-its", "/stickies", MudBlazor.Icons.Material.Outlined.StickyNote2);
+    public ModuleNavigation Navigation { get; } = new("Stickies", "/stickies", MudBlazor.Icons.Material.Outlined.StickyNote2);
 
     public void ConfigureServices(IServiceCollection services)
     {
