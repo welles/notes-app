@@ -151,6 +151,7 @@ internal sealed class ShoppingClassifierService(ShoppingClassifier classifier, I
         var wake = Channel.CreateBounded<bool>(new BoundedChannelOptions(1) { FullMode = BoundedChannelFullMode.DropWrite });
         using var subscription = events.Subscribe(Types, _ => wake.Writer.TryWrite(true));
         if (!ai.Enabled) log.LogInformation("No AI key: shopping categories and emoji only come from known products");
+        await Task.Delay(TimeSpan.FromSeconds(30), ct); // not during short host runs (OpenAPI generation at build time)
         wake.Writer.TryWrite(true);
         while (!ct.IsCancellationRequested)
         {
