@@ -44,6 +44,11 @@ import dev.welles.notes.feature.shopping.data.ShoppingStoreHandler
 import dev.welles.notes.feature.shopping.ui.ShoppingScreen
 import dev.welles.notes.feature.shopping.ui.ShoppingViewModel
 import org.koin.compose.getKoin
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.setValue
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emptyFlow
 import org.koin.core.module.dsl.viewModelOf
 import org.koin.dsl.bind
 import org.koin.dsl.module
@@ -63,21 +68,29 @@ val shoppingModule = module {
 /** The shopping app: the list and the settings (Verbindung, App). No contexts, no module bar. */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalComposeUiApi::class)
 @Composable
-fun ShoppingApp(startupError: Throwable? = null) {
+fun ShoppingApp(startupError: Throwable? = null, addRequests: Flow<Unit> = emptyFlow()) {
     NotesTheme {
-        if (startupError != null) StartupErrorScreen(startupError, "Einkauf") else ShoppingShell()
+        if (startupError != null) StartupErrorScreen(startupError, "Einkauf") else ShoppingShell(addRequests)
     }
 }
 
+/** [addRequests]: show the list with the input focused (the widget's "+"). */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalComposeUiApi::class)
 @Composable
-private fun ShoppingShell() {
+private fun ShoppingShell(addRequests: Flow<Unit>) {
     val koin = getKoin()
     val topBarActions = remember { koin.getAll<TopBarAction>() }
     val sections = remember { koin.getAll<SettingsSection>().sortedBy { it.order } }
     val nav = remember { NavStack(ROUTE_LIST) }
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
+    var focusInput by remember { mutableIntStateOf(0) }
+    LaunchedEffect(addRequests) {
+        addRequests.collect {
+            nav.resetTo(ROUTE_LIST)
+            focusInput++
+        }
+    }
 
     BackHandler(enabled = nav.canGoBack) { nav.back() }
     val path = nav.current
@@ -105,7 +118,7 @@ private fun ShoppingShell() {
         ) { padding ->
             Box(Modifier.padding(padding).fillMaxSize()) {
                 when {
-                    path == ROUTE_LIST -> ShoppingScreen()
+                    path == ROUTE_LIST -> ShoppingScreen(focusInput = focusInput)
                     path == ROUTE_SETTINGS -> FormColumn {
                         for (s in sections) {
                             val status = s.status()

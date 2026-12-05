@@ -39,5 +39,21 @@
         </service>
 
         <receiver android:name=".UpdateInstallReceiver" android:exported="false" />
+
+        <receiver android:name=".widget.ShoppingWidgetReceiver" android:exported="true" android:label="Einkauf">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/shopping_widget" />
+        </receiver>
+        <activity
+            android:name=".widget.ShoppingWidgetConfigActivity"
+            android:exported="true"
+            android:label="Einkauf"
+            android:theme="@style/Theme.Shopping">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" />
+            </intent-filter>
+        </activity>
     </application>
 </manifest>

@@ -212,3 +212,10 @@ Kurz und knapp, neueste unten.
 - **Live-Sync mit Filter:** Einkauf hört auf `/api/sync/events?types=…` und wird von Notizen nicht geweckt.
 - **Produkt-ID auf dem Client:** wie auf dem Server (NFC, Unicode-Leerraum inkl. geschütztem Leerzeichen, Kleinschreibung, UUIDv5); geprüft gegen `api/shopping-product-ids.json`. Die Shopping-Fixtures laufen in `feature/shopping` durch einen eigenen Round-Trip-Test.
 - **Gemini über AppFunctions** (`androidx.appfunctions` 1.0.0): „Artikel hinzufügen“, „offene Artikel auflisten“, „Artikel abhaken“ (nach Name, gleiche Normalisierung wie die Produkt-ID). Der Dienst `ShoppingFunctionService` und `assets/shopping_functions.xml` werden vom AppFunctions-Compiler erzeugt. Ob Gemini die Funktionen aufruft, entscheidet das System; auf dem Gerät noch nicht erprobt.
+
+## Einkauf (Schritt 4: Widget)
+
+- **Widget „Einkauf“** (Glance, in `shoppingApp`): die offenen Einträge in der Reihenfolge der App-Liste (ohne Kategorie zuerst, dann Supermarkt-Reihenfolge; gemeinsam in `ShoppingList`), mit Emoji und Menge. Antippen hakt ab, ohne die App zu öffnen (`CheckItemAction` über das Repository, danach `requestSync`). Kopf öffnet die App, „+“ öffnet sie mit fokussiertem Eingabefeld.
+- **Transparent:** kein Hintergrund, Text direkt auf dem Hintergrundbild; wählbar sind helle oder dunkle Schrift (wie bei Stickies). Optional ein Laden: dann dessen Einträge plus die für jeden Laden, wie die Ansicht in der App. Einstellungen pro Widget nur auf dem Gerät (`core_local_setting`).
+- **Aktualisierung:** solange die Glance-Sitzung lebt direkt aus der Datenbank, sonst nach lokalen Änderungen (gedrosselt) und nach jedem Sync (`SyncObserver`, auch im Hintergrund-Worker). Höchstens 40 Einträge, der Rest als „+N“ (eine RemoteViews-Übertragung).
+- **Umbenennen auf einer alten Kopie:** Benennt eine App einen Eintrag um, bevor die für den alten Namen gefüllte Kategorie/Emoji bei ihr ankam, gilt die Regel „leer löscht nichts“ nicht: die Werte des alten Produkts passen nicht zum neuen Namen, die KI füllt die leeren Felder neu.
