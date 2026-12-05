@@ -32,14 +32,14 @@ object AppReleases {
     internal data class AndroidAppInfo(val versionCode: Int, val versionName: String, val size: Long = 0, val sha256: String? = null)
 
     /** The server's answer, or null if it is not one (e.g. Cloudflare's login page). */
-    fun parse(text: String, baseUrl: String, channel: AppChannel = AppChannel.Notes): AppRelease? {
+    fun parse(text: String, baseUrl: String, channel: AppChannel): AppRelease? {
         val info = runCatching { json.decodeFromString(AndroidAppInfo.serializer(), text) }.getOrNull() ?: return null
         if (info.versionCode <= 0) return null
         return AppRelease(info.versionCode, info.versionName, "${baseUrl.trimEnd('/')}/api/app/${channel.path}/${channel.apkName}", info.size, info.sha256?.lowercase())
     }
 
     /** The app the server offers; null if it has none (404). Throws on network/HTTP errors. */
-    suspend fun latest(http: HttpClient, config: ServerConfig, channel: AppChannel = AppChannel.Notes): AppRelease? {
+    suspend fun latest(http: HttpClient, config: ServerConfig, channel: AppChannel): AppRelease? {
         val response = http.get("${config.url.trimEnd('/')}/api/app/${channel.path}") {
             config.accessHeaders().forEach { (name, value) -> header(name, value) }
         }

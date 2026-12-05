@@ -1,4 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Data (database) may be backed up; credentials never (encrypted with a key in the Android Keystore,
+     which neither backup nor transfer brings along). Names from AndroidCredentialStore. -->
 <data-extraction-rules>
     <cloud-backup>
         <exclude domain="file" path="datastore/credentials.preferences_pb" />

@@ -35,7 +35,7 @@ Geprüft von einem unabhängigen Fable-5.2-Agenten (Effort medium). Web lokal ge
 | Einstellungen | `Shell.kt:225-238` | Lose Sammlung |
 | Synchronisation | `core/ui/.../SyncUi.kt:66-156` | Formular mit 5 gleichrangigen Knöpfen |
 | Sync-Indikator | `SyncUi.kt:44-64` | Mehrdeutig |
-| Startfehler / „Update nötig“ | `clients/app/.../Composition.kt:108-126` | Kryptisch, ohne Insets |
+| Startfehler / „Update nötig“ | `clients/core/ui/.../StartupErrorScreen.kt` | Kryptisch, ohne Insets |
 
 ### Nur Android
 
@@ -97,7 +97,7 @@ Geprüft von einem unabhängigen Fable-5.2-Agenten (Effort medium). Web lokal ge
 | C11 | Mittel | Kontexte: doppelte Wege, nackte Zahl, Pfeile, Löschen ohne Rückfrage/Undo, aktiver Kontext nicht markiert, leerer Name still ignoriert | `ContextsScreen.kt:45,56-77,97-107`, `ShellViewModel.kt:61` |
 | C12 | Mittel | Kontextfarbe nur 10-dp-Punkt, keine Akzentlinie; neue Kontexte farblos | `Shell.kt:188`, `Components.kt:43` |
 | C13 | Mittel | „Neu“ als Route: Board neu aufgebaut, Scroll weg, FAB verschwindet, Zurück-Pfeil | `Shell.kt:122-124,141-143`, `StickiesFeature.kt:29-30` |
-| C14 | Mittel | Leere Fläche beim Laden; „Unbekannte Seite“; Startfehler „Datenbank v3 > v2“ ohne Insets | `Shell.kt:115-117,161`, `StickiesScreen.kt:122`, `Composition.kt:110-115` |
+| C14 | Mittel | Leere Fläche beim Laden; „Unbekannte Seite“; Startfehler „Datenbank v3 > v2“ ohne Insets | `Shell.kt:115-117,161`, `StickiesScreen.kt:122`, `StartupErrorScreen.kt` |
 | C15 | Niedrig | Top-Bar zeigt immer den Kontext-Umschalter, auch in Einstellungen | `Shell.kt:133,230-231` |
 | C16 | Niedrig | Kein eigenes Typografie-/Formen-Schema; Platzhalter im Editor mit wenig Kontrast | `Theme.kt:25`, `StickyEditorDialog.kt:120` |
 

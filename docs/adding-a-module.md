@@ -45,7 +45,7 @@ Vorher lesen: Kompatibilitätsregeln in der Spec, Abschnitt 5.2 (nur additiv, un
 8. **Datenbank** (`app/.../NotesDatabase.kt`): `TodoEntity` in `entities`, DAO-Accessor, **`VERSION` erhöhen** und eine `Migration` (bzw. `AutoMigration`) ergänzen; das exportierte Schema unter `app/schemas/` committen. Ein älterer Client erkennt die neuere DB und meldet sie.
 9. **Komposition**: DAO in `databaseModule`, `todosModule` in `notesModules(...)`; Modul-Abhängigkeit in `app/build.gradle.kts`.
 10. **Sync**: nichts weiter zu tun. Nach dem Update kennt der Client einen Typ mehr und macht automatisch einen vollständigen Resync, damit vorher übersprungene `todos.todo`-Einträge ankommen.
-11. **Android-Widgets** (optional) in `feature/todos/src/androidMain`, Receiver im Modul-Manifest, Updater als `SyncObserver` in einem Android-Koin-Modul (Vorlage: `stickiesAndroidModule`), in `NotesApplication.extraModules` registrieren.
+11. **Android-Widgets** (optional) in `feature/todos/src/androidMain`, Receiver im Modul-Manifest, Updater als `SyncObserver` in einem Android-Koin-Modul (Vorlage: `stickiesAndroidModule`), in `NotesApplication.appModules()` registrieren.
 12. **Tests**: `app/src/desktopTest` – Fixtures für den neuen Typ laufen über `ContractFixtureTest` automatisch mit.
 13. **Nix-Lock** aktualisieren, falls neue Bibliotheken dazukommen: `nix build .#notes-desktop.mitmCache.updateScript -o update-deps && ./update-deps`.
 

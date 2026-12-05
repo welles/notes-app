@@ -19,4 +19,6 @@ kotlin {
             implementation(libs.code.scanner)
         }
     }
+    // Ships the backup rules for the credentials (res/xml).
+    extensions.configure<com.android.build.api.dsl.KotlinMultiplatformAndroidLibraryTarget>("android") { androidResources { enable = true } }
 }

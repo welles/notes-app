@@ -5,4 +5,7 @@
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <!-- An app updating itself needs no confirmation -->
     <uses-permission android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION" />
+
+    <!-- Every app gets the credential exclusions from here (the app must not set its own rules). -->
+    <application android:dataExtractionRules="@xml/client_data_extraction_rules" />
 </manifest>
