@@ -48,6 +48,7 @@ import androidx.glance.text.Text
 import androidx.glance.text.TextStyle
 import androidx.glance.unit.ColorProvider
 import dev.welles.notes.core.data.LocalSetting
+import dev.welles.notes.core.android.PeriodicSyncWorker
 import dev.welles.notes.core.data.LocalSettingsDao
 import dev.welles.notes.core.sync.SyncController
 import dev.welles.notes.core.sync.SyncObserver
@@ -58,12 +59,12 @@ import dev.welles.notes.feature.shopping.data.ShoppingRepository
 import dev.welles.notes.feature.shopping.data.ShoppingStore
 import dev.welles.notes.shopping.MainActivity
 import dev.welles.notes.shopping.R
-import kotlin.time.Duration.Companion.seconds
+import dev.welles.notes.shopping.ShoppingApplication
+import dev.welles.notes.shopping.SyncWorker
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.withTimeoutOrNull
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.get
 import org.koin.core.component.inject
@@ -219,10 +220,13 @@ class ShoppingWidget : GlanceAppWidget(), KoinComponent {
 class CheckItemAction : ActionCallback, KoinComponent {
     override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) {
         val id = parameters[ItemId] ?: return
-        // The widget follows the list itself (session, ShoppingWidgetUpdater).
         get<ShoppingRepository>().setChecked(id, true)
-        // Right away and waited for: the process may be gone soon after the tap. Otherwise the periodic sync sends it.
-        withTimeoutOrNull(8.seconds) { runCatching { get<SyncController>().syncNow() } }
+        // Right away: the change watcher may not see the first change of a cold start, and offline no sync follows.
+        runCatching { ShoppingWidget().update(context, glanceId) }
+        // Not awaited (the next tap would wait for it): WorkManager sends it as soon as there is network, even if the
+        // process is gone by then. Without WorkManager at least the in-process sync.
+        runCatching { PeriodicSyncWorker.syncSoon(context, SyncWorker::class.java, ShoppingApplication.SYNC_WORK_NAME) }
+            .onFailure { get<SyncController>().requestSync() }
     }
 
     companion object {

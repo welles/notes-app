@@ -37,6 +37,7 @@ import dev.welles.notes.core.ui.NotesTheme
 import dev.welles.notes.core.ui.SectionLabel
 import dev.welles.notes.feature.shopping.ShoppingList
 import dev.welles.notes.feature.shopping.data.ShoppingRepository
+import dev.welles.notes.shopping.ShoppingApplication
 import kotlinx.coroutines.launch
 import org.koin.android.ext.android.inject
 
@@ -49,6 +50,11 @@ class ShoppingWidgetConfigActivity : ComponentActivity() {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         val appWidgetId = configuredWidgetId() ?: return finish()
+        // Database not usable (e.g. from a newer version): keep the widget as it is; the app shows the startup error.
+        if ((application as ShoppingApplication).startupError != null) {
+            setWidgetResult(appWidgetId)
+            return finish()
+        }
         // Nothing here is required: leaving with "back" keeps the widget with its current settings.
         setWidgetResult(appWidgetId)
 

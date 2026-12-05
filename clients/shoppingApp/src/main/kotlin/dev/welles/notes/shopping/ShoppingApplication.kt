@@ -28,7 +28,7 @@ class ShoppingApplication : ClientApplication() {
     override val versionName: String get() = BuildConfig.VERSION_NAME
     override val debug get() = BuildConfig.DEBUG
     override val syncWorker = SyncWorker::class.java
-    override val syncWorkName = "shopping-sync"
+    override val syncWorkName = SYNC_WORK_NAME
 
     // No contexts: the generic store, sync of the shopping types only, the shopping module.
     override fun appModules() = listOf(
@@ -42,6 +42,11 @@ class ShoppingApplication : ClientApplication() {
 
     /** "+" in the widget: open the list with the input focused. */
     val addRequests = Channel<Unit>(Channel.CONFLATED)
+
+    companion object {
+        /** Name WorkManager stores for the scheduled sync: keep it. */
+        const val SYNC_WORK_NAME = "shopping-sync"
+    }
 
     override suspend fun openDatabase() {
         GlobalContext.get().get<ShoppingDatabase>().syncStateDao().get("cursor")

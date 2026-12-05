@@ -1,5 +1,6 @@
 package dev.welles.notes.feature.stickies.widget
 
+import android.util.Log
 import dev.welles.notes.core.data.ContextRepository
 import dev.welles.notes.core.data.LocalSettingsDao
 import dev.welles.notes.core.sync.SyncObserver
@@ -29,7 +30,8 @@ val stickiesAndroidModule = module {
 /** Local changes (own edits, sync results, context switch) → refresh widgets, throttled. Ends quietly without a database. */
 @OptIn(FlowPreview::class)
 private fun StickyWidgetUpdater.watch(koin: Koin) {
-    CoroutineScope(SupervisorJob() + Dispatchers.Default + CoroutineExceptionHandler { _, _ -> }).launch {
+    val handler = CoroutineExceptionHandler { _, e -> Log.w("StickyWidgets", "Widget watcher stopped", e) }
+    CoroutineScope(SupervisorJob() + Dispatchers.Default + handler).launch {
         runCatching {
             val settings = koin.get<LocalSettingsDao>()
             runCatching { removeOrphanedSettings(settings) }
@@ -38,6 +40,6 @@ private fun StickyWidgetUpdater.watch(koin: Koin) {
                 .drop(1)
                 .debounce(500.milliseconds)
                 .collect { updateAll() }
-        }
+        }.onFailure { Log.w("StickyWidgets", "Widget watcher stopped", it) }
     }
 }
