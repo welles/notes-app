@@ -25,7 +25,7 @@ object StickiesFeature : ClientFeature {
     override val title = "Stickies"
     override val icon = Icons.Outlined.StickyNote2
     override val route = "stickies"
-    /** "Neu" floats a fresh post-it over the board; the board stays as it is. */
+    /** "Neu" floats a fresh sticky over the board; the board stays as it is. */
     override val creator: @Composable (initialText: String, onClose: () -> Unit) -> Unit = { text, onClose -> StickyEditorDialog(null, onClose, initialText = text) }
 
     override fun routes(builder: FeatureRoutes) {

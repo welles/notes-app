@@ -64,6 +64,49 @@
         }
       }
     },
+    "/api/app/android": {
+      "get": {
+        "tags": [
+          "App"
+        ],
+        "summary": "Deprecated: the old Notes app. Always 404; see /api/app/{app}.",
+        "operationId": "GetLegacyAndroidApp",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AndroidAppInfo"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        },
+        "deprecated": true
+      }
+    },
+    "/api/app/android/notes.apk": {
+      "get": {
+        "tags": [
+          "App"
+        ],
+        "summary": "Deprecated: the old Notes app. Always 404; see /api/app/{app}/{file}.",
+        "operationId": "DownloadLegacyAndroidApp",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        },
+        "deprecated": true
+      }
+    },
     "/api/app/{app}": {
       "get": {
         "tags": [
@@ -785,7 +828,7 @@
         "properties": {
           "contextId": {
             "type": "string",
-            "description": "Context the post-it belongs to.",
+            "description": "Context the sticky belongs to.",
             "format": "uuid"
           },
           "title": {

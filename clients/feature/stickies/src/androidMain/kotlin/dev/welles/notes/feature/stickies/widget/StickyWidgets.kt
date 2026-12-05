@@ -68,11 +68,11 @@ import org.koin.core.component.inject
 
 private val NoteText = ColorProvider(NoteColors.text)
 
-/** List widgets show at most this many post-its (the rest as "+N", which opens the app). */
+/** List widgets show at most this many stickies (the rest as "+N", which opens the app). */
 private const val MAX_LIST_ITEMS = 30
 
 /**
- * Widgets have no background of their own: only their elements (post-its on paper) and text directly on the
+ * Widgets have no background of their own: only their elements (stickies on paper) and text directly on the
  * wallpaper, whose colour is the only choice (Glance has no text shadow). Old "opaque" settings read as light.
  */
 internal enum class WidgetBackground(val stored: String) {
@@ -94,7 +94,7 @@ private fun WidgetBackground.onWallpaperVariant() =
 internal object WidgetConfig {
     private const val PREFIX = "widget."
 
-    /** Which post-it a single widget shows. */
+    /** Which sticky a single widget shows. */
     fun key(appWidgetId: Int) = "${PREFIX}sticky.$appWidgetId"
 
     /** Which context a context widget shows. */
@@ -135,7 +135,7 @@ internal fun appIntent(context: Context, configure: Intent.() -> Unit): Intent =
         .apply { flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP }
         .apply(configure)
 
-/** "Stickies" principle: one post-it on the home screen in its colour. Tap opens it in the app. Scalable. */
+/** "Stickies" principle: one sticky on the home screen in its colour. Tap opens it in the app. Scalable. */
 class SingleStickyWidget : GlanceAppWidget(), KoinComponent {
     private val repository: StickyRepository by inject()
     private val contexts: ContextRepository by inject()
@@ -176,7 +176,7 @@ class SingleStickyWidget : GlanceAppWidget(), KoinComponent {
     }
 
     @Composable
-    /** The widget is the post-it itself: its paper, no frame around it. */
+    /** The widget is the sticky itself: its paper, no frame around it. */
     private fun Content(context: Context, state: State) {
         when (state) {
             is State.Show -> {
@@ -200,7 +200,7 @@ class SingleStickyWidget : GlanceAppWidget(), KoinComponent {
     }
 
     @Composable
-    /** Grey paper: still a post-it shape, so readable on any wallpaper. */
+    /** Grey paper: still a sticky shape, so readable on any wallpaper. */
     private fun Empty(context: Context, title: String) {
         val color = NoteText
         Column(
@@ -216,7 +216,7 @@ class SingleStickyWidget : GlanceAppWidget(), KoinComponent {
     }
 }
 
-/** Overview: pinned post-its of the active context (scrollable) and a "+" for quick capture. */
+/** Overview: pinned stickies of the active context (scrollable) and a "+" for quick capture. */
 class PinnedStickiesWidget : GlanceAppWidget(), KoinComponent {
     private val repository: StickyRepository by inject()
     private val contexts: ContextRepository by inject()
@@ -249,7 +249,7 @@ class PinnedStickiesWidget : GlanceAppWidget(), KoinComponent {
 
 /**
  * List widget body shared by "Angepinnt" and "Kontext": header like the app's top bar (context dot + name, "+")
- * and the post-its on their paper. [inContext] goes on the header and "+" intents (e.g. switch to that context first).
+ * and the stickies on their paper. [inContext] goes on the header and "+" intents (e.g. switch to that context first).
  */
 @Composable
 internal fun StickyListContent(
@@ -262,7 +262,7 @@ internal fun StickyListContent(
     showPins: Boolean = false,
     inContext: Intent.() -> Unit = {},
 ) {
-    // No frame: header and "+" sit on the wallpaper, the post-its keep their paper.
+    // No frame: header and "+" sit on the wallpaper, the stickies keep their paper.
     val onFrame = background.onWallpaper()
     val onFrameVariant = background.onWallpaperVariant()
     val openApp = actionStartActivity(appIntent(context, inContext))
@@ -328,7 +328,7 @@ class PinnedStickiesWidgetReceiver : GlanceAppWidgetReceiver() {
     override val glanceAppWidget: GlanceAppWidget = PinnedStickiesWidget()
 }
 
-/** Refreshes all post-it widgets (after local changes, context switches and every sync). */
+/** Refreshes all sticky widgets (after local changes, context switches and every sync). */
 class StickyWidgetUpdater(private val context: Context) : SyncObserver {
     /** See [WidgetConfig.removeOrphans]; skipped if the widget ids cannot be determined. */
     suspend fun removeOrphanedSettings(settings: LocalSettingsDao) {

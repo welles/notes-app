@@ -30,7 +30,7 @@ import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
 
 /**
- * All post-its of one chosen context (pinned first), independent of the active context.
+ * All stickies of one chosen context (pinned first), independent of the active context.
  * Header and "+" switch the app to that context; a deleted context falls back to "Privat".
  */
 class ContextStickiesWidget : GlanceAppWidget(), KoinComponent {

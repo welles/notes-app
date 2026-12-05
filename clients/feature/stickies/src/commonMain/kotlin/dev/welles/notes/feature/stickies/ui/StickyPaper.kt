@@ -22,7 +22,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import dev.welles.notes.core.ui.NoteColors
 
-/** Rectangle whose lower right corner is cut off diagonally – the outline of a post-it with a folded corner. */
+/** Rectangle whose lower right corner is cut off diagonally – the outline of a sticky with a folded corner. */
 class FoldedCornerShape(private val fold: Dp) : Shape {
     override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline {
         val f = with(density) { fold.toPx() }.coerceAtMost(minOf(size.width, size.height) / 2)
@@ -40,7 +40,7 @@ class FoldedCornerShape(private val fold: Dp) : Shape {
 }
 
 /**
- * A post-it: paper in the note colour with a hint of adhesive strip at the top, a soft light fall,
+ * A sticky: paper in the note colour with a hint of adhesive strip at the top, a soft light fall,
  * a folded lower right corner and a lifted shadow that follows the outline. Same look as on the web.
  * [fold] 0 draws no corner (e.g. for desktop windows, which are rectangular).
  */

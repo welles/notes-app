@@ -56,7 +56,7 @@ class StickyEditorViewModel(
 
     suspend fun load(id: String): Sticky? = repository.get(id)
 
-    /** Saves the edit, then moves the post-it to [contextId]. */
+    /** Saves the edit, then moves the sticky to [contextId]. */
     fun saveAndMove(id: String, text: String, color: String, pinned: Boolean, contextId: String) = viewModelScope.launch {
         repository.update(id, text, color, pinned)
         actions.moveToContext(listOf(EntityRef(STICKY_TYPE, id)), contextId)
@@ -64,7 +64,7 @@ class StickyEditorViewModel(
 
     fun moveTo(id: String, contextId: String) = viewModelScope.launch { actions.moveToContext(listOf(EntityRef(STICKY_TYPE, id)), contextId) }
 
-    /** Saves on leaving the editor. New post-its are only created if something was entered. */
+    /** Saves on leaving the editor. New stickies are only created if something was entered. */
     fun save(id: String?, text: String, color: String, pinned: Boolean, onSaved: (String?) -> Unit = {}) = viewModelScope.launch {
         if (id == null) {
             if (text.isBlank()) return@launch onSaved(null)

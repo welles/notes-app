@@ -105,7 +105,7 @@ private fun Preview(option: WidgetBackground, selected: Boolean) {
         Modifier.fillMaxWidth().aspectRatio(1f).clip(MaterialTheme.shapes.medium).background(wallpaper)
             .border(border, MaterialTheme.shapes.medium).padding(10.dp),
     ) {
-        // Header text on the wallpaper, below it a post-it on its paper.
+        // Header text on the wallpaper, below it a sticky on its paper.
         Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Box(Modifier.fillMaxWidth(.6f).height(6.dp).background(ink, MaterialTheme.shapes.extraSmall))
             Column(

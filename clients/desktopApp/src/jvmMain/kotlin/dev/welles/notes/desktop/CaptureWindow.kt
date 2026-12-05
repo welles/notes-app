@@ -58,7 +58,7 @@ private val MAX_HEIGHT = 320.dp
 private val LINE = 24.dp
 
 /**
- * `notes --capture`: a small borderless post-it in the colours of the main window (accent line and chip of the
+ * `notes --capture`: a small borderless sticky in the colours of the main window (accent line and chip of the
  * active context). Enter saves into the active context, Shift+Enter new line, Esc closes. It grows with the text
  * up to [MAX_HEIGHT] and shows a check mark for a moment after saving.
  * Global hotkeys are configured in the desktop environment (see README), not in the app.

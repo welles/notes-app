@@ -1,7 +1,7 @@
 namespace Notes.Core.Web;
 
 /// <summary>
-/// Shared colour palette (post-its and context accents). Names are stored, never hex values;
+/// Shared colour palette (stickies and context accents). Names are stored, never hex values;
 /// unknown names (from newer versions) are displayed with the fallback but kept unchanged.
 /// </summary>
 public static class NoteColors
@@ -23,6 +23,6 @@ public static class NoteColors
     public static string Accent(string? name, string fallback = "gray") => Colors.GetValueOrDefault(name ?? "", Colors[fallback]).Accent;
     public static string Label(string name) => Colors.TryGetValue(name, out var c) ? c.Label : name;
 
-    /// <summary>Text on post-it backgrounds is always dark, also in dark mode, so the colours stay recognisable.</summary>
+    /// <summary>Text on sticky backgrounds is always dark, also in dark mode, so the colours stay recognisable.</summary>
     public const string NoteText = "#202124";
 }

@@ -104,6 +104,7 @@ Kurz und knapp, neueste unten.
 - **`versionCode` aus dem Tag** (`major·1 000 000 + minor·1 000 + patch`) statt aus der Run-Nummer: deterministisch und mit der Version steigend, auch wenn ein Release neu gebaut wird.
 - **Signing nur über Umgebungsvariablen** (`NOTES_KEYSTORE_FILE`, `…_PASSWORD`, `NOTES_KEY_ALIAS`, `NOTES_KEY_PASSWORD`); ohne sie bleibt der Release-Build unsigniert.
 - **APK-Name `stickies-<version>.apk`** (früher `notes-…` für Obtainium, das nicht mehr genutzt wird).
+- **Umbenennung Notes → Stickies** (2026-12): neue `applicationId` `dev.welles.notes.stickies`, daher einmalig die alte App deinstallieren, Stickies über die Web-Einstellungen installieren und per QR neu koppeln. Die alten Update-Routen `/api/app/android…` bleiben bis zum nächsten Deploy als veraltet markiert (404) stehen, damit der API-Kompatibilitätscheck besteht. Die KWin-Regel muss neu importiert werden (neuer Fenstertitel).
 - **Erprobt**: R8-Release 0.9.0 installiert, Daten angelegt, 0.9.1 als Update drüber installiert → Daten erhalten; Sync unter R8 funktioniert.
 
 ## Schritt 9 – Desktop

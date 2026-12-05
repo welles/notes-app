@@ -6,7 +6,7 @@ using Notes.Core.Sync;
 
 namespace Notes.Modules.Stickies;
 
-/// <summary>Changes to a post-it. All fields are optional; only set ones are sent (merge semantics).</summary>
+/// <summary>Changes to a sticky. All fields are optional; only set ones are sent (merge semantics).</summary>
 public sealed record StickyPatch(string? Content = null, string? Color = null, bool? Pinned = null, bool ClearTitle = false)
 {
     /// <summary>Sets the text as edited (see <see cref="StickyText.Of"/>); a legacy title is moved into it.</summary>
@@ -74,7 +74,7 @@ public sealed class StickyService(
     }
 
     /// <summary>
-    /// Moves a post-it between two neighbours (either may be null at the start/end of the list).
+    /// Moves a sticky between two neighbours (either may be null at the start/end of the list).
     /// Renormalises all positions of the context when the gap becomes too small – one push either way.
     /// </summary>
     public async Task ReorderAsync(Guid id, Guid? after, Guid? before, CancellationToken ct = default)

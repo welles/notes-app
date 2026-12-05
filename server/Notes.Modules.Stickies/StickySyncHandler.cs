@@ -49,7 +49,7 @@ public sealed class StickySyncHandler : SyncHandler<Sticky>
         (winner.Title ?? "") != (loser.Title ?? "") || winner.Content != loser.Content;
 
     /// <summary>
-    /// Legacy post-its with a title keep it there (older clients show it), prefixed; all others get the mark in
+    /// Legacy stickies with a title keep it there (older clients show it), prefixed; all others get the mark in
     /// their first heading, so it is visible on every client version.
     /// </summary>
     protected override void PrepareConflictCopy(Sticky copy)

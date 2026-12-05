@@ -1,4 +1,4 @@
-@* The one colour picker: a row of circles, the chosen one with a check mark. Used for post-its and context accents. *@
+@* The one colour picker: a row of circles, the chosen one with a check mark. Used for stickies and context accents. *@
 <div class="notes-color-row" role="radiogroup" aria-label="Farbe">
     @foreach (var c in NoteColors.Names)
     {
@@ -18,6 +18,6 @@
     [Parameter] public string? Value { get; set; }
     [Parameter] public EventCallback<string> ValueChanged { get; set; }
 
-    /// <summary>Show the strong accent colours (contexts) instead of the paper colours (post-its).</summary>
+    /// <summary>Show the strong accent colours (contexts) instead of the paper colours (stickies).</summary>
     [Parameter] public bool Accent { get; set; }
 }

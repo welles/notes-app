@@ -52,7 +52,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import org.koin.android.ext.android.inject
 
-/** Shown when placing (or reconfiguring) a single post-it widget: choose the post-it (from the active context). */
+/** Shown when placing (or reconfiguring) a single sticky widget: choose the sticky (from the active context). */
 class SingleStickyWidgetConfigActivity : ComponentActivity() {
     private val repository: StickyRepository by inject()
     private val contexts: ContextRepository by inject()
@@ -62,15 +62,15 @@ class SingleStickyWidgetConfigActivity : ComponentActivity() {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         val appWidgetId = configuredWidgetId(SingleStickyWidgetReceiver::class.java) ?: return finish()
-        // When placing, a post-it must be chosen; "back" cancels the placement.
+        // When placing, a sticky must be chosen; "back" cancels the placement.
         setWidgetResult(appWidgetId, ok = false)
 
         setContent {
             NotesTheme {
                 var stickies by remember { mutableStateOf<List<Sticky>?>(null) }
-                // Choose first, then "Fertig". Starts with the post-it shown so far (reconfiguring).
+                // Choose first, then "Fertig". Starts with the sticky shown so far (reconfiguring).
                 var chosen by rememberSaveable { mutableStateOf<String?>(null) }
-                // The post-it shown so far may be in another context (not in the list): keeping it is allowed.
+                // The sticky shown so far may be in another context (not in the list): keeping it is allowed.
                 var stored by remember { mutableStateOf<String?>(null) }
                 val scope = rememberCoroutineScope()
                 LaunchedEffect(Unit) {

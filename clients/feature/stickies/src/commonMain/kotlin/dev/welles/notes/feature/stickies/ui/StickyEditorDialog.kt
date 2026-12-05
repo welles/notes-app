@@ -70,9 +70,9 @@ import org.koin.compose.getKoin
 import org.koin.compose.viewmodel.koinViewModel
 
 /**
- * Creating and editing look the same: a large post-it floating over the board, so a new one already looks
- * like the post-it it becomes. Closing in any way (✓, back, Esc, tap next to it, Strg+Enter) saves;
- * ⋮ › "Änderungen verwerfen" leaves it as it was. [id] null creates a new post-it (only if something was entered).
+ * Creating and editing look the same: a large sticky floating over the board, so a new one already looks
+ * like the sticky it becomes. Closing in any way (✓, back, Esc, tap next to it, Strg+Enter) saves;
+ * ⋮ › "Änderungen verwerfen" leaves it as it was. [id] null creates a new sticky (only if something was entered).
  */
 @Composable
 fun StickyEditorDialog(id: String?, onClose: () -> Unit, initialText: String = "") {
@@ -109,7 +109,7 @@ fun StickyEditorDialog(id: String?, onClose: () -> Unit, initialText: String = "
     }
 
     Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        // Tapping next to the post-it closes it (and saves).
+        // Tapping next to the sticky closes it (and saves).
         Box(
             Modifier.fillMaxSize().clickable(MutableInteractionSource(), indication = null, onClick = onClose)
                 .safeDrawingPadding().imePadding().padding(20.dp)

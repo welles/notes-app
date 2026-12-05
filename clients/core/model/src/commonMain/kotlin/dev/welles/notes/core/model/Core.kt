@@ -28,7 +28,7 @@ object Contexts {
     }
 }
 
-/** Shared colour names (post-its and context accents). Unknown names are kept, the UI falls back for display. */
+/** Shared colour names (stickies and context accents). Unknown names are kept, the UI falls back for display. */
 object NoteColorNames {
     val all = listOf("yellow", "green", "blue", "pink", "purple", "orange", "gray")
     const val DEFAULT = "yellow"
