@@ -43,6 +43,8 @@ class SyncEngine(
     private val observers: List<SyncObserver> = emptyList(),
     private val pageSize: Int = 500,
     private val maxPushSize: Int = 200,
+    /** Pull only the types this app stores (e.g. the shopping app), where the server supports it. */
+    private val pullOwnTypesOnly: Boolean = false,
 ) {
     suspend fun sync(api: NotesApi): SyncResult {
         val meta = api.meta()
@@ -55,7 +57,8 @@ class SyncEngine(
         if (fullResync) state.put(SyncStateEntry(KEY_CURSOR, "0"))
 
         val pushed = push(api, meta.entityTypes.toSet())
-        val pull = pull(api)
+        val types = if (pullOwnTypesOnly && CAPABILITY_TYPES in meta.capabilities) store.entityTypes else null
+        val pull = pull(api, types)
         fullResync = fullResync || pull.second
 
         state.put(SyncStateEntry(KEY_KNOWN_TYPES, NotesJson.encodeToString(ListSerializer(String.serializer()), store.entityTypes.sorted())))
@@ -104,12 +107,12 @@ class SyncEngine(
     }
 
     /** Returns changed types and whether a full resync happened. */
-    private suspend fun pull(api: NotesApi): Pair<Set<String>, Boolean> {
+    private suspend fun pull(api: NotesApi, types: Set<String>?): Pair<Set<String>, Boolean> {
         val changed = mutableSetOf<String>()
         var fullResync = false
         var cursor = state.get(KEY_CURSOR)?.toLongOrNull() ?: 0
         while (true) {
-            val page = api.pull(cursor, pageSize)
+            val page = api.pull(cursor, pageSize, types)
             if (page.fullResyncRequired) {
                 if (fullResync) error("Server keeps requiring a full resync")
                 fullResync = true
@@ -148,5 +151,6 @@ class SyncEngine(
         const val KEY_KNOWN_TYPES = "knownEntityTypes"
         const val KEY_META = "serverMeta"
         const val KEY_LAST_SYNC = "lastSyncAt"
+        const val CAPABILITY_TYPES = "sync.types"
     }
 }

@@ -1,0 +1,66 @@
+package dev.welles.notes.shopping
+
+import android.content.Context
+import androidx.room.Database
+import androidx.room.Room
+import androidx.room.RoomDatabase
+import androidx.sqlite.driver.bundled.BundledSQLiteDriver
+import dev.welles.notes.core.data.LocalSetting
+import dev.welles.notes.core.data.LocalSettingsDao
+import dev.welles.notes.core.data.OutboxDao
+import dev.welles.notes.core.data.OutboxEntry
+import dev.welles.notes.core.data.RoomTransactionRunner
+import dev.welles.notes.core.data.SyncStateDao
+import dev.welles.notes.core.data.SyncStateEntry
+import dev.welles.notes.core.data.TransactionRunner
+import dev.welles.notes.core.data.checkDatabaseVersion
+import dev.welles.notes.feature.shopping.data.ShoppingItemDao
+import dev.welles.notes.feature.shopping.data.ShoppingItemEntity
+import dev.welles.notes.feature.shopping.data.ShoppingProductDao
+import dev.welles.notes.feature.shopping.data.ShoppingProductEntity
+import dev.welles.notes.feature.shopping.data.ShoppingStoreDao
+import dev.welles.notes.feature.shopping.data.ShoppingStoreEntity
+import kotlinx.coroutines.Dispatchers
+import org.koin.dsl.module
+
+/** The shopping app's own database: core tables (`core_…`) plus the shopping tables. No contexts. */
+@Database(
+    entities = [
+        OutboxEntry::class, SyncStateEntry::class, LocalSetting::class,
+        ShoppingItemEntity::class, ShoppingProductEntity::class, ShoppingStoreEntity::class,
+    ],
+    version = ShoppingDatabase.VERSION,
+    exportSchema = true,
+)
+abstract class ShoppingDatabase : RoomDatabase() {
+    abstract fun outboxDao(): OutboxDao
+    abstract fun syncStateDao(): SyncStateDao
+    abstract fun localSettingsDao(): LocalSettingsDao
+    abstract fun itemDao(): ShoppingItemDao
+    abstract fun productDao(): ShoppingProductDao
+    abstract fun storeDao(): ShoppingStoreDao
+
+    companion object {
+        const val VERSION = 1
+        const val FILE_NAME = "shopping.db"
+    }
+}
+
+/** Database + DAOs. */
+fun shoppingDatabaseModule(context: Context) = module {
+    single {
+        val file = context.getDatabasePath(ShoppingDatabase.FILE_NAME)
+        checkDatabaseVersion(file.absolutePath, ShoppingDatabase.VERSION)
+        Room.databaseBuilder<ShoppingDatabase>(context.applicationContext, file.absolutePath)
+            .setDriver(BundledSQLiteDriver())
+            .setQueryCoroutineContext(Dispatchers.IO)
+            .build()
+    }
+    single { get<ShoppingDatabase>().outboxDao() }
+    single { get<ShoppingDatabase>().syncStateDao() }
+    single { get<ShoppingDatabase>().localSettingsDao() }
+    single { get<ShoppingDatabase>().itemDao() }
+    single { get<ShoppingDatabase>().productDao() }
+    single { get<ShoppingDatabase>().storeDao() }
+    single<TransactionRunner> { RoomTransactionRunner(get()) }
+}

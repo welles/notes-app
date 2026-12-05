@@ -1,0 +1,128 @@
+package dev.welles.notes.feature.shopping
+
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.ExperimentalComposeUiApi
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.backhandler.BackHandler
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.style.TextOverflow
+import dev.welles.notes.core.data.LocalEntityHandler
+import dev.welles.notes.core.ui.FormColumn
+import dev.welles.notes.core.ui.LocalAppScope
+import dev.welles.notes.core.ui.LocalSnackbar
+import dev.welles.notes.core.ui.NavStack
+import dev.welles.notes.core.ui.NotesTheme
+import dev.welles.notes.core.ui.ROUTE_SETTINGS
+import dev.welles.notes.core.ui.SettingsRow
+import dev.welles.notes.core.ui.SettingsSection
+import dev.welles.notes.core.ui.StartupErrorScreen
+import dev.welles.notes.core.ui.ToolButton
+import dev.welles.notes.core.ui.TopBarAction
+import dev.welles.notes.core.ui.settingsRoute
+import dev.welles.notes.feature.shopping.data.ShoppingItemHandler
+import dev.welles.notes.feature.shopping.data.ShoppingProductHandler
+import dev.welles.notes.feature.shopping.data.ShoppingRepository
+import dev.welles.notes.feature.shopping.data.ShoppingStoreHandler
+import dev.welles.notes.feature.shopping.ui.ShoppingScreen
+import dev.welles.notes.feature.shopping.ui.ShoppingViewModel
+import org.koin.compose.getKoin
+import org.koin.core.module.dsl.viewModelOf
+import org.koin.dsl.bind
+import org.koin.dsl.module
+
+/**
+ * Everything the shopping module registers. Needs the three shopping DAOs from the app's database.
+ * The shopping list has no contexts: the app uses `storeModule`, not `coreModule`.
+ */
+val shoppingModule = module {
+    single { ShoppingItemHandler(get()) } bind LocalEntityHandler::class
+    single { ShoppingProductHandler(get()) } bind LocalEntityHandler::class
+    single { ShoppingStoreHandler(get()) } bind LocalEntityHandler::class
+    single { ShoppingRepository(get(), get(), get(), get()) }
+    viewModelOf(::ShoppingViewModel)
+}
+
+/** The shopping app: the list and the settings (Verbindung, App). No contexts, no module bar. */
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalComposeUiApi::class)
+@Composable
+fun ShoppingApp(startupError: Throwable? = null) {
+    NotesTheme {
+        if (startupError != null) StartupErrorScreen(startupError, "Einkauf") else ShoppingShell()
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalComposeUiApi::class)
+@Composable
+private fun ShoppingShell() {
+    val koin = getKoin()
+    val topBarActions = remember { koin.getAll<TopBarAction>() }
+    val sections = remember { koin.getAll<SettingsSection>().sortedBy { it.order } }
+    val nav = remember { NavStack(ROUTE_LIST) }
+    val snackbar = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
+
+    BackHandler(enabled = nav.canGoBack) { nav.back() }
+    val path = nav.current
+    val section = sections.firstOrNull { settingsRoute(it.key) == path }
+    val title = when {
+        path == ROUTE_SETTINGS -> "Einstellungen"
+        section != null -> section.title
+        else -> "Einkauf"
+    }
+
+    CompositionLocalProvider(LocalSnackbar provides snackbar, LocalAppScope provides scope) {
+        Scaffold(
+            topBar = {
+                TopAppBar(
+                    navigationIcon = { if (nav.canGoBack) ToolButton(Icons.AutoMirrored.Filled.ArrowBack, "Zurück", nav::back) },
+                    title = { Text(title, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                    actions = {
+                        topBarActions.forEach { it.Content(nav) }
+                        if (path == ROUTE_LIST) ToolButton(Icons.Outlined.Settings, "Einstellungen", { nav.navigate(ROUTE_SETTINGS) })
+                    },
+                    colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+                )
+            },
+            snackbarHost = { SnackbarHost(snackbar) },
+        ) { padding ->
+            Box(Modifier.padding(padding).fillMaxSize()) {
+                when {
+                    path == ROUTE_LIST -> ShoppingScreen()
+                    path == ROUTE_SETTINGS -> FormColumn {
+                        for (s in sections) {
+                            val status = s.status()
+                            SettingsRow(
+                                s.icon, s.title, status?.text,
+                                onClick = { s.action?.invoke() ?: nav.navigate(settingsRoute(s.key)) },
+                                chevron = s.action == null,
+                                statusColor = if (status?.alert == true) MaterialTheme.colorScheme.error else Color.Unspecified,
+                            )
+                        }
+                    }
+                    section != null -> section.Content(nav)
+                    else -> LaunchedEffect(path) { nav.resetTo(ROUTE_LIST) }
+                }
+            }
+        }
+    }
+}
+
+private const val ROUTE_LIST = "shopping"

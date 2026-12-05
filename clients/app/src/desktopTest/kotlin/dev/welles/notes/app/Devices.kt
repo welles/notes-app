@@ -7,6 +7,7 @@ import dev.welles.notes.core.sync.NotesApi
 import dev.welles.notes.core.sync.ServerConfig
 import dev.welles.notes.core.sync.SyncController
 import dev.welles.notes.core.sync.SyncEngine
+import dev.welles.notes.core.sync.SyncObserver
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.CoroutineScope
@@ -26,13 +27,12 @@ class Device(val name: String, api: (ServerConfig) -> NotesApi, url: String = "h
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     val credentials = MemoryCredentials(ServerConfig(url))
     val controller = SyncController(
-        engine = SyncEngine(db.store, db.db.outboxDao(), db.db.syncStateDao(), db.tx),
+        engine = SyncEngine(db.store, db.db.outboxDao(), db.db.syncStateDao(), db.tx, listOf(SyncObserver { db.contexts.checkActiveStillExists() })),
         credentials = credentials,
         client = ClientInfo("desktop", "test"),
         apiFactory = api,
         outbox = db.db.outboxDao(),
         stateDao = db.db.syncStateDao(),
-        contexts = db.contexts,
         scope = scope,
     )
     val live = LiveSync(controller, credentials, api, scope, minBackoff = minBackoff, maxBackoff = minBackoff * 4)

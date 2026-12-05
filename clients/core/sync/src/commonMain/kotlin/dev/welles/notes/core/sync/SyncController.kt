@@ -1,6 +1,5 @@
 package dev.welles.notes.core.sync
 
-import dev.welles.notes.core.data.ContextRepository
 import dev.welles.notes.core.data.OutboxDao
 import dev.welles.notes.core.data.SyncStateDao
 import dev.welles.notes.core.data.SyncStateEntry
@@ -58,7 +57,6 @@ class SyncController(
     private val apiFactory: (ServerConfig) -> NotesApi,
     private val outbox: OutboxDao,
     private val stateDao: SyncStateDao,
-    private val contexts: ContextRepository,
     private val scope: CoroutineScope,
     private val clock: Clock = Clock.System,
 ) {
@@ -107,7 +105,6 @@ class SyncController(
         _state.value = _state.value.copy(status = SyncStatus.Syncing)
         try {
             val result = engine.sync(apiFactory(config))
-            contexts.checkActiveStillExists()
             val now = SyncTime.now(clock)
             stateDao.put(SyncStateEntry(SyncEngine.KEY_LAST_SYNC, now))
             failures = 0

@@ -29,8 +29,24 @@ import kotlinx.serialization.json.jsonPrimitive
 class SyncEngineTest {
     private val t = TestDb()
     private val server = FakeServer()
-    private fun engine(pageSize: Int = 500, maxPush: Int = 200) =
-        SyncEngine(t.store, t.db.outboxDao(), t.db.syncStateDao(), t.tx, emptyList(), pageSize, maxPush)
+    private fun engine(pageSize: Int = 500, maxPush: Int = 200, ownTypesOnly: Boolean = false) =
+        SyncEngine(t.store, t.db.outboxDao(), t.db.syncStateDao(), t.tx, emptyList(), pageSize, maxPush, ownTypesOnly)
+
+    @Test
+    fun pulls_all_types_unless_asked_to_filter() = runTest {
+        engine().sync(server)
+        assertEquals(listOf<Set<String>?>(null), server.pulledTypes)
+
+        server.pulledTypes.clear()
+        engine(ownTypesOnly = true).sync(server)
+        assertEquals(listOf<Set<String>?>(t.store.entityTypes), server.pulledTypes)
+
+        // An older server without the filter gets plain pulls.
+        server.pulledTypes.clear()
+        server.capabilities = listOf("sync.v1")
+        engine(ownTypesOnly = true).sync(server)
+        assertEquals(listOf<Set<String>?>(null), server.pulledTypes)
+    }
 
     @AfterTest
     fun close() = t.close()

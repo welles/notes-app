@@ -5,6 +5,7 @@ import dev.welles.notes.core.sync.KtorNotesApi
 import dev.welles.notes.core.sync.LiveSync
 import dev.welles.notes.core.sync.SyncController
 import dev.welles.notes.core.sync.SyncEngine
+import dev.welles.notes.core.sync.SyncObserver
 import dev.welles.notes.core.data.CaptureTargets
 import dev.welles.notes.core.data.ContextHandler
 import dev.welles.notes.core.data.ContextRepository
@@ -18,20 +19,31 @@ import org.koin.core.module.dsl.viewModelOf
 import org.koin.dsl.bind
 import org.koin.dsl.module
 
-/** Core: generic store, contexts, capture and cross-module actions. The app provides the database and its DAOs. */
-val coreModule = module {
-    single { ContextHandler(get()) } bind LocalEntityHandler::class
+/** Generic store: every app. The app provides the database and its DAOs. */
+val storeModule = module {
     single { LocalStore(getAll(), get(), get()) }
+}
+
+/** Contexts, capture, cross-module actions and the shell's view models: apps whose modules live in contexts. */
+val contextsModule = module {
+    single { ContextHandler(get()) } bind LocalEntityHandler::class
     single { ContextRepository(get(), get(), get()) }
     single { CaptureTargets(getAll()) }
     single { EntityActions(get(), get(), get()) }
+    single { ActiveContextCheck(get()) } bind SyncObserver::class
     viewModelOf(::ShellViewModel)
     viewModelOf(::ContextsViewModel)
 }
 
-/** Sync engine + controller. The platform provides [ClientInfo] and a [dev.welles.notes.core.sync.CredentialStore]. */
-val syncModule = module {
-    single { SyncEngine(get(), get(), get(), get(), getAll()) }
+/** Core of an app with contexts (Stickies). */
+val coreModule = module { includes(storeModule, contextsModule) }
+
+/** Sync engine + controller, pulling every type. The platform provides [ClientInfo] and a [dev.welles.notes.core.sync.CredentialStore]. */
+val syncModule = syncModule(pullOwnTypesOnly = false)
+
+/** Sync engine + controller; with [pullOwnTypesOnly] only the app's own entity types are pulled. */
+fun syncModule(pullOwnTypesOnly: Boolean) = module {
+    single { SyncEngine(get(), get(), get(), get(), getAll(), pullOwnTypesOnly = pullOwnTypesOnly) }
     single {
         val info = get<ClientInfo>()
         SyncController(
@@ -41,7 +53,6 @@ val syncModule = module {
             apiFactory = { config -> KtorNotesApi(config, info) },
             outbox = get(),
             stateDao = get(),
-            contexts = get(),
             scope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
         )
     }
@@ -51,4 +62,9 @@ val syncModule = module {
     }
     single { StatusSlot(get()) } bind TopBarAction::class
     single { ConnectionSection(get()) } bind SettingsSection::class
+}
+
+/** After every sync: the active context may have been deleted elsewhere. */
+class ActiveContextCheck(private val contexts: ContextRepository) : SyncObserver {
+    override suspend fun onSynced(result: dev.welles.notes.core.sync.SyncResult) = contexts.checkActiveStillExists()
 }
