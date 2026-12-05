@@ -71,8 +71,7 @@
         var list = _stores.Where(x => x.Id != s.Id).ToList();
         list.Insert(Math.Clamp(_stores.IndexOf(s) + delta, 0, list.Count), s);
         _stores = list;
-        for (var i = 0; i < list.Count; i++)
-            if (list[i].Position != i) await Shopping.UpdateStoreAsync(list[i].Id, position: i);
+        await Shopping.ReorderStoresAsync(list.Select(x => x.Id).ToList());
     }
 
     private async Task DeleteAsync(ShoppingStore s)

@@ -70,17 +70,25 @@ public sealed class ShoppingService(IDbContextFactory<NotesDbContext> dbFactory,
     /// <summary>
     /// Adds "2 Milch" to the list (for <paramref name="storeId"/> or any shop) with what is known about the product.
     /// Returns the existing entry instead if the product is already waiting on the list.
+    /// With <paramref name="split"/> false the input is taken as the name as it is (a suggestion such as "7 Up").
+    /// A quantity typed for an entry that is already waiting replaces its quantity.
     /// </summary>
-    public async Task<(Guid Id, bool Existed)> AddAsync(string input, Guid? storeId = null, CancellationToken ct = default)
+    public async Task<(Guid Id, bool Existed)> AddAsync(string input, Guid? storeId = null, bool split = true, CancellationToken ct = default)
     {
-        var (quantity, name) = ShoppingText.Split(input);
+        var (quantity, name) = split ? ShoppingText.Split(input) : (null, ShoppingText.Clean(input));
         if (name.Length == 0) throw new ArgumentException("Name is empty.", nameof(input));
         var productId = ShoppingText.ProductId(name);
 
         await using var db = await dbFactory.CreateDbContextAsync(ct);
         var waiting = (await db.Set<ShoppingItem>().AsNoTracking().Where(i => i.DeletedAt == null && i.CheckedAt == null).ToListAsync(ct))
             .FirstOrDefault(i => ShoppingText.ProductId(i.Name) == productId);
-        if (waiting is not null) return (waiting.Id, true);
+        if (waiting is not null)
+        {
+            if (quantity is not null && quantity != waiting.Quantity)
+                await sync.PushAsync([new PushEnvelope(ShoppingItem.TypeName, waiting.Id, waiting.Version, SyncTime.Now(time), false,
+                    new JsonObject { ["quantity"] = quantity })], PushOrigin.Local, ct: ct);
+            return (waiting.Id, true);
+        }
 
         var product = await db.Set<ShoppingProduct>().AsNoTracking().FirstOrDefaultAsync(p => p.Id == productId, ct);
         var now = SyncTime.Now(time);
@@ -111,7 +119,7 @@ public sealed class ShoppingService(IDbContextFactory<NotesDbContext> dbFactory,
     /// <summary>Saves the dialog. Category and emoji also go to the product, so the next "Milch" gets them right away.</summary>
     public async Task<PushEntryResult> UpdateAsync(ShoppingItem current, ShoppingItemEdit edit, CancellationToken ct = default)
     {
-        var name = ShoppingText.Split(edit.Name).Name;
+        var name = ShoppingText.Clean(edit.Name);
         if (name.Length == 0) name = current.Name;
         var quantity = string.IsNullOrWhiteSpace(edit.Quantity) ? null : edit.Quantity.Trim();
         var emoji = string.IsNullOrWhiteSpace(edit.Emoji) ? null : edit.Emoji.Trim();
@@ -137,9 +145,11 @@ public sealed class ShoppingService(IDbContextFactory<NotesDbContext> dbFactory,
                 }));
             else
             {
+                // Only what this edit changed (all of it for a new name): an old entry must not undo what the product learned since.
+                var renamed = data.ContainsKey("name");
                 var remember = new JsonObject();
-                if (edit.Category != product.Category) remember["category"] = edit.Category;
-                if (emoji != product.Emoji) remember["emoji"] = emoji;
+                if ((renamed || data.ContainsKey("category")) && edit.Category != product.Category) remember["category"] = edit.Category;
+                if ((renamed || data.ContainsKey("emoji")) && emoji != product.Emoji) remember["emoji"] = emoji;
                 if (remember.Count > 0) entries.Add(new(ShoppingProduct.TypeName, productId, product.Version, now, false, remember));
             }
         }
@@ -154,9 +164,12 @@ public sealed class ShoppingService(IDbContextFactory<NotesDbContext> dbFactory,
             new JsonObject { ["checkedAt"] = isChecked ? JsonFields.Value(now) : null })], PushOrigin.Local, ct: ct);
     }
 
-    /// <summary>Deletes as tombstone (undo with <see cref="RestoreItemAsync"/>).</summary>
-    public async Task<PushEntryResult> DeleteItemAsync(ShoppingItem item, CancellationToken ct = default) =>
-        (await sync.PushAsync([new PushEnvelope(ShoppingItem.TypeName, item.Id, item.Version, SyncTime.Now(time), true, null)], PushOrigin.Local, ct: ct)).Results[0];
+    /// <summary>Deletes as tombstone (undo with <see cref="RestoreItemAsync"/>). Uses the current version, so a change made meanwhile on another device does not block it.</summary>
+    public async Task<PushEntryResult?> DeleteItemAsync(Guid id, CancellationToken ct = default)
+    {
+        if (await GetItemAsync(id, ct) is not { DeletedAt: null } item) return null;
+        return (await sync.PushAsync([new PushEnvelope(ShoppingItem.TypeName, id, item.Version, SyncTime.Now(time), true, null)], PushOrigin.Local, ct: ct)).Results[0];
+    }
 
     public async Task RestoreItemAsync(Guid id, CancellationToken ct = default)
     {
@@ -215,6 +228,17 @@ public sealed class ShoppingService(IDbContextFactory<NotesDbContext> dbFactory,
             ["position"] = stores.Count == 0 ? 0 : stores.Max(s => s.Position) + 1,
         })], PushOrigin.Local, atomic: true, ct);
         return id;
+    }
+
+    /// <summary>New order of the shops, in one push.</summary>
+    public async Task ReorderStoresAsync(IReadOnlyList<Guid> order, CancellationToken ct = default)
+    {
+        var stores = (await ListStoresAsync(ct)).ToDictionary(s => s.Id);
+        var now = SyncTime.Now(time);
+        var entries = order.Select((id, i) => (id, i)).Where(x => stores.TryGetValue(x.id, out var s) && s.Position != x.i)
+            .Select(x => new PushEnvelope(ShoppingStore.TypeName, x.id, stores[x.id].Version, now, false, new JsonObject { ["position"] = x.i }))
+            .ToList();
+        if (entries.Count > 0) await sync.PushAsync(entries, PushOrigin.Local, ct: ct);
     }
 
     public async Task UpdateStoreAsync(Guid id, string? name = null, string? color = null, double? position = null, CancellationToken ct = default)

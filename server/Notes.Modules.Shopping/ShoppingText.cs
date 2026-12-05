@@ -53,10 +53,13 @@ public static partial class ShoppingText
         return new Guid(hash.AsSpan(0, 16), bigEndian: true);
     }
 
+    /// <summary>Trimmed, inner whitespace collapsed (how names are stored).</summary>
+    public static string Clean(string input) => Whitespace().Replace(input.Trim(), " ");
+
     /// <summary>"2 Milch" → ("2", "Milch"), "500 g Hack" → ("500 g", "Hack"); otherwise no quantity.</summary>
     public static (string? Quantity, string Name) Split(string input)
     {
-        var text = Whitespace().Replace(input.Trim(), " ");
+        var text = Clean(input);
         var m = QuantityPrefix().Match(text);
         return m.Success ? (m.Groups["q"].Value, m.Groups["n"].Value) : (null, text);
     }

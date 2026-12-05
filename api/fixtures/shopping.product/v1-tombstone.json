@@ -1,0 +1,23 @@
+{
+  "description": "Deleted product (tombstone); id of \"grüner tee\"",
+  "expect": "roundtrip",
+  "envelope": {
+    "entityType": "shopping.product",
+    "id": "4ba99df2-41e1-54c9-a120-d5fb499f28d6",
+    "version": 26,
+    "deleted": true,
+    "data": {
+      "id": "4ba99df2-41e1-54c9-a120-d5fb499f28d6",
+      "createdAt": "2026-11-01T10:00:00.000Z",
+      "modifiedAt": "2026-12-01T10:00:00.000Z",
+      "deletedAt": "2026-12-01T10:00:00.000Z",
+      "version": 26,
+      "name": "Grüner Tee",
+      "category": null,
+      "emoji": null,
+      "purchaseCount": 0,
+      "lastPurchasedAt": null,
+      "lastStoreId": null
+    }
+  }
+}

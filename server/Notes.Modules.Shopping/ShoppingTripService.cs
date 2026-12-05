@@ -8,6 +8,8 @@ internal sealed class ShoppingTripService(ShoppingService shopping, TimeProvider
 {
     protected override async Task ExecuteAsync(CancellationToken ct)
     {
+        // Not right at start: the build-time OpenAPI run starts the host without a database.
+        await Task.Delay(TimeSpan.FromMinutes(1), time, ct);
         using var timer = new PeriodicTimer(TimeSpan.FromMinutes(15), time);
         do
         {

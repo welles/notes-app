@@ -1,3 +1,4 @@
+using System.Net.Http.Json;
 using System.Text.Json.Nodes;
 using Notes.Core.Sync;
 using Notes.Modules.Shopping;
@@ -29,6 +30,19 @@ public sealed class ShoppingTextTests
         Assert.Equal(ShoppingText.ProductId("Milch"), ShoppingText.ProductId("  milch "));
         Assert.Equal(ShoppingText.ProductId("Grüner  Tee"), ShoppingText.ProductId("grüner tee"));
         Assert.NotEqual(ShoppingText.ProductId("Milch"), ShoppingText.ProductId("Hafermilch"));
+    }
+
+    [Fact]
+    public void Product_ids_match_the_shared_cases()
+    {
+        var doc = JsonNode.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "shopping-product-ids.json")))!;
+        Assert.Equal(ShoppingText.ProductNamespace, Guid.Parse(doc["namespace"]!.GetValue<string>()));
+        foreach (var c in doc["cases"]!.AsArray())
+        {
+            var name = c!["name"]!.GetValue<string>();
+            Assert.Equal(c["normalized"]!.GetValue<string>(), ShoppingText.Normalize(name));
+            Assert.Equal(Guid.Parse(c["id"]!.GetValue<string>()), ShoppingText.ProductId(name));
+        }
     }
 
     [Fact]
@@ -67,12 +81,105 @@ public sealed class ShoppingServiceTests
         var (id, _) = await app.Shopping.AddAsync("Milch");
         var item = (await app.Shopping.GetItemAsync(id))!;
         await app.Shopping.UpdateAsync(item, new ShoppingItemEdit("Milch", null, "dairy", "🥛", null));
-        await app.Shopping.DeleteItemAsync((await app.Shopping.GetItemAsync(id))!);
+        await app.Shopping.DeleteItemAsync(id);
 
         var (next, _) = await app.Shopping.AddAsync("milch");
 
         var added = (await app.Shopping.GetItemAsync(next))!;
         Assert.Equal(("Milch", "dairy", "🥛"), (added.Name, added.Category, added.Emoji));
+    }
+
+    [Fact]
+    public async Task Editing_an_old_entry_does_not_undo_what_the_product_learned()
+    {
+        await using var app = await TestApp.CreateProductionAsync();
+        var (a, _) = await app.Shopping.AddAsync("Milch");
+        await app.Shopping.SetCheckedAsync((await app.Shopping.GetItemAsync(a))!, true);
+        var (b, _) = await app.Shopping.AddAsync("Milch");
+        await app.Shopping.UpdateAsync((await app.Shopping.GetItemAsync(b))!, new ShoppingItemEdit("Milch", null, "dairy", "🥛", null));
+
+        var old = (await app.Shopping.GetItemAsync(a))!;
+        await app.Shopping.UpdateAsync(old, new ShoppingItemEdit(old.Name, "3", old.Category, old.Emoji, old.StoreId));
+
+        var product = (await app.Shopping.GetProductAsync("Milch"))!;
+        Assert.Equal(("dairy", "🥛"), (product.Category, product.Emoji));
+    }
+
+    [Fact]
+    public async Task Names_starting_with_a_number_survive_suggestions_and_renaming()
+    {
+        await using var app = await TestApp.CreateProductionAsync();
+        var (id, _) = await app.Shopping.AddAsync("7 Up", split: false);
+        Assert.Equal(("7 Up", null), ((await app.Shopping.GetItemAsync(id))!.Name, (await app.Shopping.GetItemAsync(id))!.Quantity));
+
+        await app.Shopping.UpdateAsync((await app.Shopping.GetItemAsync(id))!, new ShoppingItemEdit(" 4  Käse ", null, null, null, null));
+        Assert.Equal("4 Käse", (await app.Shopping.GetItemAsync(id))!.Name);
+    }
+
+    [Fact]
+    public async Task Adding_again_with_a_quantity_updates_the_waiting_entry()
+    {
+        await using var app = await TestApp.CreateProductionAsync();
+        var (id, _) = await app.Shopping.AddAsync("Milch");
+        Assert.Equal((id, true), await app.Shopping.AddAsync("3 Milch"));
+        Assert.Equal("3", (await app.Shopping.GetItemAsync(id))!.Quantity);
+    }
+
+    [Fact]
+    public async Task Deleting_works_after_a_change_on_another_device()
+    {
+        await using var app = await TestApp.CreateProductionAsync();
+        var (id, _) = await app.Shopping.AddAsync("Milch");
+        await app.Shopping.SetCheckedAsync((await app.Shopping.GetItemAsync(id))!, true);
+
+        Assert.Equal(PushStatus.Accepted, (await app.Shopping.DeleteItemAsync(id))!.Status);
+        Assert.Empty(await app.Shopping.ListItemsAsync());
+    }
+
+    [Fact]
+    public async Task Shops_are_reordered_in_one_push()
+    {
+        await using var app = await TestApp.CreateProductionAsync();
+        var a = await app.Shopping.CreateStoreAsync("Edeka");
+        var b = await app.Shopping.CreateStoreAsync("Aldi");
+        var before = await app.Sync.GetLatestVersionAsync();
+
+        await app.Shopping.ReorderStoresAsync([b, a]);
+
+        Assert.Equal([b, a], (await app.Shopping.ListStoresAsync()).Select(s => s.Id));
+        Assert.Equal(2, (await app.Sync.PullAsync(before, 500)).Changes.Count);
+    }
+
+    [Theory]
+    [InlineData("shopping.item", """{"name":""}""")]
+    [InlineData("shopping.item", """{"name":null}""")]
+    [InlineData("shopping.item", """{"name":"x","storeId":"nope"}""")]
+    [InlineData("shopping.item", """{"name":"x","checkedAt":"gestern"}""")]
+    [InlineData("shopping.product", """{"name":"x","purchaseCount":2.5}""")]
+    [InlineData("shopping.product", """{"name":"x","purchaseCount":-1}""")]
+    [InlineData("shopping.store", """{"name":"  "}""")]
+    public async Task Invalid_data_is_rejected(string type, string json)
+    {
+        await using var app = await TestApp.CreateProductionAsync();
+        var result = await app.PushOneAsync(new PushEnvelope(type, Guid.CreateVersion7(), null, app.Time.UtcNow, false, JsonNode.Parse(json)!.AsObject()));
+        Assert.Equal(PushStatus.Rejected, result.Status);
+        Assert.StartsWith(RejectReasons.InvalidData, result.Reason);
+    }
+
+    [Fact]
+    public async Task Concurrent_edits_are_last_write_wins_without_copies()
+    {
+        await using var app = await TestApp.CreateProductionAsync();
+        var (id, _) = await app.Shopping.AddAsync("Milch");
+        var v = (await app.Shopping.GetItemAsync(id))!.Version;
+        await app.PushOneAsync(new PushEnvelope(ShoppingItem.TypeName, id, v, app.Time.UtcNow.AddSeconds(1), false, new JsonObject { ["quantity"] = "1" }));
+
+        var r = await app.PushOneAsync(new PushEnvelope(ShoppingItem.TypeName, id, v, app.Time.UtcNow.AddSeconds(2), false, new JsonObject { ["quantity"] = "2" }));
+
+        Assert.Equal(PushStatus.Conflict, r.Status);
+        Assert.Null(r.ConflictCopy);
+        Assert.Equal("2", (await app.Shopping.GetItemAsync(id))!.Quantity);
+        Assert.Single(await app.Shopping.ListItemsAsync());
     }
 
     [Fact]
@@ -132,7 +239,7 @@ public sealed class ShoppingServiceTests
         }
         await app.Shopping.AddAsync("Milch");
         var (typo, _) = await app.Shopping.AddAsync("Butterkeks"); // removed again without buying: no suggestion
-        await app.Shopping.DeleteItemAsync((await app.Shopping.GetItemAsync(typo))!);
+        await app.Shopping.DeleteItemAsync(typo);
 
         Assert.Equal(["Buttermilch", "Butter"], (await app.Shopping.SuggestAsync(null)).Select(p => p.Name));
         Assert.Equal(["Buttermilch", "Butter"], (await app.Shopping.SuggestAsync("butt")).Select(p => p.Name));
@@ -198,6 +305,27 @@ public sealed class PullTypeFilterTests
         Assert.True(page.HasMore);
         Assert.Equal(page.Changes.Single().Version, page.Cursor);
         Assert.Equal(first, page.Changes.Single().Id);
+    }
+
+    [Fact]
+    public async Task Pull_over_http_takes_the_types_parameter()
+    {
+        await using var factory = new NotesWebFactory();
+        var http = factory.CreateClient();
+        await http.PostAsJsonAsync("/api/sync/push", new JsonObject
+        {
+            ["changes"] = new JsonArray(
+                new JsonObject { ["entityType"] = ShoppingItem.TypeName, ["id"] = Guid.CreateVersion7().ToString(), ["baseVersion"] = null,
+                    ["modifiedAt"] = "2026-12-05T08:00:00.000Z", ["deleted"] = false, ["data"] = new JsonObject { ["name"] = "Milch" } },
+                new JsonObject { ["entityType"] = ShoppingStore.TypeName, ["id"] = Guid.CreateVersion7().ToString(), ["baseVersion"] = null,
+                    ["modifiedAt"] = "2026-12-05T08:00:00.000Z", ["deleted"] = false, ["data"] = new JsonObject { ["name"] = "Aldi" } }),
+        });
+
+        var page = (await http.GetFromJsonAsync<JsonObject>($"/api/sync/changes?since=0&types={ShoppingStore.TypeName}"))!;
+
+        Assert.Equal([ShoppingStore.TypeName], page["changes"]!.AsArray().Select(c => c!["entityType"]!.GetValue<string>()));
+        var all = (await http.GetFromJsonAsync<JsonObject>("/api/sync/changes?since=0"))!;
+        Assert.Equal(all["cursor"]!.GetValue<long>(), page["cursor"]!.GetValue<long>());
     }
 
     [Fact]

@@ -187,3 +187,5 @@ Kurz und knapp, neueste unten.
 - **Einkauf abschließen** löscht abgehakte Einträge und zählt sie beim Produkt als gekauft (Anzahl, Datum, Laden). Der Server macht das selbst für alles, was länger als 6 h im Wagen liegt.
 - **Vorschläge** nur aus Produkten, die schon einmal gekauft wurden (Tippfehler kommen nicht wieder); ohne Eingabe die zuletzt gekauften.
 - **Pull und Live-Events mit `types`** (Capability `sync.types`): eine App, die nur einige Module synchronisiert, bekommt nur deren Änderungen; der Cursor springt trotzdem über alles andere.
+- **Kaufzähler ist ein absoluter Wert** (LWW wie alles andere): schließen zwei Geräte offline verschiedene Einkäufe mit demselben Produkt ab, geht eine Zählung verloren. Für die Reihenfolge der Vorschläge reicht das.
+- **Produkt-ID-Normalisierung** hat gemeinsame Testfälle in `api/shopping-product-ids.json` (wie bei Markdown), damit jede Plattform zur selben ID kommt.
