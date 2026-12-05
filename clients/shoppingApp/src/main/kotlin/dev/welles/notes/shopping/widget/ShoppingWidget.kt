@@ -4,6 +4,7 @@ import android.appwidget.AppWidgetManager
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.content.res.Configuration
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.ui.graphics.Color
@@ -38,6 +39,7 @@ import androidx.glance.layout.Row
 import androidx.glance.layout.Spacer
 import androidx.glance.layout.fillMaxSize
 import androidx.glance.layout.fillMaxWidth
+import androidx.glance.layout.height
 import androidx.glance.layout.padding
 import androidx.glance.layout.size
 import androidx.glance.layout.width
@@ -56,10 +58,12 @@ import dev.welles.notes.feature.shopping.data.ShoppingRepository
 import dev.welles.notes.feature.shopping.data.ShoppingStore
 import dev.welles.notes.shopping.MainActivity
 import dev.welles.notes.shopping.R
+import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.get
 import org.koin.core.component.inject
@@ -75,7 +79,11 @@ internal enum class WidgetInk(val stored: String, val label: String) {
     val variant: Color get() = if (this == Light) Color(0xCCFFFFFF) else Color(0xB3202124)
 
     companion object {
-        fun of(stored: String?) = entries.firstOrNull { it.stored == stored } ?: Light
+        /** Not chosen yet (placed without configuring it): light text in dark mode, dark text otherwise. */
+        fun of(stored: String?, night: Boolean) = entries.firstOrNull { it.stored == stored } ?: if (night) Light else Dark
+
+        fun night(context: Context) =
+            context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
     }
 }
 
@@ -87,11 +95,12 @@ internal object ShoppingWidgetConfig {
 
     data class Settings(val ink: WidgetInk, val store: String?)
 
-    fun observe(settings: LocalSettingsDao, id: Int): Flow<Settings> =
-        combine(settings.observe(inkKey(id)), settings.observe(storeKey(id))) { ink, store -> Settings(WidgetInk.of(ink), store) }
+    fun observe(settings: LocalSettingsDao, id: Int, night: Boolean): Flow<Settings> =
+        combine(settings.observe(inkKey(id)), settings.observe(storeKey(id))) { ink, store -> Settings(WidgetInk.of(ink, night), store) }
             .distinctUntilChanged()
 
-    suspend fun get(settings: LocalSettingsDao, id: Int) = Settings(WidgetInk.of(settings.get(inkKey(id))), settings.get(storeKey(id)))
+    suspend fun get(settings: LocalSettingsDao, id: Int, night: Boolean) =
+        Settings(WidgetInk.of(settings.get(inkKey(id)), night), settings.get(storeKey(id)))
 
     suspend fun save(settings: LocalSettingsDao, id: Int, value: Settings) {
         settings.put(LocalSetting(inkKey(id), value.ink.stored))
@@ -132,7 +141,7 @@ class ShoppingWidget : GlanceAppWidget(), KoinComponent {
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         val appWidgetId = GlanceAppWidgetManager(context).getAppWidgetId(id)
         // Collected inside the Glance session, so the widget follows changes while the session is alive.
-        val states = combine(repository.items, repository.stores, ShoppingWidgetConfig.observe(settings, appWidgetId)) { items, stores, config ->
+        val states = combine(repository.items, repository.stores, ShoppingWidgetConfig.observe(settings, appWidgetId, WidgetInk.night(context))) { items, stores, config ->
             val store = ShoppingList.selected(config.store, stores)
             State(
                 ink = config.ink,
@@ -178,7 +187,7 @@ class ShoppingWidget : GlanceAppWidget(), KoinComponent {
                 LazyColumn {
                     items(shown, itemId = { it.id.hashCode().toLong() }) { item ->
                         Row(
-                            GlanceModifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 7.dp)
+                            GlanceModifier.fillMaxWidth().height(48.dp).padding(horizontal = 6.dp)
                                 .clickable(actionRunCallback<CheckItemAction>(actionParametersOf(CheckItemAction.ItemId to item.id))),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
@@ -210,10 +219,10 @@ class ShoppingWidget : GlanceAppWidget(), KoinComponent {
 class CheckItemAction : ActionCallback, KoinComponent {
     override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) {
         val id = parameters[ItemId] ?: return
+        // The widget follows the list itself (session, ShoppingWidgetUpdater).
         get<ShoppingRepository>().setChecked(id, true)
-        // The widget session observes the list; a widget without a session is refreshed here.
-        runCatching { ShoppingWidget().update(context, glanceId) }
-        get<SyncController>().requestSync()
+        // Right away and waited for: the process may be gone soon after the tap. Otherwise the periodic sync sends it.
+        withTimeoutOrNull(8.seconds) { runCatching { get<SyncController>().syncNow() } }
     }
 
     companion object {

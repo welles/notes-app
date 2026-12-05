@@ -5,6 +5,7 @@ import dev.welles.notes.core.data.LocalSettingsDao
 import dev.welles.notes.core.sync.SyncObserver
 import dev.welles.notes.feature.shopping.data.ShoppingRepository
 import kotlin.time.Duration.Companion.milliseconds
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.FlowPreview
@@ -12,19 +13,24 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
+import org.koin.core.Koin
 import org.koin.dsl.bind
 import org.koin.dsl.module
 
 /** The home-screen widget: refreshed on local changes and after every sync. */
 val shoppingWidgetModule = module {
-    single(createdAtStart = true) { ShoppingWidgetUpdater(get<Context>()).also { it.watch(get(), get()) } } bind SyncObserver::class
+    // Created at start for the watcher, but without touching the database there: a database that cannot be opened
+    // (e.g. from a newer version) must lead to the startup error screen, not to a crash in Application.onCreate.
+    single(createdAtStart = true) { ShoppingWidgetUpdater(get<Context>()).also { it.watch(getKoin()) } } bind SyncObserver::class
 }
 
-/** Own edits and sync results → refresh the widgets, throttled. */
+/** Own edits and sync results → refresh the widgets, throttled. Ends quietly if the database is unavailable. */
 @OptIn(FlowPreview::class)
-private fun ShoppingWidgetUpdater.watch(repository: ShoppingRepository, settings: LocalSettingsDao) {
-    CoroutineScope(SupervisorJob() + Dispatchers.Default).launch {
-        runCatching { removeOrphanedSettings(settings) }
-        repository.changes().drop(1).debounce(500.milliseconds).collect { updateAll() }
+private fun ShoppingWidgetUpdater.watch(koin: Koin) {
+    CoroutineScope(SupervisorJob() + Dispatchers.Default + CoroutineExceptionHandler { _, _ -> }).launch {
+        runCatching {
+            removeOrphanedSettings(koin.get<LocalSettingsDao>())
+            koin.get<ShoppingRepository>().changes().drop(1).debounce(500.milliseconds).collect { updateAll() }
+        }
     }
 }

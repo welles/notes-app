@@ -236,6 +236,43 @@ public sealed class ShoppingServiceTests
     }
 
     [Fact]
+    public async Task Only_spelling_changed_on_an_old_copy_keeps_the_category()
+    {
+        await using var app = await TestApp.CreateProductionAsync();
+        var (id, _) = await app.Shopping.AddAsync("Quark");
+        var seen = (await app.Shopping.GetItemAsync(id))!;
+        await app.Shopping.UpdateAsync(seen, new ShoppingItemEdit("Quark", null, "dairy", "🧀", null));
+
+        // Same product (case and spaces only): the filled-in values still fit.
+        await app.PushOneAsync(new PushEnvelope(ShoppingItem.TypeName, id, seen.Version, app.Time.UtcNow.AddSeconds(1), false, new JsonObject
+        {
+            ["name"] = " quark ", ["quantity"] = null, ["category"] = null, ["emoji"] = null, ["storeId"] = null, ["checkedAt"] = null,
+        }));
+
+        var item = (await app.Shopping.GetItemAsync(id))!;
+        Assert.Equal(("dairy", "🧀"), (item.Category, item.Emoji));
+    }
+
+    [Fact]
+    public async Task An_old_copy_with_the_name_before_a_rename_elsewhere_does_not_keep_the_new_category()
+    {
+        await using var app = await TestApp.CreateProductionAsync();
+        var (id, _) = await app.Shopping.AddAsync("Quark");
+        var seen = (await app.Shopping.GetItemAsync(id))!;
+        // Renamed on the web, with values for the new name.
+        await app.Shopping.UpdateAsync(seen, new ShoppingItemEdit("Schrauben", null, "household", "🔩", null));
+
+        // The app still has "Quark" and wins last-write-wins: the values of "Schrauben" do not fit, the AI fills in.
+        await app.PushOneAsync(new PushEnvelope(ShoppingItem.TypeName, id, seen.Version, app.Time.UtcNow.AddSeconds(1), false, new JsonObject
+        {
+            ["name"] = "Quark", ["quantity"] = null, ["category"] = null, ["emoji"] = null, ["storeId"] = null, ["checkedAt"] = null,
+        }));
+
+        var item = (await app.Shopping.GetItemAsync(id))!;
+        Assert.Equal(("Quark", null, null), (item.Name, item.Category, item.Emoji));
+    }
+
+    [Fact]
     public async Task Renaming_onto_a_known_product_takes_its_values_and_keeps_them()
     {
         await using var app = await TestApp.CreateProductionAsync();

@@ -22,10 +22,11 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -34,7 +35,7 @@ import androidx.glance.appwidget.GlanceAppWidgetManager
 import dev.welles.notes.core.data.LocalSettingsDao
 import dev.welles.notes.core.ui.NotesTheme
 import dev.welles.notes.core.ui.SectionLabel
-import androidx.compose.runtime.collectAsState
+import dev.welles.notes.feature.shopping.ShoppingList
 import dev.welles.notes.feature.shopping.data.ShoppingRepository
 import kotlinx.coroutines.launch
 import org.koin.android.ext.android.inject
@@ -53,29 +54,41 @@ class ShoppingWidgetConfigActivity : ComponentActivity() {
 
         setContent {
             NotesTheme {
-                var config by remember { mutableStateOf<ShoppingWidgetConfig.Settings?>(null) }
-                val stores by repository.stores.collectAsState(emptyList())
+                // Survives rotation: the choice so far, not the stored one again.
+                var loaded by rememberSaveable { mutableStateOf(false) }
+                var ink by rememberSaveable { mutableStateOf(WidgetInk.Light.stored) }
+                var store by rememberSaveable { mutableStateOf<String?>(null) }
+                val stores by repository.stores.collectAsState(null)
                 val scope = rememberCoroutineScope()
-                LaunchedEffect(Unit) { if (config == null) config = ShoppingWidgetConfig.get(settings, appWidgetId) }
+                LaunchedEffect(Unit) {
+                    if (loaded) return@LaunchedEffect
+                    val stored = ShoppingWidgetConfig.get(settings, appWidgetId, WidgetInk.night(this@ShoppingWidgetConfigActivity))
+                    ink = stored.ink.stored
+                    store = stored.store
+                    loaded = true
+                }
                 Surface(Modifier.fillMaxSize()) {
                     Column(
                         Modifier.windowInsetsPadding(WindowInsets.safeDrawing).padding(16.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
                         Text("Einkauf", style = MaterialTheme.typography.titleLarge)
-                        config?.let { current ->
+                        val shops = stores
+                        if (loaded && shops != null) {
+                            // A shop deleted meanwhile counts as all, as in the widget.
+                            val current = ShoppingWidgetConfig.Settings(WidgetInk.of(ink, night = false), ShoppingList.selected(store, shops))
                             SectionLabel("Schrift")
                             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                WidgetInk.entries.forEach { ink ->
-                                    FilterChip(selected = current.ink == ink, onClick = { config = current.copy(ink = ink) }, label = { Text(ink.label) })
+                                WidgetInk.entries.forEach { option ->
+                                    FilterChip(selected = current.ink == option, onClick = { ink = option.stored }, label = { Text(option.label) })
                                 }
                             }
-                            if (stores.isNotEmpty()) {
+                            if (shops.isNotEmpty()) {
                                 SectionLabel("Laden")
                                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    FilterChip(selected = current.store == null, onClick = { config = current.copy(store = null) }, label = { Text("Alle") })
-                                    stores.forEach { s ->
-                                        FilterChip(selected = current.store == s.id, onClick = { config = current.copy(store = s.id) }, label = { Text(s.name) })
+                                    FilterChip(selected = current.store == null, onClick = { store = null }, label = { Text("Alle") })
+                                    shops.forEach { s ->
+                                        FilterChip(selected = current.store == s.id, onClick = { store = s.id }, label = { Text(s.name) })
                                     }
                                 }
                             }
