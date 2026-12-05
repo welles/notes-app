@@ -4,7 +4,10 @@ import android.content.Context
 import androidx.work.Constraints
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.ExistingWorkPolicy
 import androidx.work.NetworkType
+import androidx.work.OneTimeWorkRequest
+import androidx.work.OutOfQuotaPolicy
 import androidx.work.PeriodicWorkRequest
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
@@ -28,6 +31,18 @@ abstract class PeriodicSyncWorker(context: Context, params: WorkerParameters) : 
                 .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
                 .build()
             WorkManager.getInstance(context).enqueueUniquePeriodicWork(name, ExistingPeriodicWorkPolicy.KEEP, request)
+        }
+
+        /**
+         * One sync as soon as there is network, also when the process ends meanwhile (e.g. after a widget tap).
+         * Appended to one that is running, so a change made during it is sent too; pending ones merge.
+         */
+        fun syncSoon(context: Context, worker: Class<out PeriodicSyncWorker>, name: String) {
+            val request = OneTimeWorkRequest.Builder(worker)
+                .setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)
+                .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
+                .build()
+            WorkManager.getInstance(context).enqueueUniqueWork("$name-now", ExistingWorkPolicy.APPEND_OR_REPLACE, request)
         }
     }
 }

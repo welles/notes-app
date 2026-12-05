@@ -1,6 +1,7 @@
 package dev.welles.notes.shopping.widget
 
 import android.content.Context
+import android.util.Log
 import dev.welles.notes.core.data.LocalSettingsDao
 import dev.welles.notes.core.sync.SyncObserver
 import dev.welles.notes.feature.shopping.data.ShoppingRepository
@@ -17,6 +18,8 @@ import org.koin.core.Koin
 import org.koin.dsl.bind
 import org.koin.dsl.module
 
+private const val TAG = "ShoppingWidget"
+
 /** The home-screen widget: refreshed on local changes and after every sync. */
 val shoppingWidgetModule = module {
     // Created at start for the watcher, but without touching the database there: a database that cannot be opened
@@ -27,10 +30,12 @@ val shoppingWidgetModule = module {
 /** Own edits and sync results → refresh the widgets, throttled. Ends quietly if the database is unavailable. */
 @OptIn(FlowPreview::class)
 private fun ShoppingWidgetUpdater.watch(koin: Koin) {
-    CoroutineScope(SupervisorJob() + Dispatchers.Default + CoroutineExceptionHandler { _, _ -> }).launch {
+    val handler = CoroutineExceptionHandler { _, e -> Log.w(TAG, "Widget watcher stopped", e) }
+    CoroutineScope(SupervisorJob() + Dispatchers.Default + handler).launch {
         runCatching {
-            removeOrphanedSettings(koin.get<LocalSettingsDao>())
+            val settings = koin.get<LocalSettingsDao>()
+            runCatching { removeOrphanedSettings(settings) }
             koin.get<ShoppingRepository>().changes().drop(1).debounce(500.milliseconds).collect { updateAll() }
-        }
+        }.onFailure { Log.w(TAG, "Widget watcher stopped", it) }
     }
 }
