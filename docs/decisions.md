@@ -57,8 +57,9 @@ Kurz und knapp, neueste unten.
 ## Schritt 5 – Clients (KMP)
 
 - **Versionen (Nov. 2026):** Kotlin 2.4, AGP 9.5, Compose Multiplatform 1.12, Room 2.8, Ktor 3.6, Koin 4.2, Gradle 9.9. Gemeinsame Module nutzen das AGP-9-Plugin `com.android.kotlin.multiplatform.library`; `androidApp` ist ein eigenes Modul (AGP 9 erlaubt keine App + KMP in einem Modul).
-- **compileSdk 37** (Compose 1.12 verlangt es), minSdk 29, targetSdk 37.
+- **compileSdk 37** (Compose 1.12 verlangt es), minSdk 37, targetSdk 37. minSdk 37, weil die Apps nur auf dem eigenen Handy (Flip 8) laufen: keine Versionsweichen, AppFunctions verfügbar.
 - **Zusätzliches Modul `:app`** (gemeinsame Komposition): Die Room-`@Database` muss alle Entities aller Module kennen und gehört deshalb in ein Modul, das alle Features sieht. Dort liegen auch Koin-Komposition und Root-Composable; `androidApp`/`desktopApp` sind nur noch Einstiegspunkte.
+- **`:core:android`** (nur Android) bündelt, was jede Android-App braucht: Selbst-Update (`AndroidAppSpec` mit eigenem Update-Kanal `/api/app/<pfad>`), verschlüsselte Zugangsdaten, QR-Scanner, periodischer Sync und `ClientApplication` (Start, Datenbankfehler, Foreground-Sync). Worker und Install-Receiver sind abstrakt; jede App leitet sie unter einem festen Namen ab, weil WorkManager und der Paketinstaller den Klassennamen speichern. Generische Komposition (`coreModule`, `syncModule`, `StartupErrorScreen`, Datenbank-Versionsprüfung) liegt in `core`, die App-spezifische (Datenbank, Features) in der App.
 - **DAOs der Features** bekommen die Module per Koin aus der Datenbank; Features kennen `NotesDatabase` nicht.
 - **Jede lokale Änderung ist ein JSON-Patch** auf das Roh-JSON (`rawData`) der Entität (`LocalStore`). Spalten in Room sind nur eine Projektion fürs Abfragen/Anzeigen. So überleben Felder neuerer Versionen jede Bearbeitung, und „In Kontext verschieben“ funktioniert generisch für jeden Typ.
 - **Outbox** pro Entität eine Zeile (zusammengefasst), `baseVersion` der ersten ungesyncten Änderung bleibt erhalten; `batchId` hält zusammengehörige Änderungen in einem Push.

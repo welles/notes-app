@@ -1,83 +1,33 @@
 package dev.welles.notes.android
 
-import android.app.Application
 import dev.welles.notes.app.NotesDatabase
 import dev.welles.notes.app.androidDatabaseModule
 import dev.welles.notes.app.androidPlatformModule
 import dev.welles.notes.app.notesModules
-import kotlinx.coroutines.channels.Channel
-import kotlinx.coroutines.runBlocking
-import org.koin.android.ext.koin.androidContext
-import org.koin.core.context.GlobalContext
-import org.koin.core.context.startKoin
-import org.koin.core.module.Module
-import org.koin.dsl.module
-import androidx.lifecycle.DefaultLifecycleObserver
-import androidx.lifecycle.LifecycleOwner
-import androidx.lifecycle.ProcessLifecycleOwner
-import dev.welles.notes.core.sync.AppUpdater
-import dev.welles.notes.core.sync.ClientInfo
-import dev.welles.notes.core.sync.CredentialStore
-import dev.welles.notes.core.sync.QrScanner
-import dev.welles.notes.core.sync.SyncController
-import dev.welles.notes.core.sync.LiveSync
-import dev.welles.notes.core.ui.AppUpdateSection
-import dev.welles.notes.core.ui.SettingsSection
+import dev.welles.notes.core.android.AndroidAppSpec
+import dev.welles.notes.core.android.ClientApplication
+import dev.welles.notes.core.sync.AppChannel
 import dev.welles.notes.feature.stickies.widget.stickiesAndroidModule
-import org.koin.dsl.bind
+import kotlinx.coroutines.channels.Channel
+import org.koin.core.context.GlobalContext
 
-class NotesApplication : Application() {
-    /** Error while opening the database (e.g. written by a newer app version) – shown instead of crashing. */
-    var startupError: Throwable? = null
-        private set
-
+class NotesApplication : ClientApplication() {
     /** Requests from outside the UI (widget "+", widget tap on a post-it). */
     // Channels, not shared flows: a request sent before the UI collects (cold start from a widget) waits for it.
     val captureRequests = Channel<Unit>(Channel.CONFLATED)
     val navigationRequests = Channel<String>(Channel.BUFFERED)
 
-    override fun onCreate() {
-        super.onCreate()
-        startKoin {
-            androidContext(this@NotesApplication)
-            modules(notesModules(androidPlatformModule(this@NotesApplication), androidDatabaseModule(this@NotesApplication), extraModules()))
-        }
-        // Self-update independent of the database: also the way out of "Update nötig".
-        GlobalContext.get().getOrNull<AppUpdater>()?.let { updater ->
-            ProcessLifecycleOwner.get().lifecycle.addObserver(object : DefaultLifecycleObserver {
-                override fun onStart(owner: LifecycleOwner) = updater.checkIfDue()
-            })
-        }
-        // Open the database now so a newer schema is reported at start instead of crashing later.
-        startupError = runCatching { runBlocking { GlobalContext.get().get<NotesDatabase>().contextDao().all() } }.exceptionOrNull()
-        if (startupError != null) return
+    override val spec = AndroidAppSpec("Notes", AppChannel.Notes, "notes", UpdateInstallReceiver::class.java)
+    override val versionCode get() = BuildConfig.VERSION_CODE
+    override val versionName: String get() = BuildConfig.VERSION_NAME
+    override val debug get() = BuildConfig.DEBUG
+    override val syncWorker = SyncWorker::class.java
+    override val syncWorkName = "notes-sync"
 
-        val sync = GlobalContext.get().get<SyncController>()
-        val live = GlobalContext.get().get<LiveSync>()
-        SyncWorker.schedule(this)
-        // Foreground: sync now and keep the live connection; background: only WorkManager.
-        ProcessLifecycleOwner.get().lifecycle.addObserver(object : DefaultLifecycleObserver {
-            override fun onStart(owner: LifecycleOwner) {
-                sync.requestSync()
-                live.start()
-            }
-            override fun onStop(owner: LifecycleOwner) = live.stop()
-        })
+    override fun appModules() =
+        notesModules(androidPlatformModule(this), androidDatabaseModule(this), listOf(stickiesAndroidModule))
+
+    override suspend fun openDatabase() {
+        GlobalContext.get().get<NotesDatabase>().contextDao().all()
     }
-
-    /** Android-only parts: secure credential storage, client identity, QR scanner, self-update (release builds only: debug builds are signed with another key). */
-    private fun extraModules(): List<Module> = listOf(
-        module {
-            single<CredentialStore> { AndroidCredentialStore(get()) }
-            // versionCode: comparable with Notes__MinClientVersion__android
-            single { ClientInfo("android", BuildConfig.VERSION_CODE.toString()) }
-            single<QrScanner> { GmsQrScanner(get()) }
-        },
-        stickiesAndroidModule,
-    ) + listOfNotNull(
-        if (BuildConfig.DEBUG) null else module {
-            single<AppUpdater> { AndroidAppUpdater(get(), get(), BuildConfig.VERSION_CODE, BuildConfig.VERSION_NAME) }
-            single { AppUpdateSection(get()) } bind SettingsSection::class
-        },
-    )
 }

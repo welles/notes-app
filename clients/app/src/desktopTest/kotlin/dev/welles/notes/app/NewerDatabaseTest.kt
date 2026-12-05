@@ -1,5 +1,7 @@
 package dev.welles.notes.app
 
+import dev.welles.notes.core.data.newerDatabase
+import dev.welles.notes.core.data.checkDatabaseVersion
 import androidx.room.Room
 import androidx.sqlite.driver.bundled.BundledSQLiteDriver
 import androidx.sqlite.execSQL
@@ -19,7 +21,7 @@ class NewerDatabaseTest {
 
         val koin = koinApplication {
             modules(databaseModule(builder = {
-                checkDatabaseVersion(file.path)
+                checkDatabaseVersion(file.path, NotesDatabase.VERSION)
                 Room.databaseBuilder<NotesDatabase>(file.path)
             }, io = Dispatchers.IO))
         }.koin

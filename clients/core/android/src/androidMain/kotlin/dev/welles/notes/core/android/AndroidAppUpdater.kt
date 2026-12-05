@@ -1,4 +1,4 @@
-package dev.welles.notes.android
+package dev.welles.notes.core.android
 
 import android.app.PendingIntent
 import android.content.BroadcastReceiver
@@ -9,9 +9,9 @@ import androidx.core.content.edit
 import androidx.core.net.toUri
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ProcessLifecycleOwner
-import android.os.Build
 import android.provider.Settings
 import android.util.Log
+import dev.welles.notes.core.sync.AppChannel
 import dev.welles.notes.core.sync.AppRelease
 import dev.welles.notes.core.sync.AppReleases
 import dev.welles.notes.core.sync.AppUpdater
@@ -42,14 +42,29 @@ import kotlinx.coroutines.launch
 import org.koin.core.context.GlobalContext
 
 /**
- * Self-update from the Notes server: the image brings along the APK of its own commit (`/api/app/android`), so an
+ * What tells the client apps apart for the shared Android parts.
+ * [installReceiver] is the app's own subclass of [InstallResultReceiver], declared in its manifest under a name that
+ * never changes (the installer reports to it across the update).
+ */
+data class AndroidAppSpec(
+    /** Shown in messages ("Keine Notes-APK"). */
+    val name: String,
+    val channel: AppChannel,
+    /** Downloaded files, User-Agent: `<prefix>-<versionCode>.apk`, `<prefix>-android/<version>`. */
+    val filePrefix: String,
+    val installReceiver: Class<out InstallResultReceiver>,
+)
+
+/**
+ * Self-update from the server: the image brings along the APK of its own commit (`/api/app/<channel>`), so an
  * update appears once the server runs a newer commit. Downloads it with the sync's service token, verifies size,
  * SHA-256 and package name, and hands it to [PackageInstaller]. Android itself checks the signature (same key as
- * installed) and asks for confirmation, unless Notes installed the current version itself (Android 12+).
+ * installed) and asks for confirmation, unless the app installed the current version itself.
  */
 class AndroidAppUpdater(
     private val context: Context,
     private val credentials: CredentialStore,
+    private val app: AndroidAppSpec,
     private val versionCode: Int,
     override val currentVersion: String,
 ) : AppUpdater {
@@ -58,7 +73,7 @@ class AndroidAppUpdater(
         // Cloudflare's login redirect must fail the request, not download the login page.
         followRedirects = false
         install(HttpTimeout) { connectTimeoutMillis = 15_000; socketTimeoutMillis = 60_000 }
-        defaultRequest { header("User-Agent", "notes-android/$currentVersion") }
+        defaultRequest { header("User-Agent", "${app.filePrefix}-android/$currentVersion") }
     }
     private val dir = File(context.cacheDir, "updates")
     private val _state = MutableStateFlow<UpdateState>(UpdateState.Idle)
@@ -78,7 +93,7 @@ class AndroidAppUpdater(
     /** Session handed to the installer and its confirmation (relaunched if it could not be shown or was left with Home). */
     @Volatile private var sessionId: Int? = null
     @Volatile private var confirmation: Intent? = null
-    /** The confirmation could not be shown (Notes was in the background); shown on the next return. */
+    /** The confirmation could not be shown (the app was in the background); shown on the next return. */
     @Volatile private var confirmationMissed = false
     @Volatile private var committedAt = 0L
     /** Verified APK of [UpdateState.Ready]. */
@@ -190,7 +205,7 @@ class AndroidAppUpdater(
 
     /** The verified APK of [release], if it is still there. */
     private fun downloadedApk(release: AppRelease): File? =
-        readyFile?.takeIf { it.name == "notes-${release.versionCode}.apk" && it.exists() }
+        readyFile?.takeIf { it.name == "${app.filePrefix}-${release.versionCode}.apk" && it.exists() }
 
     /** Back from an install that did not happen: offer the downloaded APK again if there is one. */
     private fun notInstalled(release: AppRelease): UpdateState =
@@ -219,7 +234,7 @@ class AndroidAppUpdater(
         _state.value = notInstalled(release)
     }
 
-    /** The installer needs a confirmation (from [UpdateInstallReceiver]). Blocked while Notes is in the background; [checkIfDue] retries. */
+    /** The installer needs a confirmation (from [UpdateInstallReceiver]). Blocked while the app is in the background; [checkIfDue] retries. */
     internal fun onConfirmationNeeded(session: Int, intent: Intent) {
         if (session != sessionId) return
         confirmation = intent
@@ -267,7 +282,7 @@ class AndroidAppUpdater(
         val result = try {
             // Not set up for sync yet: there is no server to ask.
             val config = credentials.load()
-            val release = config?.let { AppReleases.latest(http, it) }
+            val release = config?.let { AppReleases.latest(http, it, app.channel) }
             server = config
             lastCheck = System.currentTimeMillis()
             succeeded = true
@@ -308,7 +323,7 @@ class AndroidAppUpdater(
 
     private suspend fun download(release: AppRelease): File {
         dir.mkdirs()
-        val file = File(dir, "notes-${release.versionCode}.apk")
+        val file = File(dir, "${app.filePrefix}-${release.versionCode}.apk")
         val digest = MessageDigest.getInstance("SHA-256")
         _state.value = UpdateState.Downloading(release, null)
         val headers = server?.accessHeaders().orEmpty()
@@ -341,7 +356,7 @@ class AndroidAppUpdater(
             val sha256 = digest.digest().joinToString("") { "%02x".format(it) }
             if (release.sha256 != null && sha256 != release.sha256) error("Prüfsumme stimmt nicht")
             val archive = context.packageManager.getPackageArchiveInfo(file.path, 0)
-            if (archive?.packageName != context.packageName) error("Keine Notes-APK")
+            if (archive?.packageName != context.packageName) error("Keine ${app.name}-APK")
         } catch (e: Exception) {
             file.delete()
             throw e
@@ -354,19 +369,19 @@ class AndroidAppUpdater(
         val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL).apply {
             setAppPackageName(context.packageName)
             setSize(file.length())
-            if (Build.VERSION.SDK_INT >= 31) setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED)
-            if (Build.VERSION.SDK_INT >= 33) setPackageSource(PackageInstaller.PACKAGE_SOURCE_DOWNLOADED_FILE)
+            setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED)
+            setPackageSource(PackageInstaller.PACKAGE_SOURCE_DOWNLOADED_FILE)
         }
         val id = installer.createSession(params)
         sessionId = id
         confirmation = null
         try {
             installer.openSession(id).use { session ->
-                session.openWrite("notes.apk", 0, file.length()).use { out ->
+                session.openWrite(app.channel.apkName, 0, file.length()).use { out ->
                     file.inputStream().use { it.copyTo(out) }
                     session.fsync(out)
                 }
-                val intent = Intent(context, UpdateInstallReceiver::class.java).setPackage(context.packageName)
+                val intent = Intent(context, app.installReceiver).setPackage(context.packageName)
                 // Mutable: the installer adds status and confirmation intent as extras.
                 val pending = PendingIntent.getBroadcast(context, id, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE)
                 session.commit(pending.intentSender)
@@ -381,7 +396,7 @@ class AndroidAppUpdater(
     }
 
     private companion object {
-        const val TAG = "NotesUpdate"
+        const val TAG = "AppUpdate"
         const val KEY_AFTER_PERMISSION = "installAfterPermission"
         const val KEY_SESSION = "committedSession"
         const val KEY_SESSION_AT = "committedSessionAt"
@@ -394,15 +409,17 @@ class AndroidAppUpdater(
     }
 }
 
-/** Status of the installation session: shows the system confirmation, reports the result to the updater. */
-class UpdateInstallReceiver : BroadcastReceiver() {
+/**
+ * Status of the installation session: shows the system confirmation, reports the result to the updater.
+ * Each app subclasses it under a fixed name ([AndroidAppSpec.installReceiver]) and declares that in its manifest.
+ */
+abstract class InstallResultReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val status = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE)
         val updater = GlobalContext.getOrNull()?.getOrNull<AppUpdater>() as? AndroidAppUpdater
         val session = intent.getIntExtra(PackageInstaller.EXTRA_SESSION_ID, -1)
         if (status == PackageInstaller.STATUS_PENDING_USER_ACTION) {
-            val confirm = if (Build.VERSION.SDK_INT >= 33) intent.getParcelableExtra(Intent.EXTRA_INTENT, Intent::class.java)
-            else @Suppress("DEPRECATION") intent.getParcelableExtra(Intent.EXTRA_INTENT)
+            val confirm = intent.getParcelableExtra(Intent.EXTRA_INTENT, Intent::class.java)
             // Not exported: the intent comes from the system installer via our own PendingIntent.
             if (confirm != null) updater?.onConfirmationNeeded(session, confirm)
             return

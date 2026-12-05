@@ -4,8 +4,6 @@ import androidx.room.ConstructedBy
 import androidx.room.Database
 import androidx.room.RoomDatabase
 import androidx.room.RoomDatabaseConstructor
-import androidx.room.immediateTransaction
-import androidx.room.useWriterConnection
 import dev.welles.notes.core.data.ContextDao
 import dev.welles.notes.core.data.ContextEntity
 import dev.welles.notes.core.data.LocalSetting
@@ -14,7 +12,6 @@ import dev.welles.notes.core.data.OutboxDao
 import dev.welles.notes.core.data.OutboxEntry
 import dev.welles.notes.core.data.SyncStateDao
 import dev.welles.notes.core.data.SyncStateEntry
-import dev.welles.notes.core.data.TransactionRunner
 import dev.welles.notes.feature.stickies.data.StickyDao
 import dev.welles.notes.feature.stickies.data.StickyEntity
 
@@ -44,9 +41,4 @@ abstract class NotesDatabase : RoomDatabase() {
 @Suppress("NO_ACTUAL_FOR_EXPECT", "KotlinNoActualForExpect")
 expect object NotesDatabaseConstructor : RoomDatabaseConstructor<NotesDatabase> {
     override fun initialize(): NotesDatabase
-}
-
-class RoomTransactionRunner(private val db: NotesDatabase) : TransactionRunner {
-    override suspend fun <R> run(block: suspend () -> R): R =
-        db.useWriterConnection { it.immediateTransaction { block() } }
 }

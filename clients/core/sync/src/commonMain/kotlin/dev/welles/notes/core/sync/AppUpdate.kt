@@ -15,6 +15,16 @@ import kotlinx.serialization.json.Json
  */
 data class AppRelease(val versionCode: Int, val versionName: String, val apkUrl: String, val size: Long, val sha256: String?)
 
+/**
+ * Where the server offers one of the client apps: `/api/app/<path>` describes it, `/api/app/<path>/<apkName>` is the APK.
+ * Each app has its own (and its own versions), so one never sees the other's update.
+ */
+data class AppChannel(val path: String, val apkName: String) {
+    companion object {
+        val Notes = AppChannel("android", "notes.apk")
+    }
+}
+
 object AppReleases {
     private val json = Json { ignoreUnknownKeys = true }
 
@@ -22,21 +32,21 @@ object AppReleases {
     internal data class AndroidAppInfo(val versionCode: Int, val versionName: String, val size: Long = 0, val sha256: String? = null)
 
     /** The server's answer, or null if it is not one (e.g. Cloudflare's login page). */
-    fun parse(text: String, baseUrl: String): AppRelease? {
+    fun parse(text: String, baseUrl: String, channel: AppChannel = AppChannel.Notes): AppRelease? {
         val info = runCatching { json.decodeFromString(AndroidAppInfo.serializer(), text) }.getOrNull() ?: return null
         if (info.versionCode <= 0) return null
-        return AppRelease(info.versionCode, info.versionName, "${baseUrl.trimEnd('/')}/api/app/android/notes.apk", info.size, info.sha256?.lowercase())
+        return AppRelease(info.versionCode, info.versionName, "${baseUrl.trimEnd('/')}/api/app/${channel.path}/${channel.apkName}", info.size, info.sha256?.lowercase())
     }
 
     /** The app the server offers; null if it has none (404). Throws on network/HTTP errors. */
-    suspend fun latest(http: HttpClient, config: ServerConfig): AppRelease? {
-        val response = http.get("${config.url.trimEnd('/')}/api/app/android") {
+    suspend fun latest(http: HttpClient, config: ServerConfig, channel: AppChannel = AppChannel.Notes): AppRelease? {
+        val response = http.get("${config.url.trimEnd('/')}/api/app/${channel.path}") {
             config.accessHeaders().forEach { (name, value) -> header(name, value) }
         }
         if (response.status.value == 404) return null
         if (!response.status.isSuccess()) error("Server: HTTP ${response.status.value}")
         if (!response.headers["Content-Type"].orEmpty().contains("json")) error("Keine Antwort vom Server (Cloudflare-Login?)")
-        return parse(response.bodyAsText(), config.url)
+        return parse(response.bodyAsText(), config.url, channel)
     }
 }
 

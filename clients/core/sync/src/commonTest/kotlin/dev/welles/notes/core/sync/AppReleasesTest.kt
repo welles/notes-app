@@ -14,6 +14,12 @@ class AppReleasesTest {
     }
 
     @Test
+    fun eachAppHasItsOwnChannel() {
+        val release = AppReleases.parse("""{"versionCode": 3, "versionName": "a1b2c3d"}""", "https://notes.example", AppChannel("android-shopping", "einkauf.apk"))
+        assertEquals("https://notes.example/api/app/android-shopping/einkauf.apk", release?.apkUrl)
+    }
+
+    @Test
     fun ignoresAnswersThatAreNoApp() {
         assertNull(AppReleases.parse("<html>Cloudflare Access</html>", "https://notes.example"))
         assertNull(AppReleases.parse("""{"versionCode": 0, "versionName": "x"}""", "https://notes.example"))
