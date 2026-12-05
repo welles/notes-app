@@ -190,7 +190,10 @@ public sealed class SyncService(
         Action<SyncEntity> apply;
         try
         {
-            apply = handler.PrepareApply(env.Data ?? []);
+            // Not made on the stored version: the handler may keep what the writer could not have seen.
+            apply = existing is not null && env.BaseVersion != existing.Version
+                ? handler.PrepareStaleApply(env.Data ?? [])
+                : handler.PrepareApply(env.Data ?? []);
         }
         catch (SyncDataException ex)
         {

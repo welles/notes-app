@@ -58,7 +58,10 @@ fun syncModule(pullOwnTypesOnly: Boolean) = module {
     }
     single {
         val info = get<ClientInfo>()
-        LiveSync(get(), get(), { config -> KtorNotesApi(config, info) }, CoroutineScope(SupervisorJob() + Dispatchers.Default))
+        LiveSync(
+            get(), get(), { config -> KtorNotesApi(config, info) }, CoroutineScope(SupervisorJob() + Dispatchers.Default),
+            types = if (pullOwnTypesOnly) get<LocalStore>().entityTypes else null,
+        )
     }
     single { StatusSlot(get()) } bind TopBarAction::class
     single { ConnectionSection(get()) } bind SettingsSection::class

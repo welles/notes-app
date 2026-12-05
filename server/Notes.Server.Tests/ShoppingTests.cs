@@ -200,6 +200,24 @@ public sealed class ShoppingServiceTests
     }
 
     [Fact]
+    public async Task An_app_editing_an_old_copy_does_not_clear_the_filled_in_category()
+    {
+        await using var app = await TestApp.CreateProductionAsync();
+        var (id, _) = await app.Shopping.AddAsync("Quark");
+        var seen = (await app.Shopping.GetItemAsync(id))!;
+        await app.Shopping.UpdateAsync(seen, new ShoppingItemEdit("Quark", null, "dairy", "🧀", null));
+
+        // The app sends the whole entry as it knew it: no category or emoji yet.
+        await app.PushOneAsync(new PushEnvelope(ShoppingItem.TypeName, id, seen.Version, app.Time.UtcNow.AddSeconds(1), false, new JsonObject
+        {
+            ["name"] = "Quark", ["quantity"] = "2", ["category"] = null, ["emoji"] = null, ["storeId"] = null, ["checkedAt"] = null,
+        }));
+
+        var item = (await app.Shopping.GetItemAsync(id))!;
+        Assert.Equal(("2", "dairy", "🧀"), (item.Quantity, item.Category, item.Emoji));
+    }
+
+    [Fact]
     public async Task Renaming_onto_a_known_product_takes_its_values_and_keeps_them()
     {
         await using var app = await TestApp.CreateProductionAsync();
@@ -259,6 +277,75 @@ public sealed class ShoppingServiceTests
         var product = (await app.Shopping.GetProductAsync("Milch"))!;
         Assert.Equal((1, store), (product.PurchaseCount, product.LastStoreId));
         Assert.Equal(app.Time.UtcNow, product.LastPurchasedAt);
+    }
+
+    private static async Task<ShoppingProduct> BoughtMilkAsync(TestApp app, Guid store)
+    {
+        var (milk, _) = await app.Shopping.AddAsync("Milch", store);
+        await app.Shopping.UpdateAsync((await app.Shopping.GetItemAsync(milk))!, new ShoppingItemEdit("Milch", null, "dairy", "🥛", store));
+        await app.Shopping.SetCheckedAsync((await app.Shopping.GetItemAsync(milk))!, true);
+        await app.Shopping.CompleteAsync();
+        return (await app.Shopping.GetProductAsync("Milch"))!;
+    }
+
+    [Fact]
+    public async Task An_app_creating_a_product_that_exists_does_not_unlearn_it()
+    {
+        await using var app = await TestApp.CreateProductionAsync();
+        var store = await app.Shopping.CreateStoreAsync("Aldi");
+        var known = await BoughtMilkAsync(app, store);
+        app.Time.Advance(TimeSpan.FromMinutes(1));
+
+        // An app that added "milch" offline: it did not know the product and sends its defaults, later than the web.
+        var r = await app.PushOneAsync(new PushEnvelope(ShoppingProduct.TypeName, known.Id, null, app.Time.UtcNow, false, new JsonObject
+        {
+            ["name"] = "milch", ["category"] = null, ["emoji"] = null, ["purchaseCount"] = 0, ["lastPurchasedAt"] = null, ["lastStoreId"] = null,
+        }));
+
+        Assert.NotEqual(PushStatus.Rejected, r.Status);
+        var product = (await app.Shopping.GetProductAsync("Milch"))!;
+        Assert.Equal(("Milch", "dairy", "🥛"), (product.Name, product.Category, product.Emoji));
+        Assert.Equal((1, known.LastPurchasedAt, store), (product.PurchaseCount, product.LastPurchasedAt, product.LastStoreId));
+        Assert.Contains(await app.Shopping.SuggestAsync(null), p => p.Id == known.Id);
+    }
+
+    [Fact]
+    public async Task A_purchase_counted_on_an_old_copy_only_moves_forward()
+    {
+        await using var app = await TestApp.CreateProductionAsync();
+        var store = await app.Shopping.CreateStoreAsync("Aldi");
+        var known = await BoughtMilkAsync(app, store);
+        var bought = known.LastPurchasedAt!.Value;
+        await BoughtMilkAsync(app, store);
+        app.Time.Advance(TimeSpan.FromMinutes(1));
+
+        // Old base, count 1 + 1 = 2 against the server's 2, an older purchase time and a chosen category.
+        await app.PushOneAsync(new PushEnvelope(ShoppingProduct.TypeName, known.Id, known.Version, app.Time.UtcNow, false, new JsonObject
+        {
+            ["purchaseCount"] = 2, ["lastPurchasedAt"] = JsonFields.Value(bought.AddSeconds(-1)), ["lastStoreId"] = null, ["category"] = "none",
+        }));
+
+        var product = (await app.Shopping.GetProductAsync("Milch"))!;
+        Assert.Equal((2, store, "none", "🥛"), (product.PurchaseCount, product.LastStoreId, product.Category, product.Emoji));
+        Assert.True(product.LastPurchasedAt >= bought);
+    }
+
+    [Fact]
+    public async Task A_deleted_product_is_revived_with_what_the_app_sends()
+    {
+        await using var app = await TestApp.CreateProductionAsync();
+        var store = await app.Shopping.CreateStoreAsync("Aldi");
+        var known = await BoughtMilkAsync(app, store);
+        await app.PushOneAsync(TestApp.Delete(ShoppingProduct.TypeName, known.Id, known.Version, app.Time.UtcNow.AddSeconds(1)));
+        app.Time.Advance(TimeSpan.FromMinutes(1));
+
+        await app.PushOneAsync(new PushEnvelope(ShoppingProduct.TypeName, known.Id, null, app.Time.UtcNow, false, new JsonObject
+        {
+            ["name"] = "milch", ["category"] = null, ["emoji"] = null, ["purchaseCount"] = 0, ["lastPurchasedAt"] = null, ["lastStoreId"] = null,
+        }));
+
+        var product = (await app.Shopping.GetProductAsync("Milch"))!;
+        Assert.Equal(("milch", null, null, 0, null), (product.Name, product.Category, product.Emoji, product.PurchaseCount, product.LastPurchasedAt));
     }
 
     [Fact]

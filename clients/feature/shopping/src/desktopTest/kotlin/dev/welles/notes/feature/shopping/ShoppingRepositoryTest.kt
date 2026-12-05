@@ -4,6 +4,7 @@ import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.sqlite.driver.bundled.BundledSQLiteDriver
+import dev.welles.notes.core.data.LocalEntityHandler
 import dev.welles.notes.core.data.LocalRecord
 import dev.welles.notes.core.data.LocalStore
 import dev.welles.notes.core.data.OutboxDao
@@ -38,6 +39,10 @@ import kotlin.time.Instant
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 
 @Database(entities = [OutboxEntry::class, ShoppingItemEntity::class, ShoppingProductEntity::class, ShoppingStoreEntity::class], version = 1, exportSchema = false)
 abstract class TestShoppingDatabase : RoomDatabase() {
@@ -137,7 +142,7 @@ class ShoppingRepositoryTest {
     @Test
     fun editing_teaches_the_product_category_and_emoji() = runTest {
         val id = repo.add("Hack")!!.id
-        repo.update(id, ItemEdit("Hack", "500 g", "meat", "🥩", null))
+        repo.update(repo.item(id)!!, ItemEdit("Hack", "500 g", "meat", "🥩", null))
 
         val item = repo.item(id)!!
         assertEquals("500 g", item.quantity)
@@ -168,6 +173,83 @@ class ShoppingRepositoryTest {
         // Prefix first, then by how often it was bought; the quantity is not part of the query.
         assertEquals(listOf("Milch", "Hafer Milch"), names("2 mil"))
         assertEquals(emptyList(), names("tipp"))
+    }
+
+    /** What another device or the server's AI wrote, as a pull would store it. */
+    private suspend fun arrives(handler: LocalEntityHandler, id: String, vararg fields: Pair<String, String?>, deleted: Boolean = false) {
+        val record = handler.get(id)!!
+        val patch: Map<String, JsonElement> = fields.associate { (k, v) -> k to (v?.let(::JsonPrimitive) ?: JsonNull) }
+        handler.put(record.copy(version = record.version + 1, deleted = deleted, data = JsonObject(record.data + patch)))
+    }
+
+    @Test
+    fun saving_the_dialog_keeps_what_arrived_while_it_was_open() = runTest {
+        val id = repo.add("Quark")!!.id
+        val opened = repo.item(id)!!
+        arrives(items, id, "category" to "dairy", "emoji" to "🧀")
+        arrives(products, ShoppingText.productId("Quark"), "category" to "dairy", "emoji" to "🧀")
+
+        repo.update(opened, ItemEdit("Quark", "2", opened.category, opened.emoji, null))
+
+        val item = repo.item(id)!!
+        assertEquals(Triple("2", "dairy", "🧀"), Triple(item.quantity, item.category, item.emoji))
+        val product = products.get(ShoppingText.productId("Quark"))!!.data
+        assertEquals("dairy" to "🧀", product.str("category") to product.str("emoji"))
+    }
+
+    @Test
+    fun renaming_onto_a_known_product_takes_its_values() = runTest {
+        known("Milch")
+        val typo = repo.add("Mlich")!!.id
+
+        repo.update(repo.item(typo)!!, ItemEdit("Milch", null, null, null, null))
+
+        val item = repo.item(typo)!!
+        assertEquals(Triple("Milch", "dairy", "🥛"), Triple(item.name, item.category, item.emoji))
+        val product = products.get(ShoppingText.productId("Milch"))!!.data
+        assertEquals("dairy" to "🥛", product.str("category") to product.str("emoji"))
+    }
+
+    @Test
+    fun clearing_while_renaming_only_clears_the_entry() = runTest {
+        known("Milch")
+        val typo = repo.add("Mlich")!!.id
+        repo.update(repo.item(typo)!!, ItemEdit("Mlich", null, null, "🍼", null))
+
+        repo.update(repo.item(typo)!!, ItemEdit("Milch", null, null, null, null))
+
+        val item = repo.item(typo)!!
+        assertEquals("dairy" to null, item.category to item.emoji)
+        assertEquals("🥛", products.get(ShoppingText.productId("Milch"))!!.data.str("emoji"))
+    }
+
+    @Test
+    fun renaming_teaches_an_unknown_product_what_the_entry_has() = runTest {
+        known("Milch", category = null, emoji = null)
+        val typo = repo.add("Mlich")!!.id
+        repo.update(repo.item(typo)!!, ItemEdit("Mlich", null, "dairy", "🥛", null))
+
+        repo.update(repo.item(typo)!!, ItemEdit("Milch", null, "dairy", "🥛", null))
+
+        val product = products.get(ShoppingText.productId("Milch"))!!.data
+        assertEquals("dairy" to "🥛", product.str("category") to product.str("emoji"))
+    }
+
+    @Test
+    fun a_deleted_product_comes_back_empty() = runTest {
+        known("Milch")
+        val id = ShoppingText.productId("Milch")
+        arrives(products, id, "deletedAt" to "2026-12-02T10:00:00.000Z", deleted = true)
+
+        val item = repo.item(repo.add("milch")!!.id)!!
+
+        assertEquals(Triple("milch", null, null), Triple(item.name, item.category, item.emoji))
+        val product = products.get(id)!!
+        assertEquals(false, product.deleted)
+        assertEquals(0, product.data.long("purchaseCount"))
+        assertNull(product.data.str("category"))
+        // Sent on the tombstone's version, so the server revives it instead of keeping the old values.
+        assertEquals(listOf<Long?>(6), db.outboxDao().all().filter { it.entityType == PRODUCT_TYPE }.map { it.baseVersion })
     }
 
     @Test

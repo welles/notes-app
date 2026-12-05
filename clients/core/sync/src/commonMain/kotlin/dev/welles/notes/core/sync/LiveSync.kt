@@ -25,6 +25,8 @@ class LiveSync(
     private val scope: CoroutineScope,
     private val minBackoff: Duration = 1.seconds,
     private val maxBackoff: Duration = 10.seconds,
+    /** Only wake up for these entity types (same as the engine's pull filter); null = all. */
+    private val types: Set<String>? = null,
 ) {
     private var job: Job? = null
     private val _connected = MutableStateFlow(false)
@@ -52,7 +54,8 @@ class LiveSync(
                 continue
             }
             try {
-                apiFactory(config).events().collect { version ->
+                val filter = types?.takeIf { SyncEngine.CAPABILITY_TYPES in capabilities }
+                apiFactory(config).events(filter).collect { version ->
                     _connected.value = true
                     backoff = minBackoff
                     if (version > controller.cursor()) controller.requestSync()

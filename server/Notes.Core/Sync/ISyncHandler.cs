@@ -37,6 +37,12 @@ public interface ISyncHandler
     /// </summary>
     Action<SyncEntity> PrepareApply(JsonObject data);
 
+    /// <summary>
+    /// Like <see cref="PrepareApply"/>, for a change that was not made on the stored version (a create of an id that
+    /// already exists, or an old base version). A type can keep what the writer could not have known. Default: the same.
+    /// </summary>
+    Action<SyncEntity> PrepareStaleApply(JsonObject data) => PrepareApply(data);
+
     SyncEntity Clone(SyncEntity entity);
 
     /// <summary>Why the entity as it would be stored is invalid (e.g. a required field never sent), or null if it is fine.</summary>

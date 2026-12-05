@@ -3,7 +3,10 @@ using Notes.Core.Sync;
 
 namespace Notes.Modules.Shopping;
 
-/// <summary>Plain last-write-wins for all shopping types: a lost edit of a list entry is not worth a conflict copy.</summary>
+/// <summary>
+/// Last-write-wins for all shopping types (a lost edit of a list entry is not worth a conflict copy), except that a write
+/// made on an old copy cannot unlearn what it had not seen (see <see cref="ParseStale"/>).
+/// </summary>
 public sealed class ShoppingItemSyncHandler : SyncHandler<ShoppingItem>
 {
     public override Type DataSchema => typeof(ShoppingItemData);
@@ -40,8 +43,34 @@ public sealed class ShoppingItemSyncHandler : SyncHandler<ShoppingItem>
             if (checkedAt.Present) e.CheckedAt = checkedAt.Value;
         };
     }
+
+    /// <summary>
+    /// Apps send the whole entry. One that had not seen the category and emoji filled in meanwhile (by the AI or the
+    /// web) sends them empty: that must not clear them.
+    /// </summary>
+    protected override Action<ShoppingItem> ParseStale(JsonObject data)
+    {
+        var apply = Parse(data);
+        return e =>
+        {
+            if (e.DeletedAt is not null)
+            {
+                apply(e);
+                return;
+            }
+            var (category, emoji) = (e.Category, e.Emoji);
+            apply(e);
+            e.Category ??= category;
+            e.Emoji ??= emoji;
+        };
+    }
 }
 
+/// <summary>
+/// A product is what all devices learned about one name. A write that was not made on the stored version (an app that
+/// created the product offline while it already existed, or counted a purchase on an old copy) must not unlearn anything:
+/// the count and the last purchase only move forward, and an empty category or emoji does not clear a known one.
+/// </summary>
 public sealed class ShoppingProductSyncHandler : SyncHandler<ShoppingProduct>
 {
     public override Type DataSchema => typeof(ShoppingProductData);
@@ -77,6 +106,27 @@ public sealed class ShoppingProductSyncHandler : SyncHandler<ShoppingProduct>
             if (hasCount) e.PurchaseCount = count;
             if (last.Present) e.LastPurchasedAt = last.Value;
             if (store.Present) e.LastStoreId = store.Value;
+        };
+    }
+
+    protected override Action<ShoppingProduct> ParseStale(JsonObject data)
+    {
+        var apply = Parse(data);
+        return e =>
+        {
+            // A tombstone has nothing to keep: whoever brings it back starts it afresh.
+            if (e.DeletedAt is not null)
+            {
+                apply(e);
+                return;
+            }
+            var (name, category, emoji, count, last, store) = (e.Name, e.Category, e.Emoji, e.PurchaseCount, e.LastPurchasedAt, e.LastStoreId);
+            apply(e);
+            e.Name = name;
+            e.Category ??= category;
+            e.Emoji ??= emoji;
+            e.PurchaseCount = Math.Max(e.PurchaseCount, count);
+            if (last is not null && !(e.LastPurchasedAt > last)) (e.LastPurchasedAt, e.LastStoreId) = (last, store);
         };
     }
 }

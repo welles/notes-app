@@ -28,10 +28,13 @@ jobs:
         run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.0" "build-tools;36.0.0" "build-tools;37.0.0" > /dev/null
       - name: Tests (shared code on JVM, Room in-memory, contract + fixtures)
         run: ./gradlew :core:model:desktopTest :core:sync:desktopTest :app:desktopTest :feature:shopping:desktopTest --continue
-      - name: Build Android debug + desktop
-        run: ./gradlew :androidApp:assembleDebug :shoppingApp:assembleDebug :desktopApp:createDistributable
+      # Einkauf as release (unsigned without the NOTES_* secrets) so R8 runs on every PR, as in the release build.
+      - name: Build Android + desktop
+        run: ./gradlew :androidApp:assembleDebug :shoppingApp:assembleRelease :desktopApp:createDistributable
       - name: Room schemas are committed
-        run: git diff --exit-code -- app/schemas || (echo "::error::Room schema changed – commit clients/app/schemas." && exit 1)
+        run: |
+          changed=$(git status --porcelain -- app/schemas shoppingApp/schemas)
+          if [ -n "$changed" ]; then echo "$changed"; echo "::error::Room schema changed – commit clients/app/schemas and clients/shoppingApp/schemas."; exit 1; fi
 
   nix-desktop:
     runs-on: ubuntu-latest
