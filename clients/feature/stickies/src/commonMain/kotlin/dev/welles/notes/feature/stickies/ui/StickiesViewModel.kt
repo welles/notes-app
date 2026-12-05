@@ -26,7 +26,7 @@ class StickiesViewModel(
     val targets: CaptureTargets,
 ) : ViewModel() {
 
-    /** Post-its of the active context (pinned first, then manual order). */
+    /** Stickies of the active context (pinned first, then manual order). */
     val stickies: StateFlow<List<Sticky>?> = contexts.active.filterNotNull()
         .flatMapLatest { repository.observe(it.id) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)

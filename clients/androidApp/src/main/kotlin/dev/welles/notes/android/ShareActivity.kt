@@ -37,7 +37,7 @@ class ShareActivity : Activity() {
                 runCatching { val id = contexts.activeIdOrDefault(); contexts.contexts.first().firstOrNull { it.id == id }?.name }.getOrNull()
             }
             withContext(Dispatchers.Main) {
-                val message = result.fold({ name -> if (name != null) "Post-it in $name" else "Post-it angelegt" }, { "Konnte nicht gespeichert werden" })
+                val message = result.fold({ name -> if (name != null) "Sticky in $name" else "Sticky angelegt" }, { "Konnte nicht gespeichert werden" })
                 Toast.makeText(appContext, message, Toast.LENGTH_SHORT).show()
             }
         }

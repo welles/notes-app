@@ -1,5 +1,5 @@
 {
-  "description": "Post-it without title, default colour",
+  "description": "Sticky without title, default colour",
   "expect": "roundtrip",
   "envelope": {
     "entityType": "stickies.sticky",

@@ -17,7 +17,7 @@ class NotesApplication : ClientApplication() {
     val captureRequests = Channel<Unit>(Channel.CONFLATED)
     val navigationRequests = Channel<String>(Channel.BUFFERED)
 
-    override val spec = AndroidAppSpec("Notes", "android", AppChannel.Notes, "notes", UpdateInstallReceiver::class.java)
+    override val spec = AndroidAppSpec("Stickies", "android", AppChannel("stickies", "stickies.apk"), "stickies", UpdateInstallReceiver::class.java)
     override val versionCode get() = BuildConfig.VERSION_CODE
     override val versionName: String get() = BuildConfig.VERSION_NAME
     override val debug get() = BuildConfig.DEBUG

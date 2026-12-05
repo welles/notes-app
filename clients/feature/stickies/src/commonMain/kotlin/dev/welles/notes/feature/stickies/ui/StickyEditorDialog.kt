@@ -159,7 +159,7 @@ fun StickyEditorDialog(id: String?, onClose: () -> Unit, initialText: String = "
                             onClose()
                             scope.launch {
                                 snackbar.currentSnackbarData?.dismiss()
-                                if (snackbar.showSnackbar("Post-it gelöscht", "Rückgängig", duration = SnackbarDuration.Short) == SnackbarResult.ActionPerformed) vm.restore(id)
+                                if (snackbar.showSnackbar("Sticky gelöscht", "Rückgängig", duration = SnackbarDuration.Short) == SnackbarResult.ActionPerformed) vm.restore(id)
                             }
                         }, tint = NoteColors.text)
                         Box {
@@ -196,7 +196,7 @@ fun StickyEditorDialog(id: String?, onClose: () -> Unit, initialText: String = "
             onClose()
             scope.launch {
                 snackbar.currentSnackbarData?.dismiss()
-                val r = snackbar.showSnackbar("Post-it verschoben", "Rückgängig", duration = SnackbarDuration.Short)
+                val r = snackbar.showSnackbar("Sticky verschoben", "Rückgängig", duration = SnackbarDuration.Short)
                 if (r == SnackbarResult.ActionPerformed && from != null) vm.moveTo(id, from)
             }
         }, onDismiss = { moving = false })

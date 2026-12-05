@@ -3,7 +3,7 @@ package dev.welles.notes.feature.stickies.data
 import dev.welles.notes.core.model.Markdown
 
 /**
- * Post-its have no title of their own any more, only Markdown text (same rules as the server's `StickyText`).
+ * Stickies have no title of their own any more, only Markdown text (same rules as the server's `StickyText`).
  * The `title` field stays in the protocol for older versions: where one is set, it is shown as a heading
  * above the text, and the next edit moves it into the text for good.
  */

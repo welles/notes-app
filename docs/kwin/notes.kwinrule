@@ -1,5 +1,5 @@
-[Notes-Post-its]
-Description=Notes: Post-its auf dem Desktop
+[Stickies]
+Description=Stickies auf dem Desktop
 wmclass=notes-sticky
 wmclassmatch=1
 types=1
@@ -15,8 +15,8 @@ desktops=\\0
 desktopsrule=2
 
 [Notes-Schnellerfassung]
-Description=Notes: Schnellerfassung bekommt sofort den Fokus
-title=Notes – Schnell notieren
+Description=Stickies: Schnellerfassung bekommt sofort den Fokus
+title=Stickies – Schnell notieren
 titlematch=1
 wmclass=notes
 wmclassmatch=1

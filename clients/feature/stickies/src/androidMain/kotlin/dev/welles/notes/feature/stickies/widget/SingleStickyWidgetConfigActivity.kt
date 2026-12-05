@@ -89,9 +89,9 @@ class SingleStickyWidgetConfigActivity : ComponentActivity() {
                             contentPadding = PaddingValues(16.dp),
                             verticalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
-                            item { Text("Post-it", style = MaterialTheme.typography.titleLarge) }
+                            item { Text("Sticky", style = MaterialTheme.typography.titleLarge) }
                             if (stickies?.isEmpty() == true) item {
-                                Icon(Icons.Outlined.StickyNote2, "Keine Post-its", tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                Icon(Icons.Outlined.StickyNote2, "Keine Stickies", tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                     modifier = Modifier.fillMaxWidth().padding(24.dp).size(40.dp))
                             }
                             items(stickies.orEmpty(), key = { it.id }) { s ->

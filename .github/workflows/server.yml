@@ -104,12 +104,12 @@ jobs:
           CODE: ${{ steps.version.outputs.code }}
           NAME: ${{ steps.version.outputs.name }}
         run: |
-          apk=$(ls androidApp/build/outputs/apk/release/notes-*.apk)
+          apk=$(ls androidApp/build/outputs/apk/release/stickies-*.apk)
           "$ANDROID_HOME/build-tools/37.0.0/apksigner" verify --print-certs "$apk"
-          mkdir -p ../android-dist
-          cp "$apk" ../android-dist/notes.apk
-          printf '{"versionCode": %s, "versionName": "%s"}\n' "$CODE" "$NAME" > ../android-dist/version.json
-          cat ../android-dist/version.json
+          mkdir -p ../android-dist/stickies
+          cp "$apk" ../android-dist/stickies/stickies.apk
+          printf '{"versionCode": %s, "versionName": "%s"}\n' "$CODE" "$NAME" > ../android-dist/stickies/version.json
+          cat ../android-dist/stickies/version.json
       - uses: actions/upload-artifact@v4
         if: steps.sign.outputs.signed == 'true'
         with:

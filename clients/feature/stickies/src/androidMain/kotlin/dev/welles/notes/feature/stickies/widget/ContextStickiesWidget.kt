@@ -62,7 +62,7 @@ class ContextStickiesWidget : GlanceAppWidget(), KoinComponent {
             val background by backgrounds.collectAsState(initialBackground)
             GlanceTheme {
                 StickyListContent(
-                    context, ctx, stickies, background, R.drawable.ic_widget_note, "Keine Post-its", showPins = true,
+                    context, ctx, stickies, background, R.drawable.ic_widget_note, "Keine Stickies", showPins = true,
                     inContext = { ctx?.let { putExtra(AppIntents.EXTRA_CONTEXT, it.id) } },
                 )
             }

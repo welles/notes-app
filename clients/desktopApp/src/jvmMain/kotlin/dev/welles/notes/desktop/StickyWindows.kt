@@ -98,9 +98,9 @@ data class StickyWindowState(
 )
 
 /**
- * Post-its as their own borderless windows directly on the desktop ("Stickies"). Only windows of the active context
+ * Stickies as their own borderless windows directly on the desktop ("Stickies"). Only windows of the active context
  * are shown; on a context switch the old ones close and the new context's ones are restored. Window state is device-local.
- * Each window gets WM_CLASS / role `notes-sticky` and the title "Notes-Post-it: …" for KWin window rules.
+ * Each window gets WM_CLASS / role `notes-sticky` and the title "Sticky: …" for KWin window rules.
  */
 class DesktopStickyWindows(
     private val repository: StickyRepository,
@@ -146,7 +146,7 @@ class DesktopStickyWindows(
     private fun open(state: StickyWindowState) {
         val window = ComposeWindow()
         window.isUndecorated = true
-        window.title = "Notes-Post-it"
+        window.title = "Sticky"
         window.type = java.awt.Window.Type.NORMAL
         window.isAlwaysOnTop = state.layer == X11Hints.Layer.Above
         window.setBounds(state.x, state.y, state.width, state.height)
@@ -266,7 +266,7 @@ private fun StickyWindowContent(
         }
     }
     LaunchedEffect(sticky?.text) {
-        window.title = "Notes-Post-it: " + Markdown.toPlainText(sticky?.text.orEmpty()).lineSequence().firstOrNull { it.isNotBlank() }.orEmpty().trim().take(40)
+        window.title = "Sticky: " + Markdown.toPlainText(sticky?.text.orEmpty()).lineSequence().firstOrNull { it.isNotBlank() }.orEmpty().trim().take(40)
     }
 
     val s = sticky ?: return

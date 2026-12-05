@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="widget_single_description">Ein Post-it direkt auf dem Homescreen</string>
-    <string name="widget_pinned_description">Angepinnte Post-its und Schnellerfassung</string>
-    <string name="widget_context_description">Alle Post-its eines Kontexts</string>
+    <string name="widget_single_description">Ein Sticky direkt auf dem Homescreen</string>
+    <string name="widget_pinned_description">Angepinnte Stickies und Schnellerfassung</string>
+    <string name="widget_context_description">Alle Stickies eines Kontexts</string>
 </resources>

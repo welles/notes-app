@@ -1,6 +1,6 @@
 @page "/settings"
 @inject ContextService Contexts
-@inject Notes.Server.Api.AndroidAppRelease AndroidApp
+@inject Notes.Server.Api.AndroidApps AndroidApps
 
 <PageTitle>Einstellungen · Notes</PageTitle>
 <h1 class="visually-hidden" tabindex="-1">Einstellungen</h1>
@@ -21,11 +21,13 @@
             <span class="notes-row-text"><span>Version</span><small>@AppVersion.Display</small></span>
             <MudIcon Icon="@Icons.Material.Filled.OpenInNew" Class="notes-row-end" />
         </a>
-        @if (AndroidApp.Get() is { } app)
+        @foreach (var (key, name) in Notes.Server.Api.AndroidApps.All)
         {
-            <a class="notes-row" href="@($"/api/app/android/{Notes.Server.Api.AndroidAppRelease.ApkName}")" download="@Notes.Server.Api.AndroidAppRelease.ApkName">
+            if (AndroidApps.Get(key) is not { } app) continue;
+            var apk = Notes.Server.Api.AndroidApps.ApkName(key);
+            <a class="notes-row" href="@($"/api/app/{key}/{apk}")" download="@apk">
                 <MudIcon Icon="@Icons.Material.Outlined.Android" />
-                <span class="notes-row-text"><span>Android-App</span><small>@app.VersionName</small></span>
+                <span class="notes-row-text"><span>@name</span><small>@app.VersionName</small></span>
                 <MudIcon Icon="@Icons.Material.Outlined.FileDownload" Class="notes-row-end" />
             </a>
         }

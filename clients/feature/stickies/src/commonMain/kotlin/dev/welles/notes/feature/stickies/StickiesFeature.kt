@@ -22,7 +22,7 @@ import org.koin.dsl.module
 
 object StickiesFeature : ClientFeature {
     override val key = "stickies"
-    override val title = "Post-its"
+    override val title = "Stickies"
     override val icon = Icons.Outlined.StickyNote2
     override val route = "stickies"
     /** "Neu" floats a fresh post-it over the board; the board stays as it is. */
@@ -35,7 +35,7 @@ object StickiesFeature : ClientFeature {
 }
 
 /**
- * Everything the Post-its module registers – the single place it plugs into the app.
+ * Everything the Stickies module registers – the single place it plugs into the app.
  * Needs a [dev.welles.notes.feature.stickies.data.StickyDao] from the app's database.
  */
 val stickiesModule = module {

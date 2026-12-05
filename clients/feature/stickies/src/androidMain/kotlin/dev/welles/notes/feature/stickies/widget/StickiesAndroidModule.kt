@@ -17,7 +17,7 @@ import org.koin.android.ext.koin.androidContext
 import org.koin.dsl.bind
 import org.koin.dsl.module
 
-/** Android-only part of the Post-its module: home-screen widgets. */
+/** Android-only part of the Stickies module: home-screen widgets. */
 val stickiesAndroidModule = module {
     single(createdAtStart = true) { StickyWidgetUpdater(androidContext()).also { it.watch(get(), get(), get()) } } bind SyncObserver::class
 }

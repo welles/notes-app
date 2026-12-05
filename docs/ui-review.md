@@ -12,7 +12,7 @@ Geprüft von einem unabhängigen Fable-5.2-Agenten (Effort medium). Web lokal ge
 | Kontext-Umschalter | `Components/Shell/ContextSwitcher.razor` | Aktiver Kontext nur fett, 31 px hoch |
 | Erststart-Dialog „Kontext“ | `Components/Shell/ContextPickerDialog.razor` | Nicht abbrechbar, keine Farbwahl |
 | Schnellerfassung (Feld, `N`, Enter) | `Components/Shell/QuickCapture.razor`, `wwwroot/app.js` | Schnell; Erfolgsmeldung verdeckt „Neu“ |
-| Board „Post-its“ | `server/Notes.Modules.Stickies/StickiesPage.razor`, `StickyCard.razor` | Aktionen nur bei Hover, 26 px, nicht per Tastatur |
+| Board „Stickies“ | `server/Notes.Modules.Stickies/StickiesPage.razor`, `StickyCard.razor` | Aktionen nur bei Hover, 26 px, nicht per Tastatur |
 | Editor-Dialog | `StickyEditDialog.razor` | Speichern/Abbrechen, kein Löschen, kein Markdown-Highlight |
 | „In Kontext verschieben …“ | `server/Notes.Core/Web/MoveToContextDialog.razor` | In Ordnung |
 | „Umwandeln in …“ | `StickiesPage.razor:142-149` | In v1 unsichtbar |
@@ -43,7 +43,7 @@ Geprüft von einem unabhängigen Fable-5.2-Agenten (Effort medium). Web lokal ge
 |---|---|---|
 | Update-Indikator, „App-Version“ | `core/ui/.../UpdateUi.kt`, `AndroidAppUpdater.kt` | Zweites Update-Konzept neben dem Sync |
 | Teilen mit Notes | `ShareActivity.kt` | Toast ohne Kontext |
-| Widget Einzel-Post-it | `StickyWidgets.kt:128-212` | Anderer Look als die App |
+| Widget Einzel-Sticky | `StickyWidgets.kt:128-212` | Anderer Look als die App |
 | Widget Angepinnt + „+“ | `StickyWidgets.kt:215-283` | „+“ als Text, Leerzustand „—“ |
 | Widget-Konfiguration | `SingleStickyWidgetConfigActivity.kt`, `PinnedStickiesWidgetConfigActivity.kt`, `WidgetConfigUi.kt` | Erklärsätze, implizite Schrittfolge |
 
@@ -53,7 +53,7 @@ Geprüft von einem unabhängigen Fable-5.2-Agenten (Effort medium). Web lokal ge
 |---|---|---|
 | Hauptfenster 1000×720 | `desktopApp/.../Main.kt:133-156` | Handy-Layout, Schließen versteckt nur |
 | Erfassungsfenster `--capture` | `CaptureWindow.kt` | Ohne Bedienelemente, feste Höhe |
-| Post-it-Fenster | `StickyWindows.kt:219-303` | Werkzeuge 26 dp nur bei Hover, Ebenen-Zyklus, Resize-Griff unsichtbar |
+| Sticky-Fenster | `StickyWindows.kt:219-303` | Werkzeuge 26 dp nur bei Hover, Ebenen-Zyklus, Resize-Griff unsichtbar |
 | Tray | `Main.kt:177-183` | Unter KDE kein Zugang, kein Beenden |
 
 ## 2. Probleme
@@ -63,7 +63,7 @@ Geprüft von einem unabhängigen Fable-5.2-Agenten (Effort medium). Web lokal ge
 | # | Schwere | Problem | Ort |
 |---|---|---|---|
 | W1 | Hoch | Zwei Schriften gemischt: `system-ui` auf `body`, MudBlazor bleibt Roboto (gemessen); Karte und Editor unterschiedlich | `wwwroot/app.css:1`, `MainLayout.razor:61-66` |
-| W2 | Hoch | Snackbar oben rechts verdeckt „Neues Post-it“ und Export (gesehen) | `MainLayout.razor:15`, `Program.cs:26` |
+| W2 | Hoch | Snackbar oben rechts verdeckt „Neues Sticky“ und Export (gesehen) | `MainLayout.razor:15`, `Program.cs:26` |
 | W3 | Hoch | Zwei Anlege-Wege mit verschiedenem Verhalten nebeneinander (Feld speichert sofort, Knopf öffnet Dialog) | `QuickCapture.razor:10-14`, `StickiesPage.razor:16` |
 | W4 | Hoch | Editor verwirft still bei Esc (und vermutlich Klick daneben); Clients speichern in denselben Fällen | `StickyEditDialog.razor:47-51` |
 | W5 | Hoch | Karte nicht tastaturbedienbar (`div` mit `@onclick`, kein role/tabindex); Icon-Knöpfe ohne `aria-label`, Erfassungsfeld ohne Label | `StickyCard.razor:2,5-16`, `QuickCapture.razor:11` |
@@ -118,17 +118,17 @@ Geprüft von einem unabhängigen Fable-5.2-Agenten (Effort medium). Web lokal ge
 | D1 | Hoch | Unter KDE kein Tray: Schließen versteckt, App läuft unsichtbar, Beenden nur per `notes --quit` | `Main.kt:141,176-183` |
 | D2 | Hoch | Hauptfenster als gestrecktes Handy-Layout: FAB, Pull-to-Refresh mit Maus, Sortieren per Long-Press, keine Kürzel, keine Hover-Aktionen | `Shell.kt:140-144,209`, `StickiesScreen.kt:127,152`, `SyncUi.kt:100-103` |
 | D3 | Mittel | Erfassungsfenster: keine Bedienelemente, feste Höhe ohne Scrollen, kein Highlight, keine Bestätigung, immer gelb | `CaptureWindow.kt:44-65` |
-| D4 | Mittel | Post-it-Fenster: Werkzeuge 26 dp nur bei Hover, Ebenen-Zyklus, unsichtbarer Resize-Griff, kein Pin/Löschen/Tooltips | `StickyWindows.kt:270-300,309` |
+| D4 | Mittel | Sticky-Fenster: Werkzeuge 26 dp nur bei Hover, Ebenen-Zyklus, unsichtbarer Resize-Griff, kein Pin/Löschen/Tooltips | `StickyWindows.kt:270-300,309` |
 | D5 | Niedrig | „✕“ (vom Desktop nehmen) sieht aus wie Löschen | `StickyWindows.kt:288` |
 
 ## 3. Inkonsistenzen
 
 | Aspekt | Web | Clients | Desktop-Sonderfenster |
 |---|---|---|---|
-| Anlegen | Feld plus Knopf „Neues Post-it“ | FAB „Neu“ | Tray „Schnell notieren“ |
+| Anlegen | Feld plus Knopf „Neues Sticky“ | FAB „Neu“ | Tray „Schnell notieren“ |
 | Editor schließen | Speichern/Abbrechen; Esc verwirft | Speichert immer | Autosave (600 ms) |
 | Löschen im Editor | fehlt | mit Undo | fehlt |
-| Markdown im Editor | Rohtext | Live-Highlight | Highlight nur im Post-it-Fenster |
+| Markdown im Editor | Rohtext | Live-Highlight | Highlight nur im Sticky-Fenster |
 | Kartenaktionen | Pin, Palette, ⋮ (Hover) | Pin, ⋮ (immer) | Palette, Ebene, Öffnen, ✕ (Hover) |
 | Farbe wählen | Popover / inline | Menü → Dialog / Dropdown | Dropdown |
 | Sortieren | Drag, über Zonen pinnt | Long-Press nur im Abschnitt | – |
@@ -215,7 +215,7 @@ Markdown H1 1,25 em, H2 1,1 em, H3 fett, überall gleich. Keine Großbuchstaben-
 10. Tooltip an jedem Icon-Knopf bei Maus (gleicher Text wie `aria-label`/`contentDescription`).
 
 ### 4.6 Interaktionsmuster
-- **Anlegen:** kompakt FAB → Editor; weit Erfassungszeile (Enter speichert, Aufklapp-Icon öffnet Editor); Knopf „Neues Post-it“ entfällt; Web `N`, Desktop `Strg+N`.
+- **Anlegen:** kompakt FAB → Editor; weit Erfassungszeile (Enter speichert, Aufklapp-Icon öffnet Editor); Knopf „Neues Sticky“ entfällt; Web `N`, Desktop `Strg+N`.
 - **Bearbeiten:** Modell der Clients überall – Schließen (✓, Esc, Zurück, daneben) speichert; Werkzeugzeile `[Farbe] [Pin] [Löschen] [⋮: Verschieben, Auf den Desktop legen, Änderungen verwerfen] … [✓]`; Web mit Autosave (600 ms) und Markdown-Highlight.
 - **Löschen/Verschieben/Kontext löschen:** sofort, Snackbar mit „Rückgängig“, keine Rückfrage.
 - **Sortieren:** Drag überall (Maus nach 4 px, Touch Long-Press), über Abschnittsgrenze pinnt/löst; leere „Angepinnt“-Zone nur während des Ziehens.
@@ -224,7 +224,7 @@ Markdown H1 1,25 em, H2 1,1 em, H3 fett, überall gleich. Keine Großbuchstaben-
 - **Sync-Status:** synchron = nichts; > 1 s = Spinner; offline = `CloudOff` + Zähler; Zugangsdaten = `Key` rot; Fehler = `SyncProblem` rot. Tipp öffnet Popover (Zustand, zuletzt, wartend, „Jetzt synchronisieren“, „Verbindung …“). Pull-to-Refresh nur Android, nur eigene Geste. Web: `CloudOff` bei getrenntem Circuit, deutsche Reconnect-Anzeige.
 - **Updates:** ein Icon `SystemUpdateAlt` im Slot (rot bei „nötig“); ein Ort Einstellungen › App mit Primärknopf je Zustand.
 - **Verbindung einrichten:** nicht verbunden: ein Primärweg (QR / Einfügen), Felder unter „Manuell“; verbunden: Zusammenfassung mit Host, Haken, „Zuletzt …“, „Ändern“; Testergebnis inline; Einfüge-Fehler am Feld.
-- **Kontexte verwalten:** Zeile `[Griff] [Farbpunkt] [Name] [Post-it-Icon + Zahl] [✓ aktiv] [⋮: Umbenennen, Alles verschieben …, Löschen]`; Drag statt Pfeile.
+- **Kontexte verwalten:** Zeile `[Griff] [Farbpunkt] [Name] [Sticky-Icon + Zahl] [✓ aktiv] [⋮: Umbenennen, Alles verschieben …, Löschen]`; Drag statt Pfeile.
 
 ### 4.7 Zuordnung
 
@@ -238,13 +238,13 @@ Markdown H1 1,25 em, H2 1,1 em, H3 fett, überall gleich. Keine Großbuchstaben-
 | Snackbar | unten mittig, neutral | bleibt | bleibt |
 | Einstellungen | `/settings` | Liste mit Unterseiten | + „Beenden“ |
 | Erfassungsfenster | – | – | Papier, Akzent, Chip, Highlight, wächst bis 320 dp, ✓/✕, kurzer Haken |
-| Post-it-Fenster | – | – | Werkzeuge 32 dp + Tooltips, Ebene als Popover, Resize-Griff, ⋮ mit Pin/Löschen, Ablage-Icon statt ✕ |
+| Sticky-Fenster | – | – | Werkzeuge 32 dp + Tooltips, Ebene als Popover, Resize-Griff, ⋮ mit Pin/Löschen, Ablage-Icon statt ✕ |
 | Widgets | – | Papier innen, Kopf mit Kontext, „+“ als Icon, Leerzustand mit Icon | – |
 | Widget-Konfiguration | – | Vorschau-Kacheln statt Erklärsatz; erst wählen, dann „Fertig“ | – |
-| Teilen | – | Toast „Post-it → Arbeit“ | – |
+| Teilen | – | Toast „Sticky → Arbeit“ | – |
 
 ### 4.8 Wortschatz
-Post-it · Neu · Schnell notieren … · Anpinnen / Lösen · Farbe · In Kontext verschieben … · Auf den Desktop legen / Vom Desktop nehmen · Löschen · Rückgängig · Fertig · Änderungen verwerfen · Kontexte · Einstellungen · Verbindung · App.
+Sticky · Neu · Schnell notieren … · Anpinnen / Lösen · Farbe · In Kontext verschieben … · Auf den Desktop legen / Vom Desktop nehmen · Löschen · Rückgängig · Fertig · Änderungen verwerfen · Kontexte · Einstellungen · Verbindung · App.
 Meldungen max. ein kurzer Satz: „Woanders geändert · Konfliktkopie angelegt“, „Kontext nicht leer“, „Kontext gelöscht · jetzt in Privat“.
 
 ## 5. Umsetzungsschritte
@@ -260,7 +260,7 @@ Meldungen max. ein kurzer Satz: „Woanders geändert · Konfliktkopie angelegt�
 **P1 – einheitliches Verhalten**
 7. Tokens (`MudTheme`, `NotesTheme`, Spacing) und `docs/ui.md`.
 8. Editor angleichen: Web speichert beim Schließen mit Autosave, Löschen, ⋮, „Änderungen verwerfen“; Clients bekommen „Änderungen verwerfen“. [W4, W7, C3]
-9. Anlegen angleichen: Knopf „Neues Post-it“ weg; Clients „Neu“ ohne Routenwechsel. [W3, C13]
+9. Anlegen angleichen: Knopf „Neues Sticky“ weg; Clients „Neu“ ohne Routenwechsel. [W3, C13]
 10. Farbreihe und Karten-Menü überall, ein Icon-Satz. [C5]
 11. Kontextfarbe wirksam: automatische Farbe, Akzentlinie in `Shell.kt`, ✓ am aktiven. [W11, C12]
 12. Löschen/Verschieben überall mit Undo-Snackbar, Meldungen kürzen. [C11, W16]
@@ -275,7 +275,7 @@ Meldungen max. ein kurzer Satz: „Woanders geändert · Konfliktkopie angelegt�
 **P3 – Desktop- und Android-Feinschliff**
 18. Desktop-Hauptfenster: Erfassungszeile, `Strg+N`, Esc, `Strg+,`, Hover, Rechtsklick, Tooltips, „Beenden“. [D1, D2]
 19. Erfassungsfenster nach 4.7. [D3]
-20. Post-it-Fenster nach 4.7. [D4, D5]
+20. Sticky-Fenster nach 4.7. [D4, D5]
 21. Widgets und Konfiguration, Share-Toast mit Kontext. [A1–A4]
 22. Lade- und Fehlerzustände. [C14]
 

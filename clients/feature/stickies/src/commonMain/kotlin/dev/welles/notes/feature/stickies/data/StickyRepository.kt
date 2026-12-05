@@ -12,7 +12,7 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 
-/** Post-it operations. Every write goes through [LocalStore] (raw JSON merge + outbox). */
+/** Sticky operations. Every write goes through [LocalStore] (raw JSON merge + outbox). */
 class StickyRepository(private val dao: StickyDao, private val store: LocalStore) {
 
     fun observe(contextId: String): Flow<List<Sticky>> = dao.observeInContext(contextId).map { l -> l.map { it.toModel() } }
@@ -23,7 +23,7 @@ class StickyRepository(private val dao: StickyDao, private val store: LocalStore
     suspend fun create(contextId: String, text: String, color: String = NoteColorNames.DEFAULT, pinned: Boolean = false): String =
         store.create(STICKY_TYPE, newData(contextId, text, color, pinned))
 
-    /** Post-its have no title any more (see [StickyText]); `title` is written as null for older versions. */
+    /** Stickies have no title any more (see [StickyText]); `title` is written as null for older versions. */
     suspend fun newData(contextId: String, text: String, color: String = NoteColorNames.DEFAULT, pinned: Boolean = false): JsonObject =
         jsonOf(
             "contextId" to contextId,
@@ -96,7 +96,7 @@ class StickyRepository(private val dao: StickyDao, private val store: LocalStore
 
 class StickyCaptureTarget(private val repository: StickyRepository) : CaptureTarget {
     override val key = "stickies"
-    override val displayName = "Post-it"
+    override val displayName = "Sticky"
     override val entityType = STICKY_TYPE
     override suspend fun createData(content: CaptureContent, contextId: String) =
         repository.newData(contextId, StickyText.combine(content.title, content.text))

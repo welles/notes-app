@@ -44,7 +44,7 @@ fun NotesApp(
     navigationRequests: Flow<String> = emptyFlow(),
 ) {
     NotesTheme {
-        if (startupError != null) StartupErrorScreen(startupError, "Notes")
+        if (startupError != null) StartupErrorScreen(startupError, "Stickies")
         else NotesShell(captureRequests, navigationRequests)
     }
 }

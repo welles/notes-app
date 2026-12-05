@@ -83,8 +83,8 @@ stdenv.mkDerivation (finalAttrs: {
   desktopItems = [
     (makeDesktopItem {
       name = "notes";
-      desktopName = "Notes";
-      comment = "Post-its und Notizen";
+      desktopName = "Stickies";
+      comment = "Notizzettel auf dem Desktop";
       exec = "notes";
       icon = "notes";
       startupWMClass = "notes";
@@ -97,7 +97,7 @@ stdenv.mkDerivation (finalAttrs: {
   ];
 
   meta = {
-    description = "Notes – personal notes (desktop client)";
+    description = "Stickies – sticky notes on the desktop (Notes client)";
     mainProgram = "notes";
     platforms = [ "x86_64-linux" ];
   };

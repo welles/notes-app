@@ -1,4 +1,4 @@
-# Spike: Post-its als Desktop-Fenster (Schritt 9a)
+# Spike: Stickies als Desktop-Fenster (Schritt 9a)
 
 Umsetzung: randlose `ComposeWindow`s; EWMH-Hinweise per JNA/Xlib **vor** dem Mappen gesetzt (`_NET_WM_STATE`, `_NET_WM_DESKTOP`, `WM_CLASS`/`WM_WINDOW_ROLE` = `notes-sticky`), Ebenen-Wechsel zur Laufzeit per Client-Message an das Root-Fenster.
 
@@ -17,7 +17,7 @@ Getestet mit `muffin --x11` (gleiche Version wie in nixpkgs) in einem virtuellen
 
 ## KDE Plasma 6 (Wayland, Notes über XWayland)
 
-**Nicht getestet** – in dieser Umgebung gab es kein KWin. KWin respektiert dieselben EWMH-Hinweise bei XWayland-Fenstern in der Regel. Was nicht greift, erzwingt die mitgelieferte KWin-Regel `docs/kwin/notes.kwinrule` (Klasse `notes-sticky`: keine Taskleiste/Pager/Switcher, alle Arbeitsflächen, randlos). Für einzelne Post-it-Positionen gibt es keine KWin-Regel (alle teilen eine Klasse); falls KWin die gespeicherten Positionen ignoriert, bitte melden.
+**Nicht getestet** – in dieser Umgebung gab es kein KWin. KWin respektiert dieselben EWMH-Hinweise bei XWayland-Fenstern in der Regel. Was nicht greift, erzwingt die mitgelieferte KWin-Regel `docs/kwin/notes.kwinrule` (Klasse `notes-sticky`: keine Taskleiste/Pager/Switcher, alle Arbeitsflächen, randlos). Für einzelne Sticky-Positionen gibt es keine KWin-Regel (alle teilen eine Klasse); falls KWin die gespeicherten Positionen ignoriert, bitte melden.
 
 Bitte auf KDE prüfen: Position nach Neustart, Ebene „unten“, kein Eintrag in der Taskleiste, alle Arbeitsflächen.
 

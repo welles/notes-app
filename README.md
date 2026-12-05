@@ -2,11 +2,11 @@
 
 Persönlicher Ort für alles, was ich mir im Laufe des Tages aufschreibe. Läuft nur für mich auf meinem Server (`https://notes.welles.app`) und meinen Geräten.
 
-Bisher gibt es das Modul **Post-its** plus Core (Kontexte, generischer Sync, Schnellerfassung). Weitere Module (To-dos, Wissensdatenbank, KI) kommen später und docken an denselben Core an.
+Bisher gibt es das Modul **Stickies** plus Core (Kontexte, generischer Sync, Schnellerfassung). Weitere Module (To-dos, Wissensdatenbank, KI) kommen später und docken an denselben Core an.
 
 | Teil | Technik | Status |
 |---|---|---|
-| Server + Web | .NET 10, ASP.NET Core, Blazor, EF Core + SQLite | Core & Post-its (Service-Schicht) |
+| Server + Web | .NET 10, ASP.NET Core, Blazor, EF Core + SQLite | Core & Stickies (Service-Schicht) |
 | Android + Desktop | Kotlin Multiplatform, Compose Multiplatform, Room, Ktor, Koin | `clients/` |
 
 ## Struktur
@@ -14,7 +14,7 @@ Bisher gibt es das Modul **Post-its** plus Core (Kontexte, generischer Sync, Sch
 ```
 server/
   Notes.Core/              Sync, Modul-Registrierung, Capture & Aktionen, Kontexte, Event-Bus
-  Notes.Modules.Stickies/  Modul Post-its (Entität, Service, Sync-Handler, Capture-Ziel)
+  Notes.Modules.Stickies/  Modul Stickies (Entität, Service, Sync-Handler, Capture-Ziel)
   Notes.Server/            Host, Komposition der Module, EF-Migrationen
   Notes.Server.Tests/      xUnit v3
 clients/                   Gradle-KMP-Projekt (Android + Desktop/JVM)
@@ -23,9 +23,9 @@ clients/                   Gradle-KMP-Projekt (Android + Desktop/JVM)
   core/sync/               Sync-Engine, API-Client, Scheduler
   core/ui/                 Theme, Shell (Navigation, Kontextwechsel, Schnellerfassung), Einstellungen, Core-/Sync-Koin-Module
   core/android/            nur Android, für jede App: Selbst-Update, Zugangsdaten, QR, Hintergrund-Sync, Application-Start
-  feature/stickies/        Modul Post-its (Room, Repository, ViewModels, Screens; androidMain: Widgets)
-  app/                     Komposition der Notes-App: Room-Datenbank (alle Entities), Koin-Module, Root-Composable
-  androidApp/, desktopApp/ Einstiegspunkte der Notes-App
+  feature/stickies/        Modul Stickies (Room, Repository, ViewModels, Screens; androidMain: Widgets)
+  app/                     Komposition der Stickies-App: Room-Datenbank (alle Entities), Koin-Module, Root-Composable
+  androidApp/, desktopApp/ Einstiegspunkte der Stickies-App
 docs/decisions.md          Entscheidungslog
 flake.nix                  Dev-Shell (später auch Desktop-Paket)
 ```
@@ -107,7 +107,7 @@ Am Handy: „QR-Code scannen“ (Google Code Scanner, braucht Google-Play-Dienst
 
 Die Zugangsdaten liegen verschlüsselt: Android über Tink mit Schlüssel im Android Keystore (nicht im Backup), Desktop im Secret Service (gnome-keyring, KWallet, KeePassXC …) über `secret-tool`; ohne Secret Service als Datei `$XDG_CONFIG_HOME/notes/credentials.json` mit Rechten 0600 (Warnung im Log).
 
-**Live-Sync:** Solange die App im Vordergrund ist (Desktop: solange Notes läuft), hält sie eine Server-Sent-Events-Verbindung zu `/api/sync/events`. Der Server meldet jede Änderung sofort, der Client holt sie über den normalen Pull. Gemessen lokal: ~40 ms Client↔Client, ~80–180 ms Server→App; nach einem Server-Neustart verbinden sich die Clients innerhalb weniger Sekunden neu. Über Cloudflare kommt die Netzwerk-Latenz dazu; ein Heartbeat alle 25 s hält die Verbindung durch den Tunnel offen. Ältere Server ohne Fähigkeit `sync.events` werden wie bisher nur abgefragt.
+**Live-Sync:** Solange die App im Vordergrund ist (Desktop: solange Stickies läuft), hält sie eine Server-Sent-Events-Verbindung zu `/api/sync/events`. Der Server meldet jede Änderung sofort, der Client holt sie über den normalen Pull. Gemessen lokal: ~40 ms Client↔Client, ~80–180 ms Server→App; nach einem Server-Neustart verbinden sich die Clients innerhalb weniger Sekunden neu. Über Cloudflare kommt die Netzwerk-Latenz dazu; ein Heartbeat alle 25 s hält die Verbindung durch den Tunnel offen. Ältere Server ohne Fähigkeit `sync.events` werden wie bisher nur abgefragt.
 
 Sync läuft außerdem: Android beim Start/Vordergrund, ca. 2 s nach lokalen Änderungen, per Pull-to-Refresh und alle 15 min im Hintergrund (WorkManager, nur mit Netz); Desktop beim Start, bei Fensterfokus, nach lokalen Änderungen und alle 5 min. Fehler werden mit Backoff wiederholt.
 
@@ -129,14 +129,14 @@ NixOS:
 environment.systemPackages = [ inputs.notes.packages.x86_64-linux.default ];
 ```
 
-Home-Manager, inklusive Autostart im Hintergrund (Post-its erscheinen nach dem Login, Hauptfenster bleibt zu):
+Home-Manager, inklusive Autostart im Hintergrund (Stickies erscheinen nach dem Login, Hauptfenster bleibt zu):
 
 ```nix
 home.packages = [ inputs.notes.packages.x86_64-linux.default ];
 xdg.configFile."autostart/notes.desktop".text = ''
   [Desktop Entry]
   Type=Application
-  Name=Notes
+  Name=Stickies
   Exec=notes --background
 '';
 ```
@@ -153,38 +153,38 @@ Gebaut wird aus dem Quellcode (Gradle-Abhängigkeiten gepinnt in `nix/notes-desk
 nix build .#notes-desktop.mitmCache.updateScript -o update-deps && ./update-deps
 ```
 
-Notes läuft unter Wayland über XWayland (AWT/X11). Zugangsdaten landen über `secret-tool` im Secret Service.
+Stickies läuft unter Wayland über XWayland (AWT/X11). Zugangsdaten landen über `secret-tool` im Secret Service.
 
 ### Befehle
 
 ```
-notes                      Hauptfenster (startet Notes, falls nötig)
+notes                      Hauptfenster (startet Stickies, falls nötig)
 notes --capture            Schnellerfassung
-notes --capture-text TEXT  Post-it ohne Fenster
+notes --capture-text TEXT  Sticky ohne Fenster
 notes --background         ohne Hauptfenster starten
 notes --quit               beenden
 ```
 
-Notes läuft nur einmal: Ein zweiter Aufruf reicht seine Argumente über `$XDG_RUNTIME_DIR/notes.sock` an die laufende Instanz weiter. Schließen des Hauptfensters beendet Notes nicht.
+Stickies läuft nur einmal: Ein zweiter Aufruf reicht seine Argumente über `$XDG_RUNTIME_DIR/notes.sock` an die laufende Instanz weiter. Schließen des Hauptfensters beendet Stickies nicht.
 
 ### Tastenkürzel für die Schnellerfassung
 
-- **Cinnamon:** Systemeinstellungen → Tastatur → Tastenkürzel → Benutzerdefinierte Tastenkürzel → *Benutzerdefiniertes Tastenkürzel hinzufügen*: Name „Notes“, Befehl `notes --capture`, Kürzel z. B. `Super+N`.
+- **Cinnamon:** Systemeinstellungen → Tastatur → Tastenkürzel → Benutzerdefinierte Tastenkürzel → *Benutzerdefiniertes Tastenkürzel hinzufügen*: Name „Stickies“, Befehl `notes --capture`, Kürzel z. B. `Super+N`.
 - **KDE Plasma:** Systemeinstellungen → Tastatur → Kurzbefehle → *Neu hinzufügen* → *Befehl oder Skript*: `notes --capture`, Kürzel zuweisen.
 
-### Post-its auf dem Desktop
+### Stickies auf dem Desktop
 
-Im Hauptfenster am Post-it ⋮ → *Auf den Desktop legen*. Beim Überfahren erscheint oben eine Leiste: Farbe, Ebene (normal → immer oben → unten), im Hauptfenster öffnen, vom Desktop nehmen. Fenster lassen sich an der oberen Kante verschieben und an der rechten unteren Ecke vergrößern. Position, Größe und Ebene werden pro Kontext gerätelokal gespeichert.
+Im Hauptfenster am Sticky ⋮ → *Auf den Desktop legen*. Beim Überfahren erscheint oben eine Leiste: Farbe, Ebene (normal → immer oben → unten), im Hauptfenster öffnen, vom Desktop nehmen. Fenster lassen sich an der oberen Kante verschieben und an der rechten unteren Ecke vergrößern. Position, Größe und Ebene werden pro Kontext gerätelokal gespeichert.
 
-Fensterklasse der Post-its: `notes-sticky`. Für KDE Plasma liegt eine importierbare KWin-Regel bei: `docs/kwin/notes.kwinrule` (Systemeinstellungen → Fensterverwaltung → Fensterregeln → *Importieren*). Ergebnisse des Fenster-Spikes: `docs/desktop-spike.md`.
+Fensterklasse der Stickies: `notes-sticky`. Für KDE Plasma liegt eine importierbare KWin-Regel bei: `docs/kwin/notes.kwinrule` (Systemeinstellungen → Fensterverwaltung → Fensterregeln → *Importieren*). Ergebnisse des Fenster-Spikes: `docs/desktop-spike.md`.
 
-## Android-App und Updates
+## Android-Apps und Updates
 
-Es gibt keine App-Releases: Die Server-Action baut bei jedem Commit auf `main` die signierte APK und legt sie ins Image (`/app/android/notes.apk` und `version.json`). App und Server stammen also immer aus demselben Commit. `versionCode` ist die Zahl der Commits, die `clients/` geändert haben (eine reine Server-Änderung ist keine neue App-Version), `versionName` der letzte davon.
+Es gibt keine App-Releases: Die Server-Action baut bei jedem Commit auf `main` die signierte APK und legt sie ins Image (`/app/android/stickies/stickies.apk` und `version.json`). App und Server stammen also immer aus demselben Commit. `versionCode` ist die Zahl der Commits, die `clients/` geändert haben (eine reine Server-Änderung ist keine neue App-Version), `versionName` der letzte davon.
 
-**Erste Installation:** In der Web-App über das Android-Symbol in der App-Leiste (`/api/app/android/notes.apk`, hinter Cloudflare Access wie die Web-App).
+**Erste Installation:** In der Web-App unter *Einstellungen → App* (`/api/app/stickies/stickies.apk`, hinter Cloudflare Access wie die Web-App).
 
-**Updates:** Die App fragt beim Wechsel in den Vordergrund (höchstens alle fünf Minuten) und über *Einstellungen → App-Version → Nach Updates suchen* den Server (`/api/app/android`, mit dem Service-Token der Synchronisation). Bringt er eine neuere App mit, erscheint ein Download-Symbol in der App-Leiste; *Aktualisieren* lädt die APK und prüft Größe, SHA-256 und Paketnamen. Bleibt man dabei in den Einstellungen, startet die Installation sofort, sonst erst mit *Installieren* – das Update beendet die App, und ein gerade offenes Post-it soll nicht verloren gehen. Android prüft die Signatur und fragt beim ersten Mal nach der Berechtigung „Unbekannte Apps installieren“ für Notes. Notes installiert sich ohne Rückfrage, sobald es sich einmal selbst installiert hat. Ein Update erscheint erst, wenn der Server die neue Version läuft. Debug-Builds haben die Funktion nicht (anderer Schlüssel).
+**Updates:** Die App fragt beim Wechsel in den Vordergrund (höchstens alle fünf Minuten) und über *Einstellungen → App-Version → Nach Updates suchen* den Server (`/api/app/stickies`, mit dem Service-Token der Synchronisation). Bringt er eine neuere App mit, erscheint ein Download-Symbol in der App-Leiste; *Aktualisieren* lädt die APK und prüft Größe, SHA-256 und Paketnamen. Bleibt man dabei in den Einstellungen, startet die Installation sofort, sonst erst mit *Installieren* – das Update beendet die App, und ein gerade offenes Sticky soll nicht verloren gehen. Android prüft die Signatur und fragt beim ersten Mal nach der Berechtigung „Unbekannte Apps installieren“ für Stickies. Stickies installiert sich ohne Rückfrage, sobald es sich einmal selbst installiert hat. Ein Update erscheint erst, wenn der Server die neue Version läuft. Debug-Builds haben die Funktion nicht (anderer Schlüssel).
 
 ### Signaturschlüssel
 
@@ -222,7 +222,7 @@ gh secret set NOTES_KEY_PASSWORD
 | `CloudflareAccess__Audience` | – | AUD-Tag der Access-Application |
 | `Notes__DataProtectionKeysPath` | `/data/keys` | Data-Protection-Schlüssel (überleben Neustarts) |
 | `Notes__MinClientVersion__android` | – | Android-Apps mit kleinerem `versionCode` bekommen den Hinweis „Update empfohlen“ |
-| `Notes__AndroidAppPath` | `android/` neben dem Server | Ordner mit `notes.apk` und `version.json` (kommt im Image mit) |
+| `Notes__AndroidAppPath` | `android/` neben dem Server | Ordner mit einem Unterordner je App (`stickies/stickies.apk` und `version.json`, kommt im Image mit) |
 | `Notes__Ai__ApiKey` (oder `ANTHROPIC_API_KEY`) | – | Anthropic-API-Schlüssel: Kategorie und Emoji neuer Einkaufsartikel per Claude Haiku 5.5. Ohne Schlüssel kommen sie nur aus bekannten Produkten. Mit Schlüssel gehen die Namen neuer Artikel an die Anthropic-API |
 | `ASPNETCORE_HTTP_PORTS` | `8080` (Image) | Port im Container |
 

@@ -183,7 +183,7 @@
                 return;
             }
             _finished = true;
-            Snackbar.Add("Post-it gelöscht", Severity.Normal, o =>
+            Snackbar.Add("Sticky gelöscht", Severity.Normal, o =>
             {
                 o.Action = "Rückgängig";
                 o.ActionColor = Color.Primary;
@@ -221,7 +221,7 @@
         await SaveAsync();
         var item = new EntityRef(Sticky.TypeName, id);
         await Actions.MoveToContextAsync(item, target);
-        Snackbar.Add("Post-it verschoben", Severity.Normal, o =>
+        Snackbar.Add("Sticky verschoben", Severity.Normal, o =>
         {
             o.Action = "Rückgängig";
             o.ActionColor = Color.Primary;

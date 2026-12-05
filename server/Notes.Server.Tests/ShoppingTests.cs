@@ -328,7 +328,7 @@ public sealed class PullTypeFilterTests
     {
         await using var app = await TestApp.CreateProductionAsync();
         var (item, _) = await app.Shopping.AddAsync("Milch");
-        await app.Stickies.CreateAsync(Notes.Core.Contexts.Context.DefaultId, "Post-it");
+        await app.Stickies.CreateAsync(Notes.Core.Contexts.Context.DefaultId, "Sticky");
         var latest = await app.Sync.GetLatestVersionAsync();
 
         var page = await app.Sync.PullAsync(0, 500, types: [ShoppingItem.TypeName]);

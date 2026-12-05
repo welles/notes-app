@@ -19,7 +19,7 @@ import kotlinx.serialization.json.JsonObject
 
 const val STICKY_TYPE = "stickies.sticky"
 
-/** Post-it. Columns are a projection of [rawData] (full JSON incl. fields of newer versions). */
+/** Sticky. Columns are a projection of [rawData] (full JSON incl. fields of newer versions). */
 @Entity(tableName = "stickies_sticky", indices = [Index("contextId", "deletedAt")])
 data class StickyEntity(
     @PrimaryKey val id: String,

@@ -17,7 +17,7 @@ public sealed record StickyPatch(string? Content = null, string? Color = null, b
 }
 
 /// <summary>
-/// Post-it operations for the web UI. Every write is a push through the generic <see cref="SyncService"/>,
+/// Sticky operations for the web UI. Every write is a push through the generic <see cref="SyncService"/>,
 /// so the web uses exactly the same versioning and conflict rules as the clients.
 /// </summary>
 public sealed class StickyService(
@@ -28,7 +28,7 @@ public sealed class StickyService(
 {
     private const double MinGap = 1e-6;
 
-    /// <summary>Post-its of a context: pinned first, then by position.</summary>
+    /// <summary>Stickies of a context: pinned first, then by position.</summary>
     public async Task<IReadOnlyList<Sticky>> ListAsync(Guid contextId, CancellationToken ct = default)
     {
         await using var db = await dbFactory.CreateDbContextAsync(ct);
@@ -69,7 +69,7 @@ public sealed class StickyService(
 
     public async Task<PushEntryResult> RestoreAsync(Guid id, CancellationToken ct = default)
     {
-        var current = await GetAsync(id, ct) ?? throw new InvalidOperationException("Post-it does not exist.");
+        var current = await GetAsync(id, ct) ?? throw new InvalidOperationException("Sticky does not exist.");
         return await PushAsync(id, current.Version, [], ct);
     }
 
@@ -81,7 +81,7 @@ public sealed class StickyService(
     {
         await using var db = await dbFactory.CreateDbContextAsync(ct);
         var sticky = await db.Set<Sticky>().AsNoTracking().FirstOrDefaultAsync(s => s.Id == id, ct)
-            ?? throw new InvalidOperationException("Post-it does not exist.");
+            ?? throw new InvalidOperationException("Sticky does not exist.");
         var list = await db.Set<Sticky>().AsNoTracking()
             .Where(s => s.ContextId == sticky.ContextId && s.DeletedAt == null && s.Id != id)
             .OrderBy(s => s.Position).ToListAsync(ct);

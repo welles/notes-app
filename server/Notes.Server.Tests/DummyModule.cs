@@ -8,7 +8,7 @@ using Notes.Core.Sync;
 
 namespace Notes.Server.Tests;
 
-/// <summary>Test-only second module. Knows nothing about Post-its; shows that sync and conversion are generic.</summary>
+/// <summary>Test-only second module. Knows nothing about Stickies; shows that sync and conversion are generic.</summary>
 [SyncEntityType(TypeName)]
 public sealed class Dummy : ContextScopedEntity
 {

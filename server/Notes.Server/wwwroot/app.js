@@ -40,7 +40,7 @@ window.notes = {
     const input = document.getElementById(id);
     if (!input) return;
     const layer = input.previousElementSibling;
-    input.closest("[role=dialog]")?.setAttribute("aria-label", "Post-it"); // the dialog has no visible title
+    input.closest("[role=dialog]")?.setAttribute("aria-label", "Sticky"); // the dialog has no visible title
     // Textarea and layer always have the full text height; the wrapper (.notes-editor) scrolls both together.
     const update = () => {
       layer.innerHTML = window.notes.highlight(input.value) + "\n";

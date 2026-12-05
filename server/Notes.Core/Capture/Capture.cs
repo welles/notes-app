@@ -14,7 +14,7 @@ public interface ICaptureTarget
     /// <summary>Stable key, e.g. <c>stickies</c>.</summary>
     string Key { get; }
 
-    /// <summary>Shown in menus, e.g. "Post-it".</summary>
+    /// <summary>Shown in menus, e.g. "Sticky".</summary>
     string DisplayName { get; }
 
     /// <summary>Entity type that gets created.</summary>
@@ -28,7 +28,7 @@ public sealed class CaptureTargetRegistry(IEnumerable<ICaptureTarget> targets)
 {
     public IReadOnlyList<ICaptureTarget> All { get; } = targets.ToList();
 
-    /// <summary>Target used by quick capture when none is chosen. In v1 the only one: Post-its.</summary>
+    /// <summary>Target used by quick capture when none is chosen. In v1 the only one: Stickies.</summary>
     public ICaptureTarget Default => All.Count > 0 ? All[0] : throw new InvalidOperationException("No capture target registered.");
 
     /// <summary>"Convert to …" is only offered when there is more than one target.</summary>

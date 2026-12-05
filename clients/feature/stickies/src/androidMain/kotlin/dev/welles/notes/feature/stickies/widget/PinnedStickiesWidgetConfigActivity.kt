@@ -50,7 +50,7 @@ class PinnedStickiesWidgetConfigActivity : ComponentActivity() {
                         Modifier.windowInsetsPadding(WindowInsets.safeDrawing).padding(16.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
-                        Text("Angepinnte Post-its", style = MaterialTheme.typography.titleLarge)
+                        Text("Angepinnte Stickies", style = MaterialTheme.typography.titleLarge)
                         background?.let { current ->
                             WidgetBackgroundChoice(current) { background = it }
                             Button(

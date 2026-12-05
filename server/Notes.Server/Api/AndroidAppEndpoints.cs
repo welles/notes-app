@@ -1,9 +1,10 @@
+using System.Collections.Concurrent;
 using System.Security.Cryptography;
 using System.Text.Json;
 
 namespace Notes.Server.Api;
 
-/// <summary>Version of the Android app the server brings along.</summary>
+/// <summary>Version of an Android app the server brings along.</summary>
 /// <param name="VersionCode">Increases with every commit that changed the clients; the app updates to a higher one.</param>
 /// <param name="VersionName">Short commit hash of the build.</param>
 /// <param name="Size">Size of the APK in bytes.</param>
@@ -11,46 +12,50 @@ namespace Notes.Server.Api;
 public sealed record AndroidAppInfo(int VersionCode, string VersionName, long Size, string Sha256);
 
 /// <summary>
-/// The Android app of the image's commit: <c>notes.apk</c> and <c>version.json</c>
-/// (<c>{"versionCode": 12, "versionName": "a1b2c3d"}</c>) in <c>Notes:AndroidAppPath</c> (default <c>android/</c> next
-/// to the server), put there by CI. Absent in local builds: then there is no app to offer.
+/// The Android apps of the image's commit, one folder each in <c>Notes:AndroidAppPath</c> (default <c>android/</c> next
+/// to the server): <c>&lt;app&gt;/&lt;app&gt;.apk</c> and <c>&lt;app&gt;/version.json</c>
+/// (<c>{"versionCode": 12, "versionName": "a1b2c3d"}</c>), put there by CI. Absent in local builds: then there is no
+/// app to offer.
 /// </summary>
-public sealed class AndroidAppRelease(IConfiguration config, IWebHostEnvironment environment)
+public sealed class AndroidApps(IConfiguration config, IWebHostEnvironment environment)
 {
-    public const string ApkName = "notes.apk";
+    /// <summary>Key (path segment, file name) and display name of every app.</summary>
+    public static readonly IReadOnlyList<(string Key, string Name)> All = [("stickies", "Stickies")];
+
     public const string VersionName = "version.json";
 
-    private readonly Lock _lock = new();
-    private (DateTime Written, long Length, AndroidAppInfo? Info) _cache;
+    private readonly ConcurrentDictionary<string, (DateTime Written, long Length, AndroidAppInfo Info)> _cache = new();
 
     private string Folder => config["Notes:AndroidAppPath"] is { Length: > 0 } path ? path : Path.Combine(environment.ContentRootPath, "android");
 
-    public string ApkPath => Path.Combine(Folder, ApkName);
+    public static bool IsKnown(string app) => All.Any(a => a.Key == app);
 
-    /// <summary>The app's version, or null when there is none (or it cannot be read).</summary>
-    public AndroidAppInfo? Get()
+    public static string ApkName(string app) => $"{app}.apk";
+
+    public string ApkPath(string app) => Path.Combine(Folder, app, ApkName(app));
+
+    /// <summary>The app's version, or null when there is none (unknown app, missing or unreadable files).</summary>
+    public AndroidAppInfo? Get(string app)
     {
-        var apk = new FileInfo(ApkPath);
-        var version = Path.Combine(Folder, VersionName);
+        if (!IsKnown(app)) return null;
+        var apk = new FileInfo(ApkPath(app));
+        var version = Path.Combine(Folder, app, VersionName);
         if (!apk.Exists || !File.Exists(version)) return null;
-        lock (_lock)
+        if (_cache.TryGetValue(app, out var c) && c.Written == apk.LastWriteTimeUtc && c.Length == apk.Length) return c.Info;
+        try
         {
-            if (_cache.Info != null && _cache.Written == apk.LastWriteTimeUtc && _cache.Length == apk.Length) return _cache.Info;
-            try
-            {
-                using var doc = JsonDocument.Parse(File.ReadAllText(version));
-                var root = doc.RootElement;
-                using var stream = apk.OpenRead();
-                var sha256 = Convert.ToHexStringLower(SHA256.HashData(stream));
-                var info = new AndroidAppInfo(root.GetProperty("versionCode").GetInt32(), root.GetProperty("versionName").GetString() ?? "", apk.Length, sha256);
-                _cache = (apk.LastWriteTimeUtc, apk.Length, info);
-                return info;
-            }
-            catch (Exception e) when (e is JsonException or KeyNotFoundException or InvalidOperationException or FormatException or IOException
-                                         or UnauthorizedAccessException)
-            {
-                return null;
-            }
+            using var doc = JsonDocument.Parse(File.ReadAllText(version));
+            var root = doc.RootElement;
+            using var stream = apk.OpenRead();
+            var sha256 = Convert.ToHexStringLower(SHA256.HashData(stream));
+            var info = new AndroidAppInfo(root.GetProperty("versionCode").GetInt32(), root.GetProperty("versionName").GetString() ?? "", apk.Length, sha256);
+            _cache[app] = (apk.LastWriteTimeUtc, apk.Length, info);
+            return info;
+        }
+        catch (Exception e) when (e is JsonException or KeyNotFoundException or InvalidOperationException or FormatException or IOException
+                                     or UnauthorizedAccessException)
+        {
+            return null;
         }
     }
 }
@@ -58,27 +63,27 @@ public sealed class AndroidAppRelease(IConfiguration config, IWebHostEnvironment
 public static class AndroidAppEndpoints
 {
     /// <summary>
-    /// The app compares <c>/api/app/android</c> with its own version and installs the APK; the web app links the APK for
-    /// the first install. Both behind Cloudflare Access like everything else.
+    /// Each app compares <c>/api/app/&lt;app&gt;</c> with its own version and installs the APK; the web app links the
+    /// APKs for the first install. Behind Cloudflare Access like everything else.
     /// </summary>
     public static void MapAndroidAppEndpoints(this IEndpointRouteBuilder app)
     {
-        app.MapGet("/api/app/android", (AndroidAppRelease release) =>
-                release.Get() is { } info ? Results.Ok(info) : Results.NotFound())
+        app.MapGet("/api/app/{app}", (string app, AndroidApps apps) =>
+                apps.Get(app) is { } info ? Results.Ok(info) : Results.NotFound())
             .Produces<AndroidAppInfo>()
             .Produces(StatusCodes.Status404NotFound)
             .WithTags("App")
             .WithName("GetAndroidApp")
-            .WithSummary("Version of the Android app this server brings along; 404 if it has none.");
+            .WithSummary("Version of an Android app (stickies, …) this server brings along; 404 if it has none.");
 
-        app.MapGet($"/api/app/android/{AndroidAppRelease.ApkName}", (AndroidAppRelease release) =>
-                release.Get() == null
+        app.MapGet("/api/app/{app}/{file}", (string app, string file, AndroidApps apps) =>
+                file != AndroidApps.ApkName(app) || apps.Get(app) == null
                     ? Results.NotFound()
-                    : Results.File(release.ApkPath, "application/vnd.android.package-archive", AndroidAppRelease.ApkName, enableRangeProcessing: true))
+                    : Results.File(apps.ApkPath(app), "application/vnd.android.package-archive", file, enableRangeProcessing: true))
             .Produces(StatusCodes.Status200OK, contentType: "application/vnd.android.package-archive")
             .Produces(StatusCodes.Status404NotFound)
             .WithTags("App")
             .WithName("DownloadAndroidApp")
-            .WithSummary("The APK of the Android app this server brings along.");
+            .WithSummary("The APK of an Android app this server brings along (<app>/<app>.apk).");
     }
 }

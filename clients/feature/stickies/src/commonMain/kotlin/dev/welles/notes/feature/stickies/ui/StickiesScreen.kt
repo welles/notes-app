@@ -138,7 +138,7 @@ fun StickiesScreen(navigator: Navigator, routeEdit: EditRequest? = null) {
 
     fun delete(s: Sticky) {
         vm.delete(s)
-        show("Post-it gelöscht") { vm.restore(s.id) }
+        show("Sticky gelöscht") { vm.restore(s.id) }
     }
 
     val gridState = rememberLazyGridState()
@@ -179,7 +179,7 @@ fun StickiesScreen(navigator: Navigator, routeEdit: EditRequest? = null) {
     }
 
     val board = @Composable {
-        if (shown.isEmpty()) EmptyState(Icons.Outlined.StickyNote2, "Keine Post-its")
+        if (shown.isEmpty()) EmptyState(Icons.Outlined.StickyNote2, "Keine Stickies")
         else BoxWithConstraints(Modifier.fillMaxSize()) {
             // Width classes: compact < 600, medium < 840, wide.
             val (gutter, gap, card) = when {
@@ -250,14 +250,14 @@ fun StickiesScreen(navigator: Navigator, routeEdit: EditRequest? = null) {
     moving?.let { s ->
         MoveToContextDialog(contexts, exclude = s.contextId, onPick = { target ->
             vm.moveToContext(s, target); moving = null
-            show("Post-it verschoben") { vm.moveToContext(s.copy(contextId = target), s.contextId) }
+            show("Sticky verschoben") { vm.moveToContext(s.copy(contextId = target), s.contextId) }
         }, onDismiss = { moving = null })
     }
     converting?.let { (s, target) ->
         AlertDialog(
             onDismissRequest = { converting = null },
             title = { Text("In ${target.displayName} umwandeln") },
-            text = { Text("Post-it danach löschen?") },
+            text = { Text("Sticky danach löschen?") },
             confirmButton = { TextButton(onClick = { vm.convert(s, target.key, true); converting = null }) { Text("Umwandeln & löschen") } },
             dismissButton = { TextButton(onClick = { vm.convert(s, target.key, false); converting = null }) { Text("Umwandeln & behalten") } },
         )

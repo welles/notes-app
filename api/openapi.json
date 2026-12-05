@@ -64,13 +64,23 @@
         }
       }
     },
-    "/api/app/android": {
+    "/api/app/{app}": {
       "get": {
         "tags": [
           "App"
         ],
-        "summary": "Version of the Android app this server brings along; 404 if it has none.",
+        "summary": "Version of an Android app (stickies, …) this server brings along; 404 if it has none.",
         "operationId": "GetAndroidApp",
+        "parameters": [
+          {
+            "name": "app",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "OK",
@@ -88,13 +98,31 @@
         }
       }
     },
-    "/api/app/android/notes.apk": {
+    "/api/app/{app}/{file}": {
       "get": {
         "tags": [
           "App"
         ],
-        "summary": "The APK of the Android app this server brings along.",
+        "summary": "The APK of an Android app this server brings along (<app>/<app>.apk).",
         "operationId": "DownloadAndroidApp",
+        "parameters": [
+          {
+            "name": "app",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "file",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "OK"

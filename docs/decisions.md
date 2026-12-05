@@ -2,7 +2,7 @@
 
 Kurz und knapp, neueste unten.
 
-## Schritt 1 – Core & Post-its (Server)
+## Schritt 1 – Core & Stickies (Server)
 
 - **Alle Schreibzugriffe laufen über `SyncService.PushAsync`**, auch die des Webs (`PushOrigin.Local`). Damit gibt es genau einen Pfad für Versionierung, Konfliktlogik, Kontext-Regeln und Live-Events.
 - **Versionsvergabe zentral in `NotesDbContext.SaveChangesAsync`**: jede geänderte `SyncEntity` bekommt eine neue Version aus `sync_state.LastVersion` (Block-Reservierung per `UPDATE … RETURNING`), `sync_changes` wird in derselben Transaktion upserted. Kein Modul muss daran denken.
@@ -11,14 +11,14 @@ Kurz und knapp, neueste unten.
 - **Lokale (Web-)Änderungen sind nicht idempotent, sondern streng monoton**: `modifiedAt` wird bei Bedarf auf „letzte Änderung + 1 ms“ angehoben, damit schnelle Edits in derselben Millisekunde nicht als Duplikat gelten.
 - **Zeitstempel**: UTC, auf Millisekunden gekürzt, als ISO-8601 (`…T12:00:00.000Z`) im JSON.
 - **Konflikt-Gleichstand** (`modifiedAt` identisch): Server gewinnt (deterministisch).
-- **Konfliktkopie nur bei inhaltlichem Unterschied**: Post-its nur, wenn Titel oder Text abweichen; Farbe/Pin/Position sind reines LWW. Ohne Titel heißt die Kopie „Konflikt“, sonst „Konflikt: <Titel>“. Kontexte: nie Kopie (Spec).
+- **Konfliktkopie nur bei inhaltlichem Unterschied**: Stickies nur, wenn Titel oder Text abweichen; Farbe/Pin/Position sind reines LWW. Ohne Titel heißt die Kopie „Konflikt“, sonst „Konflikt: <Titel>“. Kontexte: nie Kopie (Spec).
 - **Unbekannte Felder bleiben auch auf dem Server erhalten** (`ExtraJson` pro Entität, wird beim Pull wieder eingemischt). Sonst würde ein älterer Server Felder eines neueren Clients beim Zurückspielen verlieren. Lernt ein späterer Server ein solches Feld, holt seine Migration den Wert aus `ExtraJson`.
 - **Enum-artige Felder (Farben) werden als String gespeichert**, damit unbekannte Werte unverändert durchlaufen; nur die Anzeige fällt auf den Standard zurück.
 - **Push-Reihenfolge**: Core-Typen (Anlegen/Ändern) → Modul-Typen → Core-Löschungen. So klappen „Kontext offline anlegen + Inhalt“ und „alles verschieben + Kontext löschen“ jeweils in einem Push.
 - **Kontext löschen** per Push, obwohl nicht leer (oder Standardkontext): Ergebnis `conflict` mit Grund `context_not_empty` / `default_context`, der Kontext bleibt bestehen.
 - **Atomare Core-Aktionen** (Capture, Umwandeln, Verschieben) nutzen `PushAsync(atomic: true)`: Wird ein Eintrag nicht übernommen, wird alles zurückgerollt.
 - **Standardkontext „Privat“** hat die feste UUID `019a0000-0000-7000-8000-000000000001` (per EF-Seed in der ersten Migration, Version 1).
-- **Position**: aufsteigend sortiert, neue Post-its oben (`min − 1`). Beim Umsortieren Mittelwert der Nachbarn; ist die Lücke < 1e-6, werden alle Positionen des Kontexts in einem Push neu durchnummeriert.
+- **Position**: aufsteigend sortiert, neue Stickies oben (`min − 1`). Beim Umsortieren Mittelwert der Nachbarn; ist die Lücke < 1e-6, werden alle Positionen des Kontexts in einem Push neu durchnummeriert.
 - **DbContext per `IDbContextFactory`** (kurzlebig pro Operation), Services sind Singletons – passt zu Blazor-Server-Circuits.
 - **Tests: xUnit v3 auf Microsoft.Testing.Platform** (`server/global.json`), da VSTest mit .NET 10 SDK + xUnit v3 nicht mehr unterstützt wird.
 - **Repo-Struktur**: `clients/` und `api/` werden erst in den jeweiligen Schritten angelegt (keine leeren Platzhalter).
@@ -43,7 +43,7 @@ Kurz und knapp, neueste unten.
 - **`IModule.Navigation`** liefert den Navigationseintrag; ein Drawer erscheint erst ab zwei Modulen. `/` leitet auf das erste Modul um.
 - **Schnellerfassung**: Enter wird im Browser abgefangen (Text lesen + Feld sofort leeren), damit schnelles Tippen nie zwei Notizen vermischt. `N` fokussiert das Feld.
 - **Board** mit zwei Drop-Zonen „Angepinnt“/„Weitere“: Ziehen zwischen den Zonen pinnt/löst, innerhalb wird per Mittelwert sortiert.
-- **Post-it-Farben** sind Pastelltöne mit immer dunklem Text, auch im Dark Mode. Die Akzentfarbe des Kontexts erscheint dezent als Linie unter der App-Bar.
+- **Sticky-Farben** sind Pastelltöne mit immer dunklem Text, auch im Dark Mode. Die Akzentfarbe des Kontexts erscheint dezent als Linie unter der App-Bar.
 - **Keine externen Fonts/CDNs** (System-Schrift), alles kommt vom eigenen Server.
 
 ## Schritt 4 – Docker & CI
@@ -67,7 +67,7 @@ Kurz und knapp, neueste unten.
 - **Aktiver Kontext** in der lokalen Tabelle `core_local_setting` (nie synchronisiert). Ist er gelöscht, Fallback auf den Standardkontext plus Hinweis.
 - **Eigene Mini-Navigation** (Back-Stack aus Routen-Strings + `BackHandler`) statt navigation-compose – Module registrieren ihre Screens über `FeatureRoutes`.
 - **Neuere lokale DB** wird vor dem Öffnen per `PRAGMA user_version` erkannt; die App zeigt dann einen Hinweis statt abzustürzen oder Daten zu verwerfen.
-- **Share-Target** legt das Post-it direkt an (Toast), ohne die App zu öffnen; `EXTRA_SUBJECT` wird zum Titel.
+- **Share-Target** legt das Sticky direkt an (Toast), ohne die App zu öffnen; `EXTRA_SUBJECT` wird zum Titel.
 - **Sortieren auf den Clients** per Long-Press-Drag innerhalb der Abschnitte „Angepinnt“/„Weitere“ (`sh.calvin.reorderable`); Anpinnen über den Pin-Button.
 - **Desktop-Dark-Mode**: Compose erkennt ihn unter Linux nicht selbst; Notes liest `GTK_THEME`, `gsettings` (GNOME/Cinnamon) bzw. `kdeglobals` (KDE). `NOTES_DARK=1` erzwingt ihn.
 - **Backup (Android)**: Datenbank darf ins Backup, Zugangsdaten nicht (Ausschluss in `client_data_extraction_rules.xml` aus `:core:android`, gilt für jede App).
@@ -91,10 +91,10 @@ Kurz und knapp, neueste unten.
 
 - **Glance im `androidMain` von `feature/stickies`** (Receiver, Manifest-Einträge und `appwidget-provider`-XML liegen im Modul; Android-Ressourcen im KMP-Modul per `androidResources.enable`).
 - **Widget-Daten als Flows innerhalb von `provideContent`**: Glance hält nach dem Platzieren eine Session offen; vorher gelesene Daten würden bei `update()` nicht neu geladen.
-- **Aktualisierung**: (1) ein Beobachter auf die Post-it-Tabelle und den aktiven Kontext (gedrosselt, 500 ms), (2) zusätzlich ein `SyncObserver`, der innerhalb des Syncs aktualisiert – auch im WorkManager-Job, bevor der Prozess beendet werden kann.
-- **Einzel-Widget-Konfiguration** (welches Post-it) liegt gerätelokal in `core_local_setting` (`widget.sticky.<appWidgetId>`).
-- **Hintergrund pro Widget** (`widget.background.<appWidgetId>`, ebenfalls gerätelokal): deckend, transparent mit heller oder transparent mit dunkler Schrift. Zwei Varianten statt einer, weil Glance keinen Textschatten kann und die Helligkeit des Hintergrundbilds nichts mit dem Dark Mode zu tun hat. Beim Übersichts-Widget verschwindet nur der Rahmen, die Post-its behalten ihre Papierfarbe; beim Einzel-Widget steht der Text direkt auf dem Hintergrundbild, ein schmaler Streifen in der Post-it-Farbe bleibt.
-- **Konfiguration**: Das Einzel-Widget zeigt beim Bearbeiten das aktuelle Post-it markiert und „Fertig“ (nur Hintergrund ändern). Beim Übersichts-Widget ist sie optional (`configuration_optional`); startet ein Launcher sie trotzdem beim Platzieren, setzt sie sofort `RESULT_OK`, sonst entfernte „Zurück“ das Widget. Beide Activities sind exportiert und prüfen, dass die übergebene Widget-ID zu ihrem Provider gehört.
+- **Aktualisierung**: (1) ein Beobachter auf die Sticky-Tabelle und den aktiven Kontext (gedrosselt, 500 ms), (2) zusätzlich ein `SyncObserver`, der innerhalb des Syncs aktualisiert – auch im WorkManager-Job, bevor der Prozess beendet werden kann.
+- **Einzel-Widget-Konfiguration** (welches Sticky) liegt gerätelokal in `core_local_setting` (`widget.sticky.<appWidgetId>`).
+- **Hintergrund pro Widget** (`widget.background.<appWidgetId>`, ebenfalls gerätelokal): deckend, transparent mit heller oder transparent mit dunkler Schrift. Zwei Varianten statt einer, weil Glance keinen Textschatten kann und die Helligkeit des Hintergrundbilds nichts mit dem Dark Mode zu tun hat. Beim Übersichts-Widget verschwindet nur der Rahmen, die Stickies behalten ihre Papierfarbe; beim Einzel-Widget steht der Text direkt auf dem Hintergrundbild, ein schmaler Streifen in der Sticky-Farbe bleibt.
+- **Konfiguration**: Das Einzel-Widget zeigt beim Bearbeiten das aktuelle Sticky markiert und „Fertig“ (nur Hintergrund ändern). Beim Übersichts-Widget ist sie optional (`configuration_optional`); startet ein Launcher sie trotzdem beim Platzieren, setzt sie sofort `RESULT_OK`, sonst entfernte „Zurück“ das Widget. Beide Activities sind exportiert und prüfen, dass die übergebene Widget-ID zu ihrem Provider gehört.
 - **Aufräumen**: Beim Entfernen eines Widgets werden seine Einstellungen gelöscht (`GlanceAppWidget.onDelete`), beim Start zusätzlich alle `widget.*`-Einstellungen ohne existierendes Widget – verpasste Löschungen und aus dem Backup eines anderen Geräts übernommene IDs, die sonst für fremde neue Widgets gälten.
 - **Widget öffnet die App über den Launch-Intent** mit Extras (`AppIntents`), damit das Feature-Modul `MainActivity` nicht kennen muss.
 - **Erprobt**: Web-Änderung → periodischer WorkManager-Sync → Widget zeigt neue Farbe und neuen Text, ohne dass die App geöffnet war.
@@ -103,13 +103,13 @@ Kurz und knapp, neueste unten.
 
 - **`versionCode` aus dem Tag** (`major·1 000 000 + minor·1 000 + patch`) statt aus der Run-Nummer: deterministisch und mit der Version steigend, auch wenn ein Release neu gebaut wird.
 - **Signing nur über Umgebungsvariablen** (`NOTES_KEYSTORE_FILE`, `…_PASSWORD`, `NOTES_KEY_ALIAS`, `NOTES_KEY_PASSWORD`); ohne sie bleibt der Release-Build unsigniert.
-- **APK-Name `notes-<version>.apk`** für Obtainiums Filter; Release-Titel enthält „Android“, damit Server-Tags nicht stören.
+- **APK-Name `stickies-<version>.apk`** (früher `notes-…` für Obtainium, das nicht mehr genutzt wird).
 - **Erprobt**: R8-Release 0.9.0 installiert, Daten angelegt, 0.9.1 als Update drüber installiert → Daten erhalten; Sync unter R8 funktioniert.
 
 ## Schritt 9 – Desktop
 
 - **Spike-Ergebnis** in `docs/desktop-spike.md`: Unter Cinnamon (Muffin, X11) funktionieren Position/Größe, „immer oben“, „unten“, keine Taskleiste und alle Arbeitsflächen. KDE/Wayland konnte hier nicht getestet werden; dafür gibt es die KWin-Regel `docs/kwin/notes.kwinrule`. Da die Spike-Ergebnisse positiv waren, ist 9b im vollen Umfang umgesetzt.
-- **Post-it-Fenster sind rohe `ComposeWindow`s** (nicht der `Window`-Composable), damit die EWMH-Hinweise per Xlib **vor** dem Mappen gesetzt werden können; die Ebene wird nach dem Mappen zusätzlich per Client-Message gesetzt (Muffin ignoriert `BELOW` aus der Property).
+- **Sticky-Fenster sind rohe `ComposeWindow`s** (nicht der `Window`-Composable), damit die EWMH-Hinweise per Xlib **vor** dem Mappen gesetzt werden können; die Ebene wird nach dem Mappen zusätzlich per Client-Message gesetzt (Muffin ignoriert `BELOW` aus der Property).
 - **Hauptfenster bleibt in der Komposition** und wird beim Schließen nur versteckt – so läuft Notes im Hintergrund weiter. Beenden: Tray, `notes --quit`.
 - **Fensterzustand pro Kontext** in `core_local_setting` (`desktop.stickyWindows.<contextId>`); beim Kontextwechsel werden die Fenster geschlossen bzw. wiederhergestellt.
 - **Single-Instance** über einen Unix-Domain-Socket (Java 16+, keine Zusatzbibliothek), Argumente Base64-kodiert.
@@ -136,7 +136,7 @@ Kurz und knapp, neueste unten.
 - **Beim Herunterfahren beendet der Server die Streams sofort** (`ApplicationStopping`); sonst hielt Kestrel sie bis zum Shutdown-Timeout offen und die Clients hingen am alten Prozess.
 - **Wiederverbinden mit Backoff 1 s → max. 10 s.** Gemessen: erste Änderung nach ~11 s Serverausfall nach ~4 s zugestellt; mit 60 s Maximum waren es 12–16 s.
 - **Sync-Anstöße werden zusammengefasst** (während ein Sync läuft, höchstens einer in der Warteschlange).
-- **Android nur im Vordergrund** (ProcessLifecycleOwner start/stop), Hintergrund weiter über WorkManager. **Desktop immer**, weil die Post-it-Fenster ständig sichtbar sind.
+- **Android nur im Vordergrund** (ProcessLifecycleOwner start/stop), Hintergrund weiter über WorkManager. **Desktop immer**, weil die Sticky-Fenster ständig sichtbar sind.
 - **Fähigkeit `sync.events` in `meta`**: Clients verbinden sich nur, wenn der Server sie meldet – ältere Server bleiben beim Polling.
 - **Nicht gemessen**: Latenz und Verhalten über den echten Cloudflare-Tunnel (würde eine öffentliche Test-URL erfordern).
 
@@ -144,25 +144,25 @@ Kurz und knapp, neueste unten.
 
 - **Jeder Commit auf `main` ist ein Release**, benannt nach seinem Hash (`sha-<commit>`): Image-Tag, Anzeige in der Web-App, `serverVersion` in `/api/meta`. Keine Tags, keine GitHub Releases, keine Versionsdatei. Die frühere Zählung `vN` mit Release-Workflow ist abgeschafft; der einzige Release v1 wurde zurückgenommen.
 - **Deploy**: Die Server-Action pusht das Image und startet in welles/nixos-config `update-notes.yml`, das den Tag im Stack setzt; der nächste Deploy bringt ihn.
-- **Android-App kommt im Image mit** (`/app/android`): App und Server aus demselben Commit, die App sieht ihr Update erst, wenn der Server es ausliefert. `versionCode` = Zahl der Commits, die `clients/` geändert haben, damit eine reine Server-Änderung kein App-Update auslöst.
+- **Android-Apps kommen im Image mit** (`/app/android/<app>/`): App und Server aus demselben Commit, die App sieht ihr Update erst, wenn der Server es ausliefert. `versionCode` = Zahl der Commits, die `clients/` geändert haben, damit eine reine Server-Änderung kein App-Update auslöst.
 - **Kompatibilitätsprüfungen gegen den laufenden Server** (Commit aus dem Image-Tag in welles/nixos-config) statt gegen den letzten Release-Tag: installierte Apps sind höchstens so neu wie er.
 - **Desktop** über die Flake auf `main`; `version` ist der kurze Hash. jpackage bekommt fest `1.0.0`.
 
-## Post-its: kein Titel, Markdown, Post-it-Look (Issues #1–#3)
+## Stickies: kein Titel, Markdown, Sticky-Look (Issues #1–#3)
 
 - **Kein Titel mehr, das Feld `title` bleibt im Protokoll**: Aktuelle Versionen schreiben `null`; ein vorhandener Titel (alte Daten, ältere Clients) wird überall als `# Titel` über dem Text angezeigt und beim nächsten Bearbeiten des Texts in `content` übernommen (`StickyText` auf Server und Client). Keine Datenmigration: Sie hätte Versionen hochzählen und alle Geräte neu laden lassen müssen, und ältere Clients schreiben weiter Titel.
 - **Schnellerfassung/Teilen mit Titel** (z. B. `EXTRA_SUBJECT`) wird zur Überschrift im Text. **Umwandeln** gibt eine führende `# `-Überschrift wieder als Titel an das Zielmodul.
-- **Konfliktkopie**: Ohne Titel landet die Markierung in der ersten Überschrift (`# Konflikt: …`, sonst wird `# Konflikt` vorangestellt). Post-its mit altem Titel behalten das bisherige Verhalten (`Konflikt: <Titel>` im Titel), damit ältere Clients es sehen.
+- **Konfliktkopie**: Ohne Titel landet die Markierung in der ersten Überschrift (`# Konflikt: …`, sonst wird `# Konflikt` vorangestellt). Stickies mit altem Titel behalten das bisherige Verhalten (`Konflikt: <Titel>` im Titel), damit ältere Clients es sehen.
 - **Eigener, kleiner Markdown-Parser statt Bibliothek**, je einer in C# (`Notes.Core/Web/Markdown.cs`) und Kotlin (`core/model/Markdown.kt`), mit gemeinsamen Testfällen in `api/markdown-cases.json`. Grund: Web, Compose, Glance-Widgets und der Live-Editor sollen exakt dieselbe Teilmenge sehen, und der Editor braucht Quellpositionen. Umfang: Überschriften, Listen, Aufgaben `- [ ]`, Trennlinie, fett/kursiv/durchgestrichen, Code, Links (nur http/https/mailto). Blöcke sind einzelne Zeilen – Zeilenumbrüche bleiben wie getippt, wie bisher beim Klartext. HTML wird nie durchgereicht.
 - **Editor zeigt Markdown-Quelltext mit Live-Hervorhebung** (Zeichen bleiben sichtbar, aber blass; Überschriften größer), damit Cursor und Text nie springen. Glance kann nur Strings: Widgets zeigen eine führende Überschrift fett, den Rest als Klartext.
-- **Anlegen und Bearbeiten im selben Post-it-Dialog** (Clients): Der „+“-Knopf öffnet bei Modulen mit eigenem `createRoute` dessen Dialog statt der generischen Schnellerfassung, ebenso das „+“ des Widgets. Der Dialog liegt über der Übersicht; aus der Übersicht geöffnet als lokaler Zustand (Scroll-Position bleibt), von außen (Widget, Desktop-Fenster) über die Route `stickies/edit`. Schließen (Zurück, daneben tippen, ✓) speichert.
-- **Post-it-Look** auf Web und Clients gleich: fast eckiges Papier, angedeuteter Klebestreifen oben, leichter Lichtverlauf, abgeknickte Ecke unten rechts (Umriss als Form, damit der Schatten der Ecke folgt). Keine Drehung, damit das Raster ruhig bleibt. Desktop-Fenster sind rechteckig und bekommen nur die Papier-Schattierung.
+- **Anlegen und Bearbeiten im selben Sticky-Dialog** (Clients): Der „+“-Knopf öffnet bei Modulen mit eigenem `createRoute` dessen Dialog statt der generischen Schnellerfassung, ebenso das „+“ des Widgets. Der Dialog liegt über der Übersicht; aus der Übersicht geöffnet als lokaler Zustand (Scroll-Position bleibt), von außen (Widget, Desktop-Fenster) über die Route `stickies/edit`. Schließen (Zurück, daneben tippen, ✓) speichert.
+- **Sticky-Look** auf Web und Clients gleich: fast eckiges Papier, angedeuteter Klebestreifen oben, leichter Lichtverlauf, abgeknickte Ecke unten rechts (Umriss als Form, damit der Schatten der Ecke folgt). Keine Drehung, damit das Raster ruhig bleibt. Desktop-Fenster sind rechteckig und bekommen nur die Papier-Schattierung.
 
 ## Update aus der App (Android)
 
-- **Quelle ist der Notes-Server** (`/api/app/android`, mit dem Service-Token der Synchronisation): `versionCode`, `versionName`, Größe und SHA-256 der APK im Image; neuer als installiert, wenn der `versionCode` größer ist. Anfangs waren es die GitHub Releases; mit den Commit-Releases liegt die APK nur noch im Image.
+- **Quelle ist der Notes-Server** (`/api/app/<app>`, z. B. `/api/app/stickies`, mit dem Service-Token der Synchronisation): `versionCode`, `versionName`, Größe und SHA-256 der APK im Image; neuer als installiert, wenn der `versionCode` größer ist. Anfangs waren es die GitHub Releases; mit den Commit-Releases liegt die APK nur noch im Image.
 - **Prüfungen vor der Installation**: Größe, SHA-256 (vom Server) und Paketname der heruntergeladenen APK. Die Signatur prüft Android selbst – ein Update mit anderem Schlüssel wird abgelehnt und als „Signatur passt nicht“ angezeigt.
-- **`PackageInstaller`-Session statt `ACTION_VIEW` + FileProvider**: kein Provider nötig, Ergebnis kommt als Status zurück, und `USER_ACTION_NOT_REQUIRED` spart die Bestätigung, weil Notes sich selbst aktualisiert (laut Doku reicht das, auch wenn die laufende Version aus Obtainium/adb stammt; auf einem Gerät nicht geprüft).
+- **`PackageInstaller`-Session statt `ACTION_VIEW` + FileProvider**: kein Provider nötig, Ergebnis kommt als Status zurück, und `USER_ACTION_NOT_REQUIRED` spart die Bestätigung, weil die App sich selbst aktualisiert (laut Doku reicht das, auch wenn die laufende Version per adb kam; auf einem Gerät nicht geprüft).
 - **Prüfen automatisch, Herunterladen und Installieren auf Knopfdruck**: Die Suche läuft beim Wechsel in den Vordergrund (nach erfolgreicher Suche höchstens alle fünf Minuten); der Download startet erst nach „Aktualisieren“. Wann danach installiert wird, steht unten („Installation erst auf Wunsch …“). Ein Update, das die App mitten beim Schreiben beendet, wäre störend.
 - **Berechtigung „Unbekannte Apps installieren“**: Fehlt sie, öffnet „Aktualisieren“ die Systemeinstellung; beim Zurückkehren geht es weiter, wenn sie erteilt wurde – sonst nicht, auch nicht später von selbst. Die Absicht steht in SharedPreferences, weil Android den Prozess beim Ändern der Berechtigung neu starten kann; dann geht es nach der ersten erfolgreichen Suche weiter.
 - **Bestätigungsdialog** wird automatisch nur wiederholt, wenn er nicht gezeigt werden konnte (Notes im Hintergrund); ein angenommener oder mit Home verlassener Dialog nicht, dafür gibt es „Fortsetzen“. „Aktualisieren“ bricht eine laufende automatische Suche ab, statt ignoriert zu werden.
@@ -172,7 +172,7 @@ Kurz und knapp, neueste unten.
 - **Fehlgeschlagene Suche** (z. B. offline) zählt nicht für das Intervall, behält ein bekanntes Update und zeigt nur bei der Suche von Hand einen Fehler.
 - **Nur Release-Builds**: Debug-Builds sind anders signiert, ein Update würde immer an der Signatur scheitern. Desktop aktualisiert über die Flake.
 - **Nicht auf einem Gerät erprobt** (kein Emulator in der Entwicklungsumgebung): geprüft sind Abfrage/Parsing gegen die echte API, Kompilierung, R8-Release-Build und Lint.
-- **Installation erst auf Wunsch oder mit sichtbarem Update-Abschnitt**: Das Ersetzen des Pakets beendet die App ohne Lebenszyklus-Callbacks, und der Post-it-Editor speichert erst beim Schließen. Nach dem Download wartet das Update daher als „bereit“; nur wenn der Abschnitt in den Einstellungen den Download mitverfolgt hat (man wartet also dort), startet die Installation sofort.
+- **Installation erst auf Wunsch oder mit sichtbarem Update-Abschnitt**: Das Ersetzen des Pakets beendet die App ohne Lebenszyklus-Callbacks, und der Sticky-Editor speichert erst beim Schließen. Nach dem Download wartet das Update daher als „bereit“; nur wenn der Abschnitt in den Einstellungen den Download mitverfolgt hat (man wartet also dort), startet die Installation sofort.
 - **Automatische Suche** blendet ein bekanntes Update währenddessen nicht aus (kein „Suche …“).
 - **Geladene APK wird wiederverwendet**: Nach „Abbrechen“ im Dialog, einer aufgegebenen oder fehlgeschlagenen Installation steht das Update wieder als „bereit“ da, solange die geprüfte Datei existiert.
 - **Committete Session über einen Prozess-Neustart hinweg**: Ihre ID steht in SharedPreferences; das Aufräumen beim Start lässt sie eine Stunde stehen, weil ihr Bestätigungsdialog noch offen sein kann (Prozess z. B. von Widget oder WorkManager neu gestartet).

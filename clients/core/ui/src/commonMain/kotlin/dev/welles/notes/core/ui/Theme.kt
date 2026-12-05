@@ -92,7 +92,7 @@ fun NotesTheme(content: @Composable () -> Unit) {
     )
 }
 
-/** Post-it colours: pastel backgrounds with always-dark text, so they stay recognisable in dark mode too. */
+/** Sticky colours: pastel backgrounds with always-dark text, so they stay recognisable in dark mode too. */
 object NoteColors {
     private val colors = mapOf(
         "yellow" to (Color(0xFFFFF3A3) to Color(0xFFE6C300)),
