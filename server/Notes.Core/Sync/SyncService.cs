@@ -92,6 +92,7 @@ public sealed class SyncService(
     /// <summary>
     /// Server-side change derived from the current state: <paramref name="build"/> reads what it needs and returns the
     /// entries, and nothing else is written in between (no stale snapshot can overwrite a newer edit or a deletion).
+    /// <paramref name="build"/> runs under the write lock: it must only read, never push itself (that would deadlock).
     /// </summary>
     public async Task<PushResponse> PushCurrentAsync(Func<CancellationToken, Task<IReadOnlyList<PushEnvelope>>> build, CancellationToken ct = default)
     {
