@@ -174,7 +174,9 @@ body { background: var(--mud-palette-background); }
   border-bottom: 1px solid var(--mud-palette-lines-default);
 }
 .notes-list > .notes-row:last-child, .notes-list .mud-drop-item:last-child .notes-row { border-bottom: 0; }
-a.notes-row:hover { background: var(--mud-palette-action-default-hover); }
+button.notes-row { width: 100%; border: 0; border-bottom: 1px solid var(--mud-palette-lines-default); background: none; font: inherit; text-align: left; cursor: pointer; }
+a.notes-row:hover, button.notes-row:hover { background: var(--mud-palette-action-default-hover); }
+.notes-device-qr { display: block; width: 100%; max-width: 320px; margin: 0 auto; aspect-ratio: 1; border-radius: 8px; }
 .notes-row-text { display: flex; flex-direction: column; flex: 1 1 auto; min-width: 0; }
 .notes-row-text small { color: var(--mud-palette-text-secondary); font-size: .75rem; }
 .notes-row-end { color: var(--mud-palette-text-secondary); }

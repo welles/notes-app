@@ -1,4 +1,13 @@
 window.notes = {
+  async copyFromUrl(url) {
+    try {
+      const response = await fetch(url, { cache: "no-store" });
+      if (!response.ok) return false;
+      await navigator.clipboard.writeText(await response.text());
+      return true;
+    } catch { return false; }
+  },
+
   setCookie(name, value) {
     document.cookie = `${name}=${encodeURIComponent(value)}; path=/; max-age=31536000; SameSite=Lax`;
   },

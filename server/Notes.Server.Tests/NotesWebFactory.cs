@@ -10,7 +10,8 @@ using Notes.Server.Security;
 namespace Notes.Server.Tests;
 
 /// <summary>The real server over HTTP, on a temporary SQLite file.</summary>
-public sealed class NotesWebFactory(bool cloudflareAccess = false, string? androidAppPath = null) : WebApplicationFactory<Program>
+public sealed class NotesWebFactory(bool cloudflareAccess = false, string? androidAppPath = null, IReadOnlyDictionary<string, string>? settings = null)
+    : WebApplicationFactory<Program>
 {
     public const string TeamDomain = "notes-test.cloudflareaccess.com";
     public const string Audience = "test-aud-tag";
@@ -32,6 +33,7 @@ public sealed class NotesWebFactory(bool cloudflareAccess = false, string? andro
         // An empty folder unless a test brings an app: the build output has none either way.
         builder.UseSetting("Notes:AndroidAppPath", androidAppPath ?? Path.Combine(Path.GetTempPath(), "notes-test-no-android"));
         builder.UseSetting("Notes:DataProtectionKeysPath", Path.Combine(Path.GetTempPath(), "notes-test-keys"));
+        foreach (var (key, value) in settings ?? new Dictionary<string, string>()) builder.UseSetting(key, value);
         builder.ConfigureServices(s =>
         {
             s.Replace(ServiceDescriptor.Singleton<ICloudflareKeyProvider>(new StaticKeyProvider(SigningKey)));
@@ -40,7 +42,8 @@ public sealed class NotesWebFactory(bool cloudflareAccess = false, string? andro
     }
 
     public static string CreateJwt(
-        string audience = Audience, string issuer = "https://" + TeamDomain, DateTime? expires = null, SecurityKey? key = null)
+        string audience = Audience, string issuer = "https://" + TeamDomain, DateTime? expires = null, SecurityKey? key = null,
+        string? email = "me@example.com")
     {
         var now = DateTime.UtcNow;
         var exp = expires ?? now.AddHours(1);
@@ -51,7 +54,10 @@ public sealed class NotesWebFactory(bool cloudflareAccess = false, string? andro
             IssuedAt = exp.AddHours(-2),
             NotBefore = exp.AddHours(-2),
             Expires = exp,
-            Claims = new Dictionary<string, object> { ["email"] = "me@example.com" },
+            // A person logged in with Google has an email; a device's service token only a common_name.
+            Claims = email is null
+                ? new Dictionary<string, object> { ["common_name"] = "device.access" }
+                : new Dictionary<string, object> { ["email"] = email },
             SigningCredentials = new SigningCredentials(key ?? SigningKey, SecurityAlgorithms.RsaSha256),
         });
     }
