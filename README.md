@@ -21,10 +21,11 @@ clients/                   Gradle-KMP-Projekt (Android + Desktop/JVM)
   core/model/              DTOs (API-Vertrag), IDs, Zeit
   core/data/               Room-Entities/DAOs für Outbox, Sync-Status, lokale Einstellungen, Kontexte; LocalStore, Capture, Aktionen
   core/sync/               Sync-Engine, API-Client, Scheduler
-  core/ui/                 Theme, Shell (Navigation, Kontextwechsel, Schnellerfassung), Einstellungen
+  core/ui/                 Theme, Shell (Navigation, Kontextwechsel, Schnellerfassung), Einstellungen, Core-/Sync-Koin-Module
+  core/android/            nur Android, für jede App: Selbst-Update, Zugangsdaten, QR, Hintergrund-Sync, Application-Start
   feature/stickies/        Modul Post-its (Room, Repository, ViewModels, Screens; androidMain: Widgets)
-  app/                     gemeinsame Komposition: Room-Datenbank (alle Entities), Koin-Module, Root-Composable
-  androidApp/, desktopApp/ Einstiegspunkte
+  app/                     Komposition der Notes-App: Room-Datenbank (alle Entities), Koin-Module, Root-Composable
+  androidApp/, desktopApp/ Einstiegspunkte der Notes-App
 docs/decisions.md          Entscheidungslog
 flake.nix                  Dev-Shell (später auch Desktop-Paket)
 ```

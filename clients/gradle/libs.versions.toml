@@ -24,7 +24,7 @@ code-scanner = "16.1.0"
 lifecycle-process = "2.11.1"
 jna = "5.19.1"
 android-compileSdk = "37"
-android-minSdk = "29"
+android-minSdk = "37"
 android-targetSdk = "37"
 jvm-target = "17"
 

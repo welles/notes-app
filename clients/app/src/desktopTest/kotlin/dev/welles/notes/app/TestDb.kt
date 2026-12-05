@@ -1,5 +1,6 @@
 package dev.welles.notes.app
 
+import dev.welles.notes.core.data.RoomTransactionRunner
 import androidx.room.Room
 import androidx.sqlite.driver.bundled.BundledSQLiteDriver
 import dev.welles.notes.core.data.CaptureTarget

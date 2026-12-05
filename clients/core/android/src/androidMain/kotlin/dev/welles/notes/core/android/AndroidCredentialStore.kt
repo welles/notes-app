@@ -1,4 +1,4 @@
-package dev.welles.notes.android
+package dev.welles.notes.core.android
 
 import android.content.Context
 import android.util.Base64
@@ -19,7 +19,7 @@ private val Context.credentialsStore by preferencesDataStore(name = "credentials
 
 /**
  * Server URL + Cloudflare service token, encrypted with Tink (AES-256-GCM); the key is protected by the Android Keystore.
- * Excluded from backups (res/xml/backup_rules.xml).
+ * Excluded from backups (each app's res/xml/backup_rules.xml). The names are per app: every app has its own storage.
  */
 class AndroidCredentialStore(private val context: Context) : CredentialStore {
     private val key = stringPreferencesKey("config")

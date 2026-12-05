@@ -1,19 +1,33 @@
-package dev.welles.notes.app
+package dev.welles.notes.core.ui
 
 import dev.welles.notes.core.sync.ClientInfo
 import dev.welles.notes.core.sync.KtorNotesApi
 import dev.welles.notes.core.sync.LiveSync
 import dev.welles.notes.core.sync.SyncController
 import dev.welles.notes.core.sync.SyncEngine
-import dev.welles.notes.core.ui.SettingsSection
-import dev.welles.notes.core.ui.StatusSlot
-import dev.welles.notes.core.ui.ConnectionSection
-import dev.welles.notes.core.ui.TopBarAction
+import dev.welles.notes.core.data.CaptureTargets
+import dev.welles.notes.core.data.ContextHandler
+import dev.welles.notes.core.data.ContextRepository
+import dev.welles.notes.core.data.EntityActions
+import dev.welles.notes.core.data.LocalEntityHandler
+import dev.welles.notes.core.data.LocalStore
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import org.koin.core.module.dsl.viewModelOf
 import org.koin.dsl.bind
 import org.koin.dsl.module
+
+/** Core: generic store, contexts, capture and cross-module actions. The app provides the database and its DAOs. */
+val coreModule = module {
+    single { ContextHandler(get()) } bind LocalEntityHandler::class
+    single { LocalStore(getAll(), get(), get()) }
+    single { ContextRepository(get(), get(), get()) }
+    single { CaptureTargets(getAll()) }
+    single { EntityActions(get(), get(), get()) }
+    viewModelOf(::ShellViewModel)
+    viewModelOf(::ContextsViewModel)
+}
 
 /** Sync engine + controller. The platform provides [ClientInfo] and a [dev.welles.notes.core.sync.CredentialStore]. */
 val syncModule = module {

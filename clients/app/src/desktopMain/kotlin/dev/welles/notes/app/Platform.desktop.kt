@@ -1,5 +1,6 @@
 package dev.welles.notes.app
 
+import dev.welles.notes.core.data.checkDatabaseVersion
 import androidx.room.Room
 import java.io.File
 import kotlinx.coroutines.Dispatchers
@@ -14,7 +15,7 @@ object DesktopDirs {
 fun desktopDatabaseModule(dataDir: File = DesktopDirs.data) = databaseModule(
     builder = {
         val file = File(dataDir, NotesDatabase.FILE_NAME)
-        checkDatabaseVersion(file.absolutePath)
+        checkDatabaseVersion(file.absolutePath, NotesDatabase.VERSION)
         Room.databaseBuilder<NotesDatabase>(file.absolutePath)
     },
     io = Dispatchers.IO,

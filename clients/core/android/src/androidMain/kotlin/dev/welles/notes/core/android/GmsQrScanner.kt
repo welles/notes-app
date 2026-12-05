@@ -1,4 +1,4 @@
-package dev.welles.notes.android
+package dev.welles.notes.core.android
 
 import android.content.Context
 import com.google.mlkit.vision.barcode.common.Barcode
