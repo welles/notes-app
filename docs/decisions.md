@@ -70,7 +70,7 @@ Kurz und knapp, neueste unten.
 - **Share-Target** legt das Post-it direkt an (Toast), ohne die App zu öffnen; `EXTRA_SUBJECT` wird zum Titel.
 - **Sortieren auf den Clients** per Long-Press-Drag innerhalb der Abschnitte „Angepinnt“/„Weitere“ (`sh.calvin.reorderable`); Anpinnen über den Pin-Button.
 - **Desktop-Dark-Mode**: Compose erkennt ihn unter Linux nicht selbst; Notes liest `GTK_THEME`, `gsettings` (GNOME/Cinnamon) bzw. `kdeglobals` (KDE). `NOTES_DARK=1` erzwingt ihn.
-- **Backup (Android)**: Datenbank darf ins Backup, Zugangsdaten nicht (Ausschluss in `backup_rules.xml`/`data_extraction_rules.xml`).
+- **Backup (Android)**: Datenbank darf ins Backup, Zugangsdaten nicht (Ausschluss in `client_data_extraction_rules.xml` aus `:core:android`, gilt für jede App).
 
 ## Schritt 6 – Client-Sync
 
