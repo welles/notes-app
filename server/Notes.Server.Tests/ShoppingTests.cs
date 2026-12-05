@@ -158,12 +158,29 @@ public sealed class ShoppingServiceTests
     [InlineData("shopping.product", """{"name":"x","purchaseCount":2.5}""")]
     [InlineData("shopping.product", """{"name":"x","purchaseCount":-1}""")]
     [InlineData("shopping.store", """{"name":"  "}""")]
+    [InlineData("shopping.item", """{}""")]
+    [InlineData("shopping.item", """{"checkedAt":"2026-12-05T08:00:00.000Z"}""")]
+    [InlineData("shopping.product", """{"purchaseCount":1}""")]
+    [InlineData("shopping.store", """{"color":"blue"}""")]
     public async Task Invalid_data_is_rejected(string type, string json)
     {
         await using var app = await TestApp.CreateProductionAsync();
         var result = await app.PushOneAsync(new PushEnvelope(type, Guid.CreateVersion7(), null, app.Time.UtcNow, false, JsonNode.Parse(json)!.AsObject()));
         Assert.Equal(PushStatus.Rejected, result.Status);
         Assert.StartsWith(RejectReasons.InvalidData, result.Reason);
+    }
+
+    [Fact]
+    public async Task A_rejected_create_leaves_nothing_behind()
+    {
+        await using var app = await TestApp.CreateProductionAsync();
+        var id = Guid.CreateVersion7();
+        await app.PushOneAsync(new PushEnvelope(ShoppingItem.TypeName, id, null, app.Time.UtcNow, false, []));
+
+        var r = await app.PushOneAsync(new PushEnvelope(ShoppingItem.TypeName, id, null, app.Time.UtcNow.AddSeconds(1), true, []));
+
+        Assert.Equal(PushStatus.Rejected, r.Status);
+        Assert.Null(await app.Shopping.GetItemAsync(id));
     }
 
     [Fact]
@@ -180,6 +197,22 @@ public sealed class ShoppingServiceTests
         Assert.Null(r.ConflictCopy);
         Assert.Equal("2", (await app.Shopping.GetItemAsync(id))!.Quantity);
         Assert.Single(await app.Shopping.ListItemsAsync());
+    }
+
+    [Fact]
+    public async Task Renaming_onto_a_known_product_takes_its_values_and_keeps_them()
+    {
+        await using var app = await TestApp.CreateProductionAsync();
+        var (milk, _) = await app.Shopping.AddAsync("Milch");
+        await app.Shopping.UpdateAsync((await app.Shopping.GetItemAsync(milk))!, new ShoppingItemEdit("Milch", null, "dairy", "🥛", null));
+        var (typo, _) = await app.Shopping.AddAsync("Mlich");
+
+        await app.Shopping.UpdateAsync((await app.Shopping.GetItemAsync(typo))!, new ShoppingItemEdit("Milch", null, null, null, null));
+
+        var item = (await app.Shopping.GetItemAsync(typo))!;
+        Assert.Equal(("dairy", "🥛"), (item.Category, item.Emoji));
+        var product = (await app.Shopping.GetProductAsync("Milch"))!;
+        Assert.Equal(("dairy", "🥛"), (product.Category, product.Emoji));
     }
 
     [Fact]

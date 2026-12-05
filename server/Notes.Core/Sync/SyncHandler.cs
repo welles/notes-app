@@ -34,6 +34,9 @@ public abstract class SyncHandler<T> : ISyncHandler where T : SyncEntity, new()
     protected virtual void PrepareConflictCopy(T copy) { }
     protected virtual CaptureContent? Export(T entity) => null;
 
+    /// <summary>Checks the whole entity after a change was applied (fields a create must contain).</summary>
+    protected virtual string? Invalid(T entity) => null;
+
     private HashSet<string> Known => _known ??= [.. CommonFields, .. Fields];
 
     public async Task<SyncEntity?> FindAsync(NotesDbContext db, Guid id, CancellationToken ct) =>
@@ -126,6 +129,8 @@ public abstract class SyncHandler<T> : ISyncHandler where T : SyncEntity, new()
     }
 
     CaptureContent? ISyncHandler.Export(SyncEntity entity) => Export((T)entity);
+
+    string? ISyncHandler.Invalid(SyncEntity entity) => Invalid((T)entity);
 
     public async Task<IReadOnlyList<(Guid Id, long Version)>> PurgeTombstonesAsync(NotesDbContext db, DateTime cutoff, CancellationToken ct)
     {

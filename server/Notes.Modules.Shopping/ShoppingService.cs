@@ -145,12 +145,23 @@ public sealed class ShoppingService(IDbContextFactory<NotesDbContext> dbFactory,
                 }));
             else
             {
-                // Only what this edit changed (all of it for a new name): an old entry must not undo what the product learned since.
+                // The product learns what the user changed in this edit. After a rename the two fill each other's gaps,
+                // but an untouched value never overrides what the product learned since.
                 var renamed = data.ContainsKey("name");
                 var remember = new JsonObject();
-                if ((renamed || data.ContainsKey("category")) && edit.Category != product.Category) remember["category"] = edit.Category;
-                if ((renamed || data.ContainsKey("emoji")) && emoji != product.Emoji) remember["emoji"] = emoji;
+                Merge("category", edit.Category, product.Category);
+                Merge("emoji", emoji, product.Emoji);
                 if (remember.Count > 0) entries.Add(new(ShoppingProduct.TypeName, productId, product.Version, now, false, remember));
+
+                void Merge(string field, string? value, string? known)
+                {
+                    if (data.ContainsKey(field) && (!renamed || value is not null))
+                    {
+                        if (value != known) remember[field] = value;
+                    }
+                    else if (renamed && value is null && known is not null) data[field] = known;
+                    else if (renamed && value is not null && known is null) remember[field] = value;
+                }
             }
         }
         return (await sync.PushAsync(entries, PushOrigin.Local, ct: ct)).Results[0];

@@ -178,6 +178,8 @@ public sealed class SyncService(
         apply(proposed);
         proposed.ModifiedAt = modifiedAt;
         if (proposed.CreatedAt == default) proposed.CreatedAt = modifiedAt;
+        if ((existing is null || !env.Deleted) && handler.Invalid(proposed) is { } invalid)
+            return Outcome.Rejected(RejectReasons.InvalidData, invalid);
 
         if (!env.Deleted && proposed is ContextScopedEntity scoped && !await EnsureContextAsync(db, scoped.ContextId, ct))
             return Outcome.Rejected(RejectReasons.UnknownContext);
