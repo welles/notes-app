@@ -1,6 +1,10 @@
 package dev.welles.notes.shopping
 
 import android.content.Context
+import android.content.Intent
+import dev.welles.notes.shopping.widget.shoppingWidgetModule
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.receiveAsFlow
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -33,7 +37,11 @@ class ShoppingApplication : ClientApplication() {
         storeModule,
         syncModule(pullOwnTypesOnly = true),
         shoppingModule,
+        shoppingWidgetModule,
     )
+
+    /** "+" in the widget: open the list with the input focused. */
+    val addRequests = Channel<Unit>(Channel.CONFLATED)
 
     override suspend fun openDatabase() {
         GlobalContext.get().get<ShoppingDatabase>().syncStateDao().get("cursor")
@@ -41,10 +49,28 @@ class ShoppingApplication : ClientApplication() {
 }
 
 class MainActivity : ComponentActivity() {
+    private val app get() = application as ShoppingApplication
+
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
-        setContent { ShoppingApp(startupError = (application as ShoppingApplication).startupError) }
+        // Not again after a recreation (rotation): the intent is still the one that started the activity.
+        if (savedInstanceState == null) handle(intent)
+        setContent { ShoppingApp(startupError = app.startupError, addRequests = app.addRequests.receiveAsFlow()) }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        handle(intent)
+    }
+
+    private fun handle(intent: Intent?) {
+        if (intent?.getBooleanExtra(EXTRA_ADD, false) == true) app.addRequests.trySend(Unit)
+        intent?.removeExtra(EXTRA_ADD)
+    }
+
+    companion object {
+        const val EXTRA_ADD = "dev.welles.notes.shopping.ADD"
     }
 }
 

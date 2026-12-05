@@ -58,8 +58,10 @@ public sealed class ShoppingItemSyncHandler : SyncHandler<ShoppingItem>
                 apply(e);
                 return;
             }
-            var (category, emoji) = (e.Category, e.Emoji);
+            var (name, category, emoji) = (e.Name, e.Category, e.Emoji);
             apply(e);
+            // Renamed: the old product's values do not fit the new name (the AI fills in what is empty).
+            if (ShoppingText.ProductId(e.Name) != ShoppingText.ProductId(name)) return;
             e.Category ??= category;
             e.Emoji ??= emoji;
         };

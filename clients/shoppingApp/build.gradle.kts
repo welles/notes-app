@@ -70,6 +70,10 @@ dependencies {
     implementation(libs.koin.android)
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.androidx.appfunctions)
+    implementation(libs.androidx.glance)
+    // The widget's configuration screen.
+    implementation(libs.cmp.foundation)
+    implementation(libs.cmp.material3)
     ksp(libs.room.compiler)
     ksp(libs.androidx.appfunctions.compiler)
 }

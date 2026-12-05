@@ -218,6 +218,24 @@ public sealed class ShoppingServiceTests
     }
 
     [Fact]
+    public async Task An_app_renaming_an_old_copy_does_not_keep_the_old_category()
+    {
+        await using var app = await TestApp.CreateProductionAsync();
+        var (id, _) = await app.Shopping.AddAsync("Quark");
+        var seen = (await app.Shopping.GetItemAsync(id))!;
+        await app.Shopping.UpdateAsync(seen, new ShoppingItemEdit("Quark", null, "dairy", "🧀", null));
+
+        // Renamed in the app before the filled-in values for "Quark" arrived there: they do not fit the new name.
+        await app.PushOneAsync(new PushEnvelope(ShoppingItem.TypeName, id, seen.Version, app.Time.UtcNow.AddSeconds(1), false, new JsonObject
+        {
+            ["name"] = "Schrauben", ["quantity"] = null, ["category"] = null, ["emoji"] = null, ["storeId"] = null, ["checkedAt"] = null,
+        }));
+
+        var item = (await app.Shopping.GetItemAsync(id))!;
+        Assert.Equal(("Schrauben", null, null), (item.Name, item.Category, item.Emoji));
+    }
+
+    [Fact]
     public async Task Renaming_onto_a_known_product_takes_its_values_and_keeps_them()
     {
         await using var app = await TestApp.CreateProductionAsync();

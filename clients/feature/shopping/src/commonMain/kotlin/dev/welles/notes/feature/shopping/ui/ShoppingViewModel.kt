@@ -2,6 +2,7 @@ package dev.welles.notes.feature.shopping.ui
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import dev.welles.notes.feature.shopping.ShoppingList
 import dev.welles.notes.feature.shopping.data.ItemEdit
 import dev.welles.notes.feature.shopping.data.ShoppingItem
 import dev.welles.notes.feature.shopping.data.ShoppingProduct
@@ -35,18 +36,13 @@ class ShoppingViewModel(private val repository: ShoppingRepository) : ViewModel(
     private val query = MutableStateFlow("")
 
     val state: StateFlow<ShoppingUiState> = combine(repository.items, repository.stores, repository.products, selected, query) { items, stores, products, sel, q ->
-        val store = sel?.takeIf { s -> stores.any { it.id == s } }
-        fun storeOf(i: ShoppingItem) = i.storeId?.takeIf { id -> stores.any { it.id == id } }
-        // In a shop's view: its items plus those for any shop.
-        val visible = items.filter { store == null || storeOf(it) == null || storeOf(it) == store }
+        val store = ShoppingList.selected(sel, stores)
+        val visible = ShoppingList.visible(items, stores, store)
         ShoppingUiState(
             loading = false,
             stores = stores,
             store = store,
-            groups = visible.filter { !it.checked }
-                .groupBy { dev.welles.notes.feature.shopping.ShoppingCategories.known(it.category) }
-                .toList()
-                .sortedBy { (key, _) -> dev.welles.notes.feature.shopping.ShoppingCategories.order(key) },
+            groups = ShoppingList.groups(visible),
             inCart = visible.filter { it.checked }.sortedByDescending { it.checkedAt },
             suggestions = ShoppingRepository.suggestions(q, items, products),
         )

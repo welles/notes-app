@@ -27,7 +27,7 @@ clients/                   Gradle-KMP-Projekt (Android + Desktop/JVM)
   feature/shopping/        Modul Einkauf (Room, Repository, Liste, Shell der Einkauf-App); nur im Android-Build
   app/                     Komposition der Stickies-App: Room-Datenbank (alle Entities), Koin-Module, Root-Composable
   androidApp/, desktopApp/ Einstiegspunkte der Stickies-App
-  shoppingApp/             Android-App Einkauf: eigene Datenbank, synchronisiert nur `shopping.*`, AppFunctions für Gemini
+  shoppingApp/             Android-App Einkauf: eigene Datenbank, synchronisiert nur `shopping.*`, AppFunctions für Gemini, Widget zum Abhaken
 docs/decisions.md          Entscheidungslog
 flake.nix                  Dev-Shell (später auch Desktop-Paket)
 ```

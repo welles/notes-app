@@ -29,7 +29,13 @@ import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -57,10 +63,23 @@ import dev.welles.notes.feature.shopping.data.ShoppingItem
 import kotlinx.coroutines.launch
 import org.koin.compose.viewmodel.koinViewModel
 
-/** The list: shop chips, the input with suggestions, waiting items by category, then "Im Wagen". */
+/**
+ * The list: shop chips, the input with suggestions, waiting items by category, then "Im Wagen".
+ * Each new value of [focusInput] (above 0) scrolls to the input and focuses it with the keyboard open.
+ */
 @Composable
-fun ShoppingScreen(vm: ShoppingViewModel = koinViewModel()) {
+fun ShoppingScreen(vm: ShoppingViewModel = koinViewModel(), focusInput: Int = 0) {
     val state by vm.state.collectAsStateCompat()
+    val listState = rememberLazyListState()
+    val inputFocus = remember { FocusRequester() }
+    val keyboard = LocalSoftwareKeyboardController.current
+    LaunchedEffect(focusInput) {
+        if (focusInput == 0) return@LaunchedEffect
+        listState.scrollToItem(0)
+        withFrameNanos { }
+        runCatching { inputFocus.requestFocus() }
+        keyboard?.show()
+    }
     val snackbar = LocalSnackbar.current
     val scope = LocalAppScope.current ?: androidx.compose.runtime.rememberCoroutineScope()
     var text by remember { mutableStateOf("") }
@@ -78,7 +97,7 @@ fun ShoppingScreen(vm: ShoppingViewModel = koinViewModel()) {
     }
 
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
-        LazyColumn(Modifier.widthIn(max = 640.dp).fillMaxSize()) {
+        LazyColumn(Modifier.widthIn(max = 640.dp).fillMaxSize(), state = listState) {
             if (state.stores.isNotEmpty()) item(key = "stores") {
                 LazyRow(
                     Modifier.fillMaxWidth().semantics { contentDescription = "Laden" },
@@ -105,7 +124,7 @@ fun ShoppingScreen(vm: ShoppingViewModel = koinViewModel()) {
                     trailingIcon = { ToolButton(Icons.Filled.Add, "Hinzufügen", ::submit) },
                     keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
                     keyboardActions = KeyboardActions(onDone = { submit() }),
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).focusRequester(inputFocus),
                 )
             }
             if (state.suggestions.isNotEmpty()) item(key = "suggestions") {
