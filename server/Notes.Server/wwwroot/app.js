@@ -11,15 +11,20 @@ window.notes = {
     input.setAttribute("aria-label", label || "Schnell notieren");
     input.addEventListener("keydown", (e) => {
       if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); window.notes.submitCapture(inputId); }
-      else if (e.key === "Escape") { input.value = ""; input.blur(); }
+      else if (e.key === "Escape") { window.notes.clearInput(input); input.blur(); }
     });
   },
   submitCapture(inputId) {
     const input = document.getElementById(inputId);
     if (!input || !input._notesRef) return;
     const text = input.value;
-    input.value = "";
+    window.notes.clearInput(input);
     if (text.trim()) input._notesRef.invokeMethodAsync("CaptureAsync", text);
+  },
+  /** Empties a field the way typing would, so a bound value follows in order with the keystrokes after it. */
+  clearInput(input) {
+    input.value = "";
+    input.dispatchEvent(new Event("input", { bubbles: true }));
   },
   /** Reads and clears the quick capture field (for "open in editor"). */
   takeCapture(inputId) {

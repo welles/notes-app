@@ -94,6 +94,7 @@
     private Guid? _store;
     private string? _text;
     private int _query;
+    private readonly SemaphoreSlim _adding = new(1, 1);
     private DotNetObjectReference<ShoppingPage>? _ref;
     private IDisposable? _subscription;
 
@@ -139,7 +140,9 @@
         _stores = (await Shopping.ListStoresAsync()).ToList();
         if (_store is { } s && _stores.All(x => x.Id != s)) _store = null;
         _items = (await Shopping.ListItemsAsync()).ToList();
-        _suggestions = await Shopping.SuggestAsync(_text);
+        var query = _query;
+        var suggestions = await Shopping.SuggestAsync(_text);
+        if (query == _query) _suggestions = suggestions;
         StateHasChanged();
     }
 
@@ -164,15 +167,12 @@
 
     /// <summary>Enter in the input (the field is already empty again).</summary>
     [JSInvokable]
-    public Task CaptureAsync(string text) => InvokeAsync(async () =>
-    {
-        _text = null;
-        await AddAsync(text);
-    });
+    public Task CaptureAsync(string text) => InvokeAsync(() => AddAsync(text));
 
     private async Task AddAsync(string? text, bool split = true)
     {
         if (string.IsNullOrWhiteSpace(text)) return;
+        await _adding.WaitAsync(); // a quick second Enter waits for the first entry instead of racing it
         try
         {
             var (id, existed) = await Shopping.AddAsync(text, _store, split);
@@ -186,6 +186,10 @@
         {
             Snackbar.Add("Gerade woanders geändert · bitte nochmal", Severity.Warning);
             await ReloadAsync();
+        }
+        finally
+        {
+            _adding.Release();
         }
     }
 

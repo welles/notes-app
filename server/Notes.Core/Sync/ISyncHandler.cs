@@ -39,6 +39,9 @@ public interface ISyncHandler
 
     SyncEntity Clone(SyncEntity entity);
 
+    /// <summary>Why the entity as it would be stored is invalid (e.g. a required field never sent), or null if it is fine.</summary>
+    string? Invalid(SyncEntity entity);
+
     /// <summary>Whether the loser of a last-write-wins conflict differs enough from the winner to keep a copy.</summary>
     bool NeedsConflictCopy(SyncEntity winner, SyncEntity loser);
 

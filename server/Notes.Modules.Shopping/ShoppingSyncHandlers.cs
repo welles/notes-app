@@ -10,6 +10,8 @@ public sealed class ShoppingItemSyncHandler : SyncHandler<ShoppingItem>
 
     protected override IReadOnlyCollection<string> Fields { get; } = ["name", "quantity", "category", "emoji", "storeId", "checkedAt"];
 
+    protected override string? Invalid(ShoppingItem e) => ShoppingFields.Named(e.Name);
+
     protected override void Write(ShoppingItem e, JsonObject data)
     {
         data["name"] = e.Name;
@@ -45,6 +47,8 @@ public sealed class ShoppingProductSyncHandler : SyncHandler<ShoppingProduct>
     public override Type DataSchema => typeof(ShoppingProductData);
 
     protected override IReadOnlyCollection<string> Fields { get; } = ["name", "category", "emoji", "purchaseCount", "lastPurchasedAt", "lastStoreId"];
+
+    protected override string? Invalid(ShoppingProduct e) => ShoppingFields.Named(e.Name);
 
     protected override void Write(ShoppingProduct e, JsonObject data)
     {
@@ -83,6 +87,8 @@ public sealed class ShoppingStoreSyncHandler : SyncHandler<ShoppingStore>
 
     protected override IReadOnlyCollection<string> Fields { get; } = ["name", "color", "position"];
 
+    protected override string? Invalid(ShoppingStore e) => ShoppingFields.Named(e.Name);
+
     protected override void Write(ShoppingStore e, JsonObject data)
     {
         data["name"] = e.Name;
@@ -116,6 +122,9 @@ internal static class ShoppingFields
         if (!JsonFields.Has(data, name, out var n)) return new(false, "");
         return JsonFields.String(n, name) is { } s && !string.IsNullOrWhiteSpace(s) ? new(true, s) : throw new SyncDataException($"'{name}' must not be empty.");
     }
+
+    /// <summary>A create has to send a name; later changes may leave it out.</summary>
+    public static string? Named(string name) => string.IsNullOrWhiteSpace(name) ? "'name' is required." : null;
 
     public static int Count(JsonNode node, string name)
     {
