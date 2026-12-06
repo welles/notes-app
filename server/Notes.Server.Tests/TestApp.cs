@@ -1,6 +1,7 @@
 using System.Text.Json.Nodes;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Notes.Core;
 using Notes.Core.Capture;
@@ -32,16 +33,19 @@ public sealed class TestApp : IAsyncDisposable
     public StickyService Stickies => _services.GetRequiredService<StickyService>();
     public Notes.Modules.Shopping.ShoppingService Shopping => _services.GetRequiredService<Notes.Modules.Shopping.ShoppingService>();
     public Notes.Modules.Shopping.ShoppingClassifier Classifier => _services.GetRequiredService<Notes.Modules.Shopping.ShoppingClassifier>();
+    public Notes.Modules.Shopping.ShoppingIconPainter Painter => _services.GetRequiredService<Notes.Modules.Shopping.ShoppingIconPainter>();
     public CaptureTargetRegistry Targets => _services.GetRequiredService<CaptureTargetRegistry>();
     public IDbContextFactory<NotesDbContext> Db => _services.GetRequiredService<IDbContextFactory<NotesDbContext>>();
 
     /// <summary>Production composition (Stickies only), schema created via the real EF migrations.</summary>
-    public static async Task<TestApp> CreateProductionAsync(Notes.Core.Ai.IStructuredAi? ai = null)
+    public static async Task<TestApp> CreateProductionAsync(Notes.Core.Ai.IStructuredAi? ai = null, Dictionary<string, string?>? settings = null)
     {
         var connection = new SqliteConnection("Data Source=:memory:");
         await connection.OpenAsync();
         var collection = new ServiceCollection().AddLogging();
         collection.AddSingleton(ai ?? NoAi.Instance); // never the real API from tests, even with ANTHROPIC_API_KEY set
+        if (settings is not null)
+            collection.AddSingleton<IConfiguration>(new ConfigurationBuilder().AddInMemoryCollection(settings).Build());
         var services = collection
             .AddSingleton<TimeProvider>(new ManualTimeProvider())
             .AddNotesCore((_, o) => o.UseSqlite(connection, s => s.MigrationsAssembly(typeof(NotesComposition).Assembly.GetName().Name)), NotesComposition.Modules())
@@ -137,6 +141,6 @@ public sealed class NoAi : Notes.Core.Ai.IStructuredAi
     public static readonly NoAi Instance = new();
     public bool Enabled => false;
     public bool Available => false;
-    public Task<System.Text.Json.Nodes.JsonObject?> AskAsync(string instructions, string input, System.Text.Json.Nodes.JsonObject schema, CancellationToken ct = default) =>
+    public Task<System.Text.Json.Nodes.JsonObject?> AskAsync(string instructions, string input, System.Text.Json.Nodes.JsonObject schema, Notes.Core.Ai.AiOptions options, CancellationToken ct = default) =>
         Task.FromResult<System.Text.Json.Nodes.JsonObject?>(null);
 }

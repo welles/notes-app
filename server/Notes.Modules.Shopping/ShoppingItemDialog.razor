@@ -1,8 +1,14 @@
 @* Edit an entry. Result: ShoppingItemEdit (save) or DeleteRequest. *@
+@inject ShoppingService Shopping
+@inject Notes.Core.Ai.IStructuredAi Ai
 <MudDialog>
     <DialogContent>
         <div class="shopping-dialog">
             <div class="shopping-dialog-row">
+                @if (_icon is not null)
+                {
+                    <img class="shopping-dialog-icon" src="@ShoppingIconSvg.DataUrl(_icon)" alt="" aria-hidden="true" />
+                }
                 <MudTextField @bind-Value="_emoji" Label="Emoji" Variant="Variant.Outlined" Margin="Margin.Dense" MaxLength="16" Class="shopping-dialog-emoji" />
                 <MudTextField @bind-Value="_name" Label="Name" Variant="Variant.Outlined" Margin="Margin.Dense" MaxLength="120" AutoFocus="true" Immediate="true" />
             </div>
@@ -25,6 +31,10 @@
     </DialogContent>
     <DialogActions>
         <MudIconButton Icon="@Icons.Material.Outlined.Delete" aria-label="Löschen" title="Löschen" OnClick="() => Dialog.Close(DialogResult.Ok(new DeleteRequest()))" />
+        @if (_icon is not null && Ai.Enabled)
+        {
+            <MudButton Variant="Variant.Text" StartIcon="@Icons.Material.Outlined.Brush" OnClick="RedrawAsync">Icon neu zeichnen</MudButton>
+        }
         <MudSpacer />
         <MudButton OnClick="() => Dialog.Cancel()">Abbrechen</MudButton>
         <MudButton Color="Color.Primary" Variant="Variant.Filled" Disabled="string.IsNullOrWhiteSpace(_name)" OnClick="Save">Speichern</MudButton>
@@ -40,20 +50,30 @@
     [CascadingParameter] public IMudDialogInstance Dialog { get; set; } = null!;
     [Parameter] public ShoppingItem Item { get; set; } = null!;
     [Parameter] public IReadOnlyList<ShoppingStore> Stores { get; set; } = [];
+    [Parameter] public string? Icon { get; set; }
 
     private string? _name;
     private string? _quantity;
     private string? _emoji;
     private string _category = None;
     private Guid _store;
+    private string? _icon;
 
     protected override void OnInitialized()
     {
+        _icon = Icon;
         _name = Item.Name;
         _quantity = Item.Quantity;
         _emoji = Item.Emoji;
         _category = Item.Category is null or ShoppingCategories.None ? None : Item.Category;
         _store = Item.StoreId is { } id && Stores.Any(s => s.Id == id) ? id : Guid.Empty;
+    }
+
+    /// <summary>The product forgets its icon; the server draws a new one, meanwhile the emoji is shown.</summary>
+    private async Task RedrawAsync()
+    {
+        await Shopping.ClearIconAsync(Item.Name);
+        _icon = null;
     }
 
     private void Save()

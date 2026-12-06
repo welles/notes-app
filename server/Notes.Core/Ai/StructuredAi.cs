@@ -21,24 +21,35 @@ public interface IStructuredAi
     bool Available { get; }
 
     /// <summary>The answer as JSON matching <paramref name="schema"/>, or null when switched off, paused, refused or failed.</summary>
-    Task<JsonObject?> AskAsync(string instructions, string input, JsonObject schema, CancellationToken ct = default);
+    Task<JsonObject?> AskAsync(string instructions, string input, JsonObject schema, AiOptions options, CancellationToken ct = default);
+
+    /// <summary>A quick question (<see cref="AiOptions.Quick"/>).</summary>
+    Task<JsonObject?> AskAsync(string instructions, string input, JsonObject schema, CancellationToken ct = default) =>
+        AskAsync(instructions, input, schema, AiOptions.Quick, ct);
+}
+
+public enum AiEffort { Low, Medium, High }
+
+/// <summary>Model and limits of one question.</summary>
+public sealed record AiOptions(string Model, AiEffort Effort, TimeSpan Timeout, int MaxTokens)
+{
+    /// <summary>Small and cheap: short answers that are nice to have, a hanging API must not hold anything up.</summary>
+    public static readonly AiOptions Quick = new("claude-haiku-5-5", AiEffort.Low, TimeSpan.FromSeconds(20), 1024);
 }
 
 /// <summary>
-/// Claude Haiku 5.5 with structured output. Key from <c>Notes:Ai:ApiKey</c> (env <c>Notes__Ai__ApiKey</c>) or <c>ANTHROPIC_API_KEY</c>.
-/// Short timeout and one retry: answers are nice to have, a hanging API must not hold anything up.
+/// Claude with structured output (model and limits per question, <see cref="AiOptions"/>). Key from <c>Notes:Ai:ApiKey</c>
+/// (env <c>Notes__Ai__ApiKey</c>) or <c>ANTHROPIC_API_KEY</c>. One retry: answers are nice to have.
 /// </summary>
 public sealed class ClaudeStructuredAi : IStructuredAi
 {
-    public const string Model = "claude-haiku-5-5";
-
     /// <summary>Pause after a key, permission or model error (needs someone to fix the configuration).</summary>
     public static readonly TimeSpan ConfigErrorPause = TimeSpan.FromHours(6);
 
     /// <summary>Pause after a rate limit, overload or a request the API refused.</summary>
     public static readonly TimeSpan BusyPause = TimeSpan.FromMinutes(10);
 
-    /// <summary>Pause after a timeout or network error (a hanging API would otherwise cost 40 s per question).</summary>
+    /// <summary>Pause after a timeout or network error (a hanging API would otherwise cost two timeouts per question).</summary>
     public static readonly TimeSpan UnreachablePause = TimeSpan.FromMinutes(2);
 
     private readonly IAnthropicClient? _client;
@@ -52,7 +63,7 @@ public sealed class ClaudeStructuredAi : IStructuredAi
         _log = log;
         var key = config?["Notes:Ai:ApiKey"] is { } k && !string.IsNullOrWhiteSpace(k) ? k : Environment.GetEnvironmentVariable("ANTHROPIC_API_KEY");
         if (string.IsNullOrWhiteSpace(key)) return;
-        _client = new AnthropicClient { ApiKey = key.Trim(), Timeout = TimeSpan.FromSeconds(20), MaxRetries = 1 };
+        _client = new AnthropicClient { ApiKey = key.Trim(), Timeout = AiOptions.Quick.Timeout, MaxRetries = 1 };
         if (config?["Notes:Ai:BaseUrl"] is { Length: > 0 } url) _client = _client.WithOptions(o => o with { BaseUrl = url }); // proxy, tests
     }
 
@@ -60,20 +71,25 @@ public sealed class ClaudeStructuredAi : IStructuredAi
 
     public bool Available => _client is not null && _time.GetUtcNow().UtcTicks >= Interlocked.Read(ref _pausedUntilTicks);
 
-    public async Task<JsonObject?> AskAsync(string instructions, string input, JsonObject schema, CancellationToken ct = default)
+    public Task<JsonObject?> AskAsync(string instructions, string input, JsonObject schema, CancellationToken ct = default) =>
+        AskAsync(instructions, input, schema, AiOptions.Quick, ct);
+
+    public async Task<JsonObject?> AskAsync(string instructions, string input, JsonObject schema, AiOptions options, CancellationToken ct = default)
     {
         if (_client is null || !Available) return null;
         try
         {
-            var response = await _client.Messages.Create(new MessageCreateParams
+            var client = options.Timeout == AiOptions.Quick.Timeout ? _client : _client.WithOptions(o => o with { Timeout = options.Timeout });
+            // No thinking parameter: newer models think adaptively and refuse to switch it off; effort steers it.
+            var response = await client.Messages.Create(new MessageCreateParams
             {
-                Model = Model,
-                MaxTokens = 1024,
+                Model = options.Model,
+                MaxTokens = options.MaxTokens,
                 System = instructions,
                 Messages = [new UserMessageParam { Content = input }],
                 OutputConfig = new OutputConfig
                 {
-                    Effort = Effort.Low,
+                    Effort = options.Effort switch { AiEffort.Medium => Effort.Medium, AiEffort.High => Effort.High, _ => Effort.Low },
                     Format = new JsonOutputFormat
                     {
                         Schema = schema.ToDictionary(p => p.Key, p => JsonSerializer.SerializeToElement(p.Value)),

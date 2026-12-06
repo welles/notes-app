@@ -71,13 +71,13 @@ public sealed class ShoppingItemSyncHandler : SyncHandler<ShoppingItem>
 /// <summary>
 /// A product is what all devices learned about one name. A write that was not made on the stored version (an app that
 /// created the product offline while it already existed, or counted a purchase on an old copy) must not unlearn anything:
-/// the count and the last purchase only move forward, and an empty category or emoji does not clear a known one.
+/// the count and the last purchase only move forward, and an empty category, emoji or icon does not clear a known one.
 /// </summary>
 public sealed class ShoppingProductSyncHandler : SyncHandler<ShoppingProduct>
 {
     public override Type DataSchema => typeof(ShoppingProductData);
 
-    protected override IReadOnlyCollection<string> Fields { get; } = ["name", "category", "emoji", "purchaseCount", "lastPurchasedAt", "lastStoreId"];
+    protected override IReadOnlyCollection<string> Fields { get; } = ["name", "category", "emoji", "purchaseCount", "lastPurchasedAt", "lastStoreId", "icon"];
 
     protected override string? Invalid(ShoppingProduct e) => ShoppingFields.Named(e.Name);
 
@@ -89,6 +89,7 @@ public sealed class ShoppingProductSyncHandler : SyncHandler<ShoppingProduct>
         data["purchaseCount"] = e.PurchaseCount;
         data["lastPurchasedAt"] = JsonFields.Value(e.LastPurchasedAt);
         data["lastStoreId"] = e.LastStoreId?.ToString();
+        data["icon"] = e.Icon;
     }
 
     protected override Action<ShoppingProduct> Parse(JsonObject data)
@@ -100,6 +101,10 @@ public sealed class ShoppingProductSyncHandler : SyncHandler<ShoppingProduct>
         var count = hasCount && countNode is not null ? ShoppingFields.Count(countNode, "purchaseCount") : 0;
         var last = ShoppingFields.OptionalTime(data, "lastPurchasedAt");
         var store = ShoppingFields.OptionalGuid(data, "lastStoreId");
+        var icon = ShoppingFields.OptionalText(data, "icon");
+        // Apps may push icons too: stored only in the sanitised form, anything else is refused.
+        var cleanIcon = icon.Value is null ? null
+            : ShoppingIconSvg.Sanitize(icon.Value) ?? throw new SyncDataException("'icon' must be an SVG icon (viewBox 0 0 64 64, basic shapes only, at most 8 KB).");
         return e =>
         {
             if (name.Present) e.Name = name.Value;
@@ -108,6 +113,7 @@ public sealed class ShoppingProductSyncHandler : SyncHandler<ShoppingProduct>
             if (hasCount) e.PurchaseCount = count;
             if (last.Present) e.LastPurchasedAt = last.Value;
             if (store.Present) e.LastStoreId = store.Value;
+            if (icon.Present) e.Icon = cleanIcon;
         };
     }
 
@@ -122,11 +128,12 @@ public sealed class ShoppingProductSyncHandler : SyncHandler<ShoppingProduct>
                 apply(e);
                 return;
             }
-            var (name, category, emoji, count, last, store) = (e.Name, e.Category, e.Emoji, e.PurchaseCount, e.LastPurchasedAt, e.LastStoreId);
+            var (name, category, emoji, count, last, store, icon) = (e.Name, e.Category, e.Emoji, e.PurchaseCount, e.LastPurchasedAt, e.LastStoreId, e.Icon);
             apply(e);
             e.Name = name;
             e.Category ??= category;
             e.Emoji ??= emoji;
+            e.Icon ??= icon;
             e.PurchaseCount = Math.Max(e.PurchaseCount, count);
             if (last is not null && !(e.LastPurchasedAt > last)) (e.LastPurchasedAt, e.LastStoreId) = (last, store);
         };

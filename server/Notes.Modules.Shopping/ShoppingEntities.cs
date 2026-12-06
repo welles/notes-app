@@ -43,6 +43,9 @@ public sealed class ShoppingProduct : SyncEntity
     public int PurchaseCount { get; set; }
     public DateTime? LastPurchasedAt { get; set; }
     public Guid? LastStoreId { get; set; }
+
+    /// <summary>Drawn once by the AI (<see cref="ShoppingIconPainter"/>), sanitised SVG (<see cref="ShoppingIconSvg"/>); null = show the emoji.</summary>
+    public string? Icon { get; set; }
 }
 
 /// <summary>A shop. Entity type <c>shopping.store</c>.</summary>
@@ -98,7 +101,8 @@ public sealed record ShoppingProductData(
     string? Emoji,
     [property: Description("How often it was bought (completed shopping trips).")] int PurchaseCount,
     DateTime? LastPurchasedAt,
-    Guid? LastStoreId) : SyncDataBase(Id, CreatedAt, ModifiedAt, DeletedAt, Version);
+    Guid? LastStoreId,
+    [property: Description("Icon as SVG: root svg with viewBox 0 0 64 64; only svg, g, defs, path, circle, ellipse, rect, polygon, polyline, line, linearGradient, radialGradient, stop with geometry and paint attributes; paint references only local url(#id); at most 8 KB. Anything else is rejected. Null = show the emoji. Drawn by the server; set it to null to have it drawn again.")] string? Icon) : SyncDataBase(Id, CreatedAt, ModifiedAt, DeletedAt, Version);
 
 /// <summary><c>data</c> of <c>shopping.store</c> (API documentation).</summary>
 [Description("data of entity type shopping.store")]
