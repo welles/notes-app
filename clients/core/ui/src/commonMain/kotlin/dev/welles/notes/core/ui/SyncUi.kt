@@ -256,7 +256,7 @@ class ConnectionSection(private val controller: SyncController) : SettingsSectio
                                     scanner.scan()
                                 } catch (e: CancellationException) {
                                     throw e
-                                } catch (e: Exception) {
+                                } catch (e: Throwable) {
                                     outcome = Outcome("QR-Scanner: ${e.text()}", false)
                                     null
                                 } ?: return@launch

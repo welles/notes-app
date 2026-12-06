@@ -1,6 +1,7 @@
 package dev.welles.notes.core.android
 
 import android.content.Context
+import android.util.Log
 import com.google.mlkit.common.MlKitException
 import com.google.mlkit.vision.barcode.common.Barcode
 import com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions
@@ -18,13 +19,12 @@ class GmsQrScanner(private val context: Context) : QrScanner {
             .addOnSuccessListener { cont.resume(it.rawValue) }
             .addOnCanceledListener { cont.resume(null) }
             .addOnFailureListener {
-                // Leaving the scanner by back arrives as a failure (INTERNAL, sometimes the cancel code): not an error.
-                if ((it as? MlKitException)?.errorCode in CANCELLED) cont.resume(null)
-                else cont.resumeWithException(it)
+                // INTERNAL means the scanner returned without an error code: what leaving it by back looks like,
+                // indistinguishable from a crash of the scanner. Treated as cancel, but logged.
+                if ((it as? MlKitException)?.errorCode == MlKitException.INTERNAL) {
+                    Log.w("GmsQrScanner", "Scanner returned without a code", it)
+                    cont.resume(null)
+                } else cont.resumeWithException(it)
             }
-    }
-
-    private companion object {
-        val CANCELLED = setOf(MlKitException.CODE_SCANNER_CANCELLED, MlKitException.INTERNAL)
     }
 }
