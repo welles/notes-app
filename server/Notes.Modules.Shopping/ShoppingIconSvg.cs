@@ -34,6 +34,8 @@ public static partial class ShoppingIconSvg
         "stroke-opacity", "transform", "id", "offset", "stop-color", "stop-opacity", "gradientUnits", "gradientTransform", "spreadMethod",
     ];
 
+    private static readonly HashSet<string> Shapes = ["path", "circle", "ellipse", "rect", "polygon", "polyline", "line"];
+
     /// <summary>The attributes that may point at a gradient of the icon itself.</summary>
     private static readonly HashSet<string> Paint = ["fill", "stroke"];
 
@@ -67,13 +69,24 @@ public static partial class ShoppingIconSvg
         if (root.Name != Svg + "svg" || !Canvas(root.Attribute("viewBox")?.Value)) return null;
         var count = 0;
         var clean = Copy(root, 0, ref count);
-        if (clean is null) return null;
+        if (clean is null || !Drawable(clean)) return null;
         // Sized by whoever shows it.
         clean.Attribute("width")?.Remove();
         clean.Attribute("height")?.Remove();
         clean.SetAttributeValue("viewBox", "0 0 64 64");
         var text = clean.ToString(SaveOptions.DisableFormatting);
         return Encoding.UTF8.GetByteCount(text) <= MaxBytes ? text : null;
+    }
+
+    /// <summary>Something is drawn, and every url(#id) points at a gradient of the icon (else it draws nothing there).</summary>
+    private static bool Drawable(XElement svg)
+    {
+        var all = svg.Descendants().ToList();
+        if (!all.Any(e => Shapes.Contains(e.Name.LocalName))) return false;
+        var gradients = all.Where(e => e.Name.LocalName is "linearGradient" or "radialGradient")
+            .Select(e => e.Attribute("id")?.Value).OfType<string>().ToHashSet();
+        return all.SelectMany(e => e.Attributes()).Where(a => a.Value.StartsWith("url(", StringComparison.Ordinal))
+            .All(a => gradients.Contains(a.Value[5..^1]));
     }
 
     private static XElement? Copy(XElement source, int depth, ref int count)
