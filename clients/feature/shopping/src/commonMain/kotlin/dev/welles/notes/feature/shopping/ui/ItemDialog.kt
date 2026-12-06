@@ -43,8 +43,8 @@ fun ItemDialog(
     onDelete: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    // Gone right away when a new one is asked for; the server's new icon arrives with the next sync.
-    var shownIcon by remember { mutableStateOf(icon) }
+    // Gone right away when a new one is asked for; the new icon replaces it once it arrives (also while open).
+    var shownIcon by remember(icon) { mutableStateOf(icon) }
     var emoji by remember { mutableStateOf(item.emoji.orEmpty()) }
     var name by remember { mutableStateOf(item.name) }
     var quantity by remember { mutableStateOf(item.quantity.orEmpty()) }

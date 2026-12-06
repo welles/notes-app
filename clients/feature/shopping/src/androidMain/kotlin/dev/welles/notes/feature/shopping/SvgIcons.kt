@@ -35,6 +35,10 @@ object SvgIcons {
             }
         } catch (e: Exception) {
             null
+        } catch (e: OutOfMemoryError) {
+            null // one icon must not take the app down: the emoji will do
+        } catch (e: StackOverflowError) {
+            null // deeply nested groups
         }
         if (bitmap == null) failed.put(key, true) else cache.put(key, bitmap)
         return bitmap

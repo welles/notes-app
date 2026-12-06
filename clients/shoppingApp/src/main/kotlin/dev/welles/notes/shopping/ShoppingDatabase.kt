@@ -5,7 +5,11 @@ import androidx.room.AutoMigration
 import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
+import androidx.room.migration.AutoMigrationSpec
+import androidx.sqlite.SQLiteConnection
 import androidx.sqlite.driver.bundled.BundledSQLiteDriver
+import androidx.sqlite.execSQL
+import dev.welles.notes.feature.shopping.data.BACKFILL_PRODUCT_ICONS
 import dev.welles.notes.core.data.LocalSetting
 import dev.welles.notes.core.data.LocalSettingsDao
 import dev.welles.notes.core.data.OutboxDao
@@ -33,10 +37,15 @@ import org.koin.dsl.module
     version = ShoppingDatabase.VERSION,
     exportSchema = true,
     autoMigrations = [
-        AutoMigration(from = 1, to = 2), // shopping_product.icon
+        AutoMigration(from = 1, to = 2, spec = ShoppingDatabase.IconBackfill::class), // shopping_product.icon
     ],
 )
 abstract class ShoppingDatabase : RoomDatabase() {
+    /** Icons the old version already received (see [BACKFILL_PRODUCT_ICONS]). */
+    class IconBackfill : AutoMigrationSpec {
+        override fun onPostMigrate(connection: SQLiteConnection) = connection.execSQL(BACKFILL_PRODUCT_ICONS)
+    }
+
     abstract fun outboxDao(): OutboxDao
     abstract fun syncStateDao(): SyncStateDao
     abstract fun localSettingsDao(): LocalSettingsDao

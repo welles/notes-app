@@ -56,6 +56,13 @@ data class ShoppingProductEntity(
     val rawData: String,
 )
 
+/**
+ * For the database update that added [ShoppingProductEntity.icon]: icons synced before sit only in rawData (kept whole), and
+ * the products are current, so nothing would pull them again. CASE so broken JSON is skipped instead of failing the update.
+ */
+const val BACKFILL_PRODUCT_ICONS = "UPDATE shopping_product SET icon = json_extract(rawData, '\$.icon') " +
+    "WHERE icon IS NULL AND CASE WHEN json_valid(rawData) THEN json_type(rawData, '\$.icon') = 'text' ELSE 0 END"
+
 @Entity(tableName = "shopping_store")
 data class ShoppingStoreEntity(
     @PrimaryKey val id: String,
