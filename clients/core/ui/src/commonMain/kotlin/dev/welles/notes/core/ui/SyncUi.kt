@@ -62,6 +62,7 @@ import dev.welles.notes.core.sync.SyncStatus
 import dev.welles.notes.core.sync.SyncUiState
 import dev.welles.notes.core.sync.UpdateState
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import org.koin.compose.getKoin
 
@@ -251,7 +252,14 @@ class ConnectionSection(private val controller: SyncController) : SettingsSectio
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         if (scanner != null) Button(onClick = {
                             scope.launch {
-                                val text = runCatching { scanner.scan() }.getOrNull() ?: return@launch
+                                val text = try {
+                                    scanner.scan()
+                                } catch (e: CancellationException) {
+                                    throw e
+                                } catch (e: Exception) {
+                                    outcome = Outcome("QR-Scanner: ${e.text()}", false)
+                                    null
+                                } ?: return@launch
                                 ServerConfig.parseSetupJson(text)?.let(::connect) ?: run { outcome = Outcome("QR-Code passt nicht", false) }
                             }
                         }, enabled = !busy) {
