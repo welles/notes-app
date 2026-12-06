@@ -5,7 +5,8 @@ import dev.welles.notes.core.sync.ClientInfo
 import dev.welles.notes.core.sync.CredentialStore
 import dev.welles.notes.core.sync.LiveSync
 import dev.welles.notes.core.sync.SyncController
-import java.nio.file.Files
+import androidx.room.Room
+import kotlinx.coroutines.Dispatchers
 import kotlin.test.Test
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
@@ -25,12 +26,13 @@ import org.koin.dsl.module
 class KoinGraphTest {
     @Test
     fun app_modules_resolve() {
-        val dir = Files.createTempDirectory("notes-koin").toFile()
         val platform = module {
             single<CredentialStore> { MemoryCredentials(null) }
             single { ClientInfo("desktop", "0") }
         }
-        val koin = koinApplication { modules(notesModules(platform, desktopDatabaseModule(dir))) }.koin
+        // The real database module, in memory: the sync controller's collectors keep running after the test.
+        val database = databaseModule({ Room.inMemoryDatabaseBuilder<NotesDatabase>() }, Dispatchers.IO)
+        val koin = koinApplication { modules(notesModules(platform, database)) }.koin
         try {
             assertNotNull(koin.get<TransactionRunner>())
             assertNotNull(koin.get<SyncController>())
@@ -47,7 +49,6 @@ class KoinGraphTest {
         } finally {
             // The database stays open: the sync controller's collectors still run on their own scope.
             koin.close()
-            dir.deleteRecursively()
         }
     }
 }
