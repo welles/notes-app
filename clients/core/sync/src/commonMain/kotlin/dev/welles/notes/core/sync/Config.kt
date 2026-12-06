@@ -40,5 +40,6 @@ data class ClientInfo(val platform: String, val version: String) {
 
 /** Optional QR code scanner (Android with Google Play services). */
 interface QrScanner {
+    /** The scanned text, null when cancelled; throws when the scanner cannot run. */
     suspend fun scan(): String?
 }

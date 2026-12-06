@@ -20,5 +20,8 @@ kotlin {
         }
     }
     // Ships the backup rules for the credentials (res/xml).
-    extensions.configure<com.android.build.api.dsl.KotlinMultiplatformAndroidLibraryTarget>("android") { androidResources { enable = true } }
+    extensions.configure<com.android.build.api.dsl.KotlinMultiplatformAndroidLibraryTarget>("android") {
+        androidResources { enable = true }
+        optimization { consumerKeepRules.apply { publish = true; file("consumer-rules.pro") } }
+    }
 }
