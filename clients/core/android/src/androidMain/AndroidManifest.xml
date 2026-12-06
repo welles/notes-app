@@ -7,5 +7,8 @@
     <uses-permission android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION" />
 
     <!-- Every app gets the credential exclusions from here (the app must not set its own rules). -->
-    <application android:dataExtractionRules="@xml/client_data_extraction_rules" />
+    <application android:dataExtractionRules="@xml/client_data_extraction_rules">
+        <!-- Play services downloads the QR scanner at install time, not on the first tap. -->
+        <meta-data android:name="com.google.mlkit.vision.DEPENDENCIES" android:value="barcode_ui" />
+    </application>
 </manifest>
