@@ -397,6 +397,15 @@ public sealed class ClaudeStructuredAiTests
             Assert.False(ai.IsAvailable(opus));
             Assert.True(ai.IsAvailable(AiOptions.Quick));
         }
+        using (var api = new FakeApi(500, """{"type":"error","error":{"type":"api_error","message":"internal"}}"""))
+        {
+            var (ai, time) = Create(api.Url);
+            Assert.Null(await ai.AskAsync("draw it", "Milch", Schema, opus));
+            Assert.False(ai.IsAvailable(opus)); // no answer: briefly, so the painter does not count it against the product
+            Assert.True(ai.IsAvailable(AiOptions.Quick));
+            time.Advance(ClaudeStructuredAi.UnreachablePause);
+            Assert.True(ai.IsAvailable(opus));
+        }
         using (var api = new FakeApi(401, """{"type":"error","error":{"type":"authentication_error","message":"invalid x-api-key"}}"""))
         {
             var (ai, _) = Create(api.Url);
