@@ -143,7 +143,8 @@ fun ShoppingScreen(vm: ShoppingViewModel = koinViewModel(), focusInput: Boolean 
                 }
             }
             if (!state.loading && state.empty) item(key = "empty") {
-                EmptyState(Icons.Outlined.ShoppingCart, "Nichts zu kaufen", Modifier.heightIn(min = 240.dp))
+                // Bounded height: EmptyState scrolls itself and must not be measured unbounded inside the list.
+                EmptyState(Icons.Outlined.ShoppingCart, "Nichts zu kaufen", Modifier.fillParentMaxHeight(0.6f))
             }
             for ((category, list) in state.groups) {
                 if (category != null) item(key = "h-$category") {
