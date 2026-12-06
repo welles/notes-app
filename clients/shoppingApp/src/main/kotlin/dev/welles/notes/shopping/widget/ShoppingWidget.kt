@@ -5,6 +5,7 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.res.Configuration
+import android.graphics.Bitmap
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.ui.graphics.Color
@@ -54,6 +55,7 @@ import dev.welles.notes.core.sync.SyncController
 import dev.welles.notes.core.sync.SyncObserver
 import dev.welles.notes.core.sync.SyncResult
 import dev.welles.notes.feature.shopping.ShoppingList
+import dev.welles.notes.feature.shopping.SvgIcons
 import dev.welles.notes.feature.shopping.data.ShoppingItem
 import dev.welles.notes.feature.shopping.data.ShoppingRepository
 import dev.welles.notes.feature.shopping.data.ShoppingStore
@@ -61,16 +63,22 @@ import dev.welles.notes.shopping.MainActivity
 import dev.welles.notes.shopping.R
 import dev.welles.notes.shopping.ShoppingApplication
 import dev.welles.notes.shopping.SyncWorker
+import kotlin.math.roundToInt
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.get
+import kotlinx.coroutines.withContext
 import org.koin.core.component.inject
 
 /** The whole list travels to the launcher in one RemoteViews transaction: bounded, the rest as "+N". */
 private const val MAX_ITEMS = 40
+
+/** Product icons next to 15 sp text. */
+private val ICON_SIZE = 20.dp
 
 /** Text straight on the wallpaper (no surface behind it), whose colour is the only choice. */
 internal enum class WidgetInk(val stored: String, val label: String) {
@@ -137,17 +145,25 @@ class ShoppingWidget : GlanceAppWidget(), KoinComponent {
     override suspend fun onDelete(context: Context, glanceId: GlanceId) =
         ShoppingWidgetConfig.remove(settings, GlanceAppWidgetManager(context).getAppWidgetId(glanceId))
 
-    internal data class State(val ink: WidgetInk, val store: ShoppingStore?, val items: List<ShoppingItem>)
+    /** [icons]: the product icons of [items] as bitmaps, by item id (without one: the emoji). */
+    internal data class State(val ink: WidgetInk, val store: ShoppingStore?, val items: List<ShoppingItem>, val icons: Map<String, Bitmap> = emptyMap())
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         val appWidgetId = GlanceAppWidgetManager(context).getAppWidgetId(id)
         // Collected inside the Glance session, so the widget follows changes while the session is alive.
-        val states = combine(repository.items, repository.stores, ShoppingWidgetConfig.observe(settings, appWidgetId, WidgetInk.night(context))) { items, stores, config ->
+        val iconPx = (ICON_SIZE.value * context.resources.displayMetrics.density).roundToInt()
+        val states = combine(
+            repository.items, repository.stores, repository.products, ShoppingWidgetConfig.observe(settings, appWidgetId, WidgetInk.night(context)),
+        ) { items, stores, products, config ->
             val store = ShoppingList.selected(config.store, stores)
+            val shown = ShoppingList.groups(ShoppingList.visible(items, stores, store)).flatMap { it.second }
             State(
                 ink = config.ink,
                 store = stores.firstOrNull { it.id == store },
-                items = ShoppingList.groups(ShoppingList.visible(items, stores, store)).flatMap { it.second },
+                items = shown,
+                icons = withContext(Dispatchers.Default) {
+                    ShoppingList.icons(shown.take(MAX_ITEMS), products).mapNotNull { (id, svg) -> SvgIcons.render(svg, iconPx)?.let { id to it } }.toMap()
+                },
             )
         }
         val initial = states.first()
@@ -194,7 +210,11 @@ class ShoppingWidget : GlanceAppWidget(), KoinComponent {
                         ) {
                             Image(ImageProvider(R.drawable.ic_widget_unchecked), "Abhaken", GlanceModifier.size(20.dp), colorFilter = ColorFilter.tint(inkVariant))
                             Spacer(GlanceModifier.width(10.dp))
-                            item.emoji?.let {
+                            val icon = state.icons[item.id]
+                            if (icon != null) {
+                                Image(ImageProvider(icon), null, GlanceModifier.size(ICON_SIZE))
+                                Spacer(GlanceModifier.width(6.dp))
+                            } else item.emoji?.let {
                                 Text(it, style = TextStyle(fontSize = 15.sp, color = ink), maxLines = 1)
                                 Spacer(GlanceModifier.width(6.dp))
                             }
@@ -256,5 +276,6 @@ class ShoppingWidgetUpdater(private val context: Context) : SyncObserver {
     override suspend fun onSynced(result: SyncResult) = updateAll()
 }
 
-/** Marker of the list's content: changes whenever an item, its state or a shop changes. */
-internal fun ShoppingRepository.changes(): Flow<Int> = combine(items, stores) { i, s -> (i to s).hashCode() }.distinctUntilChanged()
+/** Marker of the list's content: changes whenever an item, its state, a shop or a product icon changes. */
+internal fun ShoppingRepository.changes(): Flow<Int> =
+    combine(items, stores, products) { i, s, p -> listOf(i, s, p.map { it.id to it.icon }).hashCode() }.distinctUntilChanged()

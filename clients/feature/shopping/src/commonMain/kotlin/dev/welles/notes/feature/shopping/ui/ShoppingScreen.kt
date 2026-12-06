@@ -20,6 +20,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.DoneAll
 import androidx.compose.material.icons.outlined.ShoppingCart
 import androidx.compose.material3.AssistChip
+import androidx.compose.material3.AssistChipDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -137,7 +138,8 @@ fun ShoppingScreen(vm: ShoppingViewModel = koinViewModel(), focusInput: Boolean 
                     items(state.suggestions, key = { it.id }) { p ->
                         AssistChip(
                             onClick = { text = ""; vm.onQuery(""); add(p.name, split = false) },
-                            label = { Text(listOfNotNull(p.emoji, p.name).joinToString(" ")) },
+                            label = { Text(if (p.icon != null) p.name else listOfNotNull(p.emoji, p.name).joinToString(" ")) },
+                            leadingIcon = p.icon?.let { icon -> { ProductSymbol(icon, null, AssistChipDefaults.IconSize) } },
                         )
                     }
                 }
@@ -176,6 +178,8 @@ fun ShoppingScreen(vm: ShoppingViewModel = koinViewModel(), focusInput: Boolean 
         ItemDialog(
             item = item,
             stores = state.stores,
+            icon = state.iconOf(item),
+            onRedrawIcon = { vm.redrawIcon(item) },
             onSave = { edit -> editing = null; vm.update(item, edit) },
             onDelete = {
                 editing = null
@@ -211,7 +215,7 @@ private fun ItemRow(item: ShoppingItem, state: ShoppingUiState, onChecked: (Bool
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            if (item.emoji != null) Text(item.emoji)
+            ProductSymbol(state.iconOf(item), item.emoji, 24.dp)
             Text(
                 item.name,
                 style = MaterialTheme.typography.bodyLarge,

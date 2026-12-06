@@ -25,7 +25,11 @@ data class ShoppingUiState(
     /** Checked items of the view, latest first. */
     val inCart: List<ShoppingItem> = emptyList(),
     val suggestions: List<ShoppingProduct> = emptyList(),
+    /** Icon of each item's product, by item id (items without one are missing). */
+    val icons: Map<String, String> = emptyMap(),
 ) {
+    fun iconOf(item: ShoppingItem): String? = icons[item.id]
+
     /** A deleted or unknown shop counts as "any shop". */
     fun storeOf(item: ShoppingItem): ShoppingStore? = item.storeId?.let { id -> stores.firstOrNull { it.id == id } }
     val empty: Boolean get() = groups.isEmpty() && inCart.isEmpty()
@@ -45,6 +49,7 @@ class ShoppingViewModel(private val repository: ShoppingRepository) : ViewModel(
             groups = ShoppingList.groups(visible),
             inCart = visible.filter { it.checked }.sortedByDescending { it.checkedAt },
             suggestions = ShoppingRepository.suggestions(q, items, products),
+            icons = ShoppingList.icons(items, products),
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ShoppingUiState())
 
@@ -73,5 +78,6 @@ class ShoppingViewModel(private val repository: ShoppingRepository) : ViewModel(
     fun update(item: ShoppingItem, edit: ItemEdit) = viewModelScope.launch { repository.update(item, edit) }
     fun delete(item: ShoppingItem, onDone: () -> Unit = {}) = viewModelScope.launch { repository.delete(item.id); onDone() }
     fun restore(id: String) = viewModelScope.launch { repository.restore(id) }
+    fun redrawIcon(item: ShoppingItem) = viewModelScope.launch { repository.clearIcon(item.name) }
     fun complete(onDone: (Int) -> Unit) = viewModelScope.launch { onDone(repository.complete()) }
 }

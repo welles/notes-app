@@ -10,6 +10,10 @@ kotlin {
             implementation(projects.core.ui)
             implementation(libs.cmp.ui.backhandler)
         }
+        // Product icons (SVG): small and without its own image pipeline; other targets show the emoji.
+        androidMain.dependencies {
+            implementation(libs.androidsvg)
+        }
         getByName("desktopTest").dependencies {
             implementation(libs.sqlite.bundled)
         }
