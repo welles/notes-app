@@ -677,6 +677,7 @@
           "purchaseCount",
           "lastPurchasedAt",
           "lastStoreId",
+          "icon",
           "id",
           "createdAt",
           "modifiedAt",
@@ -719,6 +720,13 @@
               "string"
             ],
             "format": "uuid"
+          },
+          "icon": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "Icon as SVG: root svg with viewBox 0 0 64 64; only svg, g, defs, path, circle, ellipse, rect, polygon, polyline, line, linearGradient, radialGradient, stop with geometry and paint attributes; paint references only local url(#id); at most 8 KB. Anything else is rejected. Null = show the emoji. Drawn by the server; set it to null to have it drawn again."
           },
           "id": {
             "type": "string",

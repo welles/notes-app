@@ -28,6 +28,8 @@ public sealed class ShoppingModule : IModule
         services.AddHostedService<ShoppingTripService>();
         services.AddSingleton<ShoppingClassifier>();
         services.AddHostedService<ShoppingClassifierService>();
+        services.AddSingleton<ShoppingIconPainter>();
+        services.AddHostedService<ShoppingIconPainterService>();
     }
 
     public void ConfigureModel(ModelBuilder modelBuilder)

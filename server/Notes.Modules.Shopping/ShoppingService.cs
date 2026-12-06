@@ -41,6 +41,22 @@ public sealed class ShoppingService(IDbContextFactory<NotesDbContext> dbFactory,
         return await db.Set<ShoppingProduct>().AsNoTracking().FirstOrDefaultAsync(p => p.Id == id && p.DeletedAt == null, ct);
     }
 
+    /// <summary>Icons of the products that have one, by product id.</summary>
+    public async Task<IReadOnlyDictionary<Guid, string>> ListIconsAsync(CancellationToken ct = default)
+    {
+        await using var db = await dbFactory.CreateDbContextAsync(ct);
+        return await db.Set<ShoppingProduct>().AsNoTracking().Where(p => p.DeletedAt == null && p.Icon != null)
+            .ToDictionaryAsync(p => p.Id, p => p.Icon!, ct);
+    }
+
+    /// <summary>"Icon neu zeichnen": the product forgets its icon, the painter draws a new one.</summary>
+    public async Task ClearIconAsync(string name, CancellationToken ct = default)
+    {
+        if (await GetProductAsync(name, ct) is not { Icon: not null } product) return;
+        await sync.PushAsync([new PushEnvelope(ShoppingProduct.TypeName, product.Id, product.Version, SyncTime.Now(time), false,
+            new JsonObject { ["icon"] = null })], PushOrigin.Local, ct: ct);
+    }
+
     /// <summary>
     /// Products for the input: without a query the most recently bought ones, otherwise matching names
     /// (prefix first, then frequent ones). Products already waiting on the list and ones never bought are left out.

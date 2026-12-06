@@ -16,7 +16,7 @@ public sealed class ShoppingClassifierTests
         public bool Available { get; set; } = enabled;
         public Func<Task>? During { get; set; }
 
-        public async Task<JsonObject?> AskAsync(string instructions, string input, JsonObject schema, CancellationToken ct = default)
+        public async Task<JsonObject?> AskAsync(string instructions, string input, JsonObject schema, AiOptions options, CancellationToken ct = default)
         {
             Asked.Add(input);
             if (During is { } during) await during();
@@ -339,8 +339,28 @@ public sealed class ClaudeStructuredAiTests
 
         Assert.Equal("dairy", answer?["category"]?.GetValue<string>());
         var request = JsonNode.Parse(Assert.Single(api.Requests))!;
-        Assert.Equal(ClaudeStructuredAi.Model, request["model"]!.GetValue<string>());
+        Assert.Equal(AiOptions.Quick.Model, request["model"]!.GetValue<string>());
         Assert.Equal("json_schema", request["output_config"]!["format"]!["type"]!.GetValue<string>());
+    }
+
+    [Fact]
+    public async Task Model_effort_and_tokens_come_from_the_options()
+    {
+        using var api = new FakeApi(200, """
+            {"id":"msg_1","type":"message","role":"assistant","model":"claude-opus-5-5",
+             "content":[{"type":"thinking","thinking":"","signature":"x"},{"type":"text","text":"{\"svg\":\"<svg/>\"}"}],
+             "stop_reason":"end_turn","stop_sequence":null,"usage":{"input_tokens":10,"output_tokens":5}}
+            """);
+        var (ai, _) = Create(api.Url);
+
+        var answer = await ai.AskAsync("draw it", "Milch", Schema, new AiOptions("claude-opus-5-5", AiEffort.Medium, TimeSpan.FromSeconds(120), 16000));
+
+        Assert.Equal("<svg/>", answer?["svg"]?.GetValue<string>());
+        var request = JsonNode.Parse(Assert.Single(api.Requests))!;
+        Assert.Equal("claude-opus-5-5", request["model"]!.GetValue<string>());
+        Assert.Equal(16000, request["max_tokens"]!.GetValue<int>());
+        Assert.Equal("medium", request["output_config"]!["effort"]!.GetValue<string>());
+        Assert.Null(request["thinking"]); // cannot be switched off on Opus 5.5, so it is not sent
     }
 
     [Fact]

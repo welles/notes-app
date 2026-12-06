@@ -39,7 +39,7 @@
             @foreach (var p in _suggestions)
             {
                 <button type="button" class="shopping-suggestion" @onclick="() => AddAsync(p.Name, split: false)">
-                    <span class="shopping-emoji" aria-hidden="true">@p.Emoji</span>@p.Name
+                    @Symbol(p.Icon, p.Emoji)@p.Name
                 </button>
             }
         </div>
@@ -91,6 +91,7 @@
     private List<ShoppingItem>? _items;
     private List<ShoppingStore> _stores = [];
     private IReadOnlyList<ShoppingProduct> _suggestions = [];
+    private IReadOnlyDictionary<Guid, string> _icons = new Dictionary<Guid, string>();
     private Guid? _store;
     private string? _text;
     private int _query;
@@ -108,6 +109,19 @@
     private List<ShoppingItem> Waiting => Visible.Where(i => i.CheckedAt is null).ToList();
     private List<ShoppingItem> InCart => Visible.Where(i => i.CheckedAt is not null).OrderByDescending(i => i.CheckedAt).ToList();
 
+    /// <summary>The product's icon, the emoji until it has one.</summary>
+    private static RenderFragment Symbol(string? icon, string? emoji) => __builder =>
+    {
+        if (icon is not null)
+        {
+            <img class="shopping-icon" src="@ShoppingIconSvg.DataUrl(icon)" alt="" aria-hidden="true" />
+        }
+        else
+        {
+            <span class="shopping-emoji" aria-hidden="true">@emoji</span>
+        }
+    };
+
     private RenderFragment Row(ShoppingItem item) => __builder =>
     {
         var store = _store is null && StoreOf(item) is { } sid ? _stores.First(s => s.Id == sid) : null;
@@ -115,7 +129,7 @@
             <MudCheckBox T="bool" Value="item.CheckedAt is not null" ValueChanged="v => Shopping.SetCheckedAsync(item, v)"
                          Color="Color.Primary" aria-label="@($"{item.Name} im Wagen")" Dense="true" />
             <button type="button" class="shopping-item" @onclick="() => EditAsync(item)" aria-label="@($"{item.Name} bearbeiten")">
-                <span class="shopping-emoji" aria-hidden="true">@item.Emoji</span>
+                @Symbol(_icons.GetValueOrDefault(ShoppingText.ProductId(item.Name)), item.Emoji)
                 <span class="shopping-name">@item.Name</span>
                 @if (item.Quantity is { } q)
                 {
@@ -140,6 +154,7 @@
         _stores = (await Shopping.ListStoresAsync()).ToList();
         if (_store is { } s && _stores.All(x => x.Id != s)) _store = null;
         _items = (await Shopping.ListItemsAsync()).ToList();
+        _icons = await Shopping.ListIconsAsync();
         var query = _query;
         var suggestions = await Shopping.SuggestAsync(_text);
         if (query == _query) _suggestions = suggestions;
@@ -195,7 +210,10 @@
 
     private async Task EditAsync(ShoppingItem item)
     {
-        var parameters = new DialogParameters<ShoppingItemDialog> { { d => d.Item, item }, { d => d.Stores, _stores } };
+        var parameters = new DialogParameters<ShoppingItemDialog>
+        {
+            { d => d.Item, item }, { d => d.Stores, _stores }, { d => d.Icon, _icons.GetValueOrDefault(ShoppingText.ProductId(item.Name)) },
+        };
         var reference = await Dialogs.ShowAsync<ShoppingItemDialog>(item.Name, parameters,
             new DialogOptions { MaxWidth = MaxWidth.ExtraSmall, FullWidth = true, CloseButton = true });
         if (await reference.Result is not { Canceled: false, Data: var data }) return;

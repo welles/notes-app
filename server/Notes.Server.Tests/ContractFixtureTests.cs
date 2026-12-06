@@ -52,6 +52,8 @@ public sealed class ContractFixtureTests
                 var actual = (JsonObject)pulled["data"]!.DeepClone();
                 expected.Remove("version");
                 actual.Remove("version");
+                // A field added after the fixture was published comes back empty.
+                foreach (var key in actual.Where(p => p.Value is null && !expected.ContainsKey(p.Key)).Select(p => p.Key).ToList()) actual.Remove(key);
                 Assert.Equal(Normalize(expected), Normalize(actual));
                 break;
             default:

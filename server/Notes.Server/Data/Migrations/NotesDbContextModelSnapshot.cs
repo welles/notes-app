@@ -212,6 +212,9 @@ namespace Notes.Server.Data.Migrations
                     b.Property<string>("ExtraJson")
                         .HasColumnType("TEXT");
 
+                    b.Property<string>("Icon")
+                        .HasColumnType("TEXT");
+
                     b.Property<DateTime?>("LastPurchasedAt")
                         .HasColumnType("TEXT");
 
