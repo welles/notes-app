@@ -116,11 +116,11 @@ fun ToolButton(
     else TooltipBox(TooltipDefaults.rememberPlainTooltipPositionProvider(), tooltip = { PlainTooltip { Text(label) } }, state = rememberTooltipState()) { button() }
 }
 
-/** Empty state: icon 48 + noun. */
+/** Empty state: icon 48 + noun. Inside a lazy list pass [scrollable] = false and a bounded height. */
 @Composable
-fun EmptyState(icon: ImageVector, text: String, modifier: Modifier = Modifier) {
+fun EmptyState(icon: ImageVector, text: String, modifier: Modifier = Modifier, scrollable: Boolean = true) {
     Column(
-        modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(32.dp),
+        modifier.fillMaxSize().then(if (scrollable) Modifier.verticalScroll(rememberScrollState()) else Modifier).padding(32.dp),
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {

@@ -44,9 +44,11 @@ import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 
-@Database(entities = [OutboxEntry::class, ShoppingItemEntity::class, ShoppingProductEntity::class, ShoppingStoreEntity::class], version = 1, exportSchema = false)
+@Database(entities = [OutboxEntry::class, dev.welles.notes.core.data.SyncStateEntry::class, dev.welles.notes.core.data.LocalSetting::class, ShoppingItemEntity::class, ShoppingProductEntity::class, ShoppingStoreEntity::class], version = 1, exportSchema = false)
 abstract class TestShoppingDatabase : RoomDatabase() {
     abstract fun outboxDao(): OutboxDao
+    abstract fun syncStateDao(): dev.welles.notes.core.data.SyncStateDao
+    abstract fun localSettingsDao(): dev.welles.notes.core.data.LocalSettingsDao
     abstract fun itemDao(): ShoppingItemDao
     abstract fun productDao(): ShoppingProductDao
     abstract fun storeDao(): ShoppingStoreDao
