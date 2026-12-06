@@ -32,9 +32,19 @@ import dev.welles.notes.feature.shopping.data.ItemEdit
 import dev.welles.notes.feature.shopping.data.ShoppingItem
 import dev.welles.notes.feature.shopping.data.ShoppingStore
 
-/** Edit an entry: emoji, name, quantity, category, shop; delete. */
+/** Edit an entry: emoji, name, quantity, category, shop; delete; have the product's [icon] drawn anew. */
 @Composable
-fun ItemDialog(item: ShoppingItem, stores: List<ShoppingStore>, onSave: (ItemEdit) -> Unit, onDelete: () -> Unit, onDismiss: () -> Unit) {
+fun ItemDialog(
+    item: ShoppingItem,
+    stores: List<ShoppingStore>,
+    icon: String?,
+    onRedrawIcon: () -> Unit,
+    onSave: (ItemEdit) -> Unit,
+    onDelete: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    // Gone right away when a new one is asked for; the server's new icon arrives with the next sync.
+    var shownIcon by remember { mutableStateOf(icon) }
     var emoji by remember { mutableStateOf(item.emoji.orEmpty()) }
     var name by remember { mutableStateOf(item.name) }
     var quantity by remember { mutableStateOf(item.quantity.orEmpty()) }
@@ -62,6 +72,12 @@ fun ItemDialog(item: ShoppingItem, stores: List<ShoppingStore>, onSave: (ItemEdi
         },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                shownIcon?.let { svg ->
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        ProductSymbol(svg, null, 56.dp)
+                        TextButton(onClick = { shownIcon = null; onRedrawIcon() }) { Text("Icon neu zeichnen") }
+                    }
+                }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     // Too long is refused rather than cut: cutting could split an emoji sequence.
                     OutlinedTextField(emoji, { if (it.length <= 32) emoji = it }, Modifier.width(88.dp), label = { Text("Emoji") }, singleLine = true)

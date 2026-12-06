@@ -140,6 +140,16 @@ class ShoppingRepository(
         store.change(ITEM_TYPE, id, mapOf("checkedAt" to if (checked) JsonPrimitive(SyncTime.now(clock)) else JsonNull))
     }
 
+    /**
+     * "Icon neu zeichnen": the product forgets its icon and the server draws a new one. Sent on the version this
+     * device knows: if the server has drawn a newer one meanwhile, that one stays.
+     */
+    suspend fun clearIcon(name: String) {
+        val id = ShoppingText.productId(name)
+        val product = productDao.get(id)?.takeIf { it.deletedAt == null && it.icon != null } ?: return
+        store.change(PRODUCT_TYPE, product.id, mapOf("icon" to JsonNull))
+    }
+
     suspend fun delete(id: String) = store.delete(ITEM_TYPE, id)
     suspend fun restore(id: String) = store.restore(ITEM_TYPE, id)
 

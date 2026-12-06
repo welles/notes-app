@@ -1,6 +1,7 @@
 package dev.welles.notes.feature.shopping
 
 import dev.welles.notes.feature.shopping.data.ShoppingItem
+import dev.welles.notes.feature.shopping.data.ShoppingProduct
 import dev.welles.notes.feature.shopping.data.ShoppingStore
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -29,5 +30,15 @@ class ShoppingListTest {
         assertEquals(4, ShoppingList.visible(items, stores, null).size)
         // A deleted shop counts as all.
         assertEquals(4, ShoppingList.visible(items, stores, "weg").size)
+    }
+
+    @Test
+    fun `an item shows the icon of the product of its name`() {
+        fun product(name: String, icon: String?, deleted: Boolean = false) =
+            ShoppingProduct(ShoppingText.productId(name), name, null, null, 1, null, null, deleted, icon)
+        val items = listOf(item(" milch "), item("Brot"), item("Eier"))
+        val products = listOf(product("Milch", "<svg/>"), product("Brot", null), product("Eier", "<svg/>", deleted = true))
+
+        assertEquals(mapOf(" milch " to "<svg/>"), ShoppingList.icons(items, products))
     }
 }

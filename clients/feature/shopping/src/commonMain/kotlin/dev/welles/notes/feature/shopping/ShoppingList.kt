@@ -1,6 +1,7 @@
 package dev.welles.notes.feature.shopping
 
 import dev.welles.notes.feature.shopping.data.ShoppingItem
+import dev.welles.notes.feature.shopping.data.ShoppingProduct
 import dev.welles.notes.feature.shopping.data.ShoppingStore
 
 /** How the list is shown, the same in the app and the widget. */
@@ -23,4 +24,11 @@ object ShoppingList {
             .groupBy { ShoppingCategories.known(it.category) }
             .toList()
             .sortedBy { (key, _) -> ShoppingCategories.order(key) }
+
+    /** The icon of each item's product (the product is the item's name), by item id; items without one are left out. */
+    fun icons(items: List<ShoppingItem>, products: List<ShoppingProduct>): Map<String, String> {
+        val byProduct = products.filter { !it.deleted && it.icon != null }.associate { it.id to it.icon!! }
+        if (byProduct.isEmpty()) return emptyMap()
+        return items.mapNotNull { item -> byProduct[ShoppingText.productId(item.name)]?.let { item.id to it } }.toMap()
+    }
 }

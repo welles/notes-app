@@ -44,7 +44,7 @@ import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 
-@Database(entities = [OutboxEntry::class, dev.welles.notes.core.data.SyncStateEntry::class, dev.welles.notes.core.data.LocalSetting::class, ShoppingItemEntity::class, ShoppingProductEntity::class, ShoppingStoreEntity::class], version = 1, exportSchema = false)
+@Database(entities = [OutboxEntry::class, dev.welles.notes.core.data.SyncStateEntry::class, dev.welles.notes.core.data.LocalSetting::class, ShoppingItemEntity::class, ShoppingProductEntity::class, ShoppingStoreEntity::class], version = 2, exportSchema = false)
 abstract class TestShoppingDatabase : RoomDatabase() {
     abstract fun outboxDao(): OutboxDao
     abstract fun syncStateDao(): dev.welles.notes.core.data.SyncStateDao
@@ -69,11 +69,16 @@ class ShoppingRepositoryTest {
     private val store = LocalStore(listOf(items, products, ShoppingStoreHandler(db.storeDao())), db.outboxDao(), RoomTransactionRunner(db), clock)
     private val repo = ShoppingRepository(db.itemDao(), db.productDao(), db.storeDao(), store, clock)
 
+    private fun parsed(payload: String) = dev.welles.notes.core.model.NotesJson.decodeFromString(JsonObject.serializer(), payload)
+
     @AfterTest
     fun close() = db.close()
 
     /** A product as the server knows it (bought before, category and emoji filled in). */
-    private suspend fun known(name: String, category: String? = "dairy", emoji: String? = "🥛", bought: Long = 3, lastBought: String? = "2026-12-01T10:00:00.000Z") {
+    private suspend fun known(
+        name: String, category: String? = "dairy", emoji: String? = "🥛", bought: Long = 3, lastBought: String? = "2026-12-01T10:00:00.000Z",
+        icon: String? = null,
+    ) {
         val id = ShoppingText.productId(name)
         products.put(
             LocalRecord(
@@ -82,7 +87,7 @@ class ShoppingRepositoryTest {
                     "id" to id, "createdAt" to "2026-11-01T10:00:00.000Z", "modifiedAt" to "2026-12-01T10:00:00.000Z", "deletedAt" to null,
                     "version" to 5, "name" to name, "category" to category, "emoji" to emoji,
                     "purchaseCount" to bought, "lastPurchasedAt" to lastBought, "lastStoreId" to null,
-                ),
+                ).let { if (icon == null) it else JsonObject(it + ("icon" to JsonPrimitive(icon))) },
             ),
         )
     }
@@ -106,6 +111,29 @@ class ShoppingRepositoryTest {
         assertEquals(first.id, again.id)
         assertEquals("3", items.get(first.id)!!.data.str("quantity"))
         assertEquals(1, repo.items.first().size)
+    }
+
+    @Test
+    fun the_icon_is_kept_on_every_product_write_and_cleared_only_on_request() = runTest {
+        val svg = "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 64 64\"><circle cx=\"32\" cy=\"32\" r=\"20\" /></svg>"
+        known("Milch", icon = svg)
+        assertEquals(svg, repo.products.first().single().icon)
+
+        val id = repo.add("Milch")!!.id
+        repo.setChecked(id, true)
+        repo.complete()
+        // The app pushes the whole product: the icon goes along unchanged.
+        val pushed = parsed(db.outboxDao().all().single { it.entityType == PRODUCT_TYPE }.payload)
+        assertEquals(JsonPrimitive(svg), pushed["icon"])
+        db.outboxDao().all().forEach { db.outboxDao().delete(it.entityType, it.entityId) }
+
+        repo.clearIcon("milch")
+        assertNull(products.get(ShoppingText.productId("Milch"))!!.data.str("icon"))
+        assertEquals(JsonNull, parsed(db.outboxDao().all().single().payload)["icon"])
+        assertNull(repo.products.first().single().icon)
+
+        repo.clearIcon("Milch") // nothing left to clear
+        assertEquals(1, db.outboxDao().all().size)
     }
 
     @Test

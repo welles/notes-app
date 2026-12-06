@@ -1,5 +1,6 @@
 package dev.welles.notes.feature.shopping.data
 
+import androidx.room.ColumnInfo
 import androidx.room.Dao
 import androidx.room.Entity
 import androidx.room.PrimaryKey
@@ -36,7 +37,7 @@ data class ShoppingItemEntity(
     val rawData: String,
 )
 
-/** What has been bought before (category, emoji, suggestions). The id is derived from the name. */
+/** What has been bought before (category, emoji, icon, suggestions). The id is derived from the name. */
 @Entity(tableName = "shopping_product")
 data class ShoppingProductEntity(
     @PrimaryKey val id: String,
@@ -46,6 +47,8 @@ data class ShoppingProductEntity(
     val purchaseCount: Long,
     val lastPurchasedAt: String?,
     val lastStoreId: String?,
+    /** SVG drawn by the server's AI; null = show the emoji. Added in database version 2. */
+    @ColumnInfo(defaultValue = "NULL") val icon: String?,
     val createdAt: String,
     val modifiedAt: String,
     val deletedAt: String?,
@@ -140,12 +143,14 @@ data class ShoppingProduct(
     val lastPurchasedAt: String?,
     val lastStoreId: String?,
     val deleted: Boolean,
+    /** SVG (see [ShoppingProductEntity.icon]). */
+    val icon: String? = null,
 )
 
 data class ShoppingStore(val id: String, val name: String, val color: String?, val position: Double)
 
 fun ShoppingItemEntity.toModel() = ShoppingItem(id, name, quantity, category, emoji, storeId, checkedAt, createdAt)
-fun ShoppingProductEntity.toModel() = ShoppingProduct(id, name, category, emoji, purchaseCount, lastPurchasedAt, lastStoreId, deletedAt != null)
+fun ShoppingProductEntity.toModel() = ShoppingProduct(id, name, category, emoji, purchaseCount, lastPurchasedAt, lastStoreId, deletedAt != null, icon)
 fun ShoppingStoreEntity.toModel() = ShoppingStore(id, name, color, position)
 
 private fun JsonObject.raw() = NotesJson.encodeToString(JsonObject.serializer(), this)
@@ -198,6 +203,7 @@ class ShoppingProductHandler(private val dao: ShoppingProductDao) : ShoppingHand
                 purchaseCount = d.long("purchaseCount"),
                 lastPurchasedAt = d.str("lastPurchasedAt"),
                 lastStoreId = d.str("lastStoreId"),
+                icon = d.str("icon"),
                 createdAt = d.str("createdAt") ?: "",
                 modifiedAt = d.str("modifiedAt") ?: "",
                 deletedAt = record.deletedAt(),
