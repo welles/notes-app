@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Anthropic;
@@ -17,8 +18,11 @@ public interface IStructuredAi
     /// <summary>A key is configured.</summary>
     bool Enabled { get; }
 
-    /// <summary>Enabled and not paused after an error that asking again would not fix (bad key, rate limit).</summary>
-    bool Available { get; }
+    /// <summary>
+    /// Enabled and the model of <paramref name="options"/> not paused after an error that asking again would not fix (bad key,
+    /// rate limit). Per model: a model that is missing or busy does not stop questions to another one.
+    /// </summary>
+    bool IsAvailable(AiOptions options);
 
     /// <summary>The answer as JSON matching <paramref name="schema"/>, or null when switched off, paused, refused or failed.</summary>
     Task<JsonObject?> AskAsync(string instructions, string input, JsonObject schema, AiOptions options, CancellationToken ct = default);
@@ -55,7 +59,9 @@ public sealed class ClaudeStructuredAi : IStructuredAi
     private readonly IAnthropicClient? _client;
     private readonly TimeProvider _time;
     private readonly ILogger<ClaudeStructuredAi> _log;
-    private long _pausedUntilTicks; // UTC ticks; read and written from any thread
+    /// <summary>UTC ticks per model; <see cref="AllModels"/> for errors of the key or the connection.</summary>
+    private readonly ConcurrentDictionary<string, long> _pausedUntil = new();
+    private const string AllModels = "";
 
     public ClaudeStructuredAi(IConfiguration? config, TimeProvider time, ILogger<ClaudeStructuredAi> log)
     {
@@ -69,14 +75,19 @@ public sealed class ClaudeStructuredAi : IStructuredAi
 
     public bool Enabled => _client is not null;
 
-    public bool Available => _client is not null && _time.GetUtcNow().UtcTicks >= Interlocked.Read(ref _pausedUntilTicks);
+    public bool IsAvailable(AiOptions options)
+    {
+        if (_client is null) return false;
+        var now = _time.GetUtcNow().UtcTicks;
+        return now >= _pausedUntil.GetValueOrDefault(AllModels) && now >= _pausedUntil.GetValueOrDefault(options.Model);
+    }
 
     public Task<JsonObject?> AskAsync(string instructions, string input, JsonObject schema, CancellationToken ct = default) =>
         AskAsync(instructions, input, schema, AiOptions.Quick, ct);
 
     public async Task<JsonObject?> AskAsync(string instructions, string input, JsonObject schema, AiOptions options, CancellationToken ct = default)
     {
-        if (_client is null || !Available) return null;
+        if (_client is null || !IsAvailable(options)) return null;
         try
         {
             var client = options.Timeout == AiOptions.Quick.Timeout ? _client : _client.WithOptions(o => o with { Timeout = options.Timeout });
@@ -105,17 +116,26 @@ public sealed class ClaudeStructuredAi : IStructuredAi
             var text = string.Concat(response.Content.Select(b => b.Value).OfType<TextBlock>().Select(t => t.Text));
             return JsonNode.Parse(text) as JsonObject;
         }
-        catch (Exception ex) when (ex is AnthropicUnauthorizedException or AnthropicForbiddenException or AnthropicNotFoundException)
+        catch (AnthropicUnauthorizedException ex)
         {
-            Pause(ConfigErrorPause, ex, "AI configuration error (key, permission or model)");
+            Pause(AllModels, ConfigErrorPause, ex, "AI key rejected");
+        }
+        catch (Exception ex) when (ex is AnthropicForbiddenException or AnthropicNotFoundException)
+        {
+            Pause(options.Model, ConfigErrorPause, ex, $"AI configuration error (permission or model {options.Model})");
         }
         catch (Exception ex) when (ex is AnthropicRateLimitException or AnthropicOverloadedException or AnthropicBadRequestException)
         {
-            Pause(BusyPause, ex, "AI rate limited, overloaded or refused the request");
+            Pause(options.Model, BusyPause, ex, $"AI ({options.Model}) rate limited, overloaded or refused the request");
         }
-        catch (Exception ex) when (ex is AnthropicIOException or HttpRequestException || ex is OperationCanceledException && !ct.IsCancellationRequested)
+        catch (Exception ex) when (ex is OperationCanceledException && !ct.IsCancellationRequested)
         {
-            Pause(UnreachablePause, ex, "AI not reachable");
+            // Each question has its own timeout: a slow model must not hold up the quick ones.
+            Pause(options.Model, UnreachablePause, ex, $"AI ({options.Model}) timed out");
+        }
+        catch (Exception ex) when (ex is AnthropicIOException or HttpRequestException)
+        {
+            Pause(AllModels, UnreachablePause, ex, "AI not reachable");
         }
         catch (Exception ex) when (ex is AnthropicException or JsonException)
         {
@@ -124,10 +144,10 @@ public sealed class ClaudeStructuredAi : IStructuredAi
         return null;
     }
 
-    private void Pause(TimeSpan duration, Exception ex, string message)
+    private void Pause(string model, TimeSpan duration, Exception ex, string message)
     {
         var until = _time.GetUtcNow() + duration;
-        Interlocked.Exchange(ref _pausedUntilTicks, until.UtcTicks);
+        _pausedUntil[model] = until.UtcTicks;
         _log.LogWarning("{Message}, pausing until {Until}: {Error}", message, until, ex.Message);
     }
 }

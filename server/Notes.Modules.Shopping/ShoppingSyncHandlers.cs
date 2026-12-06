@@ -79,7 +79,8 @@ public sealed class ShoppingProductSyncHandler : SyncHandler<ShoppingProduct>
 
     protected override IReadOnlyCollection<string> Fields { get; } = ["name", "category", "emoji", "purchaseCount", "lastPurchasedAt", "lastStoreId", "icon"];
 
-    protected override string? Invalid(ShoppingProduct e) => ShoppingFields.Named(e.Name);
+    protected override string? Invalid(ShoppingProduct e) =>
+        e.IconRejected ? "'icon' must be an SVG icon (viewBox 0 0 64 64, basic shapes only, at most 8 KB)." : ShoppingFields.Named(e.Name);
 
     protected override void Write(ShoppingProduct e, JsonObject data)
     {
@@ -92,7 +93,12 @@ public sealed class ShoppingProductSyncHandler : SyncHandler<ShoppingProduct>
         data["icon"] = e.Icon;
     }
 
-    protected override Action<ShoppingProduct> Parse(JsonObject data)
+    protected override Action<ShoppingProduct> Parse(JsonObject data) => Parse(data, stored: false);
+
+    /// <summary>What is stored was checked when it came in: a later, stricter allowlist must not lock the product.</summary>
+    protected override Action<ShoppingProduct> ParseStored(JsonObject data) => Parse(data, stored: true);
+
+    private static Action<ShoppingProduct> Parse(JsonObject data, bool stored)
     {
         var name = ShoppingFields.Text(data, "name");
         var category = ShoppingFields.OptionalText(data, "category");
@@ -102,9 +108,9 @@ public sealed class ShoppingProductSyncHandler : SyncHandler<ShoppingProduct>
         var last = ShoppingFields.OptionalTime(data, "lastPurchasedAt");
         var store = ShoppingFields.OptionalGuid(data, "lastStoreId");
         var icon = ShoppingFields.OptionalText(data, "icon");
-        // Apps may push icons too: stored only in the sanitised form, anything else is refused.
-        var cleanIcon = icon.Value is null ? null
-            : ShoppingIconSvg.Sanitize(icon.Value) ?? throw new SyncDataException("'icon' must be an SVG icon (viewBox 0 0 64 64, basic shapes only, at most 8 KB).");
+        // Apps may push icons too: stored only in the sanitised form, anything else is refused (Invalid). Apps send the
+        // whole product, so the icon they got from here passes unchanged even if the allowlist has become stricter since.
+        var cleanIcon = icon.Value is null || stored ? icon.Value : ShoppingIconSvg.Sanitize(icon.Value);
         return e =>
         {
             if (name.Present) e.Name = name.Value;
@@ -113,7 +119,9 @@ public sealed class ShoppingProductSyncHandler : SyncHandler<ShoppingProduct>
             if (hasCount) e.PurchaseCount = count;
             if (last.Present) e.LastPurchasedAt = last.Value;
             if (store.Present) e.LastStoreId = store.Value;
-            if (icon.Present) e.Icon = cleanIcon;
+            if (!icon.Present || icon.Value == e.Icon) return;
+            if (icon.Value is not null && cleanIcon is null) e.IconRejected = true;
+            else e.Icon = cleanIcon;
         };
     }
 
@@ -133,7 +141,8 @@ public sealed class ShoppingProductSyncHandler : SyncHandler<ShoppingProduct>
             e.Name = name;
             e.Category ??= category;
             e.Emoji ??= emoji;
-            e.Icon ??= icon;
+            // Icons come from the server: an old copy can neither clear one nor bring back one that was cleared for redrawing.
+            e.Icon = icon;
             e.PurchaseCount = Math.Max(e.PurchaseCount, count);
             if (last is not null && !(e.LastPurchasedAt > last)) (e.LastPurchasedAt, e.LastStoreId) = (last, store);
         };

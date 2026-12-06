@@ -69,7 +69,7 @@ public sealed class ShoppingClassifier(
             if (open.Count == 0) return 0;
             foreach (var group in open.GroupBy(i => ShoppingText.ProductId(i.Name)))
             {
-                if (!ai.Available) break;
+                if (!ai.IsAvailable(AiOptions.Quick)) break;
                 var product = products.GetValueOrDefault(group.Key) is { DeletedAt: null } p ? p : null;
                 var needsCategory = product?.Category is null && group.Any(i => i.Category is null);
                 var needsEmoji = product?.Emoji is null && group.Any(i => i.Emoji is null);

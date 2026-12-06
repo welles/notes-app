@@ -6,6 +6,8 @@ namespace Notes.Server.Tests;
 /// <summary>Every published fixture must round-trip: unknown fields and enum values survive the server.</summary>
 public sealed class ContractFixtureTests
 {
+    private static readonly (string Type, string Field)[] AddedLater = [("shopping.product", "icon")];
+
     public static TheoryData<string> Fixtures()
     {
         var data = new TheoryData<string>();
@@ -52,8 +54,9 @@ public sealed class ContractFixtureTests
                 var actual = (JsonObject)pulled["data"]!.DeepClone();
                 expected.Remove("version");
                 actual.Remove("version");
-                // A field added after the fixture was published comes back empty.
-                foreach (var key in actual.Where(p => p.Value is null && !expected.ContainsKey(p.Key)).Select(p => p.Key).ToList()) actual.Remove(key);
+                // Fields added after the fixture was published come back empty; only these, anything else must match.
+                foreach (var (type, key) in AddedLater)
+                    if (envelope["entityType"]!.GetValue<string>() == type && !expected.ContainsKey(key) && actual[key] is null) actual.Remove(key);
                 Assert.Equal(Normalize(expected), Normalize(actual));
                 break;
             default:

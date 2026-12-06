@@ -16,7 +16,7 @@ namespace Notes.Modules.Shopping;
 /// <summary>
 /// Draws an icon for every product on the list that has none, once: the icon stays until someone asks for a new one
 /// (clears it). Drawing is slow and not cheap, so one at a time, at most <see cref="PerDay"/> a day, and a product whose
-/// drawing failed waits <see cref="RetryAfter"/>.
+/// drawing failed waits <see cref="RetryAfter"/> (longer each time) and is given up after <see cref="MaxAttempts"/>.
 /// </summary>
 public sealed class ShoppingIconPainter(
     IDbContextFactory<NotesDbContext> dbFactory,
@@ -28,13 +28,17 @@ public sealed class ShoppingIconPainter(
 {
     public static readonly TimeSpan RetryAfter = TimeSpan.FromHours(1);
 
+    /// <summary>A product the model cannot draw is not paid for over and over.</summary>
+    public const int MaxAttempts = 4;
+
     /// <summary>Opus draws noticeably better icons than Haiku; it may think, and an SVG needs room.</summary>
     public static readonly AiOptions Options = new("claude-opus-5-5", AiEffort.Medium, TimeSpan.FromSeconds(120), 16000);
 
     /// <summary>Drawings (also failed ones) per UTC day, <c>Notes:Ai:IconsPerDay</c>: a bug must never burn money.</summary>
     public int PerDay { get; } = config?.GetValue<int?>("Notes:Ai:IconsPerDay") is { } n ? Math.Max(0, n) : 50;
 
-    private readonly ConcurrentDictionary<Guid, DateTime> _failed = new();
+    /// <summary>Failed drawings in a row per product, keyed to the product's version (see <see cref="Waiting"/>).</summary>
+    private readonly ConcurrentDictionary<Guid, (int Count, DateTime At, long Version)> _failed = new();
     private readonly SemaphoreSlim _running = new(1, 1);
     private DateOnly _day;
     private int _drawnToday;
@@ -51,7 +55,12 @@ public sealed class ShoppingIconPainter(
 
         Technisch: genau ein <svg>-Element mit xmlns="http://www.w3.org/2000/svg" und viewBox="0 0 64 64", ohne width/height.
         Erlaubt: path, circle, ellipse, rect, polygon, polyline, line, g, defs, linearGradient, radialGradient, stop.
-        Nicht erlaubt: text, image, script, style, filter, foreignObject, Animationen, externe Referenzen.
+        Erlaubte Attribute: viewBox, d, cx, cy, r, rx, ry, x, y, width, height, x1, y1, x2, y2, fx, fy, points, fill, stroke,
+        stroke-width, stroke-linecap, stroke-linejoin, stroke-dasharray, stroke-dashoffset, stroke-miterlimit, fill-rule,
+        clip-rule, opacity, fill-opacity, stroke-opacity, transform, id, offset, stop-color, stop-opacity, gradientUnits,
+        gradientTransform, spreadMethod.
+        Farben als #rrggbb, rgb()/rgba(), Farbname oder none; Verläufe nur als url(#id) auf einen eigenen Verlauf.
+        Nicht erlaubt: text, image, script, style, filter, foreignObject, clipPath, mask, Animationen, externe Referenzen.
         Das SVG kommt in das Feld svg der Antwort, höchstens 3000 Zeichen.
         """;
 
@@ -72,17 +81,19 @@ public sealed class ShoppingIconPainter(
             var stored = 0;
             foreach (var (id, name) in await MissingAsync(ct))
             {
-                if (!ai.Available || !TryStartDrawing(id)) break;
+                if (!ai.IsAvailable(Options)) break;
+                // The queue may take minutes: the entry may be gone or the icon there by now.
+                if (await StillMissingAsync(id, ct) is not { } version) continue;
+                if (!TryStartDrawing()) break;
                 // 1. Draw (slow, outside the write lock).
                 var icon = await DrawAsync(name, ct);
-                if (icon is null)
-                {
-                    _failed[id] = SyncTime.Now(time);
-                    continue;
-                }
-                _failed.TryRemove(id, out _);
                 // 2. Store it right away (it is paid for), but only if the product still has none.
-                if (await StoreAsync(id, name, icon, ct)) stored++;
+                if (icon is not null && await StoreAsync(id, name, icon, ct))
+                {
+                    _failed.TryRemove(id, out _);
+                    stored++;
+                }
+                else if (icon is null || await StillMissingAsync(id, ct) is not null) Failed(id, version);
             }
             return stored;
         }
@@ -98,17 +109,43 @@ public sealed class ShoppingIconPainter(
         await using var db = await dbFactory.CreateDbContextAsync(ct);
         var items = await db.Set<ShoppingItem>().AsNoTracking().Where(i => i.DeletedAt == null).OrderBy(i => i.CreatedAt).ToListAsync(ct);
         if (items.Count == 0) return [];
-        var withIcon = (await db.Set<ShoppingProduct>().AsNoTracking().Where(p => p.DeletedAt == null && p.Icon != null).Select(p => p.Id).ToListAsync(ct)).ToHashSet();
         var products = await db.Set<ShoppingProduct>().AsNoTracking().Where(p => p.DeletedAt == null)
-            .Select(p => new { p.Id, p.Name }).ToDictionaryAsync(p => p.Id, p => p.Name, ct);
+            .Select(p => new { p.Id, p.Name, p.Version, HasIcon = p.Icon != null }).ToDictionaryAsync(p => p.Id, ct);
         var now = SyncTime.Now(time);
         return items.GroupBy(i => ShoppingText.ProductId(i.Name))
-            .Where(g => !withIcon.Contains(g.Key) && !(_failed.TryGetValue(g.Key, out var at) && now - at < RetryAfter))
-            .Select(g => (g.Key, products.GetValueOrDefault(g.Key) ?? g.First().Name))
+            .Select(g => (g.Key, Product: products.GetValueOrDefault(g.Key), Name: g.First().Name))
+            .Where(p => p.Product is not { HasIcon: true } && !Waiting(p.Key, p.Product?.Version ?? 0, now))
+            .Select(p => (p.Key, p.Product?.Name ?? p.Name))
             .ToList();
     }
 
-    private bool TryStartDrawing(Guid id)
+    /// <summary>
+    /// After a failed drawing: <see cref="RetryAfter"/>, then twice as long each time, and after <see cref="MaxAttempts"/>
+    /// no more. Any change to the product (renamed, icon cleared for a redraw) starts afresh.
+    /// </summary>
+    private bool Waiting(Guid id, long version, DateTime now) =>
+        _failed.TryGetValue(id, out var f) && f.Version == version
+        && (f.Count >= MaxAttempts || now - f.At < RetryAfter * Math.Pow(2, f.Count - 1));
+
+    private void Failed(Guid id, long version)
+    {
+        var count = _failed.TryGetValue(id, out var f) && f.Version == version ? f.Count + 1 : 1;
+        _failed[id] = (count, SyncTime.Now(time), version);
+        if (count == MaxAttempts) log.LogWarning("Giving up on an icon for product {Id} after {Count} failed drawings", id, count);
+    }
+
+    /// <summary>The product's version (0 = none yet) while an entry still needs its icon, else null.</summary>
+    private async Task<long?> StillMissingAsync(Guid id, CancellationToken ct)
+    {
+        await using var db = await dbFactory.CreateDbContextAsync(ct);
+        var product = await db.Set<ShoppingProduct>().AsNoTracking().Where(p => p.Id == id && p.DeletedAt == null)
+            .Select(p => new { p.Version, HasIcon = p.Icon != null }).FirstOrDefaultAsync(ct);
+        if (product is { HasIcon: true }) return null;
+        var names = await db.Set<ShoppingItem>().AsNoTracking().Where(i => i.DeletedAt == null).Select(i => i.Name).ToListAsync(ct);
+        return names.Any(n => ShoppingText.ProductId(n) == id) ? product?.Version ?? 0 : null;
+    }
+
+    private bool TryStartDrawing()
     {
         var today = DateOnly.FromDateTime(time.GetUtcNow().UtcDateTime);
         if (today != _day) (_day, _drawnToday) = (today, 0);
