@@ -162,7 +162,10 @@ class ShoppingWidget : GlanceAppWidget(), KoinComponent {
                 store = stores.firstOrNull { it.id == store },
                 items = shown,
                 icons = withContext(Dispatchers.Default) {
-                    ShoppingList.icons(shown.take(MAX_ITEMS), products).mapNotNull { (id, svg) -> SvgIcons.render(svg, iconPx)?.let { id to it } }.toMap()
+                    // Shared memory: the launcher gets a handle instead of the pixels, so 40 icons do not overflow the
+                    // binder transaction that carries the whole list (about 1 MB).
+                    ShoppingList.icons(shown.take(MAX_ITEMS), products)
+                        .mapNotNull { (id, svg) -> SvgIcons.render(svg, iconPx)?.asShared()?.let { id to it } }.toMap()
                 },
             )
         }
