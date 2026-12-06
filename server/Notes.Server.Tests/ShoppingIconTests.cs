@@ -70,6 +70,8 @@ public sealed class ShoppingIconSvgTests
     [InlineData("""<html><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"/></html>""")]
     [InlineData("""<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><circle r="1"/>""")] // not well-formed
     [InlineData("""<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"/><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"/>""")]
+    [InlineData("""<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><circle r="9" fill="url(#missing)"/></svg>""")]
+    [InlineData("""<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><defs><linearGradient id="a"/></defs></svg>""")] // draws nothing
     [InlineData("Milch")]
     [InlineData("")]
     public void Anything_else_is_refused(string svg) => Assert.Null(ShoppingIconSvg.Sanitize(svg));
