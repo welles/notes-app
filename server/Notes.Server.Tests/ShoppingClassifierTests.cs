@@ -14,6 +14,7 @@ public sealed class ShoppingClassifierTests
         public List<string> Asked { get; } = [];
         public bool Enabled { get; } = enabled;
         public bool Available { get; set; } = enabled;
+        public bool IsAvailable(AiOptions options) => Available;
         public Func<Task>? During { get; set; }
 
         public async Task<JsonObject?> AskAsync(string instructions, string input, JsonObject schema, AiOptions options, CancellationToken ct = default)
@@ -370,12 +371,38 @@ public sealed class ClaudeStructuredAiTests
         var (ai, time) = Create(api.Url);
 
         Assert.Null(await ai.AskAsync("sort it", "Milch", Schema));
-        Assert.False(ai.Available);
+        Assert.False(ai.IsAvailable(AiOptions.Quick));
         Assert.Null(await ai.AskAsync("sort it", "Brot", Schema));
         Assert.Single(api.Requests);
 
         time.Advance(ClaudeStructuredAi.ConfigErrorPause);
-        Assert.True(ai.Available);
+        Assert.True(ai.IsAvailable(AiOptions.Quick));
+    }
+
+    [Fact]
+    public async Task A_model_error_pauses_only_that_model_and_a_key_error_all()
+    {
+        var opus = new AiOptions("claude-opus-5-5", AiEffort.Medium, TimeSpan.FromSeconds(120), 16000);
+        using (var api = new FakeApi(404, """{"type":"error","error":{"type":"not_found_error","message":"model: claude-opus-5-5"}}"""))
+        {
+            var (ai, _) = Create(api.Url);
+            Assert.Null(await ai.AskAsync("draw it", "Milch", Schema, opus));
+            Assert.False(ai.IsAvailable(opus));
+            Assert.True(ai.IsAvailable(AiOptions.Quick));
+        }
+        using (var api = new FakeApi(429, """{"type":"error","error":{"type":"rate_limit_error","message":"slow down"}}"""))
+        {
+            var (ai, _) = Create(api.Url);
+            Assert.Null(await ai.AskAsync("draw it", "Milch", Schema, opus));
+            Assert.False(ai.IsAvailable(opus));
+            Assert.True(ai.IsAvailable(AiOptions.Quick));
+        }
+        using (var api = new FakeApi(401, """{"type":"error","error":{"type":"authentication_error","message":"invalid x-api-key"}}"""))
+        {
+            var (ai, _) = Create(api.Url);
+            Assert.Null(await ai.AskAsync("draw it", "Milch", Schema, opus));
+            Assert.False(ai.IsAvailable(AiOptions.Quick));
+        }
     }
 
     [Fact]
@@ -384,8 +411,8 @@ public sealed class ClaudeStructuredAiTests
         var (ai, time) = Create($"http://127.0.0.1:{FreePort()}/");
 
         Assert.Null(await ai.AskAsync("sort it", "Milch", Schema));
-        Assert.False(ai.Available);
+        Assert.False(ai.IsAvailable(AiOptions.Quick));
         time.Advance(ClaudeStructuredAi.UnreachablePause);
-        Assert.True(ai.Available);
+        Assert.True(ai.IsAvailable(AiOptions.Quick));
     }
 }

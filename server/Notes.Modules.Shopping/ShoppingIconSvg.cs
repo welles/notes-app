@@ -39,6 +39,36 @@ public static partial class ShoppingIconSvg
     /// <summary>The attributes that may point at a gradient of the icon itself.</summary>
     private static readonly HashSet<string> Paint = ["fill", "stroke"];
 
+    private static readonly HashSet<string> Colours = ["fill", "stroke", "stop-color"];
+
+    /// <summary>Descriptions models like to add: dropped with everything in them, the drawing stays.</summary>
+    private static readonly HashSet<string> Skipped = ["title", "desc", "metadata"];
+
+    /// <summary>The CSS colour names (SVG 1.1), which browsers and AndroidSVG both know.</summary>
+    private static readonly HashSet<string> NamedColours =
+    [
+        "aliceblue", "antiquewhite", "aqua", "aquamarine", "azure", "beige", "bisque", "black", "blanchedalmond", "blue",
+        "blueviolet", "brown", "burlywood", "cadetblue", "chartreuse", "chocolate", "coral", "cornflowerblue", "cornsilk",
+        "crimson", "cyan", "darkblue", "darkcyan", "darkgoldenrod", "darkgray", "darkgreen", "darkgrey", "darkkhaki",
+        "darkmagenta", "darkolivegreen", "darkorange", "darkorchid", "darkred", "darksalmon", "darkseagreen", "darkslateblue",
+        "darkslategray", "darkslategrey", "darkturquoise", "darkviolet", "deeppink", "deepskyblue", "dimgray", "dimgrey",
+        "dodgerblue", "firebrick", "floralwhite", "forestgreen", "fuchsia", "gainsboro", "ghostwhite", "gold", "goldenrod",
+        "gray", "grey", "green", "greenyellow", "honeydew", "hotpink", "indianred", "indigo", "ivory", "khaki", "lavender",
+        "lavenderblush", "lawngreen", "lemonchiffon", "lightblue", "lightcoral", "lightcyan", "lightgoldenrodyellow",
+        "lightgray", "lightgreen", "lightgrey", "lightpink", "lightsalmon", "lightseagreen", "lightskyblue", "lightslategray",
+        "lightslategrey", "lightsteelblue", "lightyellow", "lime", "limegreen", "linen", "magenta", "maroon",
+        "mediumaquamarine", "mediumblue", "mediumorchid", "mediumpurple", "mediumseagreen", "mediumslateblue",
+        "mediumspringgreen", "mediumturquoise", "mediumvioletred", "midnightblue", "mintcream", "mistyrose", "moccasin",
+        "navajowhite", "navy", "oldlace", "olive", "olivedrab", "orange", "orangered", "orchid", "palegoldenrod", "palegreen",
+        "paleturquoise", "palevioletred", "papayawhip", "peachpuff", "peru", "pink", "plum", "powderblue", "purple", "red",
+        "rosybrown", "royalblue", "saddlebrown", "salmon", "sandybrown", "seagreen", "seashell", "sienna", "silver", "skyblue",
+        "slateblue", "slategray", "slategrey", "snow", "springgreen", "steelblue", "tan", "teal", "thistle", "tomato",
+        "turquoise", "violet", "wheat", "white", "whitesmoke", "yellow", "yellowgreen",
+    ];
+
+    /// <summary>For the prompt: every attribute an icon may use.</summary>
+    internal static IReadOnlyCollection<string> AllowedAttributes => Attributes;
+
     /// <summary>For <c>&lt;img src&gt;</c>: an SVG shown as an image runs no scripts and loads nothing, on top of the sanitising.</summary>
     public static string DataUrl(string icon) => "data:image/svg+xml;base64," + Convert.ToBase64String(Encoding.UTF8.GetBytes(icon));
 
@@ -98,20 +128,25 @@ public static partial class ShoppingIconSvg
         if (depth == 0) copy.Add(new XAttribute("xmlns", Svg.NamespaceName)); // first, as everyone writes it
         foreach (var attribute in source.Attributes())
         {
-            if (attribute.IsNamespaceDeclaration)
-            {
-                // Only the SVG namespace itself (no xlink and friends).
-                if (attribute.Name.LocalName == "xmlns" && attribute.Value == Svg.NamespaceName) continue;
-                return null;
-            }
+            // Namespace declarations are not copied (the root gets the SVG one above); what uses another namespace is
+            // refused or dropped below.
+            if (attribute.IsNamespaceDeclaration) continue;
             var name = attribute.Name.LocalName;
-            if (attribute.Name.Namespace != XNamespace.None || !Attributes.Contains(name) || !Value(name, attribute.Value)) return null;
-            copy.SetAttributeValue(name, attribute.Value.Trim());
+            if (attribute.Name.Namespace == XNamespace.None && Attributes.Contains(name))
+            {
+                if (!Value(name, attribute.Value)) return null;
+                copy.SetAttributeValue(name, attribute.Value.Trim());
+            }
+            // Anything else is not copied. Harmless extras (role, aria-*, version, …) only cost the attribute, but what
+            // hints at scripts, links or styles makes the whole drawing suspect.
+            else if (Dangerous(name, attribute.Value)) return null;
         }
         foreach (var node in source.Nodes())
         {
             switch (node)
             {
+                case XElement child when child.Name.Namespace == Svg && Skipped.Contains(child.Name.LocalName):
+                    break;
                 case XElement child:
                     if (Copy(child, depth + 1, ref count) is not { } c) return null;
                     copy.Add(c);
@@ -129,9 +164,21 @@ public static partial class ShoppingIconSvg
     {
         if (value.Length > 4000 || !SafeChars().IsMatch(value)) return false;
         if (name == "id") return Id().IsMatch(value);
-        if (value.Contains("url", StringComparison.OrdinalIgnoreCase)) return Paint.Contains(name) && LocalUrl().IsMatch(value.Trim());
+        var v = value.Trim();
+        if (v.Contains("url(", StringComparison.OrdinalIgnoreCase)) return Paint.Contains(name) && LocalUrl().IsMatch(v);
+        if (Colours.Contains(name)) return Colour(v);
         return true;
     }
+
+    /// <summary>The colour forms AndroidSVG draws like browsers do, so the icon looks the same in the web and the apps.</summary>
+    private static bool Colour(string value) =>
+        value == "none" || Hex().IsMatch(value) || Rgb().IsMatch(value) || NamedColours.Contains(value.ToLowerInvariant());
+
+    private static bool Dangerous(string name, string value) =>
+        name.StartsWith("on", StringComparison.OrdinalIgnoreCase)
+        || name.Equals("href", StringComparison.OrdinalIgnoreCase) || name.Equals("src", StringComparison.OrdinalIgnoreCase)
+        || name.Equals("style", StringComparison.OrdinalIgnoreCase)
+        || value.Contains("url(", StringComparison.OrdinalIgnoreCase) || value.Contains("javascript:", StringComparison.OrdinalIgnoreCase);
 
     private static bool Canvas(string? viewBox) =>
         viewBox is not null && Numbers().Split(viewBox.Trim()) is var parts && parts.Length == 4
@@ -150,4 +197,10 @@ public static partial class ShoppingIconSvg
 
     [GeneratedRegex(@"[\s,]+")]
     private static partial Regex Numbers();
+
+    [GeneratedRegex(@"^#([0-9A-Fa-f]{3}|[0-9A-Fa-f]{6})$")]
+    private static partial Regex Hex();
+
+    [GeneratedRegex(@"^rgba?\(\s*\d{1,3}(\.\d+)?%?\s*,\s*\d{1,3}(\.\d+)?%?\s*,\s*\d{1,3}(\.\d+)?%?\s*(,\s*(0|1|0?\.\d+|\d{1,3}%)\s*)?\)$")]
+    private static partial Regex Rgb();
 }

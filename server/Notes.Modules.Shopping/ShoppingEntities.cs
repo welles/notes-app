@@ -46,6 +46,10 @@ public sealed class ShoppingProduct : SyncEntity
 
     /// <summary>Drawn once by the AI (<see cref="ShoppingIconPainter"/>), sanitised SVG (<see cref="ShoppingIconSvg"/>); null = show the emoji.</summary>
     public string? Icon { get; set; }
+
+    /// <summary>A write brought an icon that is not allowed (checked in <see cref="ShoppingProductSyncHandler"/>, not stored).</summary>
+    [System.ComponentModel.DataAnnotations.Schema.NotMapped]
+    internal bool IconRejected { get; set; }
 }
 
 /// <summary>A shop. Entity type <c>shopping.store</c>.</summary>

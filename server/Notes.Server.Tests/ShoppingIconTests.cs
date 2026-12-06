@@ -1,4 +1,5 @@
 using System.Text.Json.Nodes;
+using Microsoft.EntityFrameworkCore;
 using Notes.Core.Ai;
 using Notes.Core.Sync;
 using Notes.Modules.Shopping;
@@ -77,6 +78,39 @@ public sealed class ShoppingIconSvgTests
     public void Anything_else_is_refused(string svg) => Assert.Null(ShoppingIconSvg.Sanitize(svg));
 
     [Fact]
+    public void Harmless_extras_are_dropped_and_the_drawing_kept()
+    {
+        var svg = """
+            <svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" version="1.1" role="img" aria-label="Sonne" viewBox="0 0 64 64">
+              <title>Sonne</title><desc>Eine <b>gelbe</b> Sonne</desc><metadata><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"/></metadata>
+              <defs><radialGradient id="g" fr="0.1"><stop offset="0" stop-color="burlywood"/><stop offset="1" stop-color="rgba(255, 200, 0, 0.5)"/></radialGradient></defs>
+              <circle cx="32" cy="32" r="20" fill="url(#g)" paint-order="stroke" class="sun" data-x="1"/>
+            </svg>
+            """;
+        Assert.Equal("""<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><defs><radialGradient id="g"><stop offset="0" stop-color="burlywood" /><stop offset="1" stop-color="rgba(255, 200, 0, 0.5)" /></radialGradient></defs><circle cx="32" cy="32" r="20" fill="url(#g)" /></svg>""",
+            ShoppingIconSvg.Sanitize(svg));
+    }
+
+    [Theory]
+    [InlineData("""<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 64 64"><circle r="9" xlink:href="#a"/></svg>""")]
+    [InlineData("""<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><circle r="9" clip-path="url(#c)"/></svg>""")]
+    [InlineData("""<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><circle r="9" src="x.png"/></svg>""")]
+    [InlineData("""<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><circle r="9" ONMOUSEOVER="x()"/></svg>""")]
+    [InlineData("""<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><circle r="9" fill="currentColor"/></svg>""")]
+    [InlineData("""<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><circle r="9" fill="hsl(10, 50%, 50%)"/></svg>""")]
+    [InlineData("""<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><circle r="9" fill="#ff000080"/></svg>""")]
+    [InlineData("""<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><circle r="9" fill="notacolour"/></svg>""")]
+    [InlineData("""<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><circle r="9" stroke="rgb(1 2 3)"/></svg>""")]
+    public void Suspicious_attributes_and_other_colours_are_refused(string svg) => Assert.Null(ShoppingIconSvg.Sanitize(svg));
+
+    [Fact]
+    public void The_prompt_names_every_allowed_attribute()
+    {
+        foreach (var attribute in ShoppingIconSvg.AllowedAttributes)
+            Assert.Contains($" {attribute},", ShoppingIconPainter.Instructions.Replace("\n", " ").Replace(".", ","));
+    }
+
+    [Fact]
     public void Too_large_is_refused()
     {
         var circles = string.Concat(Enumerable.Repeat("""<circle cx="32" cy="32" r="20" fill="#f5c542"/>""", 200));
@@ -93,6 +127,7 @@ public sealed class ShoppingIconPainterTests
         public List<AiOptions> Options { get; } = [];
         public bool Enabled => true;
         public bool Available { get; set; } = true;
+        public bool IsAvailable(AiOptions options) => Available;
         public Func<Task>? During { get; set; }
 
         public async Task<JsonObject?> AskAsync(string instructions, string input, JsonObject schema, AiOptions options, CancellationToken ct = default)
@@ -189,6 +224,51 @@ public sealed class ShoppingIconPainterTests
         app.Time.Advance(ShoppingIconPainter.RetryAfter);
         await app.Painter.RunAsync();
         Assert.Equal(4, ai.Asked.Count);
+    }
+
+    [Fact]
+    public async Task A_product_that_cannot_be_drawn_waits_longer_each_time_and_is_given_up()
+    {
+        var ai = new FakeAi(new() { ["Brot"] = null });
+        await using var app = await TestApp.CreateProductionAsync(ai);
+        await app.Shopping.AddAsync("Brot");
+
+        // 1 h, 2 h, 4 h, then no more.
+        foreach (var hours in new[] { 1, 2, 4, 8, 16, 32 })
+        {
+            await app.Painter.RunAsync();
+            app.Time.Advance(TimeSpan.FromHours(hours) - TimeSpan.FromMinutes(1));
+            await app.Painter.RunAsync();
+            app.Time.Advance(TimeSpan.FromMinutes(1));
+        }
+        Assert.Equal(ShoppingIconPainter.MaxAttempts, ai.Asked.Count);
+
+        // Changed by hand (here: renamed in its spelling): worth another try.
+        var product = (await app.Shopping.GetProductAsync("Brot"))!;
+        await app.PushOneAsync(new(ShoppingProduct.TypeName, product.Id, product.Version, app.Time.UtcNow, false, new JsonObject { ["name"] = "BROT" }));
+        await app.Painter.RunAsync();
+        Assert.Equal(ShoppingIconPainter.MaxAttempts + 1, ai.Asked.Count);
+    }
+
+    [Fact]
+    public async Task What_was_settled_while_others_were_drawn_is_not_drawn()
+    {
+        var ai = new FakeAi(new() { ["Milch"] = Milk, ["Brot"] = Milk, ["Eier"] = Milk });
+        await using var app = await TestApp.CreateProductionAsync(ai);
+        await app.Shopping.AddAsync("Milch");
+        var (brot, _) = await app.Shopping.AddAsync("Brot");
+        await app.Shopping.AddAsync("Eier");
+        var eier = ShoppingText.ProductId("Eier");
+        ai.During = async () =>
+        {
+            if (ai.Asked.Count != 1) return;
+            await app.Shopping.DeleteItemAsync(brot);
+            var p = (await app.Shopping.GetProductAsync("Eier"))!;
+            await app.PushOneAsync(new(ShoppingProduct.TypeName, eier, p.Version, app.Time.UtcNow, false, new JsonObject { ["icon"] = ShoppingIconSvgTests.Small }));
+        };
+
+        Assert.Equal(1, await app.Painter.RunAsync());
+        Assert.Equal(["Milch"], ai.Asked);
     }
 
     [Fact]
@@ -319,6 +399,52 @@ public sealed class ShoppingIconSyncTests
         app.Time.Advance(TimeSpan.FromMinutes(1));
         await app.PushOneAsync(new(ShoppingProduct.TypeName, Milk, product.Version, app.Time.UtcNow, false, new JsonObject { ["purchaseCount"] = 3 }));
         Assert.Equal(ShoppingIconSvgTests.Small, (await app.Shopping.GetProductAsync("Milch"))!.Icon);
+    }
+
+    [Fact]
+    public async Task An_old_copy_cannot_bring_back_an_icon_cleared_for_redrawing()
+    {
+        await using var app = await TestApp.CreateProductionAsync();
+        await app.PushOneAsync(new(ShoppingProduct.TypeName, Milk, null, app.Time.UtcNow, false, Product(ShoppingIconSvgTests.Small)));
+        var seen = (await app.Shopping.GetProductAsync("Milch"))!.Version;
+        app.Time.Advance(TimeSpan.FromMinutes(1));
+        await app.Shopping.ClearIconAsync("Milch");
+
+        app.Time.Advance(TimeSpan.FromMinutes(1));
+        await app.PushOneAsync(new(ShoppingProduct.TypeName, Milk, seen, app.Time.UtcNow, false, Product(ShoppingIconSvgTests.Small, count: 2)));
+
+        var product = (await app.Shopping.GetProductAsync("Milch"))!;
+        Assert.Equal((2, null), (product.PurchaseCount, product.Icon));
+    }
+
+    [Fact]
+    public async Task A_stored_icon_the_allowlist_no_longer_takes_does_not_block_the_product()
+    {
+        await using var app = await TestApp.CreateProductionAsync();
+        await app.PushOneAsync(new(ShoppingProduct.TypeName, Milk, null, app.Time.UtcNow, false, Product(ShoppingIconSvgTests.Small)));
+        // As if it had been stored under an older, more lenient allowlist.
+        const string old = """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><circle r="9" fill="currentColor" /></svg>""";
+        await using (var db = await app.Db.CreateDbContextAsync())
+        {
+            var stored = await db.Set<ShoppingProduct>().SingleAsync();
+            stored.Icon = old;
+            await db.SaveChangesAsync();
+        }
+        var version = (await app.Shopping.GetProductAsync("Milch"))!.Version;
+
+        // An app sends the whole product back, icon included; the web edits only one field.
+        app.Time.Advance(TimeSpan.FromMinutes(1));
+        Assert.Equal(PushStatus.Accepted, (await app.PushOneAsync(new(ShoppingProduct.TypeName, Milk, version, app.Time.UtcNow, false, Product(old, count: 2)))).Status);
+        version = (await app.Shopping.GetProductAsync("Milch"))!.Version;
+        app.Time.Advance(TimeSpan.FromMinutes(1));
+        Assert.Equal(PushStatus.Accepted, (await app.PushOneAsync(new(ShoppingProduct.TypeName, Milk, version, app.Time.UtcNow, false, new JsonObject { ["purchaseCount"] = 3 }))).Status);
+        Assert.Equal(old, (await app.Shopping.GetProductAsync("Milch"))!.Icon);
+
+        // A new icon still has to pass.
+        version = (await app.Shopping.GetProductAsync("Milch"))!.Version;
+        app.Time.Advance(TimeSpan.FromMinutes(1));
+        Assert.Equal(PushStatus.Rejected, (await app.PushOneAsync(new(ShoppingProduct.TypeName, Milk, version, app.Time.UtcNow, false,
+            new JsonObject { ["icon"] = old.Replace("r=\"9\"", "r=\"8\"") }))).Status);
     }
 
     [Fact]

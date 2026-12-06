@@ -140,7 +140,7 @@ public sealed class NoAi : Notes.Core.Ai.IStructuredAi
 {
     public static readonly NoAi Instance = new();
     public bool Enabled => false;
-    public bool Available => false;
+    public bool IsAvailable(Notes.Core.Ai.AiOptions options) => false;
     public Task<System.Text.Json.Nodes.JsonObject?> AskAsync(string instructions, string input, System.Text.Json.Nodes.JsonObject schema, Notes.Core.Ai.AiOptions options, CancellationToken ct = default) =>
         Task.FromResult<System.Text.Json.Nodes.JsonObject?>(null);
 }

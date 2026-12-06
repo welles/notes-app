@@ -33,6 +33,12 @@ public abstract class SyncHandler<T> : ISyncHandler where T : SyncEntity, new()
     /// <summary>Mutation for a change that was not made on the stored version (see <see cref="ISyncHandler.PrepareStaleApply"/>).</summary>
     protected virtual Action<T> ParseStale(JsonObject data) => Parse(data);
 
+    /// <summary>
+    /// Mutation that copies what is already stored (<see cref="Clone"/>). Checks that only guard incoming data may be
+    /// skipped here, so that tightening them later cannot make every write to an existing entity fail.
+    /// </summary>
+    protected virtual Action<T> ParseStored(JsonObject data) => Parse(data);
+
     protected virtual bool NeedsConflictCopy(T winner, T loser) => false;
     protected virtual void PrepareConflictCopy(T copy) { }
     protected virtual CaptureContent? Export(T entity) => null;
@@ -75,18 +81,18 @@ public abstract class SyncHandler<T> : ISyncHandler where T : SyncEntity, new()
         return data;
     }
 
-    public Action<SyncEntity> PrepareApply(JsonObject data) => Prepare(data, stale: false);
+    public Action<SyncEntity> PrepareApply(JsonObject data) => Prepare(data, Parse);
 
-    public Action<SyncEntity> PrepareStaleApply(JsonObject data) => Prepare(data, stale: true);
+    public Action<SyncEntity> PrepareStaleApply(JsonObject data) => Prepare(data, ParseStale);
 
-    private Action<SyncEntity> Prepare(JsonObject data, bool stale)
+    private Action<SyncEntity> Prepare(JsonObject data, Func<JsonObject, Action<T>> parse)
     {
         Guid? contextId = null;
         if (IsContextScoped && JsonFields.Has(data, "contextId", out var ctxNode))
             contextId = JsonFields.Guid(ctxNode, "contextId");
         DateTime? createdAt = JsonFields.Has(data, "createdAt", out var createdNode) ? JsonFields.DateTime(createdNode, "createdAt") : null;
 
-        var apply = stale ? ParseStale(data) : Parse(data);
+        var apply = parse(data);
 
         var unknown = data.Where(p => !Known.Contains(p.Key)).Select(p => (p.Key, Value: p.Value?.DeepClone())).ToList();
 
@@ -120,7 +126,7 @@ public abstract class SyncHandler<T> : ISyncHandler where T : SyncEntity, new()
             Version = entity.Version,
             ExtraJson = entity.ExtraJson,
         };
-        PrepareApply(Serialize(entity))(copy);
+        Prepare(Serialize(entity), ParseStored)(copy);
         return copy;
     }
 
