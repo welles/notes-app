@@ -30,7 +30,7 @@ fun databaseModule(builder: () -> RoomDatabase.Builder<NotesDatabase>, io: Corou
     single { get<NotesDatabase>().localSettingsDao() }
     single { get<NotesDatabase>().contextDao() }
     single { get<NotesDatabase>().stickyDao() }
-    single<TransactionRunner> { RoomTransactionRunner(get()) }
+    single<TransactionRunner> { RoomTransactionRunner(get<NotesDatabase>()) }
 }
 
 /** All modules of the app. A new feature module adds its Koin module here (docs/adding-a-module.md). */

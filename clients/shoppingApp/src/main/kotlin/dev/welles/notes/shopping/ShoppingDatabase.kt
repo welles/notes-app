@@ -62,5 +62,5 @@ fun shoppingDatabaseModule(context: Context) = module {
     single { get<ShoppingDatabase>().itemDao() }
     single { get<ShoppingDatabase>().productDao() }
     single { get<ShoppingDatabase>().storeDao() }
-    single<TransactionRunner> { RoomTransactionRunner(get()) }
+    single<TransactionRunner> { RoomTransactionRunner(get<ShoppingDatabase>()) }
 }
