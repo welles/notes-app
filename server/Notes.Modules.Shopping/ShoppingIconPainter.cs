@@ -59,7 +59,8 @@ public sealed class ShoppingIconPainter(
         stroke-width, stroke-linecap, stroke-linejoin, stroke-dasharray, stroke-dashoffset, stroke-miterlimit, fill-rule,
         clip-rule, opacity, fill-opacity, stroke-opacity, transform, id, offset, stop-color, stop-opacity, gradientUnits,
         gradientTransform, spreadMethod.
-        Farben als #rrggbb, rgb()/rgba(), Farbname oder none; Verläufe nur als url(#id) auf einen eigenen Verlauf.
+        Farben als #rrggbb, rgb()/rgba(), Farbname oder none (nicht currentColor, nicht transparent); Verläufe nur als
+        url(#id) auf einen eigenen Verlauf.
         Nicht erlaubt: text, image, script, style, filter, foreignObject, clipPath, mask, Animationen, externe Referenzen.
         Das SVG kommt in das Feld svg der Antwort, höchstens 3000 Zeichen.
         """;
@@ -87,6 +88,13 @@ public sealed class ShoppingIconPainter(
                 if (!TryStartDrawing()) break;
                 // 1. Draw (slow, outside the write lock).
                 var icon = await DrawAsync(name, ct);
+                if (icon is null && !ai.IsAvailable(Options))
+                {
+                    // No answer at all (outage, rate limit, bad key; the AI pauses itself): not the product's fault and
+                    // nothing paid, so it costs neither an attempt nor a drawing of the day. Tried again after the pause.
+                    _drawnToday--;
+                    break;
+                }
                 // 2. Store it right away (it is paid for), but only if the product still has none.
                 if (icon is not null && await StoreAsync(id, name, icon, ct))
                 {

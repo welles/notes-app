@@ -126,6 +126,7 @@ public static partial class ShoppingIconSvg
         if (source.Name.LocalName == "svg" && depth > 0) return null;
         var copy = new XElement(Svg + source.Name.LocalName);
         if (depth == 0) copy.Add(new XAttribute("xmlns", Svg.NamespaceName)); // first, as everyone writes it
+        var transparentStop = false;
         foreach (var attribute in source.Attributes())
         {
             // Namespace declarations are not copied (the root gets the SVG one above); what uses another namespace is
@@ -134,13 +135,21 @@ public static partial class ShoppingIconSvg
             var name = attribute.Name.LocalName;
             if (attribute.Name.Namespace == XNamespace.None && Attributes.Contains(name))
             {
-                if (!Value(name, attribute.Value)) return null;
-                copy.SetAttributeValue(name, attribute.Value.Trim());
+                var value = attribute.Value.Trim();
+                // A common colour value that AndroidSVG might not know, written the way both draw alike.
+                if (Colours.Contains(name) && value.Equals("transparent", StringComparison.OrdinalIgnoreCase))
+                {
+                    if (name == "stop-color") (transparentStop, value) = (true, "#000000"); // CSS transparent: black at 0 opacity
+                    else value = "none";
+                }
+                if (!Value(name, value)) return null;
+                copy.SetAttributeValue(name, value);
             }
             // Anything else is not copied. Harmless extras (role, aria-*, version, …) only cost the attribute, but what
             // hints at scripts, links or styles makes the whole drawing suspect.
             else if (Dangerous(name, attribute.Value)) return null;
         }
+        if (transparentStop) copy.SetAttributeValue("stop-opacity", "0");
         foreach (var node in source.Nodes())
         {
             switch (node)
@@ -166,13 +175,13 @@ public static partial class ShoppingIconSvg
         if (name == "id") return Id().IsMatch(value);
         var v = value.Trim();
         if (v.Contains("url(", StringComparison.OrdinalIgnoreCase)) return Paint.Contains(name) && LocalUrl().IsMatch(v);
-        if (Colours.Contains(name)) return Colour(v);
+        if (Colours.Contains(name)) return (v == "none" && Paint.Contains(name)) || Colour(v);
         return true;
     }
 
     /// <summary>The colour forms AndroidSVG draws like browsers do, so the icon looks the same in the web and the apps.</summary>
     private static bool Colour(string value) =>
-        value == "none" || Hex().IsMatch(value) || Rgb().IsMatch(value) || NamedColours.Contains(value.ToLowerInvariant());
+        Hex().IsMatch(value) || Rgb().IsMatch(value) || NamedColours.Contains(value.ToLowerInvariant());
 
     private static bool Dangerous(string name, string value) =>
         name.StartsWith("on", StringComparison.OrdinalIgnoreCase)

@@ -101,7 +101,17 @@ public sealed class ShoppingIconSvgTests
     [InlineData("""<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><circle r="9" fill="#ff000080"/></svg>""")]
     [InlineData("""<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><circle r="9" fill="notacolour"/></svg>""")]
     [InlineData("""<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><circle r="9" stroke="rgb(1 2 3)"/></svg>""")]
+    [InlineData("""<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><defs><linearGradient id="g"><stop offset="0" stop-color="none"/></linearGradient></defs><circle r="9" fill="url(#g)"/></svg>""")]
     public void Suspicious_attributes_and_other_colours_are_refused(string svg) => Assert.Null(ShoppingIconSvg.Sanitize(svg));
+
+    [Fact]
+    public void Transparent_is_written_the_way_every_renderer_knows()
+    {
+        var svg = """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><defs><linearGradient id="g"><stop offset="0" stop-color="#ff0000"/><stop offset="1" stop-color="transparent" stop-opacity="1"/></linearGradient></defs><circle r="9" fill="url(#g)" stroke="Transparent"/></svg>""";
+        var clean = ShoppingIconSvg.Sanitize(svg);
+        Assert.Equal("""<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><defs><linearGradient id="g"><stop offset="0" stop-color="#ff0000" /><stop offset="1" stop-color="#000000" stop-opacity="0" /></linearGradient></defs><circle r="9" fill="url(#g)" stroke="none" /></svg>""", clean);
+        Assert.Equal(clean, ShoppingIconSvg.Sanitize(clean));
+    }
 
     [Fact]
     public void The_prompt_names_every_allowed_attribute()
@@ -137,8 +147,38 @@ public sealed class ShoppingIconPainterTests
             Asked.Add(input);
             Options.Add(options);
             if (During is { } during) await during();
+            if (Outage)
+            {
+                Available = false; // as the real one pauses after an API error
+                return null;
+            }
             return icons.GetValueOrDefault(input) is { } svg ? new JsonObject { ["svg"] = svg } : null;
         }
+
+        /// <summary>The API gives no answer (down, rate limited, …).</summary>
+        public bool Outage { get; set; }
+    }
+
+    [Fact]
+    public async Task An_outage_costs_neither_attempts_nor_the_daily_cap()
+    {
+        var ai = new FakeAi(new() { ["Milch"] = Milk, ["Brot"] = Milk }) { Outage = true };
+        await using var app = await TestApp.CreateProductionAsync(ai, new() { ["Notes:Ai:IconsPerDay"] = "2" });
+        await app.Shopping.AddAsync("Milch");
+        await app.Shopping.AddAsync("Brot");
+
+        for (var hour = 0; hour < 12; hour++)
+        {
+            ai.Available = true; // the pause is over, the API still down
+            Assert.Equal(0, await app.Painter.RunAsync());
+            app.Time.Advance(TimeSpan.FromMinutes(59)); // same day throughout
+        }
+        Assert.Equal(12, ai.Asked.Count); // one question per pass: a paused AI ends the pass
+
+        (ai.Outage, ai.Available) = (false, true);
+        Assert.Equal(2, await app.Painter.RunAsync());
+        Assert.NotNull((await app.Shopping.GetProductAsync("Milch"))!.Icon);
+        Assert.NotNull((await app.Shopping.GetProductAsync("Brot"))!.Icon);
     }
 
     private static readonly string Milk = ShoppingIconSvgTests.Milk;
@@ -413,6 +453,25 @@ public sealed class ShoppingIconSyncTests
         app.Time.Advance(TimeSpan.FromMinutes(1));
         await app.PushOneAsync(new(ShoppingProduct.TypeName, Milk, seen, app.Time.UtcNow, false, Product(ShoppingIconSvgTests.Small, count: 2)));
 
+        var product = (await app.Shopping.GetProductAsync("Milch"))!;
+        Assert.Equal((2, null), (product.PurchaseCount, product.Icon));
+    }
+
+    [Fact]
+    public async Task An_old_copy_with_an_icon_no_longer_allowed_still_counts_its_purchase()
+    {
+        await using var app = await TestApp.CreateProductionAsync();
+        await app.PushOneAsync(new(ShoppingProduct.TypeName, Milk, null, app.Time.UtcNow, false, Product(ShoppingIconSvgTests.Small)));
+        var seen = (await app.Shopping.GetProductAsync("Milch"))!.Version;
+        app.Time.Advance(TimeSpan.FromMinutes(1));
+        await app.Shopping.ClearIconAsync("Milch");
+
+        // The phone still has an icon from before the allowlist became stricter.
+        app.Time.Advance(TimeSpan.FromMinutes(1));
+        const string old = """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><circle r="9" fill="currentColor" /></svg>""";
+        var result = await app.PushOneAsync(new(ShoppingProduct.TypeName, Milk, seen, app.Time.UtcNow, false, Product(old, count: 2)));
+
+        Assert.NotEqual(PushStatus.Rejected, result.Status); // a conflict the phone wins
         var product = (await app.Shopping.GetProductAsync("Milch"))!;
         Assert.Equal((2, null), (product.PurchaseCount, product.Icon));
     }

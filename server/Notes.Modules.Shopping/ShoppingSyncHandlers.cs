@@ -142,7 +142,9 @@ public sealed class ShoppingProductSyncHandler : SyncHandler<ShoppingProduct>
             e.Category ??= category;
             e.Emoji ??= emoji;
             // Icons come from the server: an old copy can neither clear one nor bring back one that was cleared for redrawing.
+            // Its icon is dropped anyway, so one the allowlist no longer takes must not cost the rest (a purchase).
             e.Icon = icon;
+            e.IconRejected = false;
             e.PurchaseCount = Math.Max(e.PurchaseCount, count);
             if (last is not null && !(e.LastPurchasedAt > last)) (e.LastPurchasedAt, e.LastStoreId) = (last, store);
         };

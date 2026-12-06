@@ -24,7 +24,10 @@ public interface IStructuredAi
     /// </summary>
     bool IsAvailable(AiOptions options);
 
-    /// <summary>The answer as JSON matching <paramref name="schema"/>, or null when switched off, paused, refused or failed.</summary>
+    /// <summary>
+    /// The answer as JSON matching <paramref name="schema"/>, or null when switched off, paused, refused or failed. A failed
+    /// request (no answer from the model) leaves the model paused (<see cref="IsAvailable"/> false); an unusable answer does not.
+    /// </summary>
     Task<JsonObject?> AskAsync(string instructions, string input, JsonObject schema, AiOptions options, CancellationToken ct = default);
 
     /// <summary>A quick question (<see cref="AiOptions.Quick"/>).</summary>
@@ -137,9 +140,14 @@ public sealed class ClaudeStructuredAi : IStructuredAi
         {
             Pause(AllModels, UnreachablePause, ex, "AI not reachable");
         }
-        catch (Exception ex) when (ex is AnthropicException or JsonException)
+        catch (AnthropicException ex)
         {
-            _log.LogWarning("AI request failed: {Error}", ex.Message); // server error, unusable answer
+            // Server error: briefly, so callers can tell "no answer" (paused) from "an answer that was no use" (not).
+            Pause(options.Model, UnreachablePause, ex, $"AI ({options.Model}) request failed");
+        }
+        catch (JsonException ex)
+        {
+            _log.LogWarning("AI answer was not JSON: {Error}", ex.Message);
         }
         return null;
     }
