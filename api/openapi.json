@@ -711,7 +711,7 @@
               "null",
               "string"
             ],
-            "description": "Icon as SVG: root svg with viewBox 0 0 64 64; only svg, g, defs, path, circle, ellipse, rect, polygon, polyline, line, linearGradient, radialGradient, stop with geometry and paint attributes; paint references only local url(#id); at most 8 KB. Anything else is rejected. Null = no icon (yet). Drawn by the server; set it to null to have it drawn again."
+            "description": "Icon as SVG: root svg with viewBox 0 0 64 64; only svg, g, defs, path, circle, ellipse, rect, polygon, polyline, line, linearGradient, radialGradient, stop with geometry and paint attributes; paint references only local url(#id); at most 8 KB. Anything else is rejected. Null = no icon (yet). Drawn by the server; set it to null to have it drawn again. An icon without the mark of the current drawing style (an id on the root) is drawn anew once its product is on the list."
           },
           "id": {
             "type": "string",

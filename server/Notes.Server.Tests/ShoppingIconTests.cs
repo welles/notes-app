@@ -116,7 +116,9 @@ public sealed class ShoppingIconSvgTests
     [Fact]
     public void The_prompt_names_every_allowed_attribute()
     {
-        foreach (var attribute in ShoppingIconSvg.AllowedAttributes)
+        // Gradients stay allowed (older icons use them) but the prompt asks for flat colours; the id is the painter's.
+        string[] notAsked = ["fx", "fy", "id", "offset", "stop-color", "stop-opacity", "gradientUnits", "gradientTransform", "spreadMethod"];
+        foreach (var attribute in ShoppingIconSvg.AllowedAttributes.Except(notAsked))
             Assert.Contains($" {attribute},", ShoppingIconPainter.Instructions.Replace("\n", " ").Replace(".", ","));
     }
 
@@ -273,11 +275,43 @@ public sealed class ShoppingIconPainterTests
     }
 
     [Fact]
+    public async Task An_entry_added_during_a_redraw_goes_first_and_redraws_take_half_the_day_at_most()
+    {
+        var ai = new FakeAi(new() { ["Milch"] = Milk, ["Butter"] = Milk, ["Käse"] = null, ["Brot"] = Milk });
+        await using var app = await TestApp.CreateProductionAsync(ai, new() { ["Notes:Ai:IconsPerDay"] = "4" });
+        foreach (var name in new[] { "Milch", "Butter", "Käse" })
+        {
+            await app.PushOneAsync(new(ShoppingProduct.TypeName, ShoppingText.ProductId(name), null, app.Time.UtcNow, false, new JsonObject
+            {
+                ["name"] = name, ["purchaseCount"] = 0, ["icon"] = ShoppingIconSvgTests.Small,
+            }));
+            await app.Shopping.AddAsync(name);
+        }
+        ai.During = async () =>
+        {
+            if (ai.Asked.Count == 1) await app.Shopping.AddAsync("Brot");
+        };
+
+        Assert.Equal(3, await app.Painter.RunAsync());
+        Assert.Equal(["Milch", "Brot", "Butter"], ai.Asked); // Käse: two redraws of four a day
+        Assert.Equal(ShoppingIconSvgTests.Small, (await app.Shopping.GetProductAsync("Käse"))!.Icon);
+
+        app.Time.Advance(TimeSpan.FromDays(1));
+        Assert.Equal(0, await app.Painter.RunAsync()); // fails: the old icon stays
+        Assert.Equal(ShoppingIconSvgTests.Small, (await app.Shopping.GetProductAsync("Käse"))!.Icon);
+        Assert.Equal(4, ai.Asked.Count);
+    }
+
+    [Fact]
     public void The_style_mark_keeps_the_icon_canonical()
     {
         Assert.False(ShoppingIconSvg.IsCurrent(ShoppingIconSvgTests.Small));
         Assert.Equal(Current, ShoppingIconSvg.Sanitize(Current));
         Assert.Equal(Current, ShoppingIconSvg.Mark(Current));
+        var withId = ShoppingIconSvg.Sanitize(ShoppingIconSvgTests.Small.Replace("<svg ", "<svg id=\"x\" "))!;
+        Assert.True(ShoppingIconSvg.IsCurrent(ShoppingIconSvg.Mark(withId)));
+        Assert.DoesNotContain("id=\"x\"", ShoppingIconSvg.Mark(withId));
+        Assert.Equal(ShoppingIconSvg.Mark(withId), ShoppingIconSvg.Sanitize(ShoppingIconSvg.Mark(withId)));
     }
 
     [Fact]
