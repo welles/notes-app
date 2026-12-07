@@ -12,10 +12,12 @@ import org.freedesktop.dbus.annotations.DBusInterfaceName
 import org.freedesktop.dbus.annotations.Position
 import org.freedesktop.dbus.connections.impl.DBusConnection
 import org.freedesktop.dbus.connections.impl.DBusConnectionBuilder
+import org.freedesktop.dbus.exceptions.DBusExecutionException
 import org.freedesktop.dbus.interfaces.DBus
 import org.freedesktop.dbus.interfaces.DBusInterface
 import org.freedesktop.dbus.interfaces.DBusSigHandler
 import org.freedesktop.dbus.interfaces.Properties
+import org.freedesktop.dbus.messages.DBusSignal
 import org.freedesktop.dbus.types.UInt32
 import org.freedesktop.dbus.types.Variant
 
@@ -35,25 +37,29 @@ class StatusNotifier(
     private val items: List<TrayMenuItem>,
     private val onActivate: () -> Unit,
 ) : AutoCloseable {
+    @Volatile
     private var connection: DBusConnection? = null
+
+    @Volatile
+    private var closed = false
     private val busName = "org.kde.StatusNotifierItem-${ProcessHandle.current().pid()}-1"
 
-    /** True once a watcher has taken the item. */
-    @Volatile
-    var registered: Boolean = false
-        private set
-
-    /** Connects and registers; false without a session bus. Registration itself may follow later (see class doc). */
-    fun start(onRegistered: () -> Unit = {}): Boolean = runCatching {
+    /**
+     * Connects and registers; false without a session bus. [onShown] tells whether the item is shown, i.e. taken by a
+     * watcher that has a host: that may change later (see class doc), and is reported from D-Bus threads.
+     */
+    fun start(onShown: (Boolean) -> Unit): Boolean = runCatching {
         val conn = DBusConnectionBuilder.forSessionBus().withShared(false).build()
         connection = conn
+        if (closed) return@runCatching false.also { close() }
         conn.requestBusName(busName)
         conn.exportObject(ITEM_PATH, Item())
         conn.exportObject(MENU_PATH, Menu())
         conn.addSigHandler(DBus.NameOwnerChanged::class.java, DBusSigHandler { signal ->
-            if (signal.name == WATCHER && signal.newOwner.isNotEmpty()) register(onRegistered)
+            if (signal.name == WATCHER) if (signal.newOwner.isNotEmpty()) register(onShown) else onShown(false)
         })
-        register(onRegistered)
+        conn.addSigHandler(Watcher.StatusNotifierHostRegistered::class.java, DBusSigHandler { register(onShown) })
+        register(onShown)
         true
     }.getOrElse {
         System.err.println("StatusNotifierItem unavailable: $it")
@@ -61,16 +67,18 @@ class StatusNotifier(
         false
     }
 
-    private fun register(onRegistered: () -> Unit) {
+    private fun register(onShown: (Boolean) -> Unit) {
         val conn = connection ?: return
         runCatching {
-            conn.getRemoteObject(WATCHER, "/StatusNotifierWatcher", Watcher::class.java).RegisterStatusNotifierItem(busName)
-            registered = true
-            onRegistered()
-        }
+            conn.getRemoteObject(WATCHER, WATCHER_PATH, Watcher::class.java).RegisterStatusNotifierItem(busName)
+            val host = conn.getRemoteObject(WATCHER, WATCHER_PATH, Properties::class.java)
+                .Get<Boolean>(WATCHER, "IsStatusNotifierHostRegistered")
+            onShown(host)
+        }.onFailure { onShown(false) }
     }
 
     override fun close() {
+        closed = true
         runCatching { connection?.disconnect() }
         connection = null
     }
@@ -82,10 +90,16 @@ class StatusNotifier(
         override fun ContextMenu(x: Int, y: Int) {}
         override fun Scroll(delta: Int, orientation: String) {}
 
-        @Suppress("UNCHECKED_CAST")
-        override fun <A : Any?> Get(interfaceName: String, propertyName: String): A = GetAll(interfaceName)[propertyName] as A
+        override fun <A : Any?> Get(interfaceName: String, propertyName: String): A = property(GetAll(interfaceName), propertyName)
         override fun <A : Any?> Set(interfaceName: String, propertyName: String, value: A) {}
         override fun GetAll(interfaceName: String): Map<String, Variant<*>> = mapOf(
+            "WindowId" to Variant(0),
+            "IconThemePath" to Variant(""),
+            "OverlayIconName" to Variant(""),
+            "OverlayIconPixmap" to Variant(emptyList<Pixmap>(), "a(iiay)"),
+            "AttentionIconName" to Variant(""),
+            "AttentionIconPixmap" to Variant(emptyList<Pixmap>(), "a(iiay)"),
+            "AttentionMovieName" to Variant(""),
             "Category" to Variant("ApplicationStatus"),
             "Id" to Variant(id),
             "Title" to Variant(title),
@@ -116,7 +130,7 @@ class StatusNotifier(
             LayoutReply<UInt32, MenuLayout>(UInt32(1), layout(parentId.coerceIn(0, items.size), recursionDepth))
 
         override fun GetGroupProperties(ids: List<Int>, propertyNames: List<String>): List<ItemProperties> =
-            ids.filter { it in 0..items.size }.map { ItemProperties(it, props(it)) }
+            ids.ifEmpty { (0..items.size).toList() }.filter { it in 0..items.size }.map { ItemProperties(it, props(it)) }
 
         override fun GetProperty(id: Int, name: String): Variant<*> = props(id)[name] ?: Variant("")
 
@@ -132,8 +146,7 @@ class StatusNotifier(
         override fun AboutToShow(id: Int) = false
         override fun AboutToShowGroup(ids: List<Int>) = AboutToShowReply<List<Int>, List<Int>>(emptyList(), emptyList())
 
-        @Suppress("UNCHECKED_CAST")
-        override fun <A : Any?> Get(interfaceName: String, propertyName: String): A = GetAll(interfaceName)[propertyName] as A
+        override fun <A : Any?> Get(interfaceName: String, propertyName: String): A = property(GetAll(interfaceName), propertyName)
         override fun <A : Any?> Set(interfaceName: String, propertyName: String, value: A) {}
         override fun GetAll(interfaceName: String): Map<String, Variant<*>> = mapOf(
             "Version" to Variant(UInt32(3)),
@@ -147,6 +160,7 @@ class StatusNotifier(
         private const val ITEM_PATH = "/StatusNotifierItem"
         private const val MENU_PATH = "/MenuBar"
         private const val WATCHER = "org.kde.StatusNotifierWatcher"
+        private const val WATCHER_PATH = "/StatusNotifierWatcher"
         private const val LAYOUT_SIGNATURE = "(ia{sv}av)"
         private val PIXMAP_SIZES = listOf(16, 22, 24, 32, 48, 64)
 
@@ -155,6 +169,10 @@ class StatusNotifier(
             runCatching { DesktopAppSpec::class.java.getResourceAsStream(spec.iconResource)?.use { ImageIO.read(it) } }.getOrNull()
     }
 }
+
+@Suppress("UNCHECKED_CAST")
+private fun <A> property(all: Map<String, Variant<*>>, name: String): A =
+    (all[name] ?: throw DBusExecutionException("Unknown property $name")) as A
 
 /** Icon in StatusNotifierItem form: ARGB32, network byte order. */
 @JvmSuppressWildcards
@@ -231,6 +249,8 @@ interface StatusNotifierItem : DBusInterface {
 @DBusInterfaceName("org.kde.StatusNotifierWatcher")
 interface Watcher : DBusInterface {
     fun RegisterStatusNotifierItem(service: String)
+
+    class StatusNotifierHostRegistered(path: String) : DBusSignal(path)
 }
 
 @JvmSuppressWildcards
