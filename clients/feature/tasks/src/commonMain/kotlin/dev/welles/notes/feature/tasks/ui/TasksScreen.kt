@@ -103,59 +103,59 @@ fun TasksScreen(vm: TasksViewModel = koinViewModel()) {
     }
 
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
-      // The field stays at the top while the list scrolls: it is the only way to add a task here.
-      Column(Modifier.widthIn(max = 640.dp).fillMaxSize()) {
-                OutlinedTextField(
-                    value = text,
-                    onValueChange = { text = it },
-                    placeholder = { Text("Neue Aufgabe") },
-                    singleLine = true,
-                    trailingIcon = { ToolButton(Icons.Filled.Add, "Hinzufügen", ::submit) },
-                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
-                    keyboardActions = KeyboardActions(onDone = { submit() }),
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-                )
-        LazyColumn(
-            Modifier.fillMaxWidth().weight(1f),
-            state = listState,
-            contentPadding = PaddingValues(bottom = 16.dp),
-        ) {
-            if (!state.loading && groups.isEmpty()) item(key = "empty") {
-                EmptyState(Icons.Outlined.TaskAlt, "Keine Aufgaben", Modifier.fillParentMaxHeight(0.6f), scrollable = false)
-            }
-            for (group in groups) {
-                group.title?.let { title ->
-                    item(key = "h-${group.priority}") {
-                        SectionLabel(title, Modifier.padding(start = 16.dp, top = 16.dp, bottom = 4.dp))
-                    }
+        // The field stays at the top while the list scrolls: it is the only way to add a task here.
+        Column(Modifier.widthIn(max = 640.dp).fillMaxSize()) {
+            OutlinedTextField(
+                value = text,
+                onValueChange = { text = it },
+                placeholder = { Text("Neue Aufgabe") },
+                singleLine = true,
+                trailingIcon = { ToolButton(Icons.Filled.Add, "Hinzufügen", ::submit) },
+                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
+                keyboardActions = KeyboardActions(onDone = { submit() }),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+            )
+            LazyColumn(
+                Modifier.fillMaxWidth().weight(1f),
+                state = listState,
+                contentPadding = PaddingValues(bottom = 16.dp),
+            ) {
+                if (!state.loading && groups.isEmpty()) item(key = "empty") {
+                    EmptyState(Icons.Outlined.TaskAlt, "Keine Aufgaben", Modifier.fillParentMaxHeight(0.6f), scrollable = false)
                 }
-                items(group.tasks, key = { it.id }) { task ->
-                    ReorderableItem(reorder, key = task.id, enabled = manual) { isDragging ->
-                        Surface(tonalElevation = if (isDragging) 4.dp else 0.dp, shadowElevation = if (isDragging) 4.dp else 0.dp) {
-                            TaskRow(
-                                task = task,
-                                lingering = task.id in state.lingering,
-                                onToggle = { vm.toggle(task) },
-                                onOpen = { editing = task.id },
-                                grip = if (!manual) null else Modifier.draggableHandle(
-                                    onDragStarted = { dragging = true },
-                                    onDragStopped = { dragging = false; drop(task.id, groups) },
-                                ).semantics {
-                                    // Screen readers and keyboards cannot drag: the same move as actions.
-                                    val list = group.tasks
-                                    val i = list.indexOfFirst { it.id == task.id }
-                                    customActions = listOfNotNull(
-                                        if (i > 0) CustomAccessibilityAction("Nach oben") { vm.drop(task.id, list.getOrNull(i - 2)?.id, list[i - 1].id); true } else null,
-                                        if (i in 0 until list.lastIndex) CustomAccessibilityAction("Nach unten") { vm.drop(task.id, list[i + 1].id, list.getOrNull(i + 2)?.id); true } else null,
-                                    )
-                                },
-                            )
+                for (group in groups) {
+                    group.title?.let { title ->
+                        item(key = "h-${group.priority}") {
+                            SectionLabel(title, Modifier.padding(start = 16.dp, top = 16.dp, bottom = 4.dp))
+                        }
+                    }
+                    items(group.tasks, key = { it.id }) { task ->
+                        ReorderableItem(reorder, key = task.id, enabled = manual) { isDragging ->
+                            Surface(tonalElevation = if (isDragging) 4.dp else 0.dp, shadowElevation = if (isDragging) 4.dp else 0.dp) {
+                                TaskRow(
+                                    task = task,
+                                    lingering = task.id in state.lingering,
+                                    onToggle = { vm.toggle(task) },
+                                    onOpen = { editing = task.id },
+                                    grip = if (!manual) null else Modifier.draggableHandle(
+                                        onDragStarted = { dragging = true },
+                                        onDragStopped = { dragging = false; drop(task.id, groups) },
+                                    ).semantics {
+                                        // Screen readers and keyboards cannot drag: the same move as actions.
+                                        val list = group.tasks
+                                        val i = list.indexOfFirst { it.id == task.id }
+                                        customActions = listOfNotNull(
+                                            if (i > 0) CustomAccessibilityAction("Nach oben") { vm.drop(task.id, list.getOrNull(i - 2)?.id, list[i - 1].id); true } else null,
+                                            if (i in 0 until list.lastIndex) CustomAccessibilityAction("Nach unten") { vm.drop(task.id, list[i + 1].id, list.getOrNull(i + 2)?.id); true } else null,
+                                        )
+                                    },
+                                )
+                            }
                         }
                     }
                 }
             }
         }
-      }
     }
 
     editing?.let { id -> TaskEditorDialog(id, onClose = { editing = null }) }
