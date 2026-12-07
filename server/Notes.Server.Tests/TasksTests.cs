@@ -455,7 +455,9 @@ public sealed class TaskIconPainterTests
 
         Assert.Equal(3, await app.TaskPainter.RunAsync());
 
-        Assert.Equal(["Neu", "Alt 1", "Alt 2"], ai.Asked); // (3 + 1) / 2 = 2 redraws
+        // (3 + 1) / 2 = 2 redraws; the two old ones were created in the same instant, so their order is open.
+        Assert.Equal("Neu", ai.Asked[0]);
+        Assert.Equal(["Alt 1", "Alt 2"], ai.Asked.Skip(1).Order());
         Assert.True(IconSvg.IsCurrent((await app.Tasks.GetAsync(old[0]))!.Icon));
         Assert.True(IconSvg.IsCurrent((await app.Tasks.GetAsync(old[1]))!.Icon));
         Assert.Equal(TasksTests.Current, (await app.Tasks.GetAsync(current))!.Icon);
@@ -470,7 +472,8 @@ public sealed class TaskIconPainterTests
             await app.PushOneAsync(TasksTests.NewTask(Guid.CreateVersion7(), title, extra: new() { ["icon"] = Small }));
 
         Assert.Equal(2, await app.TaskPainter.RunAsync());
-        Assert.Equal(["Alt 1", "Alt 2"], ai.Asked);
+        Assert.Equal(2, ai.Asked.Distinct().Count()); // which two is open: created in the same instant
+        Assert.Equal(2, ai.Asked.Count);
     }
 
     [Fact]
