@@ -30,7 +30,9 @@ public sealed class AndroidAppTests : IDisposable
         await using var factory = new NotesWebFactory(androidAppPath: _folder);
         var http = factory.CreateClient();
 
-        var info = await http.GetFromJsonAsync<AndroidAppInfo>("/api/app/stickies");
+        var infoResponse = await http.GetAsync("/api/app/stickies");
+        Assert.True(infoResponse.Headers.CacheControl?.NoStore);
+        var info = await infoResponse.Content.ReadFromJsonAsync<AndroidAppInfo>();
         Assert.Equal(new AndroidAppInfo(42, "a1b2c3d", 5000, Convert.ToHexStringLower(SHA256.HashData(apk))), info);
 
         var response = await http.GetAsync($"/api/app/stickies/stickies.apk?v={info!.Sha256}");

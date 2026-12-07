@@ -31,4 +31,11 @@ class AppReleasesTest {
         assertNull(release?.sha256)
         assertEquals(7, release?.versionCode)
     }
+
+    @Test
+    fun anUnusableDigestCountsAsNone() {
+        val release = AppReleases.parse("""{"versionCode": 7, "versionName": "a1b2c3d", "size": 1, "sha256": ""}""", "https://notes.example", AppChannel("stickies", "stickies.apk"))
+        assertNull(release?.sha256)
+        assertEquals("https://notes.example/api/app/stickies/stickies.apk", release?.apkUrl)
+    }
 }
