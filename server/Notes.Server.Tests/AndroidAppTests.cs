@@ -33,8 +33,10 @@ public sealed class AndroidAppTests : IDisposable
         var info = await http.GetFromJsonAsync<AndroidAppInfo>("/api/app/stickies");
         Assert.Equal(new AndroidAppInfo(42, "a1b2c3d", 5000, Convert.ToHexStringLower(SHA256.HashData(apk))), info);
 
-        var response = await http.GetAsync("/api/app/stickies/stickies.apk");
+        var response = await http.GetAsync($"/api/app/stickies/stickies.apk?v={info!.Sha256}");
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        // Not cached on the way (Cloudflare would otherwise hand out an older APK under the same URL).
+        Assert.True(response.Headers.CacheControl?.NoStore);
         Assert.Equal("application/vnd.android.package-archive", response.Content.Headers.ContentType?.MediaType);
         Assert.Equal(apk, await response.Content.ReadAsByteArrayAsync());
     }
@@ -49,7 +51,7 @@ public sealed class AndroidAppTests : IDisposable
         var response = await factory.CreateClient().GetAsync("/settings");
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         var html = await response.Content.ReadAsStringAsync();
-        Assert.Contains("href=\"/api/app/stickies/stickies.apk\"", html);
+        Assert.Contains($"href=\"/api/app/stickies/stickies.apk?v={Convert.ToHexStringLower(SHA256.HashData([1, 2, 3]))}\"", html);
         Assert.Contains("download=\"stickies.apk\"", html);
         Assert.Contains("a1b2c3d", html);
     }
@@ -80,7 +82,7 @@ public sealed class AndroidAppTests : IDisposable
         Assert.Equal(7, (await http.GetFromJsonAsync<AndroidAppInfo>("/api/app/shopping"))!.VersionCode);
         Assert.Equal([4, 5, 6], await http.GetByteArrayAsync("/api/app/shopping/shopping.apk"));
         var html = await http.GetStringAsync("/settings");
-        Assert.Contains("href=\"/api/app/shopping/shopping.apk\"", html);
+        Assert.Contains("href=\"/api/app/shopping/shopping.apk?v=", html);
         Assert.Contains("Einkauf", html);
     }
 

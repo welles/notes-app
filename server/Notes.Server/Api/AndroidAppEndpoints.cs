@@ -85,18 +85,26 @@ public static class AndroidAppEndpoints
             .WithSummary("Deprecated: the old Notes app. Always 404; see /api/app/{app}/{file}.")
             .AddOpenApiOperationTransformer((op, _, _) => { op.Deprecated = true; return Task.CompletedTask; });
 
-        app.MapGet("/api/app/{app}", (string app, AndroidApps apps) =>
-                apps.Get(app) is { } info ? Results.Ok(info) : Results.NotFound())
+        // Never cached on the way (Cloudflare caches *.apk by default): a stale APK under a fresh version fails the size
+        // and checksum check on every try. The apps also ask with ?v=<sha256>, so a cache in between keys by content.
+        app.MapGet("/api/app/{app}", (string app, AndroidApps apps, HttpContext http) =>
+            {
+                http.Response.Headers.CacheControl = "no-store";
+                return apps.Get(app) is { } info ? Results.Ok(info) : Results.NotFound();
+            })
             .Produces<AndroidAppInfo>()
             .Produces(StatusCodes.Status404NotFound)
             .WithTags("App")
             .WithName("GetAndroidApp")
             .WithSummary("Version of an Android app (stickies, …) this server brings along; 404 if it has none.");
 
-        app.MapGet("/api/app/{app}/{file}", (string app, string file, AndroidApps apps) =>
-                file != AndroidApps.ApkName(app) || apps.Get(app) == null
+        app.MapGet("/api/app/{app}/{file}", (string app, string file, AndroidApps apps, HttpContext http) =>
+            {
+                http.Response.Headers.CacheControl = "no-store";
+                return file != AndroidApps.ApkName(app) || apps.Get(app) == null
                     ? Results.NotFound()
-                    : Results.File(apps.ApkPath(app), "application/vnd.android.package-archive", file, enableRangeProcessing: true))
+                    : Results.File(apps.ApkPath(app), "application/vnd.android.package-archive", file, enableRangeProcessing: true);
+            })
             .Produces(StatusCodes.Status200OK, contentType: "application/vnd.android.package-archive")
             .Produces(StatusCodes.Status404NotFound)
             .WithTags("App")

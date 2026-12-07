@@ -31,7 +31,17 @@ object AppReleases {
     fun parse(text: String, baseUrl: String, channel: AppChannel): AppRelease? {
         val info = runCatching { json.decodeFromString(AndroidAppInfo.serializer(), text) }.getOrNull() ?: return null
         if (info.versionCode <= 0) return null
-        return AppRelease(info.versionCode, info.versionName, "${baseUrl.trimEnd('/')}/api/app/${channel.path}/${channel.apkName}", info.size, info.sha256?.lowercase())
+        return AppRelease(info.versionCode, info.versionName, apkUrl(baseUrl, channel, info.sha256), info.size, info.sha256?.lowercase())
+    }
+
+    /**
+     * The APK, keyed by its content (`?v=<sha256>`): a cache on the way (Cloudflare caches *.apk by default) cannot hand
+     * out an older APK for a newer version. Without a checksum (older server) the plain URL.
+     */
+    internal fun apkUrl(baseUrl: String, channel: AppChannel, sha256: String?): String {
+        val url = "${baseUrl.trimEnd('/')}/api/app/${channel.path}/${channel.apkName}"
+        val v = sha256?.lowercase()?.takeIf { it.isNotEmpty() && it.all { c -> c in '0'..'9' || c in 'a'..'f' } }
+        return if (v == null) url else "$url?v=$v"
     }
 
     /** The app the server offers; null if it has none (404). Throws on network/HTTP errors. */
