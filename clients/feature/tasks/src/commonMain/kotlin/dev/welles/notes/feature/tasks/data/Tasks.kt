@@ -57,10 +57,10 @@ interface TaskDao {
     @Query("SELECT * FROM tasks_task WHERE contextId = :contextId AND deletedAt IS NULL AND completedAt IS NOT NULL ORDER BY completedAt DESC, id DESC")
     fun observeDone(contextId: String): Flow<List<TaskEntity>>
 
-    @Query("SELECT * FROM tasks_task WHERE contextId = :contextId AND deletedAt IS NULL AND completedAt IS NULL ORDER BY position, createdAt")
+    @Query("SELECT * FROM tasks_task WHERE contextId = :contextId AND deletedAt IS NULL AND completedAt IS NULL ORDER BY position, createdAt, id")
     suspend fun listOpen(contextId: String): List<TaskEntity>
 
-    @Query("SELECT * FROM tasks_task WHERE deletedAt IS NULL AND completedAt IS NULL ORDER BY position, createdAt")
+    @Query("SELECT * FROM tasks_task WHERE deletedAt IS NULL AND completedAt IS NULL ORDER BY position, createdAt, id")
     suspend fun listAllOpen(): List<TaskEntity>
 
     @Query("SELECT * FROM tasks_task WHERE id = :id")

@@ -18,6 +18,7 @@ class TaskAssistant(private val repository: TaskRepository, private val contexts
 
     /** A new open task; without [contextName] in the active context. */
     suspend fun create(title: String, priority: Int?, contextName: String?): Task {
+        val priority = priority?.takeIf { it != 0 } // 0 = none, as the list reports it
         if (priority != null && priority !in PRIORITIES) throw AssistantException("Priority must be 1, 2 or 3", notFound = false)
         val context = context(contextName)
         val id = repository.create(context.id, title, priority) ?: throw AssistantException("Empty title", notFound = false)
@@ -34,10 +35,13 @@ class TaskAssistant(private val repository: TaskRepository, private val contexts
         val task = when (val m = Matching.find(title, candidates) { it.title }) {
             is Match.Found -> m.item
             Match.None -> throw AssistantException("No open task matches \"$title\"", notFound = true)
-            is Match.Ambiguous -> throw AssistantException(
-                "Several open tasks match \"$title\": ${m.candidates.joinToString { "\"${it.title}\"" }}. Say which one.",
-                notFound = false,
-            )
+            is Match.Ambiguous -> {
+                val names = contexts.contexts.first().associate { it.id to it.name }
+                throw AssistantException(
+                    "Several open tasks match \"$title\": ${m.candidates.joinToString { "\"${it.title}\" (${names[it.contextId] ?: "?"})" }}. Say which one, or the context.",
+                    notFound = false,
+                )
+            }
         }
         repository.setCompleted(task.id, true)
         return repository.get(task.id) ?: task
