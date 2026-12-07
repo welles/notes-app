@@ -5,7 +5,7 @@ import java.io.File
 /**
  * What sets one desktop app apart from the others, so two apps never share data or a login:
  * directories (`$XDG_DATA_HOME/<id>`, `$XDG_CONFIG_HOME/<id>`), keyring entry, single-instance socket, WM_CLASS
- * and the platform in the `Notes-Client` header (`Notes__MinClientVersion__<platform>` on the server).
+ * and the platform in the `Notes-Client` header.
  */
 class DesktopAppSpec(
     /** Window title, tray, keyring label, "App" settings page. */

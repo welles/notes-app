@@ -55,6 +55,9 @@ stdenv.mkDerivation (finalAttrs: {
   # The real build of both apps also records the lock (KSP resolves its processor at execution time).
   gradleBuildTask = map (p: ":${p}:nixDistribution") projects;
   gradleUpdateTask = finalAttrs.gradleBuildTask;
+  # nixpkgs appends --parallel unless told otherwise; both apps at once would double the memory.
+  enableParallelBuilding = false;
+  enableParallelUpdating = false;
   doCheck = false;
 
   installPhase = ''
