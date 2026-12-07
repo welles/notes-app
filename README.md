@@ -179,13 +179,16 @@ Gebaut wird aus dem Quellcode, beide Apps in einem Gradle-Lauf (`nix/desktop-dis
 nix build .#notes-desktop.mitmCache.updateScript -o update-deps && ./update-deps
 ```
 
-Beide Apps laufen unter Wayland über XWayland (AWT/X11). Zugangsdaten landen über `secret-tool` im Secret Service.
+Beide Apps laufen unter Wayland über XWayland (AWT/X11). Zugangsdaten landen über `secret-tool` im Secret Service. Hell oder dunkel richtet sich nach dem Desktop (Einstellung „Farbschema“ des Desktop-Portals, wie Cinnamon und KDE Plasma sie setzen) und wechselt mit ihm.
+
+Im Hintergrund zeigen beide Apps ein Symbol im Systembereich der Leiste (XEmbed, z. B. Cinnamon), auch wenn die Leiste erst nach der App startet. Darüber öffnet man das Hauptfenster, legt Neues an oder beendet die App.
 
 ### Befehle
 
 ```
 notes                      Hauptfenster (startet Stickies, falls nötig)
 notes --capture            Schnellerfassung
+notes --new-desktop-sticky neues Sticky direkt auf dem Desktop
 notes --capture-text TEXT  Sticky ohne Fenster
 notes --background         ohne Hauptfenster starten
 notes --quit               beenden
@@ -197,12 +200,25 @@ notes-tasks --background   ohne Hauptfenster starten
 notes-tasks --quit         beenden
 ```
 
-Jede App läuft nur einmal: Ein zweiter Aufruf reicht seine Argumente über `$XDG_RUNTIME_DIR/notes.sock` bzw. `notes-tasks.sock` an die laufende Instanz weiter (ohne Argumente: Hauptfenster nach vorn). Schließen des Hauptfensters beendet Stickies nicht. Aufgaben verschwindet beim Schließen ins Tray, wenn es eines gibt, und beendet sich sonst. Fensterklassen (`StartupWMClass`): `notes` und `notes-tasks`.
+Jede App läuft nur einmal: Ein zweiter Aufruf reicht seine Argumente über `$XDG_RUNTIME_DIR/notes.sock` bzw. `notes-tasks.sock` an die laufende Instanz weiter (ohne Argumente: Hauptfenster nach vorn). Schließen des Hauptfensters beendet Stickies nicht. Aufgaben verschwindet beim Schließen in den Systembereich, wenn es einen gibt, und beendet sich sonst. Fensterklassen (`StartupWMClass`): `notes` und `notes-tasks`.
 
-### Tastenkürzel für die Schnellerfassung
+### Tastenkürzel
 
-- **Cinnamon:** Systemeinstellungen → Tastatur → Tastenkürzel → Benutzerdefinierte Tastenkürzel → *Benutzerdefiniertes Tastenkürzel hinzufügen*: Name „Stickies“, Befehl `notes --capture`, Kürzel z. B. `Super+N`.
-- **KDE Plasma:** Systemeinstellungen → Tastatur → Kurzbefehle → *Neu hinzufügen* → *Befehl oder Skript*: `notes --capture`, Kürzel zuweisen.
+`notes --new-desktop-sticky` legt ein leeres Sticky unter dem Mauszeiger auf den Desktop, bereit zum Tippen; bleibt es leer und wird vom Desktop genommen, ist es wieder weg. `notes --capture` öffnet stattdessen die Schnellerfassung.
+
+- **Cinnamon:** Systemeinstellungen → Tastatur → Tastenkürzel → Benutzerdefinierte Tastenkürzel → *Benutzerdefiniertes Tastenkürzel hinzufügen*: Name „Neues Sticky“, Befehl `notes --new-desktop-sticky`, Kürzel z. B. `Super+N`. Per Home Manager:
+
+  ```nix
+  dconf.settings = {
+    "org/cinnamon/desktop/keybindings".custom-list = [ "custom0" ];
+    "org/cinnamon/desktop/keybindings/custom-keybindings/custom0" = {
+      name = "Neues Sticky";
+      command = "notes --new-desktop-sticky";
+      binding = [ "<Super>n" ];
+    };
+  };
+  ```
+- **KDE Plasma:** Systemeinstellungen → Tastatur → Kurzbefehle → *Neu hinzufügen* → *Befehl oder Skript*: `notes --new-desktop-sticky`, Kürzel zuweisen.
 
 ### Stickies auf dem Desktop
 

@@ -10,5 +10,8 @@ kotlin {
             implementation(libs.cmp.ui.backhandler)
             implementation(libs.reorderable)
         }
+        getByName("desktopTest").dependencies {
+            implementation(kotlin("test"))
+        }
     }
 }

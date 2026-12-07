@@ -44,6 +44,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.awt.ComposeWindow
 import androidx.compose.ui.graphics.SolidColor
@@ -72,6 +74,7 @@ import java.awt.event.ComponentAdapter
 import java.awt.event.ComponentEvent
 import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -80,6 +83,9 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.swing.Swing
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
@@ -112,37 +118,77 @@ class DesktopStickyWindows(
     private var states = mutableListOf<StickyWindowState>()
     private var contextId: String = contexts.defaultId
     private var saveJob: Job? = null
+    /** Restoring a context's windows and adding one must not interleave (the restore replaces [states]). */
+    private val lock = Mutex()
+    /** The first restore after start is done: a sticky created right at start must come after it, not be closed by it. */
+    private val restored = CompletableDeferred<Unit>()
 
     /** Opens the sticky in the main window (set by Main). */
     var openInMainWindow: (String) -> Unit = {}
 
     fun start() = scope.launch(Dispatchers.Swing) {
         contexts.activeContextId.map { it ?: contexts.defaultId }.distinctUntilChanged().collect { ctx ->
-            closeAll(persist = false)
-            contextId = ctx
-            states = load(ctx).toMutableList()
-            for (s in states.toList()) {
-                val sticky = repository.get(s.stickyId)
-                if (sticky == null || sticky.deleted || sticky.contextId != ctx) states.remove(s) else open(s)
+            lock.withLock {
+                closeAll(persist = false)
+                contextId = ctx
+                states = load(ctx).toMutableList()
+                for (s in states.toList()) {
+                    val sticky = repository.get(s.stickyId)
+                    if (sticky == null || sticky.deleted || sticky.contextId != ctx) states.remove(s) else open(s)
+                }
+                save()
             }
-            save()
+            restored.complete(Unit)
         }
     }
 
     override fun place(stickyId: String) {
         scope.launch(Dispatchers.Swing) {
-            windows[stickyId]?.let { it.toFront(); return@launch }
-            val offset = 40 * (states.size % 8)
-            val state = StickyWindowState(stickyId, 120 + offset, 120 + offset)
-            states.add(state)
-            open(state)
-            save()
+            lock.withLock {
+                windows[stickyId]?.let { it.toFront(); return@launch }
+                val offset = 40 * (states.size % 8)
+                val state = StickyWindowState(stickyId, 120 + offset, 120 + offset)
+                states.add(state)
+                open(state)
+                save()
+            }
         }
+    }
+
+    /**
+     * A new empty sticky in the active context, straight onto the desktop under the mouse pointer, ready for typing
+     * (global shortcut `notes --new-desktop-sticky`). Taken off the desktop while still empty, it is deleted again.
+     */
+    fun createOnDesktop() {
+        scope.launch {
+            contexts.ensureDefaultContext()
+            restored.await()
+            withContext(Dispatchers.Swing) {
+                lock.withLock {
+                    // The context of the windows shown, even if a switch is just coming in (the next restore handles it).
+                    val id = repository.create(contextId, "")
+                    val (x, y) = underPointer(StickyWindowState("", 0, 0))
+                    val state = StickyWindowState(id, x, y)
+                    states.add(state)
+                    open(state, focus = true)
+                    save()
+                }
+            }
+        }
+    }
+
+    /** Top left corner so the window is centred under the pointer and stays on the pointer's screen. */
+    private fun underPointer(size: StickyWindowState): Pair<Int, Int> {
+        val pointer = runCatching { MouseInfo.getPointerInfo() }.getOrNull() ?: return 120 to 120
+        val screen = pointer.device.defaultConfiguration.bounds
+        val x = (pointer.location.x - size.width / 2).coerceIn(screen.x, screen.x + screen.width - size.width)
+        val y = (pointer.location.y - 18).coerceIn(screen.y, screen.y + screen.height - size.height)
+        return x to y
     }
 
     fun openWindowIds(): Set<String> = windows.keys.toSet()
 
-    private fun open(state: StickyWindowState) {
+    private fun open(state: StickyWindowState, focus: Boolean = false) {
         val window = ComposeWindow()
         window.isUndecorated = true
         window.title = "Sticky"
@@ -155,9 +201,10 @@ class DesktopStickyWindows(
                     stickyId = state.stickyId,
                     window = window,
                     initialLayer = state.layer,
+                    focus = focus,
                     repository = repository,
                     onLayer = { setLayer(state.stickyId, it) },
-                    onClose = { close(state.stickyId) },
+                    onClose = { text -> close(state.stickyId, text) },
                     onOpenInMain = { openInMainWindow(state.stickyId) },
                     onGone = { close(state.stickyId) },
                 )
@@ -170,6 +217,7 @@ class DesktopStickyWindows(
         // Some WMs (Muffin) take skip-taskbar/sticky from the pre-map property but the layer only via client message.
         X11Hints.reassert(window)
         if (state.layer != X11Hints.Layer.Normal) scope.launch(Dispatchers.Swing) { delay(200.milliseconds); X11Hints.setLayer(window, state.layer) }
+        if (focus) { window.toFront(); window.requestFocus() }
         window.addComponentListener(object : ComponentAdapter() {
             override fun componentMoved(e: ComponentEvent) = boundsChanged(state.stickyId, window)
             override fun componentResized(e: ComponentEvent) = boundsChanged(state.stickyId, window)
@@ -193,12 +241,21 @@ class DesktopStickyWindows(
         save()
     }
 
-    /** Takes the sticky off the desktop (the sticky itself stays). */
-    fun close(id: String) {
+    /**
+     * Takes the sticky off the desktop; the sticky itself stays. [text]: what the window's editor holds, saved first
+     * (the autosave waits a moment), and if it is blank the sticky is deleted.
+     */
+    fun close(id: String, text: String? = null) {
         scope.launch(Dispatchers.Swing) {
             windows.remove(id)?.dispose()
             states.removeAll { it.stickyId == id }
             save()
+            if (text != null) scope.launch {
+                val sticky = repository.get(id) ?: return@launch
+                if (sticky.deleted) return@launch
+                if (text.isBlank()) repository.delete(id)
+                else if (text != sticky.text) repository.update(id, text, sticky.color, sticky.pinned)
+            }
         }
     }
 
@@ -231,9 +288,10 @@ private fun StickyWindowContent(
     stickyId: String,
     window: ComposeWindow,
     initialLayer: X11Hints.Layer,
+    focus: Boolean,
     repository: StickyRepository,
     onLayer: (X11Hints.Layer) -> Unit,
-    onClose: () -> Unit,
+    onClose: (text: String) -> Unit,
     onOpenInMain: () -> Unit,
     onGone: () -> Unit,
 ) {
@@ -246,6 +304,7 @@ private fun StickyWindowContent(
     var moreMenu by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     var layer by remember { mutableStateOf(initialLayer) }
+    val focusRequester = remember { FocusRequester() }
 
     // Initial load + live updates from sync (unless the user is typing the same text).
     LaunchedEffect(Unit) {
@@ -304,7 +363,7 @@ private fun StickyWindowContent(
                     }
                 }
                 ToolButton(Icons.Outlined.OpenInNew, "Im Hauptfenster öffnen", onOpenInMain, tint = NoteColors.text, size = 32.dp, iconSize = 18.dp)
-                ToolButton(Icons.Outlined.MoveToInbox, "Vom Desktop nehmen", onClose, tint = NoteColors.text, size = 32.dp, iconSize = 18.dp)
+                ToolButton(Icons.Outlined.MoveToInbox, "Vom Desktop nehmen", { onClose(text) }, tint = NoteColors.text, size = 32.dp, iconSize = 18.dp)
                 Box {
                     ToolButton(Icons.Filled.MoreVert, "Mehr", { moreMenu = true }, tint = NoteColors.text, size = 32.dp, iconSize = 18.dp)
                     DropdownMenu(moreMenu, { moreMenu = false }) {
@@ -322,8 +381,9 @@ private fun StickyWindowContent(
             textStyle = TextStyle(color = NoteColors.text, fontSize = 14.sp),
             cursorBrush = SolidColor(NoteColors.text),
             visualTransformation = MarkdownHighlight,
-            modifier = Modifier.fillMaxWidth().weight(1f).padding(horizontal = 12.dp, vertical = 2.dp),
+            modifier = Modifier.fillMaxWidth().weight(1f).padding(horizontal = 12.dp, vertical = 2.dp).focusRequester(focusRequester),
         )
+        if (focus) LaunchedEffect(Unit) { runCatching { focusRequester.requestFocus() } }
         Box(Modifier.fillMaxWidth().height(16.dp)) {
             Box(Modifier.align(Alignment.BottomEnd).size(16.dp).resizeWindow(window).pointerHoverIcon(PointerIcon(java.awt.Cursor(java.awt.Cursor.SE_RESIZE_CURSOR)))) {
                 if (hovered) ResizeGrip(Modifier.fillMaxSize().padding(3.dp))
