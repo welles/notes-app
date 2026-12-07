@@ -37,6 +37,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.glance.appwidget.GlanceAppWidgetManager
+import dev.welles.notes.core.android.WidgetInk
 import dev.welles.notes.core.data.ContextRepository
 import dev.welles.notes.core.data.LocalSettingsDao
 import dev.welles.notes.core.data.NotesContext
@@ -75,22 +76,24 @@ class TasksWidgetConfigActivity : ComponentActivity() {
                 var chosen by rememberSaveable { mutableStateOf<String?>(null) }
                 var group by rememberSaveable { mutableStateOf(false) }
                 var sort by rememberSaveable { mutableStateOf(TaskSort.Manual.stored) }
+                var ink by rememberSaveable { mutableStateOf(WidgetInk.Light.stored) }
                 var list by remember { mutableStateOf<List<NotesContext>?>(null) }
                 val scope = rememberCoroutineScope()
                 LaunchedEffect(Unit) {
                     // Placed before the app was ever opened: "Privat" must exist to be chosen.
                     contexts.ensureDefaultContext()
                     if (!loaded) {
-                        val stored = TasksWidgetConfig.get(settings, appWidgetId)
+                        val stored = TasksWidgetConfig.get(settings, appWidgetId, WidgetInk.night(this@TasksWidgetConfigActivity))
                         chosen = stored.contextId ?: contexts.activeIdOrDefault()
                         group = stored.view.groupByPriority
                         sort = stored.view.sort.stored
+                        ink = stored.ink.stored
                         loaded = true
                     }
                     list = contexts.contexts.first()
                 }
                 fun save() = scope.launch {
-                    TasksWidgetConfig.save(settings, appWidgetId, TasksWidgetConfig.Settings(chosen, TaskView(group, TaskSort.of(sort))))
+                    TasksWidgetConfig.save(settings, appWidgetId, TasksWidgetConfig.Settings(chosen, TaskView(group, TaskSort.of(sort)), WidgetInk.of(ink, night = false)))
                     // Settings are stored (a running widget session observes them); this refreshes one without a session.
                     runCatching { TasksWidget().update(this@TasksWidgetConfigActivity, GlanceAppWidgetManager(this@TasksWidgetConfigActivity).getGlanceIdBy(appWidgetId)) }
                     setWidgetResult(appWidgetId, ok = true)
@@ -107,6 +110,12 @@ class TasksWidgetConfigActivity : ComponentActivity() {
                             if (loaded) {
                                 item {
                                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        SectionLabel("Schrift")
+                                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            WidgetInk.entries.forEach { option ->
+                                                FilterChip(selected = WidgetInk.of(ink, night = false) == option, onClick = { ink = option.stored }, label = { Text(option.label) })
+                                            }
+                                        }
                                         SectionLabel("Nach Priorität")
                                         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                             FilterChip(selected = group, onClick = { group = true }, label = { Text("An") })

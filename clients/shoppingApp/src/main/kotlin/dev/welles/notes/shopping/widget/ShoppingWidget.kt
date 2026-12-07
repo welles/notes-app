@@ -3,12 +3,11 @@ package dev.welles.notes.shopping.widget
 import android.appwidget.AppWidgetManager
 import android.content.ComponentName
 import android.content.Context
+import dev.welles.notes.core.android.WidgetInk
 import android.content.Intent
-import android.content.res.Configuration
 import android.graphics.Bitmap
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.glance.ColorFilter
@@ -82,22 +81,6 @@ private const val MAX_ITEMS = 40
 
 /** Product icons next to 15 sp text. */
 private val ICON_SIZE = 20.dp
-
-/** Text straight on the wallpaper (no surface behind it), whose colour is the only choice. */
-internal enum class WidgetInk(val stored: String, val label: String) {
-    Light("light", "Helle Schrift"), Dark("dark", "Dunkle Schrift");
-
-    val color: Color get() = if (this == Light) Color.White else Color(0xFF202124)
-    val variant: Color get() = if (this == Light) Color(0xCCFFFFFF) else Color(0xB3202124)
-
-    companion object {
-        /** Not chosen yet (placed without configuring it): light text in dark mode, dark text otherwise. */
-        fun of(stored: String?, night: Boolean) = entries.firstOrNull { it.stored == stored } ?: if (night) Light else Dark
-
-        fun night(context: Context) =
-            context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
-    }
-}
 
 /** Per-widget settings: device-local (core_local_setting), never synchronized. */
 internal object ShoppingWidgetConfig {

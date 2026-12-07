@@ -1,5 +1,6 @@
 package dev.welles.notes.shopping.widget
 
+import dev.welles.notes.core.android.WidgetInk
 import android.app.Activity
 import android.appwidget.AppWidgetManager
 import android.content.ComponentName
