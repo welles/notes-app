@@ -128,22 +128,28 @@ class DesktopStickyWindows(
 
     fun start() = scope.launch(Dispatchers.Swing) {
         contexts.activeContextId.map { it ?: contexts.defaultId }.distinctUntilChanged().collect { ctx ->
-            lock.withLock {
-                closeAll(persist = false)
-                contextId = ctx
-                states = load(ctx).toMutableList()
-                for (s in states.toList()) {
-                    val sticky = repository.get(s.stickyId)
-                    if (sticky == null || sticky.deleted || sticky.contextId != ctx) states.remove(s) else open(s)
+            try {
+                lock.withLock {
+                    closeAll(persist = false)
+                    contextId = ctx
+                    states = load(ctx).toMutableList()
+                    for (s in states.toList()) {
+                        val sticky = repository.get(s.stickyId)
+                        if (sticky == null || sticky.deleted || sticky.contextId != ctx) states.remove(s)
+                        // One window that cannot open must not take the others (or new ones) with it.
+                        else runCatching { open(s) }.onFailure { states.remove(s) }
+                    }
+                    save()
                 }
-                save()
+            } finally {
+                restored.complete(Unit)
             }
-            restored.complete(Unit)
         }
     }
 
     override fun place(stickyId: String) {
         scope.launch(Dispatchers.Swing) {
+            restored.await()
             lock.withLock {
                 windows[stickyId]?.let { it.toFront(); return@launch }
                 val offset = 40 * (states.size % 8)
@@ -363,7 +369,7 @@ private fun StickyWindowContent(
                     }
                 }
                 ToolButton(Icons.Outlined.OpenInNew, "Im Hauptfenster öffnen", onOpenInMain, tint = NoteColors.text, size = 32.dp, iconSize = 18.dp)
-                ToolButton(Icons.Outlined.MoveToInbox, "Vom Desktop nehmen", { onClose(text) }, tint = NoteColors.text, size = 32.dp, iconSize = 18.dp)
+                ToolButton(Icons.Outlined.MoveToInbox, "Vom Desktop nehmen", { if (loaded != null) onClose(text) else onGone() }, tint = NoteColors.text, size = 32.dp, iconSize = 18.dp)
                 Box {
                     ToolButton(Icons.Filled.MoreVert, "Mehr", { moreMenu = true }, tint = NoteColors.text, size = 32.dp, iconSize = 18.dp)
                     DropdownMenu(moreMenu, { moreMenu = false }) {
