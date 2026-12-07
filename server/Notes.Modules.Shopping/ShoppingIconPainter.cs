@@ -105,7 +105,7 @@ public sealed class ShoppingIconPainter(
                     if (next.Redraw) _redrawnToday--;
                     break;
                 }
-                // 2. Store it right away (it is paid for), but only if the product still has none.
+                // 2. Store it right away (it is paid for), but only if the product still has no icon in today's style.
                 if (icon is not null && await StoreAsync(id, name, icon, ct))
                 {
                     _failed.TryRemove(id, out _);
@@ -172,7 +172,7 @@ public sealed class ShoppingIconPainter(
     private bool MayRedraw()
     {
         NewDay();
-        return _redrawnToday < PerDay / 2;
+        return _redrawnToday < (PerDay + 1) / 2;
     }
 
     private void NewDay()
