@@ -99,7 +99,7 @@ fun main(args: Array<String>) {
         quit = ::exitApplication
         val mainVisible by showMain.collectAsState()
         // Tray icon only where AWT supports one (X11 XEmbed tray, e.g. Cinnamon). Without one, closing the window quits.
-        val tray = remember { SystemTray.isSupported() }
+        val tray = remember { SystemTray.isSupported() && appIcon(spec) != null }
 
         DesktopMainWindow(
             spec, mainVisible,

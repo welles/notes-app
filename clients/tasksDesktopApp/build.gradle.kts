@@ -40,7 +40,7 @@ compose.desktop {
     }
 }
 
-// All runtime jars in one directory – used by the Nix package (nix/tasks-desktop.nix), which wraps them with the system JDK.
+// All runtime jars in one directory – used by the Nix package (nix/desktop-dist.nix), which wraps them with the system JDK.
 tasks.register<Sync>("nixDistribution") {
     from(tasks.named("jvmJar"))
     from(configurations.named("jvmRuntimeClasspath"))
