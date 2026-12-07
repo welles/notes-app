@@ -1,0 +1,127 @@
+@* Edit a task. Result: TaskEdit (save), MoveRequest (save, then pick a context) or DeleteRequest. *@
+@inject TasksService Tasks
+@inject IStructuredAi Ai
+@inject IJSRuntime JS
+
+<MudDialog>
+    <DialogContent>
+        <div class="tasks-dialog">
+            <div class="tasks-dialog-row">
+                @if (_icon is not null)
+                {
+                    <img class="tasks-dialog-icon" src="@IconSvg.DataUrl(_icon)" alt="" aria-hidden="true" />
+                }
+                <MudTextField @bind-Value="_title" Label="Titel" Variant="Variant.Outlined" Margin="Margin.Dense" MaxLength="@TaskItem.MaxTitleLength"
+                              AutoFocus="true" Immediate="true" Sizing="InputSizing.Auto" MaxLines="4" />
+            </div>
+            <div class="tasks-priorities" role="radiogroup" aria-label="Priorität">
+                @foreach (var p in Priorities)
+                {
+                    var selected = p == _priority;
+                    <button type="button" role="radio" aria-checked="@(selected ? "true" : "false")"
+                            class="tasks-chip @TaskPriorities.CssClass(p) @(selected ? "selected" : "")" @onclick="() => _priority = p">
+                        <svg viewBox="0 0 24 24" aria-hidden="true">@((MarkupString)(p is null ? Icons.Material.Outlined.Flag : Icons.Material.Filled.Flag))</svg>
+                        @TaskPriorities.Short(p)
+                    </button>
+                }
+            </div>
+            <div class="tasks-description">
+                @if (_editing)
+                {
+                    <div class="notes-editor">
+                        <div class="notes-editor-highlight md-source" aria-hidden="true"></div>
+                        <textarea id="@_inputId" class="notes-editor-input" placeholder="Beschreibung" aria-label="Beschreibung" spellcheck="true"
+                                  @oninput="e => _description = e.Value as string ?? string.Empty">@_initialDescription</textarea>
+                    </div>
+                }
+                else
+                {
+                    <div class="tasks-description-preview md" role="button" tabindex="0" aria-label="Beschreibung bearbeiten"
+                         @onclick="EditDescription" @onkeydown="OnPreviewKeyDown">@((MarkupString)Markdown.ToHtml(_description))</div>
+                }
+            </div>
+        </div>
+    </DialogContent>
+    <DialogActions>
+        <MudIconButton Icon="@Icons.Material.Outlined.Delete" aria-label="Löschen" title="Löschen" OnClick="() => Dialog.Close(DialogResult.Ok(new DeleteRequest()))" />
+        <MudMenu Icon="@Icons.Material.Filled.MoreVert" AriaLabel="Mehr" title="Mehr" Dense="true">
+            <MudMenuItem Icon="@Icons.Material.Outlined.DriveFileMove" OnClick="() => Dialog.Close(DialogResult.Ok(new MoveRequest(Edit)))">In Kontext verschieben …</MudMenuItem>
+            @if (_icon is not null && Ai.Enabled)
+            {
+                <MudMenuItem Icon="@Icons.Material.Outlined.Brush" OnClick="RedrawAsync">Icon neu zeichnen</MudMenuItem>
+            }
+        </MudMenu>
+        <MudSpacer />
+        <MudButton OnClick="() => Dialog.Cancel()">Abbrechen</MudButton>
+        <MudButton Color="Color.Primary" Variant="Variant.Filled" Disabled="string.IsNullOrWhiteSpace(_title)" OnClick="() => Dialog.Close(DialogResult.Ok(Edit))">Speichern</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    public sealed record DeleteRequest;
+
+    /// <summary>"In Kontext verschieben …": saves <c>Edit</c> first.</summary>
+    public sealed record MoveRequest(TaskEdit Edit);
+
+    private static readonly int?[] Priorities = [1, 2, 3, null];
+
+    [CascadingParameter] public IMudDialogInstance Dialog { get; set; } = null!;
+    [Parameter] public TaskItem Item { get; set; } = null!;
+
+    private readonly string _inputId = "tasks-description-" + Guid.NewGuid().ToString("N");
+    private string? _title;
+    private int? _priority;
+    private string _description = "";
+    // The textarea's content is only ever set once: re-rendering it from the server would lose keystrokes typed meanwhile.
+    private string _initialDescription = "";
+    private bool _editing;
+    private bool _attach;
+    private bool _focusEditor;
+    private string? _icon;
+
+    private TaskEdit Edit => new(_title ?? "", _description, _priority);
+
+    protected override void OnInitialized()
+    {
+        _icon = Item.Icon;
+        _title = Item.Title;
+        _priority = TaskPriorities.Known(Item.Priority);
+        _description = Item.Description ?? "";
+        // Nothing to preview: the editor right away (the title keeps the focus).
+        if (_description.Length == 0) StartEditing(focus: false);
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!_attach) return;
+        _attach = false;
+        await JS.InvokeVoidAsync("notes.attachEditor", _inputId, new { label = (string?)null, focus = _focusEditor });
+    }
+
+    private void StartEditing(bool focus)
+    {
+        _initialDescription = _description;
+        (_editing, _attach, _focusEditor) = (true, true, focus);
+    }
+
+    private void EditDescription() => StartEditing(focus: true);
+
+    private void OnPreviewKeyDown(KeyboardEventArgs e)
+    {
+        if (e.Key is "Enter" or " ") EditDescription();
+    }
+
+    /// <summary>The task forgets its icon; the server draws a new one.</summary>
+    private async Task RedrawAsync()
+    {
+        await Tasks.ClearIconAsync(Item.Id);
+        _icon = null;
+    }
+
+    public static async Task<object?> ShowAsync(IDialogService dialogs, TaskItem task)
+    {
+        var reference = await dialogs.ShowAsync<TaskDialog>(task.Title, new DialogParameters<TaskDialog> { { d => d.Item, task } },
+            new DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true, CloseButton = true });
+        return await reference.Result is { Canceled: false, Data: var data } ? data : null;
+    }
+}

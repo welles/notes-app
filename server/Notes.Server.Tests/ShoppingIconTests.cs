@@ -19,9 +19,9 @@ public sealed class ShoppingIconSvgTests
     [Fact]
     public void A_drawn_icon_is_kept_and_canonical()
     {
-        var clean = ShoppingIconSvg.Sanitize(Milk);
+        var clean = IconSvg.Sanitize(Milk);
         Assert.Equal(MilkClean, clean);
-        Assert.Equal(clean, ShoppingIconSvg.Sanitize(clean));
+        Assert.Equal(clean, IconSvg.Sanitize(clean));
     }
 
     [Fact]
@@ -37,7 +37,7 @@ public sealed class ShoppingIconSvgTests
             </svg>
             """;
         Assert.Equal("""<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><g transform="translate(1 1) scale(0.9)"><circle cx="32" cy="32" r="20" fill="#f5c542" /></g></svg>""",
-            ShoppingIconSvg.Sanitize(svg));
+            IconSvg.Sanitize(svg));
     }
 
     [Theory]
@@ -75,7 +75,7 @@ public sealed class ShoppingIconSvgTests
     [InlineData("""<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><defs><linearGradient id="a"/></defs></svg>""")] // draws nothing
     [InlineData("Milch")]
     [InlineData("")]
-    public void Anything_else_is_refused(string svg) => Assert.Null(ShoppingIconSvg.Sanitize(svg));
+    public void Anything_else_is_refused(string svg) => Assert.Null(IconSvg.Sanitize(svg));
 
     [Fact]
     public void Harmless_extras_are_dropped_and_the_drawing_kept()
@@ -88,7 +88,7 @@ public sealed class ShoppingIconSvgTests
             </svg>
             """;
         Assert.Equal("""<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><defs><radialGradient id="g"><stop offset="0" stop-color="burlywood" /><stop offset="1" stop-color="rgba(255, 200, 0, 0.5)" /></radialGradient></defs><circle cx="32" cy="32" r="20" fill="url(#g)" /></svg>""",
-            ShoppingIconSvg.Sanitize(svg));
+            IconSvg.Sanitize(svg));
     }
 
     [Theory]
@@ -102,15 +102,15 @@ public sealed class ShoppingIconSvgTests
     [InlineData("""<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><circle r="9" fill="notacolour"/></svg>""")]
     [InlineData("""<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><circle r="9" stroke="rgb(1 2 3)"/></svg>""")]
     [InlineData("""<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><defs><linearGradient id="g"><stop offset="0" stop-color="none"/></linearGradient></defs><circle r="9" fill="url(#g)"/></svg>""")]
-    public void Suspicious_attributes_and_other_colours_are_refused(string svg) => Assert.Null(ShoppingIconSvg.Sanitize(svg));
+    public void Suspicious_attributes_and_other_colours_are_refused(string svg) => Assert.Null(IconSvg.Sanitize(svg));
 
     [Fact]
     public void Transparent_is_written_the_way_every_renderer_knows()
     {
         var svg = """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><defs><linearGradient id="g"><stop offset="0" stop-color="#ff0000"/><stop offset="1" stop-color="transparent" stop-opacity="1"/></linearGradient></defs><circle r="9" fill="url(#g)" stroke="Transparent"/></svg>""";
-        var clean = ShoppingIconSvg.Sanitize(svg);
+        var clean = IconSvg.Sanitize(svg);
         Assert.Equal("""<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><defs><linearGradient id="g"><stop offset="0" stop-color="#ff0000" /><stop offset="1" stop-color="#000000" stop-opacity="0" /></linearGradient></defs><circle r="9" fill="url(#g)" stroke="none" /></svg>""", clean);
-        Assert.Equal(clean, ShoppingIconSvg.Sanitize(clean));
+        Assert.Equal(clean, IconSvg.Sanitize(clean));
     }
 
     [Fact]
@@ -118,7 +118,7 @@ public sealed class ShoppingIconSvgTests
     {
         // Gradients stay allowed (older icons use them) but the prompt asks for flat colours; the id is the painter's.
         string[] notAsked = ["fx", "fy", "id", "offset", "stop-color", "stop-opacity", "gradientUnits", "gradientTransform", "spreadMethod"];
-        foreach (var attribute in ShoppingIconSvg.AllowedAttributes.Except(notAsked))
+        foreach (var attribute in IconSvg.AllowedAttributes.Except(notAsked))
             Assert.Contains($" {attribute},", ShoppingIconPainter.Instructions.Replace("\n", " ").Replace(".", ","));
     }
 
@@ -126,7 +126,7 @@ public sealed class ShoppingIconSvgTests
     public void Too_large_is_refused()
     {
         var circles = string.Concat(Enumerable.Repeat("""<circle cx="32" cy="32" r="20" fill="#f5c542"/>""", 200));
-        Assert.Null(ShoppingIconSvg.Sanitize($"""<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">{circles}</svg>"""));
+        Assert.Null(IconSvg.Sanitize($"""<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">{circles}</svg>"""));
     }
 }
 
@@ -184,10 +184,10 @@ public sealed class ShoppingIconPainterTests
     }
 
     private static readonly string Milk = ShoppingIconSvgTests.Milk;
-    private static readonly string Drawn = ShoppingIconSvg.Mark(ShoppingIconSvgTests.MilkClean);
+    private static readonly string Drawn = IconSvg.Mark(ShoppingIconSvgTests.MilkClean);
 
     /// <summary>An icon in today's style (as the painter stores it).</summary>
-    private static readonly string Current = ShoppingIconSvg.Mark(ShoppingIconSvgTests.Small);
+    private static readonly string Current = IconSvg.Mark(ShoppingIconSvgTests.Small);
 
     [Fact]
     public async Task An_icon_is_drawn_once_with_opus()
@@ -269,7 +269,7 @@ public sealed class ShoppingIconPainterTests
         Assert.Equal(2, await app.Painter.RunAsync());
         Assert.Equal(["Brot", "Milch"], ai.Asked); // Butter is not on the list
         Assert.Equal(Drawn, (await app.Shopping.GetProductAsync("Milch"))!.Icon);
-        Assert.True(ShoppingIconSvg.IsCurrent(Drawn));
+        Assert.True(IconSvg.IsCurrent(Drawn));
         Assert.Equal(ShoppingIconSvgTests.Small, (await app.Shopping.GetProductAsync("Butter"))!.Icon);
         Assert.Equal(0, await app.Painter.RunAsync());
     }
@@ -305,13 +305,13 @@ public sealed class ShoppingIconPainterTests
     [Fact]
     public void The_style_mark_keeps_the_icon_canonical()
     {
-        Assert.False(ShoppingIconSvg.IsCurrent(ShoppingIconSvgTests.Small));
-        Assert.Equal(Current, ShoppingIconSvg.Sanitize(Current));
-        Assert.Equal(Current, ShoppingIconSvg.Mark(Current));
-        var withId = ShoppingIconSvg.Sanitize(ShoppingIconSvgTests.Small.Replace("<svg ", "<svg id=\"x\" "))!;
-        Assert.True(ShoppingIconSvg.IsCurrent(ShoppingIconSvg.Mark(withId)));
-        Assert.DoesNotContain("id=\"x\"", ShoppingIconSvg.Mark(withId));
-        Assert.Equal(ShoppingIconSvg.Mark(withId), ShoppingIconSvg.Sanitize(ShoppingIconSvg.Mark(withId)));
+        Assert.False(IconSvg.IsCurrent(ShoppingIconSvgTests.Small));
+        Assert.Equal(Current, IconSvg.Sanitize(Current));
+        Assert.Equal(Current, IconSvg.Mark(Current));
+        var withId = IconSvg.Sanitize(ShoppingIconSvgTests.Small.Replace("<svg ", "<svg id=\"x\" "))!;
+        Assert.True(IconSvg.IsCurrent(IconSvg.Mark(withId)));
+        Assert.DoesNotContain("id=\"x\"", IconSvg.Mark(withId));
+        Assert.Equal(IconSvg.Mark(withId), IconSvg.Sanitize(IconSvg.Mark(withId)));
     }
 
     [Fact]
@@ -473,7 +473,7 @@ public sealed class ShoppingIconSyncTests
         Assert.Equal(PushStatus.Accepted, (await app.PushOneAsync(new(ShoppingProduct.TypeName, Milk, null, app.Time.UtcNow, false, Product(spaced)))).Status);
 
         var pulled = (await app.PullAllAsync()).Single(e => e.Id == Milk);
-        Assert.Equal(ShoppingIconSvg.Sanitize(spaced), pulled.Data!["icon"]!.GetValue<string>());
+        Assert.Equal(IconSvg.Sanitize(spaced), pulled.Data!["icon"]!.GetValue<string>());
     }
 
     [Fact]

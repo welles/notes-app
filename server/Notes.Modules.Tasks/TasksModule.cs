@@ -1,0 +1,37 @@
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Notes.Core.Ai;
+using Notes.Core.Contexts;
+using Notes.Core.Modules;
+using Notes.Core.Sync;
+
+namespace Notes.Modules.Tasks;
+
+/// <summary>Tasks ("Aufgaben"), in contexts of their own (<see cref="TaskContext"/>).</summary>
+public sealed class TasksModule : IModule
+{
+    public const string ModuleKey = "tasks";
+
+    public string Key => ModuleKey;
+    public string DisplayName => "Aufgaben";
+
+    public ModuleNavigation Navigation { get; } = new("Aufgaben", "/tasks", MudBlazor.Icons.Material.Outlined.Checklist);
+
+    public string? ContextType => TaskContext.TypeName;
+
+    public IReadOnlyList<ModuleSubpage> Subpages { get; } = [new("tasks/done", "Erledigt", "/tasks")];
+
+    public void ConfigureServices(IServiceCollection services)
+    {
+        services.AddSingleton<ISyncHandler, TaskContextSyncHandler>();
+        services.AddSingleton<ISyncHandler, TaskItemSyncHandler>();
+        services.AddSingleton<TasksService>();
+        services.AddIconPainter<TaskIconPainter>();
+    }
+
+    public void ConfigureModel(ModelBuilder modelBuilder)
+    {
+        modelBuilder.ApplyConfiguration(new ContextEntityConfiguration<TaskContext>("tasks_context", TaskContext.DefaultId));
+        modelBuilder.ApplyConfiguration(new TaskItemConfiguration());
+    }
+}

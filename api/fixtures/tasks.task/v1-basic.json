@@ -1,0 +1,24 @@
+{
+  "description": "Task as of protocol v1, in the default tasks context",
+  "expect": "roundtrip",
+  "envelope": {
+    "entityType": "tasks.task",
+    "id": "019a9b00-0000-7000-8000-00000000e001",
+    "version": 31,
+    "deleted": false,
+    "data": {
+      "id": "019a9b00-0000-7000-8000-00000000e001",
+      "createdAt": "2026-12-07T08:00:00.000Z",
+      "modifiedAt": "2026-12-07T08:10:00.250Z",
+      "deletedAt": null,
+      "version": 31,
+      "contextId": "019a0000-0000-7000-8000-000000000101",
+      "title": "Zahnarzt anrufen",
+      "description": "Wegen **Kontrolle**\n- [ ] Termin im Januar",
+      "priority": 1,
+      "position": 2.5,
+      "completedAt": null,
+      "icon": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 64 64\" id=\"notes-icon-2\"><circle cx=\"32\" cy=\"32\" r=\"20\" fill=\"#ffffff\" /></svg>"
+    }
+  }
+}

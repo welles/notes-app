@@ -1,0 +1,54 @@
+@* One task in a list: checkbox in the priority's colour, icon (its space stays empty until there is one), title and the
+   first line of the description. *@
+<div class="notes-row tasks-row @TaskPriorities.CssClass(Item.Priority) @(Done ? "done" : "")" role="listitem">
+    <MudCheckBox T="bool" Value="Done" ValueChanged="OnToggle" Class="tasks-check" Dense="true"
+                 aria-label="@($"{Item.Title} {(Done ? "wieder öffnen" : "erledigen")}")" />
+    @if (OnOpen.HasDelegate)
+    {
+        <button type="button" class="tasks-item" @onclick="OnOpen" aria-label="@($"{Item.Title} bearbeiten")">@Content</button>
+    }
+    else
+    {
+        <div class="tasks-item tasks-item-static">@Content</div>
+    }
+    @ChildContent
+</div>
+
+@code {
+    [Parameter, EditorRequired] public required TaskItem Item { get; set; }
+
+    /// <summary>Shown as ticked (completed, or ticked here a moment ago).</summary>
+    [Parameter] public bool Done { get; set; }
+
+    [Parameter] public EventCallback<bool> OnToggle { get; set; }
+
+    /// <summary>Click on the task; without it the task is only shown.</summary>
+    [Parameter] public EventCallback OnOpen { get; set; }
+
+    /// <summary>Actions at the end of the row.</summary>
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+
+    private RenderFragment Content => __builder =>
+    {
+        @if (Item.Icon is { } icon)
+        {
+            <img class="tasks-icon" src="@IconSvg.DataUrl(icon)" alt="" aria-hidden="true" />
+        }
+        else
+        {
+            <span class="tasks-icon" aria-hidden="true"></span>
+        }
+        <span class="tasks-text">
+            <span class="tasks-title">@Item.Title</span>
+            @if (Preview is { Length: > 0 } preview)
+            {
+                <span class="tasks-preview">@preview</span>
+            }
+        </span>
+    };
+
+    /// <summary>The first non-empty line of the description, without markup.</summary>
+    private string? Preview => Item.Description is { } d
+        ? Markdown.ToPlainText(d).Split('\n').Select(l => l.Trim()).FirstOrDefault(l => l.Length > 0)
+        : null;
+}

@@ -3,29 +3,31 @@ using System.Text.RegularExpressions;
 using System.Xml;
 using System.Xml.Linq;
 
-namespace Notes.Modules.Shopping;
+namespace Notes.Core.Ai;
 
 /// <summary>
-/// The only SVG a product icon may be: basic shapes and gradients on a 64×64 canvas. Icons come from the AI and from any
-/// app that pushes a product, and are shown in browsers, apps and widgets, so everything that is not on the allowlist
+/// The only SVG an icon (of a shopping product, a task, …) may be: basic shapes and gradients on a 64×64 canvas. Icons
+/// come from the AI (<see cref="IconPainter"/>) and from any app that pushes one, and are shown in browsers, apps and widgets, so everything that is not on the allowlist
 /// (scripts, styles, links, external references, text) is refused, and what is kept is written out anew from the parsed
 /// tree. The result is canonical: sanitising it again gives the same string.
 /// </summary>
-public static partial class ShoppingIconSvg
+public static partial class IconSvg
 {
     /// <summary>Upper limit of a stored icon (UTF-8).</summary>
     public const int MaxBytes = 8 * 1024;
 
     /// <summary>
-    /// The painter's current drawing style, as the id of the icon's root. An icon without it is from an older prompt and
-    /// is drawn anew when its product is on the list. A new style is a new id.
+    /// The painters' current drawing style, as the id of the icon's root. An icon without it is from an older prompt and
+    /// is drawn anew when its subject is wanted again (e.g. a product on the list). A new style is a new id.
     /// </summary>
     public const string Style = "notes-icon-2";
 
     /// <summary>Whether the icon is drawn in the <see cref="Style"/> of today's prompt.</summary>
     public static bool IsCurrent(string? icon) => icon is not null && icon.Contains(StyleMark, StringComparison.Ordinal);
 
-    internal const string StyleMark = $" id=\"{Style}\"";
+    /// <summary>How <see cref="Style"/> appears in a stored icon (for queries).</summary>
+    /// <summary>How <see cref="Style"/> appears in a stored icon (for queries in the database).</summary>
+    public const string StyleMark =$" id=\"{Style}\"";
 
     /// <summary>A sanitised icon, marked with the current <see cref="Style"/>. Still canonical.</summary>
     public static string Mark(string clean)
@@ -86,7 +88,7 @@ public static partial class ShoppingIconSvg
     ];
 
     /// <summary>For the prompt: every attribute an icon may use.</summary>
-    internal static IReadOnlyCollection<string> AllowedAttributes => Attributes;
+    public static IReadOnlyCollection<string> AllowedAttributes => Attributes;
 
     /// <summary>For <c>&lt;img src&gt;</c>: an SVG shown as an image runs no scripts and loads nothing, on top of the sanitising.</summary>
     public static string DataUrl(string icon) => "data:image/svg+xml;base64," + Convert.ToBase64String(Encoding.UTF8.GetBytes(icon));

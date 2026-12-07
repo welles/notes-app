@@ -1,0 +1,95 @@
+@page "/tasks/done"
+@implements IDisposable
+@inject TasksService Tasks
+@inject ActiveContext Active
+@inject EventBus Events
+@inject ISnackbar Snackbar
+
+<PageTitle>Erledigt · Aufgaben · Notes</PageTitle>
+<h1 class="visually-hidden" tabindex="-1">Erledigt</h1>
+
+<div class="notes-narrow tasks">
+    @if (_done is null)
+    {
+        <MudProgressLinear Indeterminate="true" />
+    }
+    else if (_done.Count == 0)
+    {
+        <div class="notes-empty">
+            <MudIcon Icon="@Icons.Material.Outlined.TaskAlt" Size="Size.Large" />
+            <MudText>Nichts erledigt</MudText>
+        </div>
+    }
+    else
+    {
+        <div class="notes-list tasks-list" role="list">
+            @foreach (var task in _done)
+            {
+                <TaskRow @key="task.Id" Item="task" Done="true" OnToggle="v => ReopenAsync(task, v)">
+                    <MudIconButton Icon="@Icons.Material.Outlined.Delete" Class="tasks-delete" aria-label="@($"{task.Title} löschen")" title="Löschen"
+                                   OnClick="() => DeleteAsync(task)" />
+                </TaskRow>
+            }
+        </div>
+    }
+</div>
+
+@code {
+    private List<TaskItem>? _done;
+    private Guid _contextId;
+    private IDisposable? _subscription;
+
+    protected override async Task OnInitializedAsync()
+    {
+        Active.Changed += OnContextChanged;
+        _subscription = Events.Subscribe(new HashSet<string> { TaskItem.TypeName }, _ => InvokeAsync(ReloadAsync));
+        _contextId = Active.IdOf(TaskContext.TypeName);
+        await ReloadAsync();
+    }
+
+    private Task OnContextChanged() => InvokeAsync(async () =>
+    {
+        _contextId = Active.IdOf(TaskContext.TypeName);
+        await ReloadAsync();
+    });
+
+    private async Task ReloadAsync()
+    {
+        _done = (await Tasks.ListCompletedAsync(_contextId)).ToList();
+        StateHasChanged();
+    }
+
+    /// <summary>Unticked: open again, back in the list.</summary>
+    private async Task ReopenAsync(TaskItem task, bool done)
+    {
+        if (done) return;
+        await Tasks.UncompleteAsync(task.Id);
+        await ReloadAsync();
+        Snackbar.Add($"{task.Title} wieder offen", Severity.Normal, o =>
+        {
+            o.Action = "Rückgängig";
+            o.ActionColor = Color.Primary;
+            o.VisibleStateDuration = 5000;
+            o.OnClick = async _ => await Tasks.CompleteAsync([task.Id]);
+        });
+    }
+
+    private async Task DeleteAsync(TaskItem task)
+    {
+        if (!await Tasks.DeleteAsync(task.Id)) return;
+        await ReloadAsync();
+        Snackbar.Add($"{task.Title} gelöscht", Severity.Normal, o =>
+        {
+            o.Action = "Rückgängig";
+            o.ActionColor = Color.Primary;
+            o.VisibleStateDuration = 5000;
+            o.OnClick = async _ => await Tasks.RestoreAsync(task.Id);
+        });
+    }
+
+    public void Dispose()
+    {
+        Active.Changed -= OnContextChanged;
+        _subscription?.Dispose();
+    }
+}

@@ -1,0 +1,317 @@
+@page "/tasks"
+@implements IDisposable
+@inject TasksService Tasks
+@inject ActiveContext Active
+@inject EventBus Events
+@inject IDialogService Dialogs
+@inject ISnackbar Snackbar
+@inject IJSRuntime JS
+
+<PageTitle>Aufgaben · Notes</PageTitle>
+<h1 class="visually-hidden" tabindex="-1">Aufgaben</h1>
+
+<div class="notes-narrow tasks">
+    <div class="tasks-bar">
+        <div class="notes-page-capture">
+            @* Enter is handled in JS (read + clear at once) so fast typing never mixes two tasks, as in quick capture. *@
+            <MudTextField T="string" InputId="tasks-input" Placeholder="Neue Aufgabe" Variant="Variant.Outlined" Margin="Margin.Dense"
+                          MaxLength="@TaskItem.MaxTitleLength" Adornment="Adornment.End" AdornmentIcon="@Icons.Material.Filled.Add"
+                          OnAdornmentClick="SubmitAsync" AdornmentAriaLabel="Hinzufügen" />
+        </div>
+        <MudMenu Icon="@Icons.Material.Filled.Sort" AriaLabel="Sortieren" title="Sortieren" Dense="true"
+                 AnchorOrigin="Origin.BottomRight" TransformOrigin="Origin.TopRight">
+            <MudMenuItem Icon="@(_view.Grouped ? Icons.Material.Filled.CheckBox : Icons.Material.Filled.CheckBoxOutlineBlank)"
+                         OnClick="() => SetViewAsync(_view with { Grouped = !_view.Grouped })">Nach Priorität gruppieren</MudMenuItem>
+            <MudDivider Class="my-1" />
+            @foreach (var (sort, label) in Sorts)
+            {
+                <MudMenuItem Icon="@(_view.Sort == sort ? Icons.Material.Filled.RadioButtonChecked : Icons.Material.Filled.RadioButtonUnchecked)"
+                             OnClick="() => SetViewAsync(_view with { Sort = sort })">@label</MudMenuItem>
+            }
+        </MudMenu>
+        <MudIconButton Icon="@Icons.Material.Outlined.TaskAlt" Href="/tasks/done" aria-label="Erledigt" title="Erledigt" />
+    </div>
+
+    @if (_open is null)
+    {
+        <MudProgressLinear Indeterminate="true" />
+    }
+    else if (Shown.Count == 0)
+    {
+        <div class="notes-empty">
+            <MudIcon Icon="@Icons.Material.Outlined.Checklist" Size="Size.Large" />
+            <MudText>Keine Aufgaben</MudText>
+        </div>
+    }
+    else if (_view.Sort == TaskSort.Manual)
+    {
+        @* Manual order: drag to sort; with groups, dropping into another group also sets the priority. *@
+        <MudDropContainer T="TaskItem" @ref="_container" Items="Shown" ItemsSelector="@((t, zone) => zone == ZoneOf(t))"
+                          ItemDropped="OnDroppedAsync" ApplyDropClassesOnDragStarted="true" CanDropClass="notes-can-drop">
+            <ChildContent>
+                @foreach (var group in Groups)
+                {
+                    @if (_view.Grouped)
+                    {
+                        <MudText Typo="Typo.overline" HtmlTag="h2" Class="notes-section">@TaskPriorities.Label(group.Key)</MudText>
+                    }
+                    <div class="notes-list tasks-list" role="list">
+                        <MudDropZone T="TaskItem" Identifier="@Zone(group.Key)" AllowReorder="true" Class="tasks-drop" />
+                    </div>
+                }
+            </ChildContent>
+            <ItemRenderer>
+                @Row(context)
+            </ItemRenderer>
+        </MudDropContainer>
+    }
+    else
+    {
+        @foreach (var group in Groups)
+        {
+            @if (_view.Grouped)
+            {
+                <MudText Typo="Typo.overline" HtmlTag="h2" Class="notes-section">@TaskPriorities.Label(group.Key)</MudText>
+            }
+            <div class="notes-list tasks-list" role="list">
+                @foreach (var task in group)
+                {
+                    @Row(task)
+                }
+            </div>
+        }
+    }
+</div>
+
+@code {
+    public enum TaskSort { Manual, Newest, Oldest, Title }
+
+    /// <summary>How this browser shows a context's list (remembered per context, device-local).</summary>
+    public sealed record TaskView(TaskSort Sort = TaskSort.Manual, bool Grouped = false)
+    {
+        public string Serialize() => $"{Sort}{(Grouped ? ",grouped" : "")}";
+
+        public static TaskView Parse(string? value)
+        {
+            var parts = (value ?? "").Split(',');
+            return new(Enum.TryParse<TaskSort>(parts[0], out var sort) && Enum.IsDefined(sort) ? sort : TaskSort.Manual, parts.Contains("grouped"));
+        }
+    }
+
+    private static readonly (TaskSort Sort, string Label)[] Sorts =
+        [(TaskSort.Manual, "Eigene Reihenfolge"), (TaskSort.Newest, "Neueste zuerst"), (TaskSort.Oldest, "Älteste zuerst"), (TaskSort.Title, "A–Z")];
+
+    private static readonly StringComparer TitleOrder = StringComparer.Create(System.Globalization.CultureInfo.GetCultureInfo("de-DE"), System.Globalization.CompareOptions.IgnoreCase);
+
+    private List<TaskItem>? _open;
+    private Guid _contextId;
+    private TaskView _view = new();
+    private MudDropContainer<TaskItem>? _container;
+    private DotNetObjectReference<TasksPage>? _ref;
+    private IDisposable? _subscription;
+    private readonly SemaphoreSlim _adding = new(1, 1);
+
+    /// <summary>Ticked here a moment ago: still shown, struck through, until <see cref="TasksService.CompletedLinger"/> is over.</summary>
+    private readonly Dictionary<Guid, TaskItem> _lingering = [];
+    private readonly Dictionary<Guid, int> _tickOf = [];
+    private int _ticks;
+
+    /// <summary>Open tasks plus those lingering after a tick (completed elsewhere: gone right away), in the chosen order.</summary>
+    private List<TaskItem> Shown
+    {
+        get
+        {
+            var all = (_open ?? []).Where(t => !_lingering.ContainsKey(t.Id)).Concat(_lingering.Values.Where(t => t.ContextId == _contextId));
+            return (_view.Sort switch
+            {
+                TaskSort.Newest => all.OrderByDescending(t => t.CreatedAt),
+                TaskSort.Oldest => all.OrderBy(t => t.CreatedAt),
+                TaskSort.Title => all.OrderBy(t => t.Title, TitleOrder).ThenBy(t => t.CreatedAt),
+                _ => all.OrderBy(t => t.Position).ThenBy(t => t.CreatedAt),
+            }).ToList();
+        }
+    }
+
+    /// <summary>One group (key null) or one per priority, highest first, unknown ones with none.</summary>
+    private IEnumerable<IGrouping<int?, TaskItem>> Groups =>
+        Shown.GroupBy(t => _view.Grouped ? TaskPriorities.Known(t.Priority) : null).OrderBy(g => g.Key ?? int.MaxValue);
+
+    private static string Zone(int? priority) => priority is { } p ? $"p{p}" : "none";
+
+    private string ZoneOf(TaskItem t) => Zone(_view.Grouped ? TaskPriorities.Known(t.Priority) : null);
+
+    private RenderFragment Row(TaskItem task) => __builder =>
+    {
+        <TaskRow @key="task.Id" Item="task" Done="_lingering.ContainsKey(task.Id)" OnToggle="v => SetDoneAsync(task, v)" OnOpen="() => EditAsync(task)" />
+    };
+
+    protected override async Task OnInitializedAsync()
+    {
+        Active.Changed += OnContextChanged;
+        _subscription = Events.Subscribe(new HashSet<string> { TaskItem.TypeName }, _ => InvokeAsync(ReloadAsync));
+        _contextId = Active.IdOf(TaskContext.TypeName);
+        await ReloadAsync();
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+        _ref = DotNetObjectReference.Create(this);
+        await JS.InvokeVoidAsync("notes.attachCapture", "tasks-input", _ref, "Neue Aufgabe");
+        await LoadViewAsync();
+    }
+
+    private Task OnContextChanged() => InvokeAsync(async () =>
+    {
+        if (Active.IdOf(TaskContext.TypeName) == _contextId) return;
+        _contextId = Active.IdOf(TaskContext.TypeName);
+        await ReloadAsync();
+        await LoadViewAsync();
+    });
+
+    private async Task ReloadAsync()
+    {
+        _open = (await Tasks.ListOpenAsync(_contextId)).ToList();
+        StateHasChanged();
+        _container?.Refresh();
+    }
+
+    private string ViewKey => $"notes-tasks-view-{_contextId}";
+
+    private async Task LoadViewAsync()
+    {
+        try
+        {
+            _view = TaskView.Parse(await JS.InvokeAsync<string?>("notes.getLocal", ViewKey));
+            StateHasChanged();
+        }
+        catch (JSDisconnectedException) { }
+    }
+
+    private async Task SetViewAsync(TaskView view)
+    {
+        _view = view;
+        await JS.InvokeVoidAsync("notes.setLocal", ViewKey, view.Serialize());
+    }
+
+    private Task SubmitAsync() => JS.InvokeVoidAsync("notes.submitCapture", "tasks-input").AsTask();
+
+    /// <summary>Enter in the input (the field is already empty again).</summary>
+    [JSInvokable]
+    public Task CaptureAsync(string text) => InvokeAsync(() => AddAsync(text));
+
+    private async Task AddAsync(string? text)
+    {
+        if (string.IsNullOrWhiteSpace(text)) return;
+        await _adding.WaitAsync(); // a quick second Enter waits for the first task instead of racing it
+        try
+        {
+            await Tasks.CreateAsync(_contextId, text);
+            await ReloadAsync();
+        }
+        catch (SyncRejectedException)
+        {
+            Snackbar.Add("Gerade woanders geändert · bitte nochmal", Severity.Warning);
+            await ReloadAsync();
+        }
+        finally
+        {
+            _adding.Release();
+        }
+    }
+
+    /// <summary>
+    /// Ticked: completed right away, but stays a moment, struck through (unticking it then is the undo), then it leaves
+    /// the list.
+    /// </summary>
+    private async Task SetDoneAsync(TaskItem task, bool done)
+    {
+        if (!done)
+        {
+            _lingering.Remove(task.Id);
+            _tickOf.Remove(task.Id);
+            await Tasks.UncompleteAsync(task.Id);
+            await ReloadAsync();
+            return;
+        }
+        // Each tick gets its own number: the timer of a tick that was undone (and ticked again) does nothing.
+        var tick = ++_ticks;
+        _lingering[task.Id] = task;
+        _tickOf[task.Id] = tick;
+        await Tasks.CompleteAsync([task.Id]);
+        _ = InvokeAsync(async () =>
+        {
+            await Task.Delay(TasksService.CompletedLinger);
+            if (_tickOf.GetValueOrDefault(task.Id) != tick || !_lingering.Remove(task.Id)) return;
+            _tickOf.Remove(task.Id);
+            await ReloadAsync();
+        });
+    }
+
+    private async Task EditAsync(TaskItem task)
+    {
+        switch (await TaskDialog.ShowAsync(Dialogs, task))
+        {
+            case TaskEdit edit:
+                await Tasks.UpdateAsync(task, edit);
+                break;
+            case TaskDialog.MoveRequest move:
+                await Tasks.UpdateAsync(task, move.Edit);
+                await MoveAsync(task);
+                break;
+            case TaskDialog.DeleteRequest:
+                await DeleteAsync(task);
+                break;
+        }
+        await ReloadAsync();
+    }
+
+    private async Task MoveAsync(TaskItem task)
+    {
+        if (await MoveToContextDialog.PickAsync(Dialogs, task.ContextId, contextType: TaskContext.TypeName) is not { } target) return;
+        var from = task.ContextId;
+        await Tasks.MoveAsync(task.Id, target);
+        Snackbar.Add("Aufgabe verschoben", Severity.Normal, o =>
+        {
+            o.Action = "Rückgängig";
+            o.ActionColor = Color.Primary;
+            o.VisibleStateDuration = 5000;
+            o.OnClick = async _ => await Tasks.MoveAsync(task.Id, from);
+        });
+    }
+
+    private async Task DeleteAsync(TaskItem task)
+    {
+        if (!await Tasks.DeleteAsync(task.Id)) return;
+        Snackbar.Add($"{task.Title} gelöscht", Severity.Normal, o =>
+        {
+            o.Action = "Rückgängig";
+            o.ActionColor = Color.Primary;
+            o.VisibleStateDuration = 5000;
+            o.OnClick = async _ => await Tasks.RestoreAsync(task.Id);
+        });
+    }
+
+    private async Task OnDroppedAsync(MudItemDropInfo<TaskItem> drop)
+    {
+        if (drop.Item is not { } task) return;
+        var zone = Shown.Where(t => ZoneOf(t) == drop.DropzoneIdentifier && t.Id != task.Id).ToList();
+        var index = Math.Clamp(drop.IndexInZone, 0, zone.Count);
+        var after = index > 0 ? zone[index - 1].Id : (Guid?)null;
+        var before = index < zone.Count ? zone[index].Id : (Guid?)null;
+        if (_view.Grouped && drop.DropzoneIdentifier != ZoneOf(task))
+        {
+            var priority = TaskPriorities.All.FirstOrDefault(p => Zone(p) == drop.DropzoneIdentifier) is var p and > 0 ? p : (int?)null;
+            await Tasks.SetPriorityAsync(task.Id, priority);
+        }
+        await Tasks.ReorderAsync(task.Id, after, before);
+        await ReloadAsync();
+    }
+
+    public void Dispose()
+    {
+        Active.Changed -= OnContextChanged;
+        _subscription?.Dispose();
+        _ref?.Dispose();
+    }
+}

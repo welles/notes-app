@@ -33,7 +33,7 @@
                     <button type="button" class="shopping-item" @onclick="() => EditAsync(p)" aria-label="@($"{p.Name} bearbeiten")">
                         @if (p.Icon is not null)
                         {
-                            <img class="shopping-icon" src="@ShoppingIconSvg.DataUrl(p.Icon)" alt="" aria-hidden="true" />
+                            <img class="shopping-icon" src="@IconSvg.DataUrl(p.Icon)" alt="" aria-hidden="true" />
                         }
                         else
                         {
