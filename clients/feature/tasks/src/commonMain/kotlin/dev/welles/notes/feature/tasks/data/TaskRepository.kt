@@ -124,8 +124,11 @@ class TaskRepository(private val dao: TaskDao, private val store: LocalStore, pr
     companion object {
         private const val MIN_GAP = 1e-6
 
-        /** One line, trimmed (titles are single-line). */
-        fun cleanTitle(title: String) = title.replace(Regex("\\s+"), " ").trim()
+        /** The server takes at most this many characters. */
+        const val MAX_TITLE = 500
+
+        /** One line, trimmed (titles are single-line), at most [MAX_TITLE] characters. */
+        fun cleanTitle(title: String) = title.replace(Regex("\\s+"), " ").trim().take(MAX_TITLE).trim()
     }
 }
 

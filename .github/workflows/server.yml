@@ -48,7 +48,7 @@ jobs:
       - name: No breaking API changes against the deployed server, published fixtures unchanged
         run: scripts/check-api-compat.sh
 
-  # The Android apps (Stickies, Einkauf), built with every image, which brings it along under /app/android: app and server always come from
+  # The Android apps (Stickies, Einkauf, Aufgaben), built with every image, which brings it along under /app/android: app and server always come from
   # the same commit, and the app sees its update once the server runs it. versionCode = commits that changed clients/
   # (a server-only change is no new app version), versionName = the last of them. Signed with the release key from the
   # secrets NOTES_KEYSTORE_BASE64, NOTES_KEYSTORE_PASSWORD, NOTES_KEY_ALIAS, NOTES_KEY_PASSWORD; pull requests get no

@@ -33,7 +33,17 @@ class MatchingTest {
     fun part_of_the_title() {
         assertEquals(Match.Found("Zahnarzt anrufen"), find("Zahnarzt"))
         assertEquals(Match.Found("Steuererklärung abgeben"), find("steuererklärung"))
-        assertEquals(Match.Ambiguous(listOf("Milch kaufen", "Hafermilch kaufen")), find("milch"))
+        // Whole words: "milch" is the word in "Milch kaufen", only part of one in "Hafermilch kaufen".
+        assertEquals(Match.Found("Milch kaufen"), find("milch"))
+        assertEquals(Match.Ambiguous(listOf("Milch kaufen", "Hafermilch kaufen")), find("kaufen"))
+    }
+
+    @Test
+    fun a_short_title_does_not_swallow_a_longer_query() {
+        val short = listOf("an", "Zahn", "See")
+        assertEquals(Match.None, Matching.find("Zahnarzt anrufen", short) { it })
+        assertEquals(Match.None, Matching.find("Tee", short) { it }) // no typo allowance in very short names
+        assertEquals(Match.Found("Zahn"), Matching.find("Zahn putzen", short) { it })
     }
 
     @Test
@@ -66,6 +76,8 @@ class TaskAssistantTest {
         assertEquals(1, a.priority)
         val b = assistant.create("Zahnarzt", null, "privat")
         assertEquals(TasksContextKind.defaultId, b.contextId)
+        assertEquals(null, assistant.create("Ohne", 0, null).priority) // 0 = none, as listed
+        assertEquals(500, assistant.create("x".repeat(600), null, null).title.length) // what the server takes
         assertEquals("Privat", assistant.contextName(b.contextId))
 
         assertFailsWith<AssistantException> { assistant.create("x", 5, null) }
@@ -85,8 +97,8 @@ class TaskAssistantTest {
         assertEquals(setOf("Milch kaufen", "Hafermilch kaufen"), assistant.list(null).map { it.title }.toSet())
         assertEquals(listOf("Bericht"), assistant.list("arbeit").map { it.title })
 
-        val ambiguous = assertFailsWith<AssistantException> { assistant.complete("milch", null) }
-        assertTrue(!ambiguous.notFound && "Hafermilch kaufen" in ambiguous.message!!)
+        val ambiguous = assertFailsWith<AssistantException> { assistant.complete("kaufen", null) }
+        assertTrue(!ambiguous.notFound && "Hafermilch kaufen\" (Privat)" in ambiguous.message!!)
 
         // Without a context: looked up in all of them; completed right away.
         val done = assistant.complete("bericht", null)

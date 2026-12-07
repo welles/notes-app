@@ -22,7 +22,8 @@ object Matching {
         val named = items.map { it to TaskText.normalize(name(it)) }.filter { it.second.isNotEmpty() }
 
         named.filter { it.second == q }.decide()?.let { return it }
-        named.filter { (_, n) -> n.contains(q) || q.contains(n) }.decide()?.let { return it }
+        // Whole words only, and a short name does not swallow a longer query ("an" in "Zahnarzt anrufen").
+        named.filter { (_, n) -> " $n ".contains(" $q ") || (n.length >= 3 && " $q ".contains(" $n ")) }.decide()?.let { return it }
 
         val distances = named.map { (item, n) -> item to distance(n, q) }.filter { (_, d) -> d <= tolerance(q) }
         val best = distances.minOfOrNull { it.second } ?: return Match.None
@@ -35,8 +36,8 @@ object Matching {
         else -> Match.Ambiguous(map { it.first })
     }
 
-    /** About one typo per four letters, at least one. */
-    private fun tolerance(q: String) = max(1, q.length / 4)
+    /** About one typo per four letters, at least one; none in very short names ("Tee" is not "See"). */
+    private fun tolerance(q: String) = if (q.length < 4) 0 else max(1, q.length / 4)
 
     /** Levenshtein distance. */
     internal fun distance(a: String, b: String): Int {
