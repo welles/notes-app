@@ -15,7 +15,8 @@ namespace Notes.Modules.Shopping;
 
 /// <summary>
 /// Draws an icon for every product on the list that has none, once: the icon stays until someone asks for a new one
-/// (clears it). Drawing is slow and not cheap, so one at a time, at most <see cref="PerDay"/> a day, and a product whose
+/// (clears it) or the drawing style changes (<see cref="ShoppingIconSvg.Style"/>; then only once the product is on the
+/// list again, after those without any icon). Drawing is slow and not cheap, so one at a time, at most <see cref="PerDay"/> a day, and a product whose
 /// drawing failed waits <see cref="RetryAfter"/> (longer each time) and is given up after <see cref="MaxAttempts"/>.
 /// </summary>
 public sealed class ShoppingIconPainter(
@@ -46,12 +47,16 @@ public sealed class ShoppingIconPainter(
     internal const string Instructions = """
         Du zeichnest Icons für die Einträge einer Einkaufsliste, als SVG.
 
-        Stil: wie ein modernes, farbiges Emoji (ähnlich Google Noto Emoji). Ein einzelnes, klar erkennbares Motiv, mittig,
-        füllt die Fläche gut aus. Kräftige, flächige Farben mit sanften Verläufen oder einer helleren/dunkleren Fläche für
-        Plastizität, abgerundete Formen. Kein Hintergrund, keine Schrift, keine Buchstaben, kein Rahmen.
-
-        Zeig das Produkt so, wie man es im Laden kauft und sofort wiedererkennt (z. B. Kaffeepulver als Packung mit
-        Kaffeebohnen darauf, nicht als Tasse). Es muss auch bei 24 px Größe noch erkennbar sein: wenige, große Formen.
+        Stil: ein schlichtes, symbolisches Piktogramm, wie ein flaches App-Icon, keine Illustration. Es wird sehr klein
+        angezeigt (etwa 20 px) und muss dort auf einen Blick erkennbar sein.
+        - Ein einziges Motiv als kräftige, einfache Silhouette, mittig, füllt die Fläche gut aus.
+        - Höchstens drei flache Farben, die typisch für das Produkt sind. Keine Verläufe, keine Schatten, keine
+          Glanzlichter, keine Konturlinien.
+        - Höchstens etwa sechs Formen. Keine Kleinteile: keine Etiketten, Muster, Krümel, Tropfen, Blätter oder
+          Spiegelungen, außer sie sind das, woran man das Produkt erkennt. Linien mindestens 4 breit.
+        - Das Symbol, das jeder sofort mit dem Produkt verbindet: lieber das Produkt selbst (Banane, Brot, Ei,
+          Kaffeebohne) als eine Verpackung; eine Verpackung nur, wenn die Form sie verrät (Milchtüte, Flasche, Dose).
+        - Kein Hintergrund, keine Schrift, keine Buchstaben, kein Rahmen.
 
         Technisch: genau ein <svg>-Element mit xmlns="http://www.w3.org/2000/svg" und viewBox="0 0 64 64", ohne width/height.
         Erlaubt: path, circle, ellipse, rect, polygon, polyline, line, g, defs, linearGradient, radialGradient, stop.
@@ -62,7 +67,7 @@ public sealed class ShoppingIconPainter(
         Farben als #rrggbb, rgb()/rgba(), Farbname oder none (nicht currentColor, nicht transparent); Verläufe nur als
         url(#id) auf einen eigenen Verlauf.
         Nicht erlaubt: text, image, script, style, filter, foreignObject, clipPath, mask, Animationen, externe Referenzen.
-        Das SVG kommt in das Feld svg der Antwort, höchstens 3000 Zeichen.
+        Das SVG kommt in das Feld svg der Antwort, höchstens 1500 Zeichen.
         """;
 
     internal static readonly JsonObject Schema = new()
@@ -118,11 +123,13 @@ public sealed class ShoppingIconPainter(
         var items = await db.Set<ShoppingItem>().AsNoTracking().Where(i => i.DeletedAt == null).OrderBy(i => i.CreatedAt).ToListAsync(ct);
         if (items.Count == 0) return [];
         var products = await db.Set<ShoppingProduct>().AsNoTracking().Where(p => p.DeletedAt == null)
-            .Select(p => new { p.Id, p.Name, p.Version, HasIcon = p.Icon != null }).ToDictionaryAsync(p => p.Id, ct);
+            .Select(p => new { p.Id, p.Name, p.Version, HasIcon = p.Icon != null, Current = p.Icon != null && p.Icon.Contains(ShoppingIconSvg.StyleMark) })
+            .ToDictionaryAsync(p => p.Id, ct);
         var now = SyncTime.Now(time);
         return items.GroupBy(i => ShoppingText.ProductId(i.Name))
             .Select(g => (g.Key, Product: products.GetValueOrDefault(g.Key), Name: g.First().Name))
-            .Where(p => p.Product is not { HasIcon: true } && !Waiting(p.Key, p.Product?.Version ?? 0, now))
+            .Where(p => p.Product is not { Current: true } && !Waiting(p.Key, p.Product?.Version ?? 0, now))
+            .OrderBy(p => p.Product is { HasIcon: true }) // stable: list order within each
             .Select(p => (p.Key, p.Product?.Name ?? p.Name))
             .ToList();
     }
@@ -142,13 +149,13 @@ public sealed class ShoppingIconPainter(
         if (count == MaxAttempts) log.LogWarning("Giving up on an icon for product {Id} after {Count} failed drawings", id, count);
     }
 
-    /// <summary>The product's version (0 = none yet) while an entry still needs its icon, else null.</summary>
+    /// <summary>The product's version (0 = none yet) while an entry still needs its icon (or one in today's style), else null.</summary>
     private async Task<long?> StillMissingAsync(Guid id, CancellationToken ct)
     {
         await using var db = await dbFactory.CreateDbContextAsync(ct);
         var product = await db.Set<ShoppingProduct>().AsNoTracking().Where(p => p.Id == id && p.DeletedAt == null)
-            .Select(p => new { p.Version, HasIcon = p.Icon != null }).FirstOrDefaultAsync(ct);
-        if (product is { HasIcon: true }) return null;
+            .Select(p => new { p.Version, p.Icon }).FirstOrDefaultAsync(ct);
+        if (ShoppingIconSvg.IsCurrent(product?.Icon)) return null;
         var names = await db.Set<ShoppingItem>().AsNoTracking().Where(i => i.DeletedAt == null).Select(i => i.Name).ToListAsync(ct);
         return names.Any(n => ShoppingText.ProductId(n) == id) ? product?.Version ?? 0 : null;
     }
@@ -171,7 +178,8 @@ public sealed class ShoppingIconPainter(
     {
         var answer = await ai.AskAsync(Instructions, name, Schema, Options, ct);
         if (answer?["svg"] is not JsonValue v || v.GetValueKind() != JsonValueKind.String) return null;
-        var icon = ShoppingIconSvg.Sanitize(v.GetValue<string>());
+        var icon = ShoppingIconSvg.Sanitize(v.GetValue<string>()) is { } clean ? ShoppingIconSvg.Mark(clean) : null;
+        if (icon is not null && System.Text.Encoding.UTF8.GetByteCount(icon) > ShoppingIconSvg.MaxBytes) icon = null;
         if (icon is null) log.LogWarning("AI icon for {Name} was not a usable SVG", name);
         else log.LogInformation("AI drew an icon for {Name} ({Size} bytes)", name, System.Text.Encoding.UTF8.GetByteCount(icon));
         return icon;
@@ -183,10 +191,10 @@ public sealed class ShoppingIconPainter(
         {
             await using var db = await dbFactory.CreateDbContextAsync(token);
             var stored = await db.Set<ShoppingProduct>().AsNoTracking().FirstOrDefaultAsync(p => p.Id == id, token);
-            if (stored is { DeletedAt: null, Icon: not null }) return [];
+            if (stored is { DeletedAt: null } && ShoppingIconSvg.IsCurrent(stored.Icon)) return [];
             var now = SyncTime.Now(time);
             if (stored is { DeletedAt: null })
-                // The product's own time: a real edit made after it (even offline) still wins.
+                // Also over an icon in an older style. The product's own time: a real edit made after it (even offline) still wins.
                 return [new PushEnvelope(ShoppingProduct.TypeName, id, stored.Version, stored.ModifiedAt, false, new JsonObject { ["icon"] = icon })];
             // No product yet (or a deleted one): only if an entry still needs it, created as the classifier does.
             var names = await db.Set<ShoppingItem>().AsNoTracking().Where(i => i.DeletedAt == null).Select(i => i.Name).ToListAsync(token);
