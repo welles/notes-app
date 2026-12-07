@@ -1,3 +1,5 @@
+# One Linux desktop app of the clients (Stickies, Aufgaben), built from source with the Gradle project `gradleProject`.
+# Both apps share one dependency lock (desktop-deps.json), recorded by building both distributions.
 {
   lib,
   stdenv,
@@ -11,6 +13,17 @@
   src,
   version,
   runtimeLibs,
+  # Package name, Gradle project (":desktopApp"), main class, command / icon / WM_CLASS name
+  pname,
+  gradleProject,
+  mainClass,
+  bin,
+  # SVG of the icon, relative to the repository root
+  iconSvg,
+  desktopName,
+  comment,
+  description,
+  desktopActions ? { },
 }:
 
 let
@@ -18,8 +31,7 @@ let
   jdk = jdk21;
 in
 stdenv.mkDerivation (finalAttrs: {
-  pname = "notes-desktop";
-  inherit version;
+  inherit pname version;
 
   # Only the client sources (plus the server's icon) – changes elsewhere don't rebuild the package.
   src = lib.fileset.toSource {
@@ -39,7 +51,7 @@ stdenv.mkDerivation (finalAttrs: {
 
   mitmCache = gradle.fetchDeps {
     pkg = finalAttrs.finalPackage;
-    data = ./notes-desktop-deps.json;
+    data = ./desktop-deps.json;
   };
 
   # Build outputs of other modules (build/ dirs of a dirty checkout) must not leak in.
@@ -56,23 +68,24 @@ stdenv.mkDerivation (finalAttrs: {
     "--no-parallel"
     "-Dorg.gradle.workers.max=2"
   ];
-  gradleBuildTask = ":desktopApp:nixDistribution";
-  # Record the real build: KSP resolves its processor at execution time (detached configuration).
-  gradleUpdateTask = finalAttrs.gradleBuildTask;
+  gradleBuildTask = "${gradleProject}:nixDistribution";
+  # Record the real build of both apps, so one lock serves both packages: KSP resolves its processor at execution time
+  # (detached configuration).
+  gradleUpdateTask = ":desktopApp:nixDistribution :tasksDesktopApp:nixDistribution";
   doCheck = false;
 
   installPhase = ''
     runHook preInstall
-    mkdir -p $out/share/notes $out/share/icons/hicolor/256x256/apps
-    cp -r desktopApp/build/nix/lib $out/share/notes/lib
-    magick -background none -density 384 ../server/Notes.Server/wwwroot/favicon.svg -resize 256x256 \
-      $out/share/icons/hicolor/256x256/apps/notes.png
+    mkdir -p $out/share/${bin} $out/share/icons/hicolor/256x256/apps
+    cp -r ${lib.removePrefix ":" gradleProject}/build/nix/lib $out/share/${bin}/lib
+    magick -background none -density 384 ../${iconSvg} -resize 256x256 \
+      $out/share/icons/hicolor/256x256/apps/${bin}.png
 
     # Runs via XWayland under Wayland (AWT/X11 backend); secret-tool for the Secret Service.
-    makeWrapper ${jdk}/bin/java $out/bin/notes \
+    makeWrapper ${jdk}/bin/java $out/bin/${bin} \
       --add-flags "--add-opens java.desktop/sun.awt.X11=ALL-UNNAMED" \
       --add-flags "-Dnotes.version=${version}" \
-      --add-flags "-cp '$out/share/notes/lib/*' dev.welles.notes.desktop.MainKt" \
+      --add-flags "-cp '$out/share/${bin}/lib/*' ${mainClass}" \
       --prefix LD_LIBRARY_PATH : ${lib.makeLibraryPath runtimeLibs} \
       --prefix PATH : ${lib.makeBinPath [ libsecret ]} \
       --set-default GDK_BACKEND x11 \
@@ -82,23 +95,19 @@ stdenv.mkDerivation (finalAttrs: {
 
   desktopItems = [
     (makeDesktopItem {
-      name = "notes";
-      desktopName = "Stickies";
-      comment = "Notizzettel auf dem Desktop";
-      exec = "notes";
-      icon = "notes";
-      startupWMClass = "notes";
+      name = bin;
+      inherit desktopName comment;
+      exec = bin;
+      icon = bin;
+      startupWMClass = bin;
       categories = [ "Office" "Utility" ];
-      actions.capture = {
-        name = "Schnell notieren";
-        exec = "notes --capture";
-      };
+      actions = desktopActions;
     })
   ];
 
   meta = {
-    description = "Stickies – sticky notes on the desktop (Notes client)";
-    mainProgram = "notes";
+    inherit description;
+    mainProgram = bin;
     platforms = [ "x86_64-linux" ];
   };
 })

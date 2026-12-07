@@ -1,4 +1,4 @@
-package dev.welles.notes.app
+package dev.welles.notes.core.desktop
 
 import dev.welles.notes.core.sync.CredentialStore
 import dev.welles.notes.core.sync.ServerConfig
@@ -12,12 +12,18 @@ import kotlinx.serialization.json.Json
 
 /**
  * Credentials in the Secret Service (gnome-keyring, KWallet, KeePassXC …) via `secret-tool` (libsecret).
- * Without a Secret Service: fallback file with permissions 0600 under $XDG_CONFIG_HOME/notes/, with a warning.
+ * Without a Secret Service: fallback file with permissions 0600 in the app's config directory, with a warning.
+ * Each app has its own entry ([attributes]) and directory.
  */
-class DesktopCredentialStore(private val configDir: File = DesktopDirs.config) : CredentialStore {
+class DesktopCredentialStore(
+    private val configDir: File,
+    private val attributes: List<String>,
+    private val label: (url: String) -> String,
+) : CredentialStore {
+    constructor(spec: DesktopAppSpec, dirs: DesktopDirs = spec.dirs) : this(dirs.config, spec.secretAttributes, spec::secretLabel)
+
     private val json = Json { ignoreUnknownKeys = true }
     private val fallback = File(configDir, "credentials.json")
-    private val attributes = listOf("application", "dev.welles.notes", "key", "server")
 
     override suspend fun load(): ServerConfig? = withContext(Dispatchers.IO) {
         if (fallback.exists()) return@withContext runCatching { json.decodeFromString(ServerConfig.serializer(), fallback.readText()) }.getOrNull()
@@ -27,7 +33,7 @@ class DesktopCredentialStore(private val configDir: File = DesktopDirs.config) :
 
     override suspend fun save(config: ServerConfig): Unit = withContext(Dispatchers.IO) {
         val text = json.encodeToString(ServerConfig.serializer(), config)
-        if (run(listOf("secret-tool", "store", "--label=Stickies (${config.url})") + attributes, stdin = text) != null) {
+        if (run(listOf("secret-tool", "store", "--label=${label(config.url)}") + attributes, stdin = text) != null) {
             fallback.delete()
         } else {
             System.err.println("WARNUNG: Kein Secret Service erreichbar – Zugangsdaten werden in ${fallback.path} (0600) gespeichert.")

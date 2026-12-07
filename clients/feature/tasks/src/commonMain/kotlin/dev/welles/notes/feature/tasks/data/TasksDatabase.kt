@@ -1,9 +1,9 @@
-package dev.welles.notes.tasks
+package dev.welles.notes.feature.tasks.data
 
-import android.content.Context
+import androidx.room.ConstructedBy
 import androidx.room.Database
-import androidx.room.Room
 import androidx.room.RoomDatabase
+import androidx.room.RoomDatabaseConstructor
 import androidx.sqlite.driver.bundled.BundledSQLiteDriver
 import dev.welles.notes.core.data.ContextDao
 import dev.welles.notes.core.data.ContextEntity
@@ -15,18 +15,19 @@ import dev.welles.notes.core.data.RoomTransactionRunner
 import dev.welles.notes.core.data.SyncStateDao
 import dev.welles.notes.core.data.SyncStateEntry
 import dev.welles.notes.core.data.TransactionRunner
-import dev.welles.notes.core.data.checkDatabaseVersion
-import dev.welles.notes.feature.tasks.data.TaskDao
-import dev.welles.notes.feature.tasks.data.TaskEntity
-import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CoroutineDispatcher
 import org.koin.dsl.module
 
-/** The tasks app's own database: core tables (`core_…`, the contexts hold `tasks.context` rows) plus the task table. */
+/**
+ * The database of the Aufgaben apps (Android and desktop): core tables (`core_…`, the contexts hold `tasks.context`
+ * rows) plus the task table. Each app keeps its own file ([FILE_NAME]).
+ */
 @Database(
     entities = [OutboxEntry::class, SyncStateEntry::class, LocalSetting::class, ContextEntity::class, TaskEntity::class],
     version = TasksDatabase.VERSION,
     exportSchema = true,
 )
+@ConstructedBy(TasksDatabaseConstructor::class)
 abstract class TasksDatabase : RoomDatabase() {
     abstract fun outboxDao(): OutboxDao
     abstract fun syncStateDao(): SyncStateDao
@@ -40,14 +41,17 @@ abstract class TasksDatabase : RoomDatabase() {
     }
 }
 
-/** Database + DAOs. */
-fun tasksDatabaseModule(context: Context) = module {
+@Suppress("NO_ACTUAL_FOR_EXPECT", "KotlinNoActualForExpect")
+expect object TasksDatabaseConstructor : RoomDatabaseConstructor<TasksDatabase> {
+    override fun initialize(): TasksDatabase
+}
+
+/** Database + DAOs. The platform provides the builder (file location). */
+fun tasksDatabaseModule(builder: () -> RoomDatabase.Builder<TasksDatabase>, io: CoroutineDispatcher) = module {
     single {
-        val file = context.getDatabasePath(TasksDatabase.FILE_NAME)
-        checkDatabaseVersion(file.absolutePath, TasksDatabase.VERSION)
-        Room.databaseBuilder<TasksDatabase>(context.applicationContext, file.absolutePath)
+        builder()
             .setDriver(BundledSQLiteDriver())
-            .setQueryCoroutineContext(Dispatchers.IO)
+            .setQueryCoroutineContext(io)
             .build()
     }
     single { get<TasksDatabase>().outboxDao() }

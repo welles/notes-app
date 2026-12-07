@@ -25,13 +25,16 @@ clients/                   Gradle-KMP-Projekt (Android + Desktop/JVM)
   core/sync/               Sync-Engine, API-Client, Scheduler
   core/ui/                 Theme, Shell (Navigation, Kontextwechsel, Schnellerfassung), Einstellungen, Koin-Module (Store, Kontexte, Sync)
   core/android/            nur Android, für jede App: Selbst-Update, Zugangsdaten, QR, Hintergrund-Sync, Application-Start
+  core/desktop/            nur Desktop (JVM), für jede Desktop-App: XDG-Verzeichnisse, Secret Service, Einzelinstanz, Hauptfenster
   feature/stickies/        Modul Stickies (Room, Repository, ViewModels, Screens; androidMain: Widgets)
   feature/shopping/        Modul Einkauf (Room, Repository, Liste, Shell der Einkauf-App); nur im Android-Build
+  feature/tasks/           Modul Aufgaben (Room-Datenbank der Aufgaben-Apps, Repository, ViewModels, Screens)
   app/                     Komposition der Stickies-App: Room-Datenbank (alle Entities), Koin-Module, Root-Composable
   androidApp/, desktopApp/ Einstiegspunkte der Stickies-App
   shoppingApp/             Android-App Einkauf: eigene Datenbank, synchronisiert nur `shopping.*`, AppFunctions für Gemini, Widget zum Abhaken
+  tasksApp/, tasksDesktopApp/  Android- und Desktop-App Aufgaben: eigene Datenbank, synchronisiert nur `tasks.*`
 docs/decisions.md          Entscheidungslog
-flake.nix                  Dev-Shell (später auch Desktop-Paket)
+flake.nix                  Dev-Shells und Desktop-Pakete (nix/desktop-app.nix)
 ```
 
 ## Lokal entwickeln
@@ -82,6 +85,12 @@ Desktop starten (Daten unter `$XDG_DATA_HOME/notes/`):
 ./gradlew :desktopApp:run
 ```
 
+Aufgaben auf dem Desktop (Daten unter `$XDG_DATA_HOME/notes-tasks/`):
+
+```bash
+./gradlew :tasksDesktopApp:run
+```
+
 Android-Debug-APK bauen und installieren:
 
 ```bash
@@ -91,10 +100,10 @@ Android-Debug-APK bauen und installieren:
 Tests (gemeinsamer Code läuft auf JVM; Room in-memory):
 
 ```bash
-./gradlew :core:model:desktopTest :core:sync:desktopTest :app:desktopTest
+./gradlew :core:model:desktopTest :core:sync:desktopTest :app:desktopTest :feature:tasks:desktopTest :desktopApp:jvmTest :tasksDesktopApp:jvmTest
 ```
 
-Room-Schemas liegen committed unter `clients/app/schemas/` (Grundlage für Migrationstests).
+Room-Schemas liegen committed unter `clients/app/schemas/`, `clients/shoppingApp/schemas/` und `clients/feature/tasks/schemas/` (Grundlage für Migrationstests).
 
 ### Verbindung einrichten (Android/Desktop)
 
@@ -109,9 +118,9 @@ read -rsp "Client-Secret: " SECRET; echo
 qrencode -t ansiutf8 "{\"url\": \"https://notes.welles.app\", \"clientId\": \"<id>.access\", \"clientSecret\": \"$SECRET\"}"
 ```
 
-Die Zugangsdaten liegen verschlüsselt: Android über Tink mit Schlüssel im Android Keystore (nicht im Backup), Desktop im Secret Service (gnome-keyring, KWallet, KeePassXC …) über `secret-tool`; ohne Secret Service als Datei `$XDG_CONFIG_HOME/notes/credentials.json` mit Rechten 0600 (Warnung im Log).
+Die Zugangsdaten liegen verschlüsselt: Android über Tink mit Schlüssel im Android Keystore (nicht im Backup), Desktop im Secret Service (gnome-keyring, KWallet, KeePassXC …) über `secret-tool`; ohne Secret Service als Datei `$XDG_CONFIG_HOME/notes/credentials.json` (Aufgaben: `notes-tasks/`) mit Rechten 0600 (Warnung im Log). Stickies und Aufgaben haben getrennte Einträge (`application` = `dev.welles.notes` bzw. `dev.welles.notes.tasks`) und richten die Verbindung jeweils selbst ein.
 
-**Live-Sync:** Solange die App im Vordergrund ist (Desktop: solange Stickies läuft), hält sie eine Server-Sent-Events-Verbindung zu `/api/sync/events`. Der Server meldet jede Änderung sofort, der Client holt sie über den normalen Pull. Gemessen lokal: ~40 ms Client↔Client, ~80–180 ms Server→App; nach einem Server-Neustart verbinden sich die Clients innerhalb weniger Sekunden neu. Über Cloudflare kommt die Netzwerk-Latenz dazu; ein Heartbeat alle 25 s hält die Verbindung durch den Tunnel offen. Ältere Server ohne Fähigkeit `sync.events` werden wie bisher nur abgefragt.
+**Live-Sync:** Solange die App im Vordergrund ist (Desktop: solange die App läuft), hält sie eine Server-Sent-Events-Verbindung zu `/api/sync/events`. Der Server meldet jede Änderung sofort, der Client holt sie über den normalen Pull. Gemessen lokal: ~40 ms Client↔Client, ~80–180 ms Server→App; nach einem Server-Neustart verbinden sich die Clients innerhalb weniger Sekunden neu. Über Cloudflare kommt die Netzwerk-Latenz dazu; ein Heartbeat alle 25 s hält die Verbindung durch den Tunnel offen. Ältere Server ohne Fähigkeit `sync.events` werden wie bisher nur abgefragt.
 
 Sync läuft außerdem: Android beim Start/Vordergrund, ca. 2 s nach lokalen Änderungen, per Pull-to-Refresh und alle 15 min im Hintergrund (WorkManager, nur mit Netz); Desktop beim Start, bei Fensterfokus, nach lokalen Änderungen und alle 5 min. Fehler werden mit Backoff wiederholt.
 
@@ -120,6 +129,8 @@ Lokal gegen einen Dev-Server testen: Debug-Builds erlauben Klartext-HTTP zu `10.
 ## Desktop (NixOS)
 
 ### Installieren
+
+Zwei Desktop-Apps: **Stickies** (`packages.x86_64-linux.default` bzw. `notes-desktop`, Befehl `notes`) und **Aufgaben** (`tasks-desktop`, Befehl `notes-tasks`). Sie teilen keine Daten: eigene Verzeichnisse (`$XDG_DATA_HOME/notes` bzw. `…/notes-tasks`), eigene Datenbank, eigener Eintrag im Secret Service, eigene Verbindung.
 
 Flake-Input in der NixOS-/Home-Manager-Konfiguration (jeder Commit auf `main` ist ein Release, `nix flake update` holt den neuesten):
 
@@ -130,34 +141,45 @@ inputs.notes.url = "github:welles/notes-app";
 NixOS:
 
 ```nix
-environment.systemPackages = [ inputs.notes.packages.x86_64-linux.default ];
+environment.systemPackages = [
+  inputs.notes.packages.x86_64-linux.default        # Stickies
+  inputs.notes.packages.x86_64-linux.tasks-desktop  # Aufgaben
+];
 ```
 
 Home-Manager, inklusive Autostart im Hintergrund (Stickies erscheinen nach dem Login, Hauptfenster bleibt zu):
 
 ```nix
-home.packages = [ inputs.notes.packages.x86_64-linux.default ];
+home.packages = [ inputs.notes.packages.x86_64-linux.default inputs.notes.packages.x86_64-linux.tasks-desktop ];
 xdg.configFile."autostart/notes.desktop".text = ''
   [Desktop Entry]
   Type=Application
   Name=Stickies
   Exec=notes --background
 '';
+# Aufgaben ebenso, falls gewünscht:
+xdg.configFile."autostart/notes-tasks.desktop".text = ''
+  [Desktop Entry]
+  Type=Application
+  Name=Aufgaben
+  Exec=notes-tasks --background
+'';
 ```
 
 Ausprobieren ohne Installation:
 
 ```bash
-nix run github:welles/notes-app
+nix run github:welles/notes-app                 # Stickies
+nix run github:welles/notes-app#tasks-desktop   # Aufgaben
 ```
 
-Gebaut wird aus dem Quellcode (Gradle-Abhängigkeiten gepinnt in `nix/notes-desktop-deps.json`). Nach Änderungen an Abhängigkeiten:
+Gebaut wird aus dem Quellcode (`nix/desktop-app.nix`; Gradle-Abhängigkeiten beider Apps gepinnt in `nix/desktop-deps.json`). Nach Änderungen an Abhängigkeiten:
 
 ```bash
 nix build .#notes-desktop.mitmCache.updateScript -o update-deps && ./update-deps
 ```
 
-Stickies läuft unter Wayland über XWayland (AWT/X11). Zugangsdaten landen über `secret-tool` im Secret Service.
+Beide Apps laufen unter Wayland über XWayland (AWT/X11). Zugangsdaten landen über `secret-tool` im Secret Service.
 
 ### Befehle
 
@@ -169,7 +191,13 @@ notes --background         ohne Hauptfenster starten
 notes --quit               beenden
 ```
 
-Stickies läuft nur einmal: Ein zweiter Aufruf reicht seine Argumente über `$XDG_RUNTIME_DIR/notes.sock` an die laufende Instanz weiter. Schließen des Hauptfensters beendet Stickies nicht.
+```
+notes-tasks                Hauptfenster (startet Aufgaben, falls nötig)
+notes-tasks --background   ohne Hauptfenster starten
+notes-tasks --quit         beenden
+```
+
+Jede App läuft nur einmal: Ein zweiter Aufruf reicht seine Argumente über `$XDG_RUNTIME_DIR/notes.sock` bzw. `notes-tasks.sock` an die laufende Instanz weiter (ohne Argumente: Hauptfenster nach vorn). Schließen des Hauptfensters beendet Stickies nicht. Aufgaben verschwindet beim Schließen ins Tray, wenn es eines gibt, und beendet sich sonst. Fensterklassen (`StartupWMClass`): `notes` und `notes-tasks`.
 
 ### Tastenkürzel für die Schnellerfassung
 
@@ -225,7 +253,7 @@ gh secret set NOTES_KEY_PASSWORD
 | `CloudflareAccess__TeamDomain` | – | z. B. `meinteam.cloudflareaccess.com` |
 | `CloudflareAccess__Audience` | – | AUD-Tag der Access-Application |
 | `Notes__DataProtectionKeysPath` | `/data/keys` | Data-Protection-Schlüssel (überleben Neustarts) |
-| `Notes__MinClientVersion__android` | – | Stickies-Apps mit kleinerem `versionCode` bekommen den Hinweis „Update empfohlen“ (Einkauf: `…__android-shopping`, Aufgaben: `…__android-tasks`) |
+| `Notes__MinClientVersion__android` | – | Stickies-Apps mit kleinerem `versionCode` bekommen den Hinweis „Update empfohlen“ (Einkauf: `…__android-shopping`, Aufgaben: `…__android-tasks`; Desktop: `…__desktop`, `…__desktop-tasks`) |
 | `Notes__AndroidAppPath` | `android/` neben dem Server | Ordner mit einem Unterordner je App (`stickies/stickies.apk`, `shopping/shopping.apk`, `tasks/tasks.apk`, jeweils mit `version.json`; kommt im Image mit) |
 | `Notes__Ai__ApiKey` (oder `ANTHROPIC_API_KEY`) | – | Anthropic-API-Schlüssel: Kategorie neuer Einkaufsartikel per Claude Haiku 5.5, Produkt- und Aufgaben-Icons per Claude Opus 5.5. Ohne Schlüssel kommen Kategorien nur aus bekannten Produkten, Icons gibt es keine. Mit Schlüssel gehen die Namen neuer Artikel und die Titel offener Aufgaben an die Anthropic-API |
 | `Notes__Ai__IconsPerDay` | `50` | Höchstzahl gezeichneter Produkt-Icons pro Tag (UTC) |
@@ -291,7 +319,7 @@ Checkliste: [`docs/adding-a-module.md`](docs/adding-a-module.md).
 
 - `.github/workflows/server.yml`: Build + Tests bei jedem Push und PR; prüft, dass `api/openapi.json` aktuell ist; `scripts/check-api-compat.sh` vergleicht die Spec mit dem Server, der gerade auf dem Homeserver läuft (`oasdiff breaking`, Commit aus dem Image-Tag in welles/nixos-config), und stellt sicher, dass veröffentlichte Fixtures nicht verändert wurden. Baut die signierte APK und das Image; auf `main` wird es gepusht und welles/nixos-config per `update-notes.yml` auf `sha-<commit>` gesetzt (Secret `NIXOS_CONFIG_DISPATCH_TOKEN`).
 
-- `.github/workflows/clients.yml`: Client-Tests, Android-/Desktop-Build, Nix-Paket (`nix build .#notes-desktop`).
+- `.github/workflows/clients.yml`: Client-Tests, Android-/Desktop-Build, Nix-Pakete (`nix build .#notes-desktop .#tasks-desktop`).
 - `.github/workflows/compat.yml`: echte Client-Sync-Engine gegen echten Server über Versionsgrenzen (`scripts/compat-e2e.sh`): aktuell↔aktuell, Clients des laufenden Servers gegen aktuellen Server, aktuelle Clients gegen den laufenden Server. Lokal:
 
 ```bash

@@ -13,6 +13,7 @@ kotlin {
     sourceSets {
         jvmMain.dependencies {
             implementation(projects.app)
+            implementation(projects.core.desktop)
             implementation(compose.desktop.currentOs)
             implementation(libs.kotlinx.coroutines.swing)
             implementation(libs.koin.core)
@@ -22,6 +23,9 @@ kotlin {
             implementation(libs.cmp.material3)
             implementation(libs.cmp.icons.extended)
             implementation(libs.cmp.lifecycle.runtime)
+        }
+        jvmTest.dependencies {
+            implementation(kotlin("test"))
         }
     }
 }

@@ -27,19 +27,19 @@ jobs:
       - name: Android SDK components
         run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.0" "build-tools;36.0.0" "build-tools;37.0.0" > /dev/null
       - name: Tests (shared code on JVM, Room in-memory, contract + fixtures)
-        run: ./gradlew :core:model:desktopTest :core:sync:desktopTest :app:desktopTest :feature:shopping:desktopTest :feature:tasks:desktopTest --continue
+        run: ./gradlew :core:model:desktopTest :core:sync:desktopTest :app:desktopTest :feature:shopping:desktopTest :feature:tasks:desktopTest :desktopApp:jvmTest :tasksDesktopApp:jvmTest --continue
       # Einkauf and Aufgaben also as release (unsigned without the NOTES_* secrets) so R8 runs on every PR, as in the release build.
       - name: Build Android + desktop
-        run: ./gradlew :androidApp:assembleDebug :shoppingApp:assembleDebug :shoppingApp:assembleRelease :tasksApp:assembleDebug :tasksApp:assembleRelease :desktopApp:createDistributable
+        run: ./gradlew :androidApp:assembleDebug :shoppingApp:assembleDebug :shoppingApp:assembleRelease :tasksApp:assembleDebug :tasksApp:assembleRelease :desktopApp:createDistributable :tasksDesktopApp:createDistributable
       - name: Room schemas are committed
         run: |
-          changed=$(git status --porcelain -- app/schemas shoppingApp/schemas tasksApp/schemas)
-          if [ -n "$changed" ]; then echo "$changed"; echo "::error::Room schema changed – commit clients/app/schemas, clients/shoppingApp/schemas and clients/tasksApp/schemas."; exit 1; fi
+          changed=$(git status --porcelain -- app/schemas shoppingApp/schemas feature/tasks/schemas)
+          if [ -n "$changed" ]; then echo "$changed"; echo "::error::Room schema changed – commit clients/app/schemas, clients/shoppingApp/schemas and clients/feature/tasks/schemas."; exit 1; fi
 
   nix-desktop:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: cachix/install-nix-action@v31
-      - name: Build desktop package from source
-        run: nix build .#notes-desktop -L
+      - name: Build desktop packages from source
+        run: nix build .#notes-desktop .#tasks-desktop -L

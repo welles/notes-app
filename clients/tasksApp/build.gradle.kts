@@ -2,10 +2,10 @@ plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.ksp)
-    alias(libs.plugins.room)
 }
 
-// The to-do app "Aufgaben": its own APK, database, contexts (tasks.context) and update channel; shares the core with Stickies.
+// The to-do app "Aufgaben": its own APK, database (defined in feature/tasks), contexts (tasks.context) and update channel;
+// shares the core with Stickies.
 android {
     namespace = "dev.welles.notes.tasks"
     compileSdk = libs.versions.android.compileSdk.get().toInt()
@@ -56,16 +56,10 @@ kotlin {
     jvmToolchain(21)
 }
 
-room {
-    // Exported and committed: basis for migration tests from every published schema.
-    schemaDirectory("$projectDir/schemas")
-}
-
 dependencies {
     implementation(projects.feature.tasks)
     implementation(projects.core.android)
     implementation(libs.room.runtime)
-    implementation(libs.sqlite.bundled)
     implementation(libs.androidx.activity.compose)
     implementation(libs.koin.android)
     implementation(libs.kotlinx.coroutines.android)
@@ -74,7 +68,6 @@ dependencies {
     // The widget's configuration screen.
     implementation(libs.cmp.foundation)
     implementation(libs.cmp.material3)
-    ksp(libs.room.compiler)
     ksp(libs.androidx.appfunctions.compiler)
 }
 

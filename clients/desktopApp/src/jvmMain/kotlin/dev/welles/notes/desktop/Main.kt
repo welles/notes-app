@@ -1,46 +1,31 @@
 package dev.welles.notes.desktop
 
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.graphics.painter.BitmapPainter
-import androidx.compose.ui.graphics.toComposeImageBitmap
-import androidx.compose.ui.input.key.Key
-import androidx.compose.ui.input.key.KeyEventType
-import androidx.compose.ui.input.key.isAltPressed
-import androidx.compose.ui.input.key.isCtrlPressed
-import androidx.compose.ui.input.key.isShiftPressed
-import androidx.compose.ui.input.key.key
-import androidx.compose.ui.input.key.type
-import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Tray
-import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.application
-import androidx.compose.ui.window.rememberWindowState
-import dev.welles.notes.app.DesktopCredentialStore
 import dev.welles.notes.app.NotesApp
 import dev.welles.notes.app.NotesDatabase
 import dev.welles.notes.app.desktopDatabaseModule
 import dev.welles.notes.app.notesModules
 import dev.welles.notes.core.data.ContextRepository
 import dev.welles.notes.core.data.EntityActions
+import dev.welles.notes.core.desktop.DesktopAppSpec
+import dev.welles.notes.core.desktop.DesktopMainWindow
+import dev.welles.notes.core.desktop.SingleInstance
+import dev.welles.notes.core.desktop.appIcon
+import dev.welles.notes.core.desktop.desktopPlatformModule
+import dev.welles.notes.core.desktop.setWmClass
+import dev.welles.notes.core.desktop.startDesktopSync
 import dev.welles.notes.core.model.CaptureContent
-import dev.welles.notes.core.sync.ClientInfo
-import dev.welles.notes.core.sync.CredentialStore
 import dev.welles.notes.core.sync.SyncController
-import dev.welles.notes.core.ui.ROUTE_SETTINGS
-import dev.welles.notes.core.ui.SettingsSection
 import dev.welles.notes.feature.stickies.StickyDesktopPlacement
 import java.awt.SystemTray
-import java.awt.event.WindowAdapter
-import java.awt.event.WindowEvent
-import javax.imageio.ImageIO
 import kotlin.system.exitProcess
-import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -56,9 +41,14 @@ import org.koin.core.context.startKoin
 import org.koin.dsl.bind
 import org.koin.dsl.module
 
-val VERSION: String = System.getProperty("notes.version") ?: DesktopApp::class.java.`package`?.implementationVersion ?: "0-dev"
-
-private object DesktopApp
+/** Stickies' directories, keyring entry, socket and WM_CLASS: unchanged since the first release, so installs keep data and login. */
+val StickiesDesktop = DesktopAppSpec(
+    name = "Stickies",
+    id = "notes",
+    clientPlatform = "desktop",
+    secretApplication = "dev.welles.notes",
+    socketName = System.getenv("NOTES_SOCKET_NAME") ?: "notes.sock",
+)
 
 private const val USAGE = """Stickies – Notizzettel auf dem Desktop
 
@@ -69,32 +59,26 @@ private const val USAGE = """Stickies – Notizzettel auf dem Desktop
   notes --quit               laufende Instanz beenden
 """
 
-/** WM_CLASS "notes" for the main window (matches StartupWMClass in the .desktop file); sticky windows use "notes-sticky". */
-private fun setWmClass() = runCatching {
-    val toolkit = java.awt.Toolkit.getDefaultToolkit()
-    toolkit.javaClass.getDeclaredField("awtAppClassName").apply { isAccessible = true }.set(toolkit, "notes")
-}
-
 fun main(args: Array<String>) {
     val argList = args.toList()
-    setWmClass()
+    val spec = StickiesDesktop
+    // WM_CLASS "notes" for the main window; sticky windows use "notes-sticky".
+    setWmClass(spec.wmClass)
     if ("--help" in argList || "-h" in argList) return println(USAGE)
 
     // A second start hands its arguments to the running instance and exits.
-    if (SingleInstance.forward(argList.ifEmpty { listOf("--show") })) return
+    val instance = SingleInstance(spec.socketName)
+    if (instance.forward(argList.ifEmpty { listOf("--show") })) return
     if ("--quit" in argList) return
 
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     var quit: () -> Unit = { exitProcess(0) }
     val platform = module {
-        single<CredentialStore> { DesktopCredentialStore() }
-        single { ClientInfo("desktop", VERSION) }
+        includes(desktopPlatformModule(spec) { quit() })
         single { DesktopStickyWindows(get(), get(), get(), scope) } bind StickyDesktopPlacement::class
-        single { DesktopAppSection(VERSION) } bind SettingsSection::class
-        single { QuitSection { quit() } } bind SettingsSection::class
     }
     val startupError = runCatching {
-        startKoin { modules(notesModules(platform = platform, database = desktopDatabaseModule())) }
+        startKoin { modules(notesModules(platform = platform, database = desktopDatabaseModule(spec.dirs.data))) }
         runBlocking { GlobalContext.get().get<NotesDatabase>().contextDao().all() }
     }.exceptionOrNull()
 
@@ -118,10 +102,11 @@ fun main(args: Array<String>) {
     val captureOpen = MutableStateFlow("--capture" in argList)
     val navigation = MutableSharedFlow<String>(extraBufferCapacity = 4)
     val newRequests = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+    val raise = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
     val stickyWindows = koin?.getOrNull<DesktopStickyWindows>()
     stickyWindows?.openInMainWindow = { id -> showMain.value = true; navigation.tryEmit("stickies/edit?id=$id") }
 
-    SingleInstance.listen { forwarded ->
+    instance.listen { forwarded ->
         when {
             "--quit" in forwarded -> quit()
             "--capture" in forwarded -> captureOpen.value = true
@@ -130,15 +115,13 @@ fun main(args: Array<String>) {
                 if (text.isNotEmpty() && koin != null) scope.launch { koin.get<EntityActions>().capture(CaptureContent(null, text)) }
             }
             "--background" in forwarded -> Unit
-            else -> showMain.value = true
+            else -> { showMain.value = true; raise.tryEmit(Unit) }
         }
     }
 
     if (sync != null) {
-        sync.requestSync()
-        sync.startPeriodic(5.minutes)
         // Desktop stickies are always visible, so the live connection stays open while Stickies runs.
-        koin!!.get<dev.welles.notes.core.sync.LiveSync>().start()
+        koin!!.startDesktopSync()
         stickyWindows?.start()
     }
 
@@ -146,33 +129,9 @@ fun main(args: Array<String>) {
         quit = ::exitApplication
         val mainVisible by showMain.collectAsState()
         val capturing by captureOpen.collectAsState()
-        val windowState = rememberWindowState(width = 1000.dp, height = 720.dp)
 
         // The main window stays in the composition (hidden when closed) so Stickies keeps running in the background.
-        Window(
-            onCloseRequest = { showMain.value = false },
-            visible = mainVisible,
-            title = "Stickies",
-            state = windowState,
-            icon = appIcon(),
-            // Esc is not handled here: Compose turns it into "back" after this, so dialogs and menus close first.
-            onKeyEvent = { e ->
-                if (e.type != KeyEventType.KeyDown || !e.isCtrlPressed || e.isAltPressed || e.isShiftPressed) false
-                else when (e.key) {
-                    Key.N -> newRequests.tryEmit(Unit)
-                    Key.Comma -> navigation.tryEmit(ROUTE_SETTINGS)
-                    else -> false
-                }
-            },
-        ) {
-            LaunchedEffect(mainVisible) { if (mainVisible) { window.toFront(); window.requestFocus() } }
-            DisposableEffect(window) {
-                val listener = object : WindowAdapter() {
-                    override fun windowGainedFocus(e: WindowEvent?) { sync?.requestSync() }
-                }
-                window.addWindowFocusListener(listener)
-                onDispose { window.removeWindowFocusListener(listener) }
-            }
+        DesktopMainWindow(spec, mainVisible, onCloseRequest = { showMain.value = false }, sync, newRequests, navigation, raise) {
             NotesApp(startupError = startupError, captureRequests = newRequests, navigationRequests = navigation)
         }
 
@@ -195,7 +154,7 @@ fun main(args: Array<String>) {
 
         // Tray icon only where AWT supports one (X11 XEmbed tray, e.g. Cinnamon). KDE Plasma 6 only offers SNI → no icon.
         if (SystemTray.isSupported()) {
-            Tray(icon = appIcon() ?: return@application, tooltip = "Stickies", onAction = { showMain.value = true }) {
+            Tray(icon = appIcon(spec) ?: return@application, tooltip = "Stickies", onAction = { showMain.value = true }) {
                 Item("Stickies öffnen") { showMain.value = true }
                 Item("Schnell notieren") { captureOpen.value = true }
                 Item("Beenden") { exitApplication() }
@@ -205,8 +164,3 @@ fun main(args: Array<String>) {
 }
 
 private suspend fun <T> kotlinx.coroutines.flow.Flow<T>.collectFirst(): T? = firstOrNull()
-
-private var cachedIcon: BitmapPainter? = null
-private fun appIcon(): BitmapPainter? = cachedIcon ?: runCatching {
-    DesktopApp::class.java.getResourceAsStream("/notes.png")?.use { BitmapPainter(ImageIO.read(it).toComposeImageBitmap()) }
-}.getOrNull()?.also { cachedIcon = it }

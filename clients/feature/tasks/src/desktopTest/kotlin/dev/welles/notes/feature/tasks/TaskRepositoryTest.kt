@@ -1,33 +1,22 @@
 package dev.welles.notes.feature.tasks
 
-import androidx.room.Database
 import androidx.room.Room
-import androidx.room.RoomDatabase
 import androidx.sqlite.driver.bundled.BundledSQLiteDriver
-import dev.welles.notes.core.data.ContextDao
-import dev.welles.notes.core.data.ContextEntity
 import dev.welles.notes.core.data.ContextHandler
 import dev.welles.notes.core.data.ContextRepository
 import dev.welles.notes.core.data.LocalRecord
-import dev.welles.notes.core.data.LocalSetting
-import dev.welles.notes.core.data.LocalSettingsDao
 import dev.welles.notes.core.data.LocalStore
-import dev.welles.notes.core.data.OutboxDao
-import dev.welles.notes.core.data.OutboxEntry
 import dev.welles.notes.core.data.RoomTransactionRunner
-import dev.welles.notes.core.data.SyncStateDao
-import dev.welles.notes.core.data.SyncStateEntry
 import dev.welles.notes.core.data.jsonOf
 import dev.welles.notes.core.data.str
 import dev.welles.notes.core.model.NotesJson
 import dev.welles.notes.feature.tasks.data.TASK_TYPE
 import dev.welles.notes.feature.tasks.data.TaskCheckOffs
-import dev.welles.notes.feature.tasks.data.TaskDao
 import dev.welles.notes.feature.tasks.data.TaskEdit
-import dev.welles.notes.feature.tasks.data.TaskEntity
 import dev.welles.notes.feature.tasks.data.TaskHandler
 import dev.welles.notes.feature.tasks.data.TaskRepository
 import dev.welles.notes.feature.tasks.data.TasksContextKind
+import dev.welles.notes.feature.tasks.data.TasksDatabase
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -50,20 +39,8 @@ import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 
-@Database(
-    entities = [OutboxEntry::class, SyncStateEntry::class, LocalSetting::class, ContextEntity::class, TaskEntity::class],
-    version = 1,
-    exportSchema = false,
-)
-abstract class TestTasksDatabase : RoomDatabase() {
-    abstract fun outboxDao(): OutboxDao
-    abstract fun syncStateDao(): SyncStateDao
-    abstract fun localSettingsDao(): LocalSettingsDao
-    abstract fun contextDao(): ContextDao
-    abstract fun taskDao(): TaskDao
-}
-
-fun testTasksDatabase(): TestTasksDatabase = Room.inMemoryDatabaseBuilder<TestTasksDatabase>()
+/** The apps' database, in memory. */
+fun testTasksDatabase(): TasksDatabase = Room.inMemoryDatabaseBuilder<TasksDatabase>()
     .setDriver(BundledSQLiteDriver())
     .setQueryCoroutineContext(Dispatchers.IO)
     .build()
