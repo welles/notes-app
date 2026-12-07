@@ -1,0 +1,62 @@
+package dev.welles.notes.feature.tasks
+
+import dev.welles.notes.core.data.ContextRepository
+import dev.welles.notes.core.data.NotesContext
+import dev.welles.notes.feature.tasks.data.PRIORITIES
+import dev.welles.notes.feature.tasks.data.Task
+import dev.welles.notes.feature.tasks.data.TaskRepository
+import kotlinx.coroutines.flow.first
+
+/** A request an assistant cannot carry out; [message] tells it why. [notFound]: nothing matched. */
+class AssistantException(message: String, val notFound: Boolean) : Exception(message)
+
+/**
+ * What assistants (Android AppFunctions for Gemini) can do with tasks, without platform types so it can be tested:
+ * create, list and complete, optionally in a context named by the user.
+ */
+class TaskAssistant(private val repository: TaskRepository, private val contexts: ContextRepository) {
+
+    /** A new open task; without [contextName] in the active context. */
+    suspend fun create(title: String, priority: Int?, contextName: String?): Task {
+        if (priority != null && priority !in PRIORITIES) throw AssistantException("Priority must be 1, 2 or 3", notFound = false)
+        val context = context(contextName)
+        val id = repository.create(context.id, title, priority) ?: throw AssistantException("Empty title", notFound = false)
+        return repository.get(id) ?: throw AssistantException("Task not created", notFound = true)
+    }
+
+    /** Open tasks in the named context, else in the active one, in the order of the app's manual list. */
+    suspend fun list(contextName: String?): List<Task> =
+        TaskList.sorted(repository.openTasks(context(contextName).id), TaskSort.Manual)
+
+    /** Completes the open task named [title] (in [contextName] if given, else in any context), right away. */
+    suspend fun complete(title: String, contextName: String?): Task {
+        val candidates = if (contextName.isNullOrBlank()) repository.allOpenTasks() else repository.openTasks(context(contextName).id)
+        val task = when (val m = Matching.find(title, candidates) { it.title }) {
+            is Match.Found -> m.item
+            Match.None -> throw AssistantException("No open task matches \"$title\"", notFound = true)
+            is Match.Ambiguous -> throw AssistantException(
+                "Several open tasks match \"$title\": ${m.candidates.joinToString { "\"${it.title}\"" }}. Say which one.",
+                notFound = false,
+            )
+        }
+        repository.setCompleted(task.id, true)
+        return repository.get(task.id) ?: task
+    }
+
+    /** Name of the context a task is in (for answers). */
+    suspend fun contextName(id: String): String? = contexts.contexts.first().firstOrNull { it.id == id }?.name
+
+    private suspend fun context(name: String?): NotesContext {
+        contexts.ensureDefaultContext()
+        val all = contexts.contexts.first()
+        if (name.isNullOrBlank()) {
+            val active = contexts.activeIdOrDefault()
+            return all.firstOrNull { it.id == active } ?: all.first { it.isDefault }
+        }
+        return when (val m = Matching.find(name, all) { it.name }) {
+            is Match.Found -> m.item
+            Match.None -> throw AssistantException("No context named \"$name\" (there are: ${all.joinToString { it.name }})", notFound = true)
+            is Match.Ambiguous -> throw AssistantException("Several contexts match \"$name\": ${m.candidates.joinToString { it.name }}", notFound = false)
+        }
+    }
+}

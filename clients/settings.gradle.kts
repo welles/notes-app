@@ -24,8 +24,9 @@ include(
     ":core:sync",
     ":core:ui",
     ":feature:stickies",
+    ":feature:tasks",
     ":app",
     ":desktopApp",
 )
 // The Nix package builds the desktop app only (no Android SDK; the shopping list has no desktop app): -Pnotes.desktopOnly=true
-if (providers.gradleProperty("notes.desktopOnly").orNull != "true") include(":core:android", ":androidApp", ":feature:shopping", ":shoppingApp")
+if (providers.gradleProperty("notes.desktopOnly").orNull != "true") include(":core:android", ":androidApp", ":feature:shopping", ":shoppingApp", ":tasksApp")
