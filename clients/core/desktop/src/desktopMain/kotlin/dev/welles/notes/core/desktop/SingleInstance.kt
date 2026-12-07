@@ -1,4 +1,4 @@
-package dev.welles.notes.desktop
+package dev.welles.notes.core.desktop
 
 import java.io.File
 import java.net.StandardProtocolFamily
@@ -10,13 +10,13 @@ import java.util.Base64
 import kotlin.concurrent.thread
 
 /**
- * Single instance via a Unix socket ($XDG_RUNTIME_DIR/notes.sock): a second start forwards its arguments
- * to the running instance and exits.
+ * Single instance via a Unix socket ($XDG_RUNTIME_DIR/[socketName], one per app): a second start forwards its
+ * arguments to the running instance and exits.
  */
-object SingleInstance {
+class SingleInstance(socketName: String) {
     private val socketFile: File = File(
         System.getenv("XDG_RUNTIME_DIR")?.takeIf { it.isNotBlank() } ?: System.getProperty("java.io.tmpdir"),
-        System.getenv("NOTES_SOCKET_NAME") ?: "notes.sock",
+        socketName,
     )
 
     /** Sends the arguments to a running instance; true if one received them. */

@@ -24,6 +24,9 @@ interface ClientFeature {
      */
     val creator: (@Composable (initialText: String, onClose: () -> Unit) -> Unit)? get() = null
 
+    /** The start screen has its own field for new entries: the shell then shows neither "Neu" nor its capture row there. */
+    val ownQuickAdd: Boolean get() = false
+
     fun routes(builder: FeatureRoutes)
 
     /** Extra top bar actions while the module's start screen is shown (e.g. sorting), left of the settings. */

@@ -32,26 +32,58 @@
       }).androidsdk;
     in
     {
-      # Desktop client (Linux), built from source; Gradle dependencies pinned in clients/deps.json.
-      # Update the lock after dependency changes: nix build .#notes-desktop.mitmCache.updateScript && ./result
+      # Desktop apps (Linux), built from source; Gradle dependencies of both pinned in nix/desktop-deps.json.
+      # Update the lock after dependency changes: nix build .#notes-desktop.mitmCache.updateScript -o update-deps && ./update-deps
       packages.x86_64-linux =
         let
           pkgs = (forAllSystems (p: p)).x86_64-linux;
-          notes-desktop = pkgs.callPackage ./nix/notes-desktop.nix {
+          desktopApp = args: pkgs.callPackage ./nix/desktop-app.nix ({
             src = ./.;
             # Every commit on main is a release: the version is its short hash
             version = self.shortRev or self.dirtyShortRev or "dev";
             runtimeLibs = desktopRuntimeLibs pkgs;
+          } // args);
+          # Stickies: command, icon and WM_CLASS "notes" (unchanged, existing installs keep their data).
+          notes-desktop = desktopApp {
+            pname = "notes-desktop";
+            gradleProject = ":desktopApp";
+            mainClass = "dev.welles.notes.desktop.MainKt";
+            bin = "notes";
+            iconSvg = "server/Notes.Server/wwwroot/favicon.svg";
+            desktopName = "Stickies";
+            comment = "Notizzettel auf dem Desktop";
+            description = "Stickies – sticky notes on the desktop (Notes client)";
+            desktopActions.capture = {
+              name = "Schnell notieren";
+              exec = "notes --capture";
+            };
+          };
+          # Aufgaben: its own command, directories, keyring entry and WM_CLASS "notes-tasks".
+          tasks-desktop = desktopApp {
+            pname = "tasks-desktop";
+            gradleProject = ":tasksDesktopApp";
+            mainClass = "dev.welles.notes.tasks.desktop.MainKt";
+            bin = "notes-tasks";
+            iconSvg = "clients/tasksDesktopApp/notes-tasks.svg";
+            desktopName = "Aufgaben";
+            comment = "Aufgabenliste";
+            description = "Aufgaben – to-do list on the desktop (Notes client)";
           };
         in
         {
-          inherit notes-desktop;
+          inherit notes-desktop tasks-desktop;
           default = notes-desktop;
         };
 
-      apps.x86_64-linux.default = {
-        type = "app";
-        program = "${self.packages.x86_64-linux.notes-desktop}/bin/notes";
+      apps.x86_64-linux = {
+        default = {
+          type = "app";
+          program = "${self.packages.x86_64-linux.notes-desktop}/bin/notes";
+        };
+        tasks-desktop = {
+          type = "app";
+          program = "${self.packages.x86_64-linux.tasks-desktop}/bin/notes-tasks";
+        };
       };
 
       devShells = forAllSystems (pkgs:

@@ -163,7 +163,8 @@ fun NotesShell(
     CompositionLocalProvider(LocalSnackbar provides snackbar, LocalActiveContext provides activeContext, LocalAppScope provides scope) {
       BoxWithConstraints(Modifier.fillMaxSize()) {
         // Wide windows with a mouse: a capture row in the top bar replaces the FAB.
-        val captureRow = !touchFirst && maxWidth >= 840.dp && currentFeature != null
+        val ownQuickAdd = currentFeature?.ownQuickAdd == true
+        val captureRow = !touchFirst && maxWidth >= 840.dp && currentFeature != null && !ownQuickAdd
         Scaffold(
             topBar = {
                 Column {
@@ -203,7 +204,7 @@ fun NotesShell(
                 }
             },
             floatingActionButton = {
-                if (currentFeature != null && !captureRow) FloatingActionButton(onClick = { startNew(currentFeature) }) { Icon(Icons.Filled.Add, "Neu") }
+                if (currentFeature != null && !captureRow && !ownQuickAdd) FloatingActionButton(onClick = { startNew(currentFeature) }) { Icon(Icons.Filled.Add, "Neu") }
             },
             snackbarHost = { SnackbarHost(snackbar) },
             bottomBar = {

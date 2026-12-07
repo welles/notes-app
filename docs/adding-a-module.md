@@ -72,7 +72,7 @@ public sealed class TodoContextSyncHandler() : ContextSyncHandler<TodoContext>(T
 11. **Eigene App** (optional, wie Einkauf): ein Android-Modul wie `shoppingApp` mit eigener Room-Datenbank (Core-Tabellen + die des Moduls), `storeModule` statt `coreModule` (ohne Kontexte), `syncModule(pullOwnTypesOnly = true)` (holt nur die eigenen Typen), eigene `ClientApplication` mit `AndroidAppSpec` (Name, Plattform, Update-Kanal) und festen Klassennamen für Sync-Worker und Install-Receiver; Eintrag in `AndroidApps.All` auf dem Server und in der Schleife „Collect APKs“ in `server.yml`.
 12. **Android-Widgets** (optional) in `feature/todos/src/androidMain`, Receiver im Modul-Manifest, Updater als `SyncObserver` in einem Android-Koin-Modul (Vorlage: `stickiesAndroidModule`), in `NotesApplication.appModules()` registrieren.
 13. **Tests**: `app/src/desktopTest` – Fixtures für den neuen Typ laufen über `ContractFixtureTest` automatisch mit.
-14. **Nix-Lock** aktualisieren, falls neue Bibliotheken dazukommen: `nix build .#notes-desktop.mitmCache.updateScript -o update-deps && ./update-deps`.
+14. **Nix-Lock** aktualisieren, falls neue Bibliotheken dazukommen: `nix build .#notes-desktop.mitmCache.updateScript -o update-deps && ./update-deps` (zeichnet beide Desktop-Apps auf, `nix/desktop-deps.json`).
 
 ## Modulübergreifend
 

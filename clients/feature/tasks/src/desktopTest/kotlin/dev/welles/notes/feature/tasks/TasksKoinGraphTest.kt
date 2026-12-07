@@ -1,10 +1,9 @@
 package dev.welles.notes.feature.tasks
 
+import androidx.room.Room
 import dev.welles.notes.core.data.CaptureTargets
 import dev.welles.notes.core.data.ContextRepository
 import dev.welles.notes.core.data.LocalStore
-import dev.welles.notes.core.data.RoomTransactionRunner
-import dev.welles.notes.core.data.TransactionRunner
 import dev.welles.notes.core.model.ContextKind
 import dev.welles.notes.core.sync.ClientInfo
 import dev.welles.notes.core.sync.CredentialStore
@@ -21,6 +20,8 @@ import dev.welles.notes.core.ui.syncModule
 import dev.welles.notes.feature.tasks.data.TaskCheckOffs
 import dev.welles.notes.feature.tasks.data.TaskRepository
 import dev.welles.notes.feature.tasks.data.TasksContextKind
+import dev.welles.notes.feature.tasks.data.TasksDatabase
+import dev.welles.notes.feature.tasks.data.tasksDatabaseModule
 import dev.welles.notes.feature.tasks.ui.DoneViewModel
 import dev.welles.notes.feature.tasks.ui.TaskEditorViewModel
 import dev.welles.notes.feature.tasks.ui.TasksViewModel
@@ -28,25 +29,18 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
+import kotlinx.coroutines.Dispatchers
 import org.koin.dsl.koinApplication
 import org.koin.dsl.module
 
 /**
- * The Aufgaben app's module list (as in TasksApplication.appModules, without the Android widget), with an in-memory
- * database in place of the Android one: a missing definition crashes the app at start.
+ * The Aufgaben app's module list (as in TasksApplication.appModules, without the Android widget), with the shared
+ * database module in memory: a missing definition crashes the app at start.
  */
 class TasksKoinGraphTest {
     @Test
     fun tasks_modules_resolve() {
-        val database = module {
-            single { testTasksDatabase() }
-            single { get<TestTasksDatabase>().outboxDao() }
-            single { get<TestTasksDatabase>().syncStateDao() }
-            single { get<TestTasksDatabase>().localSettingsDao() }
-            single { get<TestTasksDatabase>().contextDao() }
-            single { get<TestTasksDatabase>().taskDao() }
-            single<TransactionRunner> { RoomTransactionRunner(get<TestTasksDatabase>()) }
-        }
+        val database = tasksDatabaseModule({ Room.inMemoryDatabaseBuilder<TasksDatabase>() }, Dispatchers.IO)
         val platform = module {
             single<CredentialStore> {
                 object : CredentialStore {

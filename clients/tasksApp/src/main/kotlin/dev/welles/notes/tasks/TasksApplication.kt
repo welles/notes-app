@@ -7,21 +7,26 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.lifecycle.lifecycleScope
+import androidx.room.Room
 import androidx.work.WorkerParameters
 import dev.welles.notes.core.android.AndroidAppSpec
 import dev.welles.notes.core.android.ClientApplication
 import dev.welles.notes.core.android.InstallResultReceiver
 import dev.welles.notes.core.android.PeriodicSyncWorker
 import dev.welles.notes.core.data.ContextRepository
+import dev.welles.notes.core.data.checkDatabaseVersion
 import dev.welles.notes.core.sync.AppChannel
 import dev.welles.notes.core.ui.AppIntents
 import dev.welles.notes.core.ui.coreModule
 import dev.welles.notes.core.ui.syncModule
 import dev.welles.notes.feature.tasks.TasksApp
 import dev.welles.notes.feature.tasks.data.TasksContextKind
+import dev.welles.notes.feature.tasks.data.TasksDatabase
+import dev.welles.notes.feature.tasks.data.tasksDatabaseModule
 import dev.welles.notes.feature.tasks.tasksModule
 import dev.welles.notes.tasks.widget.tasksWidgetModule
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.receiveAsFlow
@@ -40,7 +45,14 @@ class TasksApplication : ClientApplication() {
     // Own contexts (tasks.context), sync of the tasks types only, the tasks module.
     override fun appModules() = listOf(
         module { single<Context> { this@TasksApplication.applicationContext } },
-        tasksDatabaseModule(this),
+        tasksDatabaseModule(
+            builder = {
+                val file = getDatabasePath(TasksDatabase.FILE_NAME)
+                checkDatabaseVersion(file.absolutePath, TasksDatabase.VERSION)
+                Room.databaseBuilder<TasksDatabase>(applicationContext, file.absolutePath)
+            },
+            io = Dispatchers.IO,
+        ),
         coreModule(TasksContextKind),
         syncModule(pullOwnTypesOnly = true),
         tasksModule,

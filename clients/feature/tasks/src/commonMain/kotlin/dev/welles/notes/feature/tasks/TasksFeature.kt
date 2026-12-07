@@ -39,6 +39,9 @@ object TasksFeature : ClientFeature {
     /** "Neu" opens the editor for a new task over the list. */
     override val creator: @Composable (initialText: String, onClose: () -> Unit) -> Unit = { text, onClose -> TaskEditorDialog(null, onClose, initialTitle = text) }
 
+    /** The list's own "Neue Aufgabe" field replaces the shell's "Neu" and capture row. */
+    override val ownQuickAdd = true
+
     override fun routes(builder: FeatureRoutes) {
         builder.screen(ROUTE_TASKS) { _, _ -> TasksScreen() }
         builder.screen(ROUTE_DONE) { _, _ -> DoneScreen() }
