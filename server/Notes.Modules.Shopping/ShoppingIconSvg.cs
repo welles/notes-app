@@ -16,6 +16,25 @@ public static partial class ShoppingIconSvg
     /// <summary>Upper limit of a stored icon (UTF-8).</summary>
     public const int MaxBytes = 8 * 1024;
 
+    /// <summary>
+    /// The painter's current drawing style, as the id of the icon's root. An icon without it is from an older prompt and
+    /// is drawn anew when its product is on the list. A new style is a new id.
+    /// </summary>
+    public const string Style = "notes-icon-2";
+
+    /// <summary>Whether the icon is drawn in the <see cref="Style"/> of today's prompt.</summary>
+    public static bool IsCurrent(string? icon) => icon is not null && icon.Contains(StyleMark, StringComparison.Ordinal);
+
+    internal const string StyleMark = $" id=\"{Style}\"";
+
+    /// <summary>A sanitised icon, marked with the current <see cref="Style"/>. Still canonical.</summary>
+    public static string Mark(string clean)
+    {
+        var root = XElement.Parse(clean);
+        root.SetAttributeValue("id", Style);
+        return root.ToString(SaveOptions.DisableFormatting);
+    }
+
     private const int MaxInputChars = 64 * 1024;
     private const int MaxElements = 400;
     private const int MaxDepth = 12;

@@ -182,7 +182,10 @@ public sealed class ShoppingIconPainterTests
     }
 
     private static readonly string Milk = ShoppingIconSvgTests.Milk;
-    private static readonly string Drawn = ShoppingIconSvgTests.MilkClean;
+    private static readonly string Drawn = ShoppingIconSvg.Mark(ShoppingIconSvgTests.MilkClean);
+
+    /// <summary>An icon in today's style (as the painter stores it).</summary>
+    private static readonly string Current = ShoppingIconSvg.Mark(ShoppingIconSvgTests.Small);
 
     [Fact]
     public async Task An_icon_is_drawn_once_with_opus()
@@ -245,7 +248,36 @@ public sealed class ShoppingIconPainterTests
 
         Assert.Equal(["Milch", "Sahne"], ai.Asked);
         Assert.Equal(Drawn, (await app.Shopping.GetProductAsync("Milch"))!.Icon);
-        Assert.Equal(ShoppingIconSvgTests.Small, (await app.Shopping.GetProductAsync("Sahne"))!.Icon);
+        Assert.Equal(Current, (await app.Shopping.GetProductAsync("Sahne"))!.Icon);
+    }
+
+    [Fact]
+    public async Task An_icon_in_an_older_style_is_drawn_anew_once_its_product_is_on_the_list_after_those_without()
+    {
+        var ai = new FakeAi(new() { ["Milch"] = Milk, ["Brot"] = Milk });
+        await using var app = await TestApp.CreateProductionAsync(ai);
+        foreach (var name in new[] { "Milch", "Butter" })
+            await app.PushOneAsync(new(ShoppingProduct.TypeName, ShoppingText.ProductId(name), null, app.Time.UtcNow, false, new JsonObject
+            {
+                ["name"] = name, ["purchaseCount"] = 0, ["icon"] = ShoppingIconSvgTests.Small,
+            }));
+        await app.Shopping.AddAsync("Milch");
+        await app.Shopping.AddAsync("Brot");
+
+        Assert.Equal(2, await app.Painter.RunAsync());
+        Assert.Equal(["Brot", "Milch"], ai.Asked); // Butter is not on the list
+        Assert.Equal(Drawn, (await app.Shopping.GetProductAsync("Milch"))!.Icon);
+        Assert.True(ShoppingIconSvg.IsCurrent(Drawn));
+        Assert.Equal(ShoppingIconSvgTests.Small, (await app.Shopping.GetProductAsync("Butter"))!.Icon);
+        Assert.Equal(0, await app.Painter.RunAsync());
+    }
+
+    [Fact]
+    public void The_style_mark_keeps_the_icon_canonical()
+    {
+        Assert.False(ShoppingIconSvg.IsCurrent(ShoppingIconSvgTests.Small));
+        Assert.Equal(Current, ShoppingIconSvg.Sanitize(Current));
+        Assert.Equal(Current, ShoppingIconSvg.Mark(Current));
     }
 
     [Fact]
@@ -304,7 +336,7 @@ public sealed class ShoppingIconPainterTests
             if (ai.Asked.Count != 1) return;
             await app.Shopping.DeleteItemAsync(brot);
             var p = (await app.Shopping.GetProductAsync("Eier"))!;
-            await app.PushOneAsync(new(ShoppingProduct.TypeName, eier, p.Version, app.Time.UtcNow, false, new JsonObject { ["icon"] = ShoppingIconSvgTests.Small }));
+            await app.PushOneAsync(new(ShoppingProduct.TypeName, eier, p.Version, app.Time.UtcNow, false, new JsonObject { ["icon"] = Current }));
         };
 
         Assert.Equal(1, await app.Painter.RunAsync());
@@ -342,7 +374,7 @@ public sealed class ShoppingIconPainterTests
         var brot = ShoppingText.ProductId("Brot");
         await app.PushOneAsync(new(ShoppingProduct.TypeName, brot, null, app.Time.UtcNow, false, new JsonObject
         {
-            ["name"] = "Brot", ["purchaseCount"] = 0, ["icon"] = ShoppingIconSvgTests.Small,
+            ["name"] = "Brot", ["purchaseCount"] = 0, ["icon"] = Current,
         }));
         await app.Shopping.AddAsync("Brot");
 
@@ -360,11 +392,11 @@ public sealed class ShoppingIconPainterTests
         ai.During = async () =>
         {
             var p = (await app.Shopping.GetProductAsync("Milch"))!;
-            await app.PushOneAsync(new(ShoppingProduct.TypeName, id, p.Version, app.Time.UtcNow, false, new JsonObject { ["icon"] = ShoppingIconSvgTests.Small }));
+            await app.PushOneAsync(new(ShoppingProduct.TypeName, id, p.Version, app.Time.UtcNow, false, new JsonObject { ["icon"] = Current }));
         };
 
         Assert.Equal(0, await app.Painter.RunAsync());
-        Assert.Equal(ShoppingIconSvgTests.Small, (await app.Shopping.GetProductAsync("Milch"))!.Icon);
+        Assert.Equal(Current, (await app.Shopping.GetProductAsync("Milch"))!.Icon);
     }
 
     [Fact]
