@@ -181,7 +181,7 @@ nix build .#notes-desktop.mitmCache.updateScript -o update-deps && ./update-deps
 
 Beide Apps laufen unter Wayland über XWayland (AWT/X11). Zugangsdaten landen über `secret-tool` im Secret Service. Hell oder dunkel richtet sich nach dem Desktop (Einstellung „Farbschema“ des Desktop-Portals, wie Cinnamon und KDE Plasma sie setzen) und wechselt mit ihm.
 
-Im Hintergrund zeigen beide Apps ein Symbol im Systembereich der Leiste (XEmbed, z. B. Cinnamon), auch wenn die Leiste erst nach der App startet. Darüber öffnet man das Hauptfenster, legt Neues an oder beendet die App.
+Im Hintergrund zeigen beide Apps ein Symbol im Systembereich der Leiste (StatusNotifierItem, z. B. Cinnamon und KDE Plasma; sonst XEmbed), auch wenn die Leiste erst nach der App startet. Darüber öffnet man das Hauptfenster, legt Neues an oder beendet die App.
 
 ### Befehle
 

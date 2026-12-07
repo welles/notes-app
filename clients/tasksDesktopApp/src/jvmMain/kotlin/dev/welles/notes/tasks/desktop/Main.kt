@@ -2,7 +2,6 @@ package dev.welles.notes.tasks.desktop
 
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.ui.window.Tray
 import androidx.compose.ui.window.application
 import androidx.room.Room
 import dev.welles.notes.core.data.checkDatabaseVersion
@@ -10,8 +9,8 @@ import dev.welles.notes.core.desktop.DesktopAppSpec
 import dev.welles.notes.core.desktop.DesktopDirs
 import dev.welles.notes.core.desktop.DesktopMainWindow
 import dev.welles.notes.core.desktop.SingleInstance
-import dev.welles.notes.core.desktop.appIcon
-import dev.welles.notes.core.desktop.rememberTrayAvailable
+import dev.welles.notes.core.desktop.AppTray
+import dev.welles.notes.core.desktop.TrayMenuItem
 import dev.welles.notes.core.desktop.desktopPlatformModule
 import dev.welles.notes.core.desktop.setWmClass
 import dev.welles.notes.core.desktop.startDesktopSync
@@ -98,8 +97,16 @@ fun main(args: Array<String>) {
     application(exitProcessOnExit = true) {
         quit = ::exitApplication
         val mainVisible by showMain.collectAsState()
-        // Tray icon whenever a tray is there (X11 XEmbed, e.g. Cinnamon). Without one, closing the window quits.
-        val tray = rememberTrayAvailable().value && appIcon(spec) != null
+        // Without a tray icon, closing the window quits.
+        val tray = AppTray(
+            spec, spec.name,
+            listOf(
+                TrayMenuItem("Aufgaben öffnen") { showMain.value = true },
+                TrayMenuItem("Neue Aufgabe") { showMain.value = true; newRequests.tryEmit(Unit) },
+                TrayMenuItem("Beenden") { exitApplication() },
+            ),
+            onActivate = { showMain.value = true },
+        )
 
         DesktopMainWindow(
             spec, mainVisible,
@@ -107,14 +114,6 @@ fun main(args: Array<String>) {
             sync, newRequests, navigation, raise,
         ) {
             TasksApp(startupError = startupError, captureRequests = newRequests, navigationRequests = navigation)
-        }
-
-        if (tray) {
-            Tray(icon = appIcon(spec) ?: return@application, tooltip = spec.name, onAction = { showMain.value = true }) {
-                Item("Aufgaben öffnen") { showMain.value = true }
-                Item("Neue Aufgabe") { showMain.value = true; newRequests.tryEmit(Unit) }
-                Item("Beenden") { exitApplication() }
-            }
         }
     }
 }

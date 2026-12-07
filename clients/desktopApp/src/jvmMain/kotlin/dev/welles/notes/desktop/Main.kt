@@ -6,7 +6,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.window.Tray
 import androidx.compose.ui.window.application
 import dev.welles.notes.app.NotesApp
 import dev.welles.notes.app.NotesDatabase
@@ -17,8 +16,8 @@ import dev.welles.notes.core.data.EntityActions
 import dev.welles.notes.core.desktop.DesktopAppSpec
 import dev.welles.notes.core.desktop.DesktopMainWindow
 import dev.welles.notes.core.desktop.SingleInstance
-import dev.welles.notes.core.desktop.appIcon
-import dev.welles.notes.core.desktop.rememberTrayAvailable
+import dev.welles.notes.core.desktop.AppTray
+import dev.welles.notes.core.desktop.TrayMenuItem
 import dev.welles.notes.core.desktop.desktopPlatformModule
 import dev.welles.notes.core.desktop.setWmClass
 import dev.welles.notes.core.desktop.startDesktopSync
@@ -157,15 +156,16 @@ fun main(args: Array<String>) {
             )
         }
 
-        // Tray icon whenever a tray is there (X11 XEmbed, e.g. Cinnamon). KDE Plasma 6 only offers SNI → no icon.
-        if (rememberTrayAvailable().value) {
-            Tray(icon = appIcon(spec) ?: return@application, tooltip = "Stickies", onAction = { showMain.value = true }) {
-                Item("Stickies öffnen") { showMain.value = true }
-                Item("Neues Sticky auf dem Desktop") { stickyWindows?.createOnDesktop() }
-                Item("Schnell notieren") { captureOpen.value = true }
-                Item("Beenden") { exitApplication() }
-            }
-        }
+        AppTray(
+            spec, "Stickies",
+            listOf(
+                TrayMenuItem("Stickies öffnen") { showMain.value = true },
+                TrayMenuItem("Neues Sticky auf dem Desktop") { stickyWindows?.createOnDesktop() },
+                TrayMenuItem("Schnell notieren") { captureOpen.value = true },
+                TrayMenuItem("Beenden") { exitApplication() },
+            ),
+            onActivate = { showMain.value = true },
+        )
     }
 }
 
