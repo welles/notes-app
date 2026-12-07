@@ -11,6 +11,9 @@ public sealed class ShoppingItemSyncHandler : SyncHandler<ShoppingItem>
 {
     public override Type DataSchema => typeof(ShoppingItemData);
 
+    /// <summary>A bought item (the device deletes it a second after the tick) must not come back because something filled in its category meanwhile.</summary>
+    public override bool StaleDeleteByLastWrite => true;
+
     protected override IReadOnlyCollection<string> Fields { get; } = ["name", "quantity", "category", "storeId", "checkedAt"];
 
     protected override string? Invalid(ShoppingItem e) => ShoppingFields.Named(e.Name);
@@ -72,6 +75,9 @@ public sealed class ShoppingItemSyncHandler : SyncHandler<ShoppingItem>
 public sealed class ShoppingProductSyncHandler : SyncHandler<ShoppingProduct>
 {
     public override Type DataSchema => typeof(ShoppingProductData);
+
+    /// <summary>A renamed product's old one is deleted in the same push: an icon drawn meanwhile must not keep it alive.</summary>
+    public override bool StaleDeleteByLastWrite => true;
 
     protected override IReadOnlyCollection<string> Fields { get; } = ["name", "category", "purchaseCount", "lastPurchasedAt", "lastStoreId", "icon"];
 

@@ -268,10 +268,16 @@ public sealed class SyncService(
 
         if (env.Deleted)
         {
-            // Both deleted: nothing to resolve. Delete vs. edit: the edit wins.
-            return serverDeleted
-                ? Outcome.Accepted(existing)
-                : new Outcome(PushStatus.Conflict, null, ConflictWinner.Server, null, existing);
+            // Both deleted: nothing to resolve.
+            if (serverDeleted) return Outcome.Accepted(existing);
+            if (handler.StaleDeleteByLastWrite && modifiedAt > existing.ModifiedAt)
+            {
+                existing.DeletedAt = modifiedAt;
+                existing.ModifiedAt = modifiedAt;
+                return new Outcome(PushStatus.Conflict, null, ConflictWinner.Client, null, existing);
+            }
+            // Delete vs. edit: the edit wins.
+            return new Outcome(PushStatus.Conflict, null, ConflictWinner.Server, null, existing);
         }
 
         if (serverDeleted)

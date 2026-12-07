@@ -2,10 +2,13 @@ package dev.welles.notes.shopping.widget
 
 import android.content.Context
 import android.util.Log
+import dev.welles.notes.core.android.PeriodicSyncWorker
 import dev.welles.notes.core.data.LocalSettingsDao
 import dev.welles.notes.core.sync.SyncObserver
 import dev.welles.notes.feature.shopping.data.CheckOffs
 import dev.welles.notes.feature.shopping.data.ShoppingRepository
+import dev.welles.notes.shopping.ShoppingApplication
+import dev.welles.notes.shopping.SyncWorker
 import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
@@ -36,8 +39,12 @@ private fun ShoppingWidgetUpdater.watch(koin: Koin) {
         runCatching {
             val settings = koin.get<LocalSettingsDao>()
             runCatching { removeOrphanedSettings(settings) }
-            // An item put away leaves the widget right away, not only after the debounce below.
-            koin.get<CheckOffs>().onPutAway = { updateAll() }
+            // An item put away leaves the widget right away, not only after the debounce below, and is sent even if
+            // the process is gone soon (a tap on the widget).
+            koin.get<CheckOffs>().onPutAway = {
+                updateAll()
+                runCatching { PeriodicSyncWorker.syncSoon(context, SyncWorker::class.java, ShoppingApplication.SYNC_WORK_NAME) }
+            }
             koin.get<ShoppingRepository>().changes().drop(1).debounce(500.milliseconds).collect { updateAll() }
         }.onFailure { Log.w(TAG, "Widget watcher stopped", it) }
     }

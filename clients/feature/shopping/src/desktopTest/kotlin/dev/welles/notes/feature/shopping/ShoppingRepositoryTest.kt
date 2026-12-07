@@ -414,4 +414,26 @@ class ShoppingRepositoryTest {
             scope.cancel()
         }
     }
+
+    @Test
+    fun checks_left_behind_are_put_away_at_start_and_a_tap_on_a_bought_item_does_nothing() = runTest {
+        val old = repo.add("Milch")!!.id
+        repo.setChecked(old, true)
+        clock.now += 2.minutes
+        val fresh = repo.add("Brot")!!.id
+        repo.setChecked(fresh, true) // still within its minute (another device may be lingering on it)
+
+        val scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + Dispatchers.Default)
+        try {
+            val checkOffs = dev.welles.notes.feature.shopping.data.CheckOffs(repo, 300.milliseconds, scope, clock)
+            kotlinx.coroutines.withContext(Dispatchers.Default) { kotlinx.coroutines.delay(300) }
+            assertTrue(items.get(old)!!.deleted)
+            assertEquals(false, items.get(fresh)!!.deleted)
+
+            checkOffs.toggle(old)
+            assertTrue(checkOffs.lingering.value.isEmpty())
+        } finally {
+            scope.cancel()
+        }
+    }
 }

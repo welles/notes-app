@@ -134,7 +134,9 @@ fun ProductsScreen(vm: ProductsViewModel = koinViewModel()) {
         // The current state of the product (an icon may arrive while the dialog is open).
         val current = state.products.firstOrNull { it.id == product.id } ?: product
         ProductDialog(
-            product = current,
+            // What the user changes is judged against the state the dialog opened with; only the icon is live.
+            product = product,
+            icon = current.icon,
             onRedrawIcon = { vm.redrawIcon(current) },
             onSave = { name, category -> editing = null; vm.update(product, name, category) },
             onDelete = {
@@ -155,12 +157,13 @@ fun ProductsScreen(vm: ProductsViewModel = koinViewModel()) {
 @Composable
 private fun ProductDialog(
     product: ShoppingProduct,
+    icon: String?,
     onRedrawIcon: () -> Unit,
     onSave: (name: String, category: String?) -> Unit,
     onDelete: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    var shownIcon by remember(product.icon) { mutableStateOf(product.icon) }
+    var shownIcon by remember(icon) { mutableStateOf(icon) }
     var name by remember { mutableStateOf(product.name) }
     // null = "Keine"; see ItemDialog.
     var category by remember { mutableStateOf(product.category?.takeIf { it != ShoppingCategories.NONE }) }
