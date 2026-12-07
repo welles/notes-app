@@ -335,7 +335,7 @@ class ShoppingWidgetReceiver : GlanceAppWidgetReceiver() {
 }
 
 /** Refreshes all shopping widgets: after local changes (see [watchShoppingWidgets]) and every sync. */
-class ShoppingWidgetUpdater(private val context: Context) : SyncObserver {
+class ShoppingWidgetUpdater(internal val context: Context) : SyncObserver {
     suspend fun removeOrphanedSettings(settings: LocalSettingsDao) {
         val ids = runCatching {
             AppWidgetManager.getInstance(context).getAppWidgetIds(ComponentName(context, ShoppingWidgetReceiver::class.java)).toSet()

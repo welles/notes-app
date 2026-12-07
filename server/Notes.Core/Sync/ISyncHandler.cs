@@ -16,6 +16,13 @@ public interface ISyncHandler
     /// <summary>Order in which entries of a push are applied. Core types (contexts) come first.</summary>
     int ApplyOrder { get; }
 
+    /// <summary>
+    /// A delete made on an old version: normally the edit made meanwhile wins and the entity stays. True = last write
+    /// wins instead (the later of the delete and the stored change), for data where a lost edit is cheaper than a
+    /// delete that keeps bouncing (a bought shopping item).
+    /// </summary>
+    bool StaleDeleteByLastWrite { get; }
+
     bool IsContextScoped { get; }
 
     /// <summary>Documentation type describing <c>data</c> of this entity type in the OpenAPI spec (API contract only).</summary>

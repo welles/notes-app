@@ -260,8 +260,13 @@ public sealed class ShoppingService(IDbContextFactory<NotesDbContext> dbFactory,
     /// empty or the category was changed here; otherwise it is created with this product's values. The old product is
     /// deleted, and open entries with its name are renamed (or removed if the new name is already on the list).
     /// </summary>
-    public async Task UpdateProductAsync(ShoppingProduct current, string name, string? category, CancellationToken ct = default)
+    public async Task UpdateProductAsync(ShoppingProduct shown, string name, string? category, CancellationToken ct = default)
     {
+        // Written on the stored version (the painter or "Icon neu zeichnen" may have changed it while the dialog was open);
+        // what the user changed is judged against what the dialog showed.
+        await using var db = await dbFactory.CreateDbContextAsync(ct);
+        if (await db.Set<ShoppingProduct>().AsNoTracking().FirstOrDefaultAsync(p => p.Id == shown.Id, ct) is not { DeletedAt: null } current) return;
+        var categoryChanged = category != shown.Category;
         var clean = ShoppingText.Clean(name);
         if (clean.Length == 0) clean = current.Name;
         var id = ShoppingText.ProductId(clean);
@@ -270,18 +275,17 @@ public sealed class ShoppingService(IDbContextFactory<NotesDbContext> dbFactory,
         {
             var data = new JsonObject();
             if (clean != current.Name) data["name"] = clean;
-            if (category != current.Category) data["category"] = category;
+            if (categoryChanged && category != current.Category) data["category"] = category;
             if (data.Count == 0) return;
             var same = new List<PushEnvelope> { new(ShoppingProduct.TypeName, id, current.Version, now, false, data) };
             // A category chosen here also re-sorts the entries waiting for this product.
             if (data.ContainsKey("category"))
-                same.AddRange((await ListItemsAsync(ct)).Where(i => i.CheckedAt == null && ShoppingText.ProductId(i.Name) == id)
+                same.AddRange((await db.Set<ShoppingItem>().AsNoTracking().Where(i => i.DeletedAt == null).ToListAsync(ct)).Where(i => i.CheckedAt == null && ShoppingText.ProductId(i.Name) == id)
                     .Select(i => new PushEnvelope(ShoppingItem.TypeName, i.Id, i.Version, now, false, new JsonObject { ["category"] = category })));
             await sync.PushAsync(same, PushOrigin.Local, atomic: true, ct);
             return;
         }
 
-        await using var db = await dbFactory.CreateDbContextAsync(ct);
         var target = await db.Set<ShoppingProduct>().AsNoTracking().FirstOrDefaultAsync(p => p.Id == id, ct);
         var entries = new List<PushEnvelope>();
         if (target is { DeletedAt: null })
@@ -290,7 +294,7 @@ public sealed class ShoppingService(IDbContextFactory<NotesDbContext> dbFactory,
             var data = new JsonObject
             {
                 ["name"] = clean,
-                ["category"] = category != current.Category ? category : target.Category ?? current.Category,
+                ["category"] = categoryChanged ? category : target.Category ?? current.Category,
                 ["purchaseCount"] = target.PurchaseCount + current.PurchaseCount,
                 ["lastPurchasedAt"] = JsonFields.Value(later.LastPurchasedAt),
                 ["lastStoreId"] = later.LastStoreId?.ToString(),
@@ -301,7 +305,7 @@ public sealed class ShoppingService(IDbContextFactory<NotesDbContext> dbFactory,
         else
             entries.Add(new(ShoppingProduct.TypeName, id, target?.Version, now, false, new JsonObject
             {
-                ["createdAt"] = JsonFields.Value(now), ["name"] = clean, ["category"] = category,
+                ["createdAt"] = JsonFields.Value(now), ["name"] = clean, ["category"] = categoryChanged ? category : current.Category,
                 ["purchaseCount"] = current.PurchaseCount, ["lastPurchasedAt"] = JsonFields.Value(current.LastPurchasedAt),
                 ["lastStoreId"] = current.LastStoreId?.ToString(), ["icon"] = current.Icon,
             }));
@@ -313,12 +317,12 @@ public sealed class ShoppingService(IDbContextFactory<NotesDbContext> dbFactory,
             ? new PushEnvelope(ShoppingItem.TypeName, i.Id, i.Version, now, true, null)
             : new PushEnvelope(ShoppingItem.TypeName, i.Id, i.Version, now, false, Moved())));
         // A category chosen here also re-sorts the entries already waiting under the new name.
-        if (category != current.Category)
+        if (categoryChanged)
             entries.AddRange(open.Where(i => ShoppingText.ProductId(i.Name) == id)
                 .Select(i => new PushEnvelope(ShoppingItem.TypeName, i.Id, i.Version, now, false, new JsonObject { ["category"] = category })));
         await sync.PushAsync(entries, PushOrigin.Local, atomic: true, ct);
 
-        JsonObject Moved() => category != current.Category ? new() { ["name"] = clean, ["category"] = category } : new() { ["name"] = clean };
+        JsonObject Moved() => categoryChanged ? new() { ["name"] = clean, ["category"] = category } : new() { ["name"] = clean };
     }
 
     /// <summary>Tombstone (undo with <see cref="RestoreProductAsync"/>); it comes back on its own when the name is added again.</summary>

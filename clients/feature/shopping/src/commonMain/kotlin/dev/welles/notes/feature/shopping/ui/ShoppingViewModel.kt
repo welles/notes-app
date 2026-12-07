@@ -74,7 +74,7 @@ class ShoppingViewModel(private val repository: ShoppingRepository, private val 
     }
 
     /** Check off, or take the check back while it is still shown. */
-    fun toggle(item: ShoppingItem) = viewModelScope.launch { checkOffs.toggle(item.id) }
+    fun toggle(item: ShoppingItem) = checkOffs.tap(item.id)
     fun update(item: ShoppingItem, edit: ItemEdit) = viewModelScope.launch { repository.update(item, edit) }
     fun delete(item: ShoppingItem, onDone: () -> Unit = {}) = viewModelScope.launch { repository.delete(item.id); onDone() }
     fun restore(id: String) = viewModelScope.launch { repository.restore(id) }

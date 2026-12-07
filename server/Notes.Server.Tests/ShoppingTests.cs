@@ -539,6 +539,54 @@ public sealed class ShoppingServiceTests
     }
 
     [Fact]
+    public async Task A_later_completion_on_an_old_copy_still_removes_the_item()
+    {
+        await using var app = await TestApp.CreateProductionAsync();
+        var (id, _) = await app.Shopping.AddAsync("Quark");
+        var seen = (await app.Shopping.GetItemAsync(id))!;
+        // Filled in on the server meanwhile (the app did not pull it before ticking).
+        await app.Shopping.UpdateAsync(seen, new ShoppingItemEdit("Quark", null, "dairy", null));
+        app.Time.Advance(TimeSpan.FromMinutes(1));
+
+        var r = await app.PushOneAsync(TestApp.Delete(ShoppingItem.TypeName, id, seen.Version, app.Time.UtcNow));
+
+        Assert.Equal(ConflictWinner.Client, r.Winner);
+        Assert.NotNull((await app.Shopping.GetItemAsync(id))!.DeletedAt);
+    }
+
+    [Fact]
+    public async Task An_earlier_delete_on_an_old_copy_loses_to_a_later_edit()
+    {
+        await using var app = await TestApp.CreateProductionAsync();
+        var (id, _) = await app.Shopping.AddAsync("Quark");
+        var seen = (await app.Shopping.GetItemAsync(id))!;
+        var deletedAt = app.Time.UtcNow.AddSeconds(1);
+        app.Time.Advance(TimeSpan.FromMinutes(1));
+        await app.Shopping.UpdateAsync(seen, new ShoppingItemEdit("Quark", "2", null, null));
+
+        await app.PushOneAsync(TestApp.Delete(ShoppingItem.TypeName, id, seen.Version, deletedAt));
+
+        Assert.Null((await app.Shopping.GetItemAsync(id))!.DeletedAt);
+    }
+
+    [Fact]
+    public async Task Saving_a_product_after_its_icon_changed_still_works()
+    {
+        await using var app = await TestApp.CreateProductionAsync();
+        var product = await BoughtMilkAsync(app, await app.Shopping.CreateStoreAsync("Aldi"));
+        await app.PushOneAsync(new PushEnvelope(ShoppingProduct.TypeName, product.Id, product.Version, app.Time.UtcNow.AddSeconds(1), false,
+            new JsonObject { ["icon"] = ShoppingIconSvgTests.Small }));
+        await app.Shopping.ClearIconAsync("Milch");
+
+        // The dialog still shows the version it opened with.
+        await app.Shopping.UpdateProductAsync(product, "Vollmilch", "drinks");
+
+        var moved = (await app.Shopping.GetProductAsync("Vollmilch"))!;
+        Assert.Equal(("drinks", 1), (moved.Category, moved.PurchaseCount));
+        Assert.Null(await app.Shopping.GetProductAsync("Milch"));
+    }
+
+    [Fact]
     public async Task A_category_chosen_for_a_product_sorts_its_waiting_entries()
     {
         await using var app = await TestApp.CreateProductionAsync();

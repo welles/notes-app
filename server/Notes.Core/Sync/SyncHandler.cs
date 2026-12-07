@@ -17,6 +17,8 @@ public abstract class SyncHandler<T> : ISyncHandler where T : SyncEntity, new()
     public string EntityType { get; } = SyncEntityTypeAttribute.Of(typeof(T));
     public Type ClrType => typeof(T);
     public virtual int ApplyOrder => 100;
+
+    public virtual bool StaleDeleteByLastWrite => false;
     public bool IsContextScoped { get; } = typeof(ContextScopedEntity).IsAssignableFrom(typeof(T));
 
     public virtual Type? DataSchema => null;

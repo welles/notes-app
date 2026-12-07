@@ -90,6 +90,8 @@
     private readonly SemaphoreSlim _adding = new(1, 1);
     /// <summary>Checked here a moment ago: still shown, struck through, until <see cref="ShoppingService.CheckedLinger"/> is over.</summary>
     private readonly HashSet<Guid> _lingering = [];
+    private readonly Dictionary<Guid, int> _tickOf = [];
+    private int _ticks;
     private DotNetObjectReference<ShoppingPage>? _ref;
     private IDisposable? _subscription;
 
@@ -242,12 +244,16 @@
             await Shopping.SetCheckedAsync(item, false);
             return;
         }
+        // Each tick gets its own number: the timer of a tick that was undone (and ticked again) does nothing.
+        var tick = ++_ticks;
         _lingering.Add(item.Id);
+        _tickOf[item.Id] = tick;
         await Shopping.SetCheckedAsync(item, true);
         _ = InvokeAsync(async () =>
         {
             await Task.Delay(ShoppingService.CheckedLinger);
-            if (!_lingering.Remove(item.Id)) return;
+            if (_tickOf.GetValueOrDefault(item.Id) != tick || !_lingering.Remove(item.Id)) return;
+            _tickOf.Remove(item.Id);
             try
             {
                 await Shopping.CompleteAsync(ids: [item.Id]);
