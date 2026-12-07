@@ -35,7 +35,8 @@ public sealed class SyncEventsTests
         using var reader = new StreamReader(await response.Content.ReadAsStreamAsync());
 
         var initial = await NextEventAsync(reader, TimeSpan.FromSeconds(5));
-        Assert.Equal("event: changed\ndata: 1", initial);
+        Assert.StartsWith("event: changed\ndata: ", initial);
+        var start = long.Parse(initial!.Split("data: ")[1]); // the seeded contexts (one per context type)
 
         var watch = Stopwatch.StartNew();
         var client = new SimClient(factory.CreateClient(), "other");
@@ -43,7 +44,7 @@ public sealed class SyncEventsTests
         await client.PushAsync();
 
         var next = await NextEventAsync(reader, TimeSpan.FromSeconds(5));
-        Assert.Equal("event: changed\ndata: 2", next);
+        Assert.Equal($"event: changed\ndata: {start + 1}", next);
         Assert.True(watch.Elapsed < TimeSpan.FromSeconds(2), $"took {watch.Elapsed}");
     }
 

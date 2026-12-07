@@ -42,7 +42,7 @@
                 <button type="button" class="shopping-suggestion" @onclick="() => AddAsync(p.Name, split: false)">
                     @if (p.Icon is not null)
                     {
-                        <img class="shopping-icon" src="@ShoppingIconSvg.DataUrl(p.Icon)" alt="" aria-hidden="true" />
+                        <img class="shopping-icon" src="@IconSvg.DataUrl(p.Icon)" alt="" aria-hidden="true" />
                     }
                     @p.Name
                 </button>
@@ -110,7 +110,7 @@
     {
         if (icon is not null)
         {
-            <img class="shopping-icon" src="@ShoppingIconSvg.DataUrl(icon)" alt="" aria-hidden="true" />
+            <img class="shopping-icon" src="@IconSvg.DataUrl(icon)" alt="" aria-hidden="true" />
         }
         else
         {

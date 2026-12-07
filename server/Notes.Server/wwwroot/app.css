@@ -237,3 +237,61 @@ kbd { border: 1px solid var(--mud-palette-lines-default); border-radius: 4px; pa
 .shopping-dialog-row { display: flex; gap: 8px; }
 .shopping-dialog-icon { display: block; width: 56px; height: 56px; flex: none; align-self: center; }
 
+
+/* ---- Tasks ------------------------------------------------------------------------------------------------------ */
+.tasks { --tasks-p1: #d1453b; --tasks-p2: #e0a000; --tasks-p3: #246fe0; --tasks-p0: var(--mud-palette-text-secondary); }
+.mud-dialog .tasks-dialog { --tasks-p1: #d1453b; --tasks-p2: #e0a000; --tasks-p3: #246fe0; --tasks-p0: var(--mud-palette-text-secondary); }
+.tasks-bar { display: flex; align-items: center; gap: 4px; margin-bottom: 12px; }
+.tasks-bar .notes-page-capture { flex: 1 1 auto; min-width: 0; }
+.tasks-bar .mud-input-control { margin: 0; }
+.tasks .notes-section { margin-top: 20px; }
+.tasks-list { display: block; }
+.tasks-row { gap: 4px; min-height: 48px; padding: 0 8px 0 4px; background: var(--mud-palette-surface); }
+.tasks-row .mud-checkbox { margin: 0; }
+.tasks-p1 { --tasks-priority: var(--tasks-p1); }
+.tasks-p2 { --tasks-priority: var(--tasks-p2); }
+.tasks-p3 { --tasks-priority: var(--tasks-p3); }
+.tasks-p0 { --tasks-priority: var(--tasks-p0); }
+.tasks-check .mud-icon-root { color: var(--tasks-priority) !important; }
+.tasks-item {
+  display: flex; align-items: center; justify-content: flex-start; gap: 10px; flex: 1 1 auto; min-width: 0; min-height: 48px; padding: 4px 0;
+  border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer;
+}
+.tasks-item:focus-visible { outline: 2px solid var(--mud-palette-primary); border-radius: 6px; }
+.tasks-icon { display: block; width: 24px; height: 24px; flex: none; }
+.tasks-text { display: flex; flex-direction: column; min-width: 0; }
+.tasks-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tasks-preview { color: var(--mud-palette-text-secondary); font-size: .8125rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tasks-row.done .tasks-title { text-decoration: line-through; opacity: .6; }
+.tasks-row.done .tasks-icon, .tasks-row.done .tasks-preview { opacity: .6; }
+.tasks-drop { min-height: 8px; }
+.tasks-drop .mud-drop-item:last-child .tasks-row { border-bottom: 0; }
+.tasks-drop.notes-can-drop { outline: 1px dashed var(--mud-palette-lines-default); outline-offset: -1px; }
+.tasks-delete { color: var(--mud-palette-text-secondary); }
+.tasks-dialog { display: flex; flex-direction: column; gap: 12px; }
+.tasks-dialog-row { display: flex; gap: 8px; }
+.tasks-dialog-icon { display: block; width: 56px; height: 56px; flex: none; align-self: center; }
+.tasks-priorities { display: flex; flex-wrap: wrap; gap: 6px; }
+.tasks-chip {
+  display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 12px 0 8px; border-radius: 16px;
+  border: 1px solid var(--mud-palette-lines-default); background: transparent; color: inherit; font: inherit; font-size: .875rem; cursor: pointer;
+}
+.tasks-chip svg { width: 18px; height: 18px; fill: var(--tasks-priority); }
+.tasks-chip:hover { background: var(--mud-palette-action-default-hover); }
+.tasks-chip.selected { border-color: var(--tasks-priority); box-shadow: inset 0 0 0 1px var(--tasks-priority); font-weight: 600; }
+.tasks-chip:focus-visible { outline: 2px solid var(--mud-palette-primary); outline-offset: 2px; }
+/* Description: rendered Markdown, a click opens the highlighting editor (as on stickies, in the page's colours). */
+.tasks-description {
+  min-height: 96px; padding: 10px 12px; border: 1px solid var(--mud-palette-lines-inputs); border-radius: 4px;
+}
+.tasks-description:focus-within { border-color: var(--mud-palette-primary); box-shadow: inset 0 0 0 1px var(--mud-palette-primary); }
+.tasks-description-preview { cursor: text; }
+.tasks-description-preview:focus-visible { outline: none; }
+.tasks-description-empty { color: var(--mud-palette-text-secondary); }
+.tasks-description .md .md-hr { border-top-color: var(--mud-palette-lines-default); }
+.tasks-description .notes-editor { max-height: 40vh; }
+.tasks-description .notes-editor-input { min-height: 4.5em; caret-color: var(--mud-palette-text-primary); }
+.tasks-description .notes-editor-input::placeholder { color: var(--mud-palette-text-secondary); }
+.tasks-description .notes-editor-highlight { color: var(--mud-palette-text-primary); }
+.tasks-description .md-source code, .tasks-description .md code { background: var(--mud-palette-action-default-hover); }
+.tasks-item-static { cursor: default; }

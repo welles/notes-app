@@ -1,0 +1,99 @@
+using System.ComponentModel;
+using System.ComponentModel.DataAnnotations.Schema;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Metadata.Builders;
+using Notes.Core.Ai;
+using Notes.Core.Contexts;
+using Notes.Core.Sync;
+
+namespace Notes.Modules.Tasks;
+
+/// <summary>
+/// A context of the tasks module ("Privat", "Arbeit", …), separate from the shared <c>core.context</c>. Entity type
+/// <c>tasks.context</c>.
+/// </summary>
+[SyncEntityType(TypeName)]
+public sealed class TaskContext : ContextEntity
+{
+    public const string TypeName = "tasks.context";
+
+    /// <summary>Fixed, well-known id of the default context "Privat". Clients know it too, so offline first starts never create duplicates.</summary>
+    public static readonly Guid DefaultId = Guid.Parse("019a0000-0000-7000-8000-000000000101");
+}
+
+/// <summary>A task. Entity type <c>tasks.task</c>, in a <see cref="TaskContext"/>.</summary>
+[SyncEntityType(TypeName)]
+public sealed class TaskItem : ContextScopedEntity
+{
+    public const string TypeName = "tasks.task";
+
+    public const int MaxTitleLength = 500;
+
+    /// <summary>Trimmed, never empty, at most <see cref="MaxTitleLength"/> characters.</summary>
+    public string Title { get; set; } = "";
+
+    /// <summary>Basic Markdown (<see cref="Notes.Core.Web.Markdown"/>), null = none.</summary>
+    public string? Description { get; set; }
+
+    /// <summary>1 (highest) to 3, null = none. Other whole numbers (from newer versions) are kept and shown as none.</summary>
+    public int? Priority { get; set; }
+
+    /// <summary>Manual order within the context (ascending).</summary>
+    public double Position { get; set; }
+
+    /// <summary>When it was done; null = open.</summary>
+    public DateTime? CompletedAt { get; set; }
+
+    /// <summary>Drawn by the AI from the title (<see cref="TaskIconPainter"/>), sanitised SVG (<see cref="IconSvg"/>); null = none (yet).</summary>
+    public string? Icon { get; set; }
+
+    /// <summary>A write brought an icon that is not allowed (checked in <see cref="TaskItemSyncHandler"/>, not stored).</summary>
+    [NotMapped]
+    internal bool IconRejected { get; set; }
+}
+
+public static class TaskPriorities
+{
+    /// <summary>The priorities this version knows, highest first.</summary>
+    public static readonly IReadOnlyList<int> All = [1, 2, 3];
+
+    /// <summary>A priority this version knows, else null (none, also for unknown values).</summary>
+    public static int? Known(int? priority) => priority is { } p && All.Contains(p) ? p : null;
+
+    public static string Label(int? priority) => Known(priority) is { } p ? $"Priorität {p}" : "Ohne Priorität";
+
+    /// <summary>Short label for chips.</summary>
+    public static string Short(int? priority) => Known(priority) is { } p ? $"P{p}" : "Keine";
+
+    /// <summary>CSS class carrying the priority colour (red, yellow, blue, grey).</summary>
+    public static string CssClass(int? priority) => Known(priority) is { } p ? $"tasks-p{p}" : "tasks-p0";
+}
+
+internal sealed class TaskItemConfiguration : IEntityTypeConfiguration<TaskItem>
+{
+    public void Configure(EntityTypeBuilder<TaskItem> e)
+    {
+        e.ToTable("tasks_task");
+        e.HasIndex(x => new { x.ContextId, x.DeletedAt, x.CompletedAt });
+    }
+}
+
+/// <summary><c>data</c> of <c>tasks.context</c> (API documentation).</summary>
+[Description("data of entity type tasks.context")]
+public sealed record TaskContextData(
+    Guid Id, DateTime CreatedAt, DateTime ModifiedAt, DateTime? DeletedAt, long Version,
+    string Name,
+    [property: Description("Optional accent colour. Unknown values must be preserved.")] string? Color,
+    double Position) : SyncDataBase(Id, CreatedAt, ModifiedAt, DeletedAt, Version);
+
+/// <summary><c>data</c> of <c>tasks.task</c> (API documentation).</summary>
+[Description("data of entity type tasks.task")]
+public sealed record TaskItemData(
+    Guid Id, DateTime CreatedAt, DateTime ModifiedAt, DateTime? DeletedAt, long Version,
+    [property: Description("tasks.context the task belongs to (not core.context).")] Guid ContextId,
+    [property: Description("Required, not empty, at most 500 characters; stored trimmed.")] string Title,
+    [property: Description("Basic Markdown (as stickies.sticky content), null if none.")] string? Description,
+    [property: Description("1 (highest), 2, 3 or null for none. Other whole numbers ≥ 1 must be preserved and shown as none.")] int? Priority,
+    [property: Description("Ascending manual order within the context.")] double Position,
+    [property: Description("When it was done, null = open.")] DateTime? CompletedAt,
+    [property: Description("Icon as SVG, same rules as shopping.product icon. Drawn by the server from the title for open tasks; set it to null to have it drawn again. A write that changes the title clears the icon (it is drawn anew) unless it brings a different icon itself.")] string? Icon) : SyncDataBase(Id, CreatedAt, ModifiedAt, DeletedAt, Version);

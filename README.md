@@ -2,7 +2,7 @@
 
 Persönlicher Ort für alles, was ich mir im Laufe des Tages aufschreibe. Läuft nur für mich auf meinem Server (`https://notes.welles.app`) und meinen Geräten.
 
-Bisher gibt es das Modul **Stickies** plus Core (Kontexte, generischer Sync, Schnellerfassung). Weitere Module (To-dos, Wissensdatenbank, KI) kommen später und docken an denselben Core an.
+Bisher gibt es die Module **Stickies**, **Einkauf** und **Aufgaben** (Server und Web) plus Core (Kontexte, generischer Sync, Schnellerfassung, KI-Icons). Weitere Module (Wissensdatenbank, …) docken an denselben Core an.
 
 | Teil | Technik | Status |
 |---|---|---|
@@ -15,6 +15,8 @@ Bisher gibt es das Modul **Stickies** plus Core (Kontexte, generischer Sync, Sch
 server/
   Notes.Core/              Sync, Modul-Registrierung, Capture & Aktionen, Kontexte, Event-Bus
   Notes.Modules.Stickies/  Modul Stickies (Entität, Service, Sync-Handler, Capture-Ziel)
+  Notes.Modules.Shopping/  Modul Einkauf (Liste, Produkte, Läden, KI-Kategorien und -Icons)
+  Notes.Modules.Tasks/     Modul Aufgaben (eigene Kontexte, Prioritäten, Erledigt-Liste, KI-Icons)
   Notes.Server/            Host, Komposition der Module, EF-Migrationen
   Notes.Server.Tests/      xUnit v3
 clients/                   Gradle-KMP-Projekt (Android + Desktop/JVM)
@@ -225,7 +227,9 @@ gh secret set NOTES_KEY_PASSWORD
 | `Notes__DataProtectionKeysPath` | `/data/keys` | Data-Protection-Schlüssel (überleben Neustarts) |
 | `Notes__MinClientVersion__android` | – | Stickies-Apps mit kleinerem `versionCode` bekommen den Hinweis „Update empfohlen“ (Einkauf: `…__android-shopping`) |
 | `Notes__AndroidAppPath` | `android/` neben dem Server | Ordner mit einem Unterordner je App (`stickies/stickies.apk`, `shopping/shopping.apk`, jeweils mit `version.json`; kommt im Image mit) |
-| `Notes__Ai__ApiKey` (oder `ANTHROPIC_API_KEY`) | – | Anthropic-API-Schlüssel: Kategorie neuer Einkaufsartikel per Claude Haiku 5.5, Produkt-Icons per Claude Opus 5.5. Ohne Schlüssel kommen Kategorien nur aus bekannten Produkten, Icons gibt es keine. Mit Schlüssel gehen die Namen neuer Artikel an die Anthropic-API |
+| `Notes__Ai__ApiKey` (oder `ANTHROPIC_API_KEY`) | – | Anthropic-API-Schlüssel: Kategorie neuer Einkaufsartikel per Claude Haiku 5.5, Produkt- und Aufgaben-Icons per Claude Opus 5.5. Ohne Schlüssel kommen Kategorien nur aus bekannten Produkten, Icons gibt es keine. Mit Schlüssel gehen die Namen neuer Artikel und die Titel offener Aufgaben an die Anthropic-API |
+| `Notes__Ai__IconsPerDay` | `50` | Höchstzahl gezeichneter Produkt-Icons pro Tag (UTC) |
+| `Notes__Ai__TaskIconsPerDay` | `50` | Höchstzahl gezeichneter Aufgaben-Icons pro Tag (UTC), unabhängig von den Produkt-Icons |
 | `ASPNETCORE_HTTP_PORTS` | `8080` (Image) | Port im Container |
 
 EF-Migrationen laufen beim Start automatisch. Health-Check: `GET /healthz` (ohne JWT).

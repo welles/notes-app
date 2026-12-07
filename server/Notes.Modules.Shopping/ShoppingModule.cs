@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Notes.Core.Ai;
 using Notes.Core.Modules;
 using Notes.Core.Sync;
 
@@ -28,8 +29,7 @@ public sealed class ShoppingModule : IModule
         services.AddHostedService<ShoppingTripService>();
         services.AddSingleton<ShoppingClassifier>();
         services.AddHostedService<ShoppingClassifierService>();
-        services.AddSingleton<ShoppingIconPainter>();
-        services.AddHostedService<ShoppingIconPainterService>();
+        services.AddIconPainter<ShoppingIconPainter>();
     }
 
     public void ConfigureModel(ModelBuilder modelBuilder)

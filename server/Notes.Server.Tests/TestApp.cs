@@ -36,10 +36,12 @@ public sealed class TestApp : IAsyncDisposable
     public Notes.Modules.Shopping.ShoppingService Shopping => _services.GetRequiredService<Notes.Modules.Shopping.ShoppingService>();
     public Notes.Modules.Shopping.ShoppingClassifier Classifier => _services.GetRequiredService<Notes.Modules.Shopping.ShoppingClassifier>();
     public Notes.Modules.Shopping.ShoppingIconPainter Painter => _services.GetRequiredService<Notes.Modules.Shopping.ShoppingIconPainter>();
+    public Notes.Modules.Tasks.TasksService Tasks => _services.GetRequiredService<Notes.Modules.Tasks.TasksService>();
+    public Notes.Modules.Tasks.TaskIconPainter TaskPainter => _services.GetRequiredService<Notes.Modules.Tasks.TaskIconPainter>();
     public CaptureTargetRegistry Targets => _services.GetRequiredService<CaptureTargetRegistry>();
     public IDbContextFactory<NotesDbContext> Db => _services.GetRequiredService<IDbContextFactory<NotesDbContext>>();
 
-    /// <summary>Production composition (Stickies only), schema created via the real EF migrations.</summary>
+    /// <summary>Production composition (all modules), schema created via the real EF migrations.</summary>
     public static async Task<TestApp> CreateProductionAsync(Notes.Core.Ai.IStructuredAi? ai = null, Dictionary<string, string?>? settings = null)
     {
         var connection = new SqliteConnection("Data Source=:memory:");

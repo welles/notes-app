@@ -51,7 +51,9 @@ public sealed class ContractFixtureTests
                 break;
             case "roundtrip":
                 Assert.Equal("accepted", result["status"]!.GetValue<string>());
-                var pulled = (await http.GetFromJsonAsync<JsonObject>("/api/sync/changes?since=1"))!["changes"]!.AsArray().Single()!;
+                // Startup publishes seeded contexts too: only the fixture's own entity.
+                var pulled = (await http.GetFromJsonAsync<JsonObject>("/api/sync/changes?since=0"))!["changes"]!.AsArray()
+                    .Single(c => c!["id"]!.GetValue<string>() == envelope["id"]!.GetValue<string>())!;
                 Assert.Equal(envelope["deleted"]!.GetValue<bool>(), pulled["deleted"]!.GetValue<bool>());
                 var expected = (JsonObject)data.DeepClone();
                 var actual = (JsonObject)pulled["data"]!.DeepClone();

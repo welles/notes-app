@@ -5,6 +5,7 @@ using Notes.Core.Data;
 using Notes.Core.Modules;
 using Notes.Modules.Shopping;
 using Notes.Modules.Stickies;
+using Notes.Modules.Tasks;
 
 namespace Notes.Server;
 
@@ -13,7 +14,7 @@ public static class NotesComposition
 {
     public const string DefaultConnectionString = "Data Source=/data/notes.db";
 
-    public static IModule[] Modules() => [new StickiesModule(), new ShoppingModule()];
+    public static IModule[] Modules() => [new StickiesModule(), new ShoppingModule(), new TasksModule()];
 
     public static IServiceCollection AddNotes(this IServiceCollection services) =>
         services.AddNotesCore(

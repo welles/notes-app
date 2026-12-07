@@ -11,6 +11,13 @@ window.notes = {
   setCookie(name, value) {
     document.cookie = `${name}=${encodeURIComponent(value)}; path=/; max-age=31536000; SameSite=Lax`;
   },
+  /** View settings of this browser that the server never needs (e.g. the sort order of a list). */
+  getLocal(key) {
+    try { return localStorage.getItem(key); } catch { return null; }
+  },
+  setLocal(key, value) {
+    try { localStorage.setItem(key, value); } catch { /* private mode: not remembered */ }
+  },
 
   // ---- Quick capture -------------------------------------------------------------------------------------------
   attachCapture(inputId, dotNetRef, label) {
@@ -45,11 +52,13 @@ window.notes = {
   },
 
   // ---- Editor: textarea over a highlighted copy of its text ---------------------------------------------------
-  attachEditor(id) {
+  /** options: label = accessible name of the dialog (default "Sticky", null keeps its own), focus = put the caret in (default true). */
+  attachEditor(id, options) {
     const input = document.getElementById(id);
     if (!input) return;
+    const { label = "Sticky", focus: wantsFocus = true } = options || {};
     const layer = input.previousElementSibling;
-    input.closest("[role=dialog]")?.setAttribute("aria-label", "Sticky"); // the dialog has no visible title
+    if (label) input.closest("[role=dialog]")?.setAttribute("aria-label", label); // the sticky dialog has no visible title
     // Textarea and layer always have the full text height; the wrapper (.notes-editor) scrolls both together.
     const update = () => {
       layer.innerHTML = window.notes.highlight(input.value) + "\n";
@@ -64,6 +73,7 @@ window.notes = {
       input.setSelectionRange(input.value.length, input.value.length);
       input.parentElement.scrollTop = input.parentElement.scrollHeight; // caret at the end is in view
     };
+    if (!wantsFocus) return;
     focus();
     // MudDialog may move focus to its own focus trap right after opening.
     setTimeout(() => { if (document.activeElement !== input && input.isConnected) focus(); }, 150);
@@ -116,7 +126,7 @@ window.notes = {
       const dialog = topDialog();
       // "N" focuses quick capture on wide screens, or opens "Neu" on narrow ones (not while a dialog is open).
       if ((e.key === "n" || e.key === "N") && !typing && !dialog && !e.ctrlKey && !e.metaKey && !e.altKey) {
-        const input = document.getElementById("notes-capture-input");
+        const input = document.getElementById("notes-capture-input") || document.querySelector(".notes-page-capture input");
         if (input && input.offsetParent) { e.preventDefault(); input.focus(); return; }
         const fab = document.querySelector(".notes-fab");
         if (fab) { e.preventDefault(); fab.click(); }

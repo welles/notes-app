@@ -1,0 +1,24 @@
+{
+  "description": "Deleted task (tombstone)",
+  "expect": "roundtrip",
+  "envelope": {
+    "entityType": "tasks.task",
+    "id": "019a9b00-0000-7000-8000-00000000e003",
+    "version": 33,
+    "deleted": true,
+    "data": {
+      "id": "019a9b00-0000-7000-8000-00000000e003",
+      "createdAt": "2026-12-07T08:00:00.000Z",
+      "modifiedAt": "2026-12-07T10:00:00.000Z",
+      "deletedAt": "2026-12-07T10:00:00.000Z",
+      "version": 33,
+      "contextId": "019a0000-0000-7000-8000-000000000101",
+      "title": "Altpapier wegbringen",
+      "description": null,
+      "priority": 3,
+      "position": 1,
+      "completedAt": null,
+      "icon": null
+    }
+  }
+}

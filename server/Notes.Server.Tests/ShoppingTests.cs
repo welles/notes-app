@@ -1,5 +1,6 @@
 using System.Net.Http.Json;
 using System.Text.Json.Nodes;
+using Notes.Core.Ai;
 using Notes.Core.Sync;
 using Notes.Modules.Shopping;
 

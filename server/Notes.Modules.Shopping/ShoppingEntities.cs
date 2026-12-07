@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
+using Notes.Core.Ai;
 using Notes.Core.Sync;
 
 namespace Notes.Modules.Shopping;
@@ -41,7 +42,7 @@ public sealed class ShoppingProduct : SyncEntity
     public DateTime? LastPurchasedAt { get; set; }
     public Guid? LastStoreId { get; set; }
 
-    /// <summary>Drawn once by the AI (<see cref="ShoppingIconPainter"/>), sanitised SVG (<see cref="ShoppingIconSvg"/>); null = none (yet).</summary>
+    /// <summary>Drawn once by the AI (<see cref="ShoppingIconPainter"/>), sanitised SVG (<see cref="IconSvg"/>); null = none (yet).</summary>
     public string? Icon { get; set; }
 
     /// <summary>A write brought an icon that is not allowed (checked in <see cref="ShoppingProductSyncHandler"/>, not stored).</summary>

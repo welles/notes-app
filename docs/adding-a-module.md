@@ -77,4 +77,5 @@ public sealed class TodoContextSyncHandler() : ContextSyncHandler<TodoContext>(T
 ## Modulübergreifend
 
 - Verweise zwischen Modulen nur über `EntityRef` bzw. später den Core-Typ `core.link`, nie direkt.
+- KI-Icons: von `Notes.Core.Ai.IconPainter` ableiten (was gezeichnet wird, Prompt über `BuildPrompt`, Speichern), mit `services.AddIconPainter<…>()` registrieren, eigenes Tageslimit `Notes:Ai:…PerDay`; Icons mit `IconSvg.Sanitize` prüfen. Vorlage: `TaskIconPainter`.
 - Neue Felder an bestehenden Entitäten: optional, mit Default, im Handler tolerant lesen; neue Fixture unter `api/fixtures/` ergänzen.

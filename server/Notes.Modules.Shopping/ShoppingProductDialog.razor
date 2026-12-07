@@ -7,7 +7,7 @@
             <div class="shopping-dialog-row">
                 @if (_icon is not null)
                 {
-                    <img class="shopping-dialog-icon" src="@ShoppingIconSvg.DataUrl(_icon)" alt="" aria-hidden="true" />
+                    <img class="shopping-dialog-icon" src="@IconSvg.DataUrl(_icon)" alt="" aria-hidden="true" />
                 }
                 <MudTextField @bind-Value="_name" Label="Name" Variant="Variant.Outlined" Margin="Margin.Dense" MaxLength="120" AutoFocus="true" Immediate="true" />
             </div>

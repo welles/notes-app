@@ -1,4 +1,5 @@
 using System.Text.Json.Nodes;
+using Notes.Core.Ai;
 using Notes.Core.Sync;
 
 namespace Notes.Modules.Shopping;
@@ -110,7 +111,7 @@ public sealed class ShoppingProductSyncHandler : SyncHandler<ShoppingProduct>
         var icon = ShoppingFields.OptionalText(data, "icon");
         // Apps may push icons too: stored only in the sanitised form, anything else is refused (Invalid). Apps send the
         // whole product, so the icon they got from here passes unchanged even if the allowlist has become stricter since.
-        var cleanIcon = icon.Value is null || stored ? icon.Value : ShoppingIconSvg.Sanitize(icon.Value);
+        var cleanIcon = icon.Value is null || stored ? icon.Value : IconSvg.Sanitize(icon.Value);
         return e =>
         {
             if (name.Present) e.Name = name.Value;
