@@ -25,9 +25,8 @@ public static partial class IconSvg
     /// <summary>Whether the icon is drawn in the <see cref="Style"/> of today's prompt.</summary>
     public static bool IsCurrent(string? icon) => icon is not null && icon.Contains(StyleMark, StringComparison.Ordinal);
 
-    /// <summary>How <see cref="Style"/> appears in a stored icon (for queries).</summary>
     /// <summary>How <see cref="Style"/> appears in a stored icon (for queries in the database).</summary>
-    public const string StyleMark =$" id=\"{Style}\"";
+    public const string StyleMark = $" id=\"{Style}\"";
 
     /// <summary>A sanitised icon, marked with the current <see cref="Style"/>. Still canonical.</summary>
     public static string Mark(string clean)

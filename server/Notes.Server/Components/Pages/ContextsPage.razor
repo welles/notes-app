@@ -9,6 +9,7 @@
 @inject ISnackbar Snackbar
 @inject IJSRuntime JS
 @inject NavigationManager Navigation
+@inject ModuleSet Modules
 
 <PageTitle>Kontexte · Notes</PageTitle>
 <h1 class="visually-hidden" tabindex="-1">Kontexte</h1>
@@ -35,7 +36,7 @@
                 <input class="notes-inline-input" value="@c.Name" data-original="@c.Name" aria-label="Name" maxlength="80"
                        @onchange="e => RenameAsync(c, e.Value as string)" />
                 <span class="notes-count" title="@(count == 1 ? "1 Eintrag" : $"{count} Einträge")">
-                    <MudIcon Icon="@Icons.Material.Outlined.StickyNote2" Size="Size.Small" />@count
+                    <MudIcon Icon="@CountIcon" Size="Size.Small" />@count
                 </span>
                 <span class="notes-active">
                     @if (c.Id == Active.IdOf(ContextType))
@@ -183,4 +184,7 @@
 
     // Menu items that open a dialog must not await it: the menu would stay open on top of the dialog.
     private void Detach(Func<Task> action) => _ = InvokeAsync(action);
+
+    /// <summary>The icon of the (first) module whose entries live in these contexts.</summary>
+    private string CountIcon => Modules.Modules.FirstOrDefault(m => m.ContextType == ContextType)?.Navigation.Icon ?? Icons.Material.Outlined.StickyNote2;
 }

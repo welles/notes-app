@@ -114,6 +114,7 @@
     /// <summary>Ticked here a moment ago: still shown, struck through, until <see cref="TasksService.CompletedLinger"/> is over.</summary>
     private readonly Dictionary<Guid, TaskItem> _lingering = [];
     private readonly Dictionary<Guid, int> _tickOf = [];
+    private readonly Dictionary<Guid, Task> _completing = [];
     private int _ticks;
 
     /// <summary>Open tasks plus those lingering after a tick (completed elsewhere: gone right away), in the chosen order.</summary>
@@ -230,6 +231,8 @@
         {
             _lingering.Remove(task.Id);
             _tickOf.Remove(task.Id);
+            // The tick's own write may still be on its way: undo it only once it is stored.
+            if (_completing.GetValueOrDefault(task.Id) is { } pending) await pending;
             await Tasks.UncompleteAsync(task.Id);
             await ReloadAsync();
             return;
@@ -238,7 +241,10 @@
         var tick = ++_ticks;
         _lingering[task.Id] = task;
         _tickOf[task.Id] = tick;
-        await Tasks.CompleteAsync([task.Id]);
+        var completing = Tasks.CompleteAsync([task.Id]);
+        _completing[task.Id] = completing;
+        try { await completing; }
+        finally { if (_completing.GetValueOrDefault(task.Id) == completing) _completing.Remove(task.Id); }
         _ = InvokeAsync(async () =>
         {
             await Task.Delay(TasksService.CompletedLinger);
