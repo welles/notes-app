@@ -57,6 +57,7 @@ import dev.welles.notes.core.sync.SyncController
 import dev.welles.notes.core.sync.SyncObserver
 import dev.welles.notes.core.sync.SyncResult
 import dev.welles.notes.core.ui.AppIntents
+import dev.welles.notes.core.android.WidgetInk
 import dev.welles.notes.core.ui.NoteColors
 import dev.welles.notes.feature.tasks.SvgIcons
 import dev.welles.notes.feature.tasks.TaskGroup
@@ -97,29 +98,35 @@ internal object TasksWidgetConfig {
     fun contextKey(id: Int) = "${PREFIX}context.$id"
     fun groupKey(id: Int) = "${PREFIX}group.$id"
     fun sortKey(id: Int) = "${PREFIX}sort.$id"
+    fun inkKey(id: Int) = "${PREFIX}ink.$id"
     private const val ON = "on"
 
     /** [contextId] null: not configured yet (the default context is shown). */
-    data class Settings(val contextId: String?, val view: TaskView)
+    data class Settings(val contextId: String?, val view: TaskView, val ink: WidgetInk)
 
-    fun observe(settings: LocalSettingsDao, id: Int): Flow<Settings> =
-        combine(settings.observe(contextKey(id)), settings.observe(groupKey(id)), settings.observe(sortKey(id))) { context, group, sort ->
-            Settings(context, TaskView(group == ON, TaskSort.of(sort)))
+    fun observe(settings: LocalSettingsDao, id: Int, night: Boolean): Flow<Settings> =
+        combine(settings.observe(contextKey(id)), settings.observe(groupKey(id)), settings.observe(sortKey(id)), settings.observe(inkKey(id))) { context, group, sort, ink ->
+            Settings(context, TaskView(group == ON, TaskSort.of(sort)), WidgetInk.of(ink, night))
         }.distinctUntilChanged()
 
-    suspend fun get(settings: LocalSettingsDao, id: Int) =
-        Settings(settings.get(contextKey(id)), TaskView(settings.get(groupKey(id)) == ON, TaskSort.of(settings.get(sortKey(id)))))
+    suspend fun get(settings: LocalSettingsDao, id: Int, night: Boolean) = Settings(
+        settings.get(contextKey(id)),
+        TaskView(settings.get(groupKey(id)) == ON, TaskSort.of(settings.get(sortKey(id)))),
+        WidgetInk.of(settings.get(inkKey(id)), night),
+    )
 
     suspend fun save(settings: LocalSettingsDao, id: Int, value: Settings) {
         if (value.contextId == null) settings.remove(contextKey(id)) else settings.put(LocalSetting(contextKey(id), value.contextId))
         if (value.view.groupByPriority) settings.put(LocalSetting(groupKey(id), ON)) else settings.remove(groupKey(id))
         settings.put(LocalSetting(sortKey(id), value.view.sort.stored))
+        settings.put(LocalSetting(inkKey(id), value.ink.stored))
     }
 
     suspend fun remove(settings: LocalSettingsDao, id: Int) {
         settings.remove(contextKey(id))
         settings.remove(groupKey(id))
         settings.remove(sortKey(id))
+        settings.remove(inkKey(id))
     }
 
     /** Settings of widgets that no longer exist (missed deletions, restored backups of another device). */
@@ -160,6 +167,7 @@ class TasksWidget : GlanceAppWidget(), KoinComponent {
     /** [lingering]: ticked a moment ago, still shown struck through; [icons]: task icons as bitmaps, by task id. */
     internal data class State(
         val context: NotesContext?,
+        val ink: WidgetInk,
         val groups: List<TaskGroup>,
         val lingering: Set<String> = emptySet(),
         val icons: Map<String, Bitmap> = emptyMap(),
@@ -174,7 +182,7 @@ class TasksWidget : GlanceAppWidget(), KoinComponent {
         // Placed before the app was ever opened: the default context must exist to be shown.
         runCatching { contexts.ensureDefaultContext() }
         // Collected inside the Glance session, so the widget follows changes while the session is alive.
-        val states = combine(TasksWidgetConfig.observe(settings, appWidgetId), contexts.contexts, checkOffs.lingering) { config, list, lingering ->
+        val states = combine(TasksWidgetConfig.observe(settings, appWidgetId, WidgetInk.night(context)), contexts.contexts, checkOffs.lingering) { config, list, lingering ->
             Triple(config, list.resolve(config.contextId), lingering)
         }.distinctUntilChanged().flatMapLatest { (config, ctx, lingering) ->
             val tasks = if (ctx == null) kotlinx.coroutines.flow.flowOf(emptyList()) else repository.visible(ctx.id, lingering)
@@ -183,6 +191,7 @@ class TasksWidget : GlanceAppWidget(), KoinComponent {
                 val shown = groups.flatMap { it.tasks }.take(MAX_TASKS)
                 State(
                     context = ctx,
+                    ink = config.ink,
                     groups = groups,
                     lingering = lingering,
                     icons = withContext(Dispatchers.Default) {
@@ -202,11 +211,12 @@ class TasksWidget : GlanceAppWidget(), KoinComponent {
 
     @Composable
     private fun Content(context: Context, state: State) {
-        val ink = GlanceTheme.colors.onSurface
-        val inkVariant = GlanceTheme.colors.onSurfaceVariant
+        // No frame: header and tasks sit on the wallpaper, as in the other widgets.
+        val ink = ColorProvider(state.ink.color)
+        val inkVariant = ColorProvider(state.ink.variant)
         val contextId = state.context?.id
         val openApp = actionStartActivity(appIntent(context, contextId))
-        Column(GlanceModifier.fillMaxSize().cornerRadius(16.dp).background(GlanceTheme.colors.widgetBackground).padding(8.dp)) {
+        Column(GlanceModifier.fillMaxSize().padding(8.dp)) {
             Row(GlanceModifier.fillMaxWidth().padding(start = 8.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 Row(GlanceModifier.defaultWeight().clickable(openApp), verticalAlignment = Alignment.CenterVertically) {
                     Box(GlanceModifier.size(10.dp).cornerRadius(5.dp).background(ColorProvider(NoteColors.accent(state.context?.color)))) {}
