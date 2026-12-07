@@ -25,6 +25,10 @@ interface ClientFeature {
     val creator: (@Composable (initialText: String, onClose: () -> Unit) -> Unit)? get() = null
 
     fun routes(builder: FeatureRoutes)
+
+    /** Extra top bar actions while the module's start screen is shown (e.g. sorting), left of the settings. */
+    @Composable
+    fun TopBarActions(navigator: Navigator) {}
 }
 
 /** Lets a feature add its screens to the shell's navigation graph without knowing navigation-compose. */

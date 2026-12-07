@@ -192,6 +192,7 @@ fun NotesShell(
                             }
                         },
                         actions = {
+                            currentFeature?.TopBarActions(nav)
                             topBarActions.forEach { it.Content(nav) }
                             if (pageTitle == null) ToolButton(Icons.Outlined.Settings, "Einstellungen", { nav.navigate(ROUTE_SETTINGS) })
                         },
