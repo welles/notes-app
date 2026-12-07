@@ -69,7 +69,7 @@ Kurz und knapp, neueste unten.
 - **Neuere lokale DB** wird vor dem Öffnen per `PRAGMA user_version` erkannt; die App zeigt dann einen Hinweis statt abzustürzen oder Daten zu verwerfen.
 - **Share-Target** legt das Sticky direkt an (Toast), ohne die App zu öffnen; `EXTRA_SUBJECT` wird zum Titel.
 - **Sortieren auf den Clients** per Long-Press-Drag innerhalb der Abschnitte „Angepinnt“/„Weitere“ (`sh.calvin.reorderable`); Anpinnen über den Pin-Button.
-- **Desktop-Dark-Mode**: Compose erkennt ihn unter Linux nicht selbst; Notes liest `GTK_THEME`, `gsettings` (GNOME/Cinnamon) bzw. `kdeglobals` (KDE). `NOTES_DARK=1` erzwingt ihn.
+- **Desktop-Dark-Mode**: Compose erkennt ihn unter Linux nicht selbst. Zuerst gilt das Farbschema des Desktop-Portals (`org.freedesktop.appearance color-scheme` per `gdbus`), das Cinnamon (xdg-desktop-portal-xapp) und KDE Plasma beide liefern; ohne Portal-Vorgabe `GTK_THEME`, GNOMEs `color-scheme` (nur ein ausdrückliches prefer-*: Cinnamon lässt es auf „default“, das früher fälschlich hell bedeutete), der Name des Cinnamon-GTK-Themes, dann `kdeglobals` (Name oder Fensterfarbe des Schemas). Alle 5 s neu gelesen, damit ein Wechsel am Desktop die offenen Fenster mitnimmt. `NOTES_DARK=1` erzwingt ihn.
 - **Backup (Android)**: Datenbank darf ins Backup, Zugangsdaten nicht (Ausschluss in `client_data_extraction_rules.xml` aus `:core:android`, gilt für jede App).
 
 ## Schritt 6 – Client-Sync
@@ -115,7 +115,8 @@ Kurz und knapp, neueste unten.
 - **Fensterzustand pro Kontext** in `core_local_setting` (`desktop.stickyWindows.<contextId>`); beim Kontextwechsel werden die Fenster geschlossen bzw. wiederhergestellt.
 - **Single-Instance** über einen Unix-Domain-Socket (Java 16+, keine Zusatzbibliothek), Argumente Base64-kodiert.
 - **`--capture-text` ohne laufende Instanz** schreibt direkt in die Datenbank, versucht einen kurzen Sync (max. 15 s) und beendet sich.
-- **Tray** nur, wenn AWT einen unterstützt (XEmbed, z. B. Cinnamon). KDE Plasma 6 kennt nur StatusNotifierItem → dort kein Tray-Icon; Notes ist dann über den Starter (öffnet das Hauptfenster der laufenden Instanz) bzw. `notes --quit` bedienbar.
+- **Tray** nur, wenn AWT einen unterstützt (XEmbed, z. B. Cinnamon). KDE Plasma 6 kennt nur StatusNotifierItem → dort kein Tray-Icon; Notes ist dann über den Starter (öffnet das Hauptfenster der laufenden Instanz) bzw. `notes --quit` bedienbar. Die Verfügbarkeit wird laufend beobachtet (alle 2 s, solange keins da ist): im Autostart kommt die App oft vor der Leiste. Der Starter entfernt `GNOME_DESKTOP_SESSION_ID`, das Cinnamon noch setzt („this-is-deprecated“): AWT hält den Desktop sonst für GNOME Shell und schaltet das Tray ab.
+- **Neues Sticky per Tastenkürzel** (`--new-desktop-sticky`): leer, im aktiven Kontext, unter dem Mauszeiger auf dem Desktop und mit Fokus im Text. Wird es leer vom Desktop genommen, wird es gelöscht, damit ein versehentliches Kürzel keine leeren Stickies hinterlässt.
 - **WM_CLASS** des Hauptfensters per Reflection auf `notes` gesetzt (`--add-opens java.desktop/sun.awt.X11`), passend zu `StartupWMClass` der `.desktop`-Datei.
 - **Nix-Paket aus dem Quellcode**: `-Pnotes.desktopOnly=true` baut ohne Android-Module/-SDK; `nixDistribution` sammelt alle Laufzeit-JARs (gleichnamige JARs verschiedener Gruppen werden mit Gruppen-Präfix abgelegt); Start über das JDK aus nixpkgs mit `makeWrapper`. Der Abhängigkeits-Lock wird mit dem echten Build aufgezeichnet (`gradleUpdateTask`), weil KSP seinen Prozessor erst zur Ausführungszeit auflöst; ohne Parallelität, da Maven Central bei vielen parallelen Downloads über den Proxy abbricht.
 - **Nicht getestet**: KDE Plasma 6 / KWin; das Tray-Icon auf echtem Cinnamon (im Test-X-Server ohne Panel nicht prüfbar).

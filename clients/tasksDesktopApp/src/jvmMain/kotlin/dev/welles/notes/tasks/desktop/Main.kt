@@ -2,7 +2,6 @@ package dev.welles.notes.tasks.desktop
 
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
 import androidx.compose.ui.window.Tray
 import androidx.compose.ui.window.application
 import androidx.room.Room
@@ -12,6 +11,7 @@ import dev.welles.notes.core.desktop.DesktopDirs
 import dev.welles.notes.core.desktop.DesktopMainWindow
 import dev.welles.notes.core.desktop.SingleInstance
 import dev.welles.notes.core.desktop.appIcon
+import dev.welles.notes.core.desktop.rememberTrayAvailable
 import dev.welles.notes.core.desktop.desktopPlatformModule
 import dev.welles.notes.core.desktop.setWmClass
 import dev.welles.notes.core.desktop.startDesktopSync
@@ -22,7 +22,6 @@ import dev.welles.notes.feature.tasks.data.TasksContextKind
 import dev.welles.notes.feature.tasks.data.TasksDatabase
 import dev.welles.notes.feature.tasks.data.tasksDatabaseModule
 import dev.welles.notes.feature.tasks.tasksModule
-import java.awt.SystemTray
 import java.io.File
 import kotlin.system.exitProcess
 import kotlinx.coroutines.Dispatchers
@@ -98,8 +97,8 @@ fun main(args: Array<String>) {
     application(exitProcessOnExit = true) {
         quit = ::exitApplication
         val mainVisible by showMain.collectAsState()
-        // Tray icon only where AWT supports one (X11 XEmbed tray, e.g. Cinnamon). Without one, closing the window quits.
-        val tray = remember { SystemTray.isSupported() && appIcon(spec) != null }
+        // Tray icon whenever a tray is there (X11 XEmbed, e.g. Cinnamon). Without one, closing the window quits.
+        val tray = rememberTrayAvailable().value && appIcon(spec) != null
 
         DesktopMainWindow(
             spec, mainVisible,

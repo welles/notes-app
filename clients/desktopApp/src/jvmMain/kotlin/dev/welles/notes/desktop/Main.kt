@@ -18,13 +18,13 @@ import dev.welles.notes.core.desktop.DesktopAppSpec
 import dev.welles.notes.core.desktop.DesktopMainWindow
 import dev.welles.notes.core.desktop.SingleInstance
 import dev.welles.notes.core.desktop.appIcon
+import dev.welles.notes.core.desktop.rememberTrayAvailable
 import dev.welles.notes.core.desktop.desktopPlatformModule
 import dev.welles.notes.core.desktop.setWmClass
 import dev.welles.notes.core.desktop.startDesktopSync
 import dev.welles.notes.core.model.CaptureContent
 import dev.welles.notes.core.sync.SyncController
 import dev.welles.notes.feature.stickies.StickyDesktopPlacement
-import java.awt.SystemTray
 import kotlin.system.exitProcess
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CoroutineScope
@@ -54,6 +54,7 @@ private const val USAGE = """Stickies – Notizzettel auf dem Desktop
 
   notes                      Hauptfenster öffnen (startet Stickies, falls nötig)
   notes --capture            Schnellerfassung (für ein globales Tastenkürzel)
+  notes --new-desktop-sticky neues Sticky direkt auf dem Desktop (für ein globales Tastenkürzel)
   notes --capture-text TEXT  Sticky ohne Fenster anlegen (Skripte)
   notes --background         im Hintergrund starten (Autostart), ohne Hauptfenster
   notes --quit               laufende Instanz beenden
@@ -98,7 +99,9 @@ fun main(args: Array<String>) {
         exitProcess(0)
     }
 
-    val showMain = MutableStateFlow("--background" !in argList && "--capture" !in argList)
+    val newOnDesktop = "--new-desktop-sticky" in argList
+    // A database that cannot be opened shows its error in the main window, whatever was asked for.
+    val showMain = MutableStateFlow(startupError != null || ("--background" !in argList && "--capture" !in argList && !newOnDesktop))
     val captureOpen = MutableStateFlow("--capture" in argList)
     val navigation = MutableSharedFlow<String>(extraBufferCapacity = 4)
     val newRequests = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
@@ -110,6 +113,7 @@ fun main(args: Array<String>) {
         when {
             "--quit" in forwarded -> quit()
             "--capture" in forwarded -> captureOpen.value = true
+            "--new-desktop-sticky" in forwarded -> stickyWindows?.createOnDesktop()
             "--capture-text" in forwarded -> {
                 val text = forwarded.getOrNull(forwarded.indexOf("--capture-text") + 1)?.trim().orEmpty()
                 if (text.isNotEmpty() && koin != null) scope.launch { koin.get<EntityActions>().capture(CaptureContent(null, text)) }
@@ -123,6 +127,7 @@ fun main(args: Array<String>) {
         // Desktop stickies are always visible, so the live connection stays open while Stickies runs.
         koin!!.startDesktopSync()
         stickyWindows?.start()
+        if (newOnDesktop) stickyWindows?.createOnDesktop()
     }
 
     application(exitProcessOnExit = true) {
@@ -152,10 +157,11 @@ fun main(args: Array<String>) {
             )
         }
 
-        // Tray icon only where AWT supports one (X11 XEmbed tray, e.g. Cinnamon). KDE Plasma 6 only offers SNI → no icon.
-        if (SystemTray.isSupported()) {
+        // Tray icon whenever a tray is there (X11 XEmbed, e.g. Cinnamon). KDE Plasma 6 only offers SNI → no icon.
+        if (rememberTrayAvailable().value) {
             Tray(icon = appIcon(spec) ?: return@application, tooltip = "Stickies", onAction = { showMain.value = true }) {
                 Item("Stickies öffnen") { showMain.value = true }
+                Item("Neues Sticky auf dem Desktop") { stickyWindows?.createOnDesktop() }
                 Item("Schnell notieren") { captureOpen.value = true }
                 Item("Beenden") { exitApplication() }
             }
