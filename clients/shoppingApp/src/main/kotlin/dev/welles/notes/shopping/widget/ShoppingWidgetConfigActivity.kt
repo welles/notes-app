@@ -41,7 +41,7 @@ import dev.welles.notes.shopping.ShoppingApplication
 import kotlinx.coroutines.launch
 import org.koin.android.ext.android.inject
 
-/** Text colour and shop of a widget: when placing it (optional) and when reconfiguring it. */
+/** Text colour, shop and category headings of a widget: when placing it (optional) and when reconfiguring it. */
 class ShoppingWidgetConfigActivity : ComponentActivity() {
     private val settings: LocalSettingsDao by inject()
     private val repository: ShoppingRepository by inject()
@@ -64,6 +64,7 @@ class ShoppingWidgetConfigActivity : ComponentActivity() {
                 var loaded by rememberSaveable { mutableStateOf(false) }
                 var ink by rememberSaveable { mutableStateOf(WidgetInk.Light.stored) }
                 var store by rememberSaveable { mutableStateOf<String?>(null) }
+                var categories by rememberSaveable { mutableStateOf(true) }
                 val stores by repository.stores.collectAsState(null)
                 val scope = rememberCoroutineScope()
                 LaunchedEffect(Unit) {
@@ -71,6 +72,7 @@ class ShoppingWidgetConfigActivity : ComponentActivity() {
                     val stored = ShoppingWidgetConfig.get(settings, appWidgetId, WidgetInk.night(this@ShoppingWidgetConfigActivity))
                     ink = stored.ink.stored
                     store = stored.store
+                    categories = stored.categories
                     loaded = true
                 }
                 Surface(Modifier.fillMaxSize()) {
@@ -82,12 +84,17 @@ class ShoppingWidgetConfigActivity : ComponentActivity() {
                         val shops = stores
                         if (loaded && shops != null) {
                             // A shop deleted meanwhile counts as all, as in the widget.
-                            val current = ShoppingWidgetConfig.Settings(WidgetInk.of(ink, night = false), ShoppingList.selected(store, shops))
+                            val current = ShoppingWidgetConfig.Settings(WidgetInk.of(ink, night = false), ShoppingList.selected(store, shops), categories)
                             SectionLabel("Schrift")
                             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 WidgetInk.entries.forEach { option ->
                                     FilterChip(selected = current.ink == option, onClick = { ink = option.stored }, label = { Text(option.label) })
                                 }
+                            }
+                            SectionLabel("Kategorien")
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                FilterChip(selected = categories, onClick = { categories = true }, label = { Text("An") })
+                                FilterChip(selected = !categories, onClick = { categories = false }, label = { Text("Aus") })
                             }
                             if (shops.isNotEmpty()) {
                                 SectionLabel("Laden")

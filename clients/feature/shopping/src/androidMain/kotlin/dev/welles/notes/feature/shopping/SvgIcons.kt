@@ -8,7 +8,7 @@ import com.caverock.androidsvg.SVG
 
 /**
  * Product icons (SVG from the server) as bitmaps, for the app and the widget. The server only syncs sanitised icons;
- * anything that still cannot be drawn gives null, and the emoji is shown instead.
+ * anything that still cannot be drawn gives null, and no icon is shown.
  */
 object SvgIcons {
     /** Larger than any icon the server accepts (8 KB): not worth parsing. */
@@ -36,7 +36,7 @@ object SvgIcons {
         } catch (e: Exception) {
             null
         } catch (e: OutOfMemoryError) {
-            null // one icon must not take the app down: the emoji will do
+            null // one icon must not take the app down
         } catch (e: StackOverflowError) {
             null // deeply nested groups
         }

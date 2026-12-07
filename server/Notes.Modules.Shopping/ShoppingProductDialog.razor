@@ -1,0 +1,69 @@
+@* Edit a product of the catalogue. Result: Edit (save) or DeleteRequest. *@
+@inject ShoppingService Shopping
+@inject Notes.Core.Ai.IStructuredAi Ai
+<MudDialog>
+    <DialogContent>
+        <div class="shopping-dialog">
+            <div class="shopping-dialog-row">
+                @if (_icon is not null)
+                {
+                    <img class="shopping-dialog-icon" src="@ShoppingIconSvg.DataUrl(_icon)" alt="" aria-hidden="true" />
+                }
+                <MudTextField @bind-Value="_name" Label="Name" Variant="Variant.Outlined" Margin="Margin.Dense" MaxLength="120" AutoFocus="true" Immediate="true" />
+            </div>
+            <MudSelect T="string" @bind-Value="_category" Label="Kategorie" Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true">
+                <MudSelectItem T="string" Value="@None">Keine</MudSelectItem>
+                @foreach (var (key, label) in ShoppingCategories.All)
+                {
+                    <MudSelectItem T="string" Value="@key">@label</MudSelectItem>
+                }
+            </MudSelect>
+        </div>
+    </DialogContent>
+    <DialogActions>
+        <MudIconButton Icon="@Icons.Material.Outlined.Delete" aria-label="Löschen" title="Löschen" OnClick="() => Dialog.Close(DialogResult.Ok(new DeleteRequest()))" />
+        @if (_icon is not null && Ai.Enabled)
+        {
+            <MudButton Variant="Variant.Text" StartIcon="@Icons.Material.Outlined.Brush" OnClick="RedrawAsync">Icon neu zeichnen</MudButton>
+        }
+        <MudSpacer />
+        <MudButton OnClick="() => Dialog.Cancel()">Abbrechen</MudButton>
+        <MudButton Color="Color.Primary" Variant="Variant.Filled" Disabled="string.IsNullOrWhiteSpace(_name)" OnClick="Save">Speichern</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    /// <summary>MudSelect cannot hold null: the empty string stands for "no category".</summary>
+    private const string None = "";
+
+    public sealed record Edit(string Name, string? Category);
+    public sealed record DeleteRequest;
+
+    [CascadingParameter] public IMudDialogInstance Dialog { get; set; } = null!;
+    [Parameter] public ShoppingProduct Product { get; set; } = null!;
+
+    private string? _name;
+    private string _category = None;
+    private string? _icon;
+
+    protected override void OnInitialized()
+    {
+        _icon = Product.Icon;
+        _name = Product.Name;
+        _category = Product.Category is null or ShoppingCategories.None ? None : Product.Category;
+    }
+
+    /// <summary>The product forgets its icon; the server draws a new one.</summary>
+    private async Task RedrawAsync()
+    {
+        await Shopping.ClearIconAsync(Product.Name);
+        _icon = null;
+    }
+
+    private void Save()
+    {
+        // As in the item dialog: "Keine" is a choice, still undecided stays undecided, an unknown category is kept.
+        var category = _category != None ? _category : Product.Category is null ? null : ShoppingCategories.None;
+        Dialog.Close(DialogResult.Ok(new Edit(_name ?? "", category)));
+    }
+}

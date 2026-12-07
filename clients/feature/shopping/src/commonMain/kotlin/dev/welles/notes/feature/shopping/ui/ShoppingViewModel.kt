@@ -3,6 +3,7 @@ package dev.welles.notes.feature.shopping.ui
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dev.welles.notes.feature.shopping.ShoppingList
+import dev.welles.notes.feature.shopping.data.CheckOffs
 import dev.welles.notes.feature.shopping.data.ItemEdit
 import dev.welles.notes.feature.shopping.data.ShoppingItem
 import dev.welles.notes.feature.shopping.data.ShoppingProduct
@@ -20,10 +21,8 @@ data class ShoppingUiState(
     val stores: List<ShoppingStore> = emptyList(),
     /** Selected shop; null = all. */
     val store: String? = null,
-    /** Waiting items of the view, grouped by category (null = none first, then the supermarket order). */
+    /** Waiting items of the view (and those just checked here), grouped by category (null = none first, then the supermarket order). */
     val groups: List<Pair<String?, List<ShoppingItem>>> = emptyList(),
-    /** Checked items of the view, latest first. */
-    val inCart: List<ShoppingItem> = emptyList(),
     val suggestions: List<ShoppingProduct> = emptyList(),
     /** Icon of each item's product, by item id (items without one are missing). */
     val icons: Map<String, String> = emptyMap(),
@@ -32,22 +31,22 @@ data class ShoppingUiState(
 
     /** A deleted or unknown shop counts as "any shop". */
     fun storeOf(item: ShoppingItem): ShoppingStore? = item.storeId?.let { id -> stores.firstOrNull { it.id == id } }
-    val empty: Boolean get() = groups.isEmpty() && inCart.isEmpty()
+    val empty: Boolean get() = groups.isEmpty()
 }
 
-class ShoppingViewModel(private val repository: ShoppingRepository) : ViewModel() {
+class ShoppingViewModel(private val repository: ShoppingRepository, private val checkOffs: CheckOffs) : ViewModel() {
     private val selected = MutableStateFlow<String?>(null)
     private val query = MutableStateFlow("")
+    private val view = combine(selected, query, checkOffs.lingering) { sel, q, lingering -> Triple(sel, q, lingering) }
 
-    val state: StateFlow<ShoppingUiState> = combine(repository.items, repository.stores, repository.products, selected, query) { items, stores, products, sel, q ->
+    val state: StateFlow<ShoppingUiState> = combine(repository.items, repository.stores, repository.products, view) { items, stores, products, (sel, q, lingering) ->
         val store = ShoppingList.selected(sel, stores)
         val visible = ShoppingList.visible(items, stores, store)
         ShoppingUiState(
             loading = false,
             stores = stores,
             store = store,
-            groups = ShoppingList.groups(visible),
-            inCart = visible.filter { it.checked }.sortedByDescending { it.checkedAt },
+            groups = ShoppingList.groups(visible, lingering),
             suggestions = ShoppingRepository.suggestions(q, items, products),
             icons = ShoppingList.icons(items, products),
         )
@@ -74,10 +73,10 @@ class ShoppingViewModel(private val repository: ShoppingRepository) : ViewModel(
         onExisting(if (view.store != null && shop != null && shop.id != view.store) "Steht schon drauf · ${shop.name}" else "Steht schon drauf")
     }
 
-    fun setChecked(item: ShoppingItem, checked: Boolean) = viewModelScope.launch { repository.setChecked(item.id, checked) }
+    /** Check off, or take the check back while it is still shown. */
+    fun toggle(item: ShoppingItem) = viewModelScope.launch { checkOffs.toggle(item.id) }
     fun update(item: ShoppingItem, edit: ItemEdit) = viewModelScope.launch { repository.update(item, edit) }
     fun delete(item: ShoppingItem, onDone: () -> Unit = {}) = viewModelScope.launch { repository.delete(item.id); onDone() }
     fun restore(id: String) = viewModelScope.launch { repository.restore(id) }
     fun redrawIcon(item: ShoppingItem) = viewModelScope.launch { repository.clearIcon(item.name) }
-    fun complete(onDone: (Int) -> Unit) = viewModelScope.launch { onDone(repository.complete()) }
 }

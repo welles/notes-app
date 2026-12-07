@@ -46,6 +46,7 @@ import androidx.glance.layout.size
 import androidx.glance.layout.width
 import androidx.glance.text.FontWeight
 import androidx.glance.text.Text
+import androidx.glance.text.TextDecoration
 import androidx.glance.text.TextStyle
 import androidx.glance.unit.ColorProvider
 import dev.welles.notes.core.data.LocalSetting
@@ -54,8 +55,10 @@ import dev.welles.notes.core.data.LocalSettingsDao
 import dev.welles.notes.core.sync.SyncController
 import dev.welles.notes.core.sync.SyncObserver
 import dev.welles.notes.core.sync.SyncResult
+import dev.welles.notes.feature.shopping.ShoppingCategories
 import dev.welles.notes.feature.shopping.ShoppingList
 import dev.welles.notes.feature.shopping.SvgIcons
+import dev.welles.notes.feature.shopping.data.CheckOffs
 import dev.welles.notes.feature.shopping.data.ShoppingItem
 import dev.welles.notes.feature.shopping.data.ShoppingRepository
 import dev.welles.notes.feature.shopping.data.ShoppingStore
@@ -101,24 +104,32 @@ internal object ShoppingWidgetConfig {
     private const val PREFIX = "widget."
     fun inkKey(id: Int) = "${PREFIX}ink.$id"
     fun storeKey(id: Int) = "${PREFIX}store.$id"
+    fun categoriesKey(id: Int) = "${PREFIX}categories.$id"
 
-    data class Settings(val ink: WidgetInk, val store: String?)
+    /** [categories]: headings as in the app (on unless switched off). */
+    data class Settings(val ink: WidgetInk, val store: String?, val categories: Boolean = true)
+
+    private fun categories(stored: String?) = stored != OFF
+    private const val OFF = "off"
 
     fun observe(settings: LocalSettingsDao, id: Int, night: Boolean): Flow<Settings> =
-        combine(settings.observe(inkKey(id)), settings.observe(storeKey(id))) { ink, store -> Settings(WidgetInk.of(ink, night), store) }
-            .distinctUntilChanged()
+        combine(settings.observe(inkKey(id)), settings.observe(storeKey(id)), settings.observe(categoriesKey(id))) { ink, store, categories ->
+            Settings(WidgetInk.of(ink, night), store, categories(categories))
+        }.distinctUntilChanged()
 
     suspend fun get(settings: LocalSettingsDao, id: Int, night: Boolean) =
-        Settings(WidgetInk.of(settings.get(inkKey(id)), night), settings.get(storeKey(id)))
+        Settings(WidgetInk.of(settings.get(inkKey(id)), night), settings.get(storeKey(id)), categories(settings.get(categoriesKey(id))))
 
     suspend fun save(settings: LocalSettingsDao, id: Int, value: Settings) {
         settings.put(LocalSetting(inkKey(id), value.ink.stored))
         if (value.store == null) settings.remove(storeKey(id)) else settings.put(LocalSetting(storeKey(id), value.store))
+        if (value.categories) settings.remove(categoriesKey(id)) else settings.put(LocalSetting(categoriesKey(id), OFF))
     }
 
     suspend fun remove(settings: LocalSettingsDao, id: Int) {
         settings.remove(inkKey(id))
         settings.remove(storeKey(id))
+        settings.remove(categoriesKey(id))
     }
 
     /** Settings of widgets that no longer exist (missed deletions, restored backups of another device). */
@@ -134,10 +145,14 @@ internal fun appIntent(context: Context, add: Boolean = false): Intent =
         .setFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
         .apply { if (add) putExtra(MainActivity.EXTRA_ADD, true) }
 
-/** The open items on the wallpaper, in the order of the app's list. Tapping one checks it off; "+" opens the input. */
+/**
+ * The open items on the wallpaper, in the order of the app's list (with its category headings if wanted). Tapping one
+ * checks it off; tapping it again while it is still shown struck through takes that back. "+" opens the input.
+ */
 class ShoppingWidget : GlanceAppWidget(), KoinComponent {
     private val repository: ShoppingRepository by inject()
     private val settings: LocalSettingsDao by inject()
+    private val checkOffs: CheckOffs by inject()
 
     // One layout for all sizes (the list is fluid).
     override val sizeMode = SizeMode.Single
@@ -145,8 +160,19 @@ class ShoppingWidget : GlanceAppWidget(), KoinComponent {
     override suspend fun onDelete(context: Context, glanceId: GlanceId) =
         ShoppingWidgetConfig.remove(settings, GlanceAppWidgetManager(context).getAppWidgetId(glanceId))
 
-    /** [icons]: the product icons of [items] as bitmaps, by item id (without one: the emoji). */
-    internal data class State(val ink: WidgetInk, val store: ShoppingStore?, val items: List<ShoppingItem>, val icons: Map<String, Bitmap> = emptyMap())
+    /**
+     * [groups]: the items by category as in the app (one group without heading when headings are off); [lingering]:
+     * checked here a moment ago, still shown struck through; [icons]: product icons as bitmaps, by item id.
+     */
+    internal data class State(
+        val ink: WidgetInk,
+        val store: ShoppingStore?,
+        val groups: List<Pair<String?, List<ShoppingItem>>>,
+        val lingering: Set<String> = emptySet(),
+        val icons: Map<String, Bitmap> = emptyMap(),
+    ) {
+        val items: List<ShoppingItem> get() = groups.flatMap { it.second }
+    }
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         val appWidgetId = GlanceAppWidgetManager(context).getAppWidgetId(id)
@@ -154,13 +180,17 @@ class ShoppingWidget : GlanceAppWidget(), KoinComponent {
         val iconPx = (ICON_SIZE.value * context.resources.displayMetrics.density).roundToInt()
         val states = combine(
             repository.items, repository.stores, repository.products, ShoppingWidgetConfig.observe(settings, appWidgetId, WidgetInk.night(context)),
-        ) { items, stores, products, config ->
+            checkOffs.lingering,
+        ) { items, stores, products, config, lingering ->
             val store = ShoppingList.selected(config.store, stores)
-            val shown = ShoppingList.groups(ShoppingList.visible(items, stores, store)).flatMap { it.second }
+            val grouped = ShoppingList.groups(ShoppingList.visible(items, stores, store), lingering)
+            val groups = if (config.categories) grouped else listOf(null to grouped.flatMap { it.second })
+            val shown = groups.flatMap { it.second }
             State(
                 ink = config.ink,
                 store = stores.firstOrNull { it.id == store },
-                items = shown,
+                groups = groups,
+                lingering = lingering,
                 icons = withContext(Dispatchers.Default) {
                     // Shared memory: the launcher gets a handle instead of the pixels, so 40 icons do not overflow the
                     // binder transaction that carries the whole list (about 1 MB).
@@ -202,30 +232,30 @@ class ShoppingWidget : GlanceAppWidget(), KoinComponent {
                     Image(ImageProvider(R.drawable.ic_widget_cart), "Nichts zu kaufen", GlanceModifier.size(32.dp), colorFilter = ColorFilter.tint(inkVariant))
                 }
             } else {
-                val shown = state.items.take(MAX_ITEMS)
-                val more = state.items.size - shown.size
+                // Bounded by items; a heading counts only with an item below it.
+                val rows = buildList {
+                    var count = 0
+                    for ((category, list) in state.groups) {
+                        if (count >= MAX_ITEMS) break
+                        if (category != null) add(WidgetRow.Heading(category))
+                        for (item in list) {
+                            if (count >= MAX_ITEMS) break
+                            add(WidgetRow.Item(item))
+                            count++
+                        }
+                    }
+                }
+                val more = state.items.size - rows.count { it is WidgetRow.Item }
                 LazyColumn {
-                    items(shown, itemId = { it.id.hashCode().toLong() }) { item ->
-                        Row(
-                            GlanceModifier.fillMaxWidth().height(48.dp).padding(horizontal = 6.dp)
-                                .clickable(actionRunCallback<CheckItemAction>(actionParametersOf(CheckItemAction.ItemId to item.id))),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Image(ImageProvider(R.drawable.ic_widget_unchecked), "Abhaken", GlanceModifier.size(20.dp), colorFilter = ColorFilter.tint(inkVariant))
-                            Spacer(GlanceModifier.width(10.dp))
-                            val icon = state.icons[item.id]
-                            if (icon != null) {
-                                Image(ImageProvider(icon), null, GlanceModifier.size(ICON_SIZE))
-                                Spacer(GlanceModifier.width(6.dp))
-                            } else item.emoji?.let {
-                                Text(it, style = TextStyle(fontSize = 15.sp, color = ink), maxLines = 1)
-                                Spacer(GlanceModifier.width(6.dp))
-                            }
-                            Text(item.name, style = TextStyle(fontSize = 15.sp, color = ink), maxLines = 1, modifier = GlanceModifier.defaultWeight())
-                            item.quantity?.let {
-                                Spacer(GlanceModifier.width(6.dp))
-                                Text(it, style = TextStyle(fontSize = 13.sp, color = inkVariant), maxLines = 1)
-                            }
+                    items(rows, itemId = { it.key }) { row ->
+                        when (row) {
+                            is WidgetRow.Heading -> Text(
+                                ShoppingCategories.label(row.category),
+                                style = TextStyle(fontWeight = FontWeight.Medium, fontSize = 12.sp, color = inkVariant),
+                                maxLines = 1,
+                                modifier = GlanceModifier.fillMaxWidth().padding(start = 6.dp, top = 8.dp, bottom = 2.dp),
+                            )
+                            is WidgetRow.Item -> ItemRow(row.item, row.item.id in state.lingering, state.icons[row.item.id], ink, inkVariant)
                         }
                     }
                     if (more > 0) item {
@@ -239,11 +269,53 @@ class ShoppingWidget : GlanceAppWidget(), KoinComponent {
     }
 }
 
-/** Checks an item off from the widget, without opening the app, and sends it to the server right away. */
+/** One line of the widget's list. Ids from the item or category (stable across updates). */
+internal sealed class WidgetRow {
+    abstract val key: Long
+
+    data class Heading(val category: String) : WidgetRow() {
+        override val key get() = "h-$category".hashCode().toLong()
+    }
+
+    data class Item(val item: ShoppingItem) : WidgetRow() {
+        override val key get() = item.id.hashCode().toLong()
+    }
+}
+
+@Composable
+private fun ItemRow(item: ShoppingItem, lingering: Boolean, icon: Bitmap?, ink: ColorProvider, inkVariant: ColorProvider) {
+    val text = TextStyle(fontSize = 15.sp, color = if (lingering) inkVariant else ink, textDecoration = if (lingering) TextDecoration.LineThrough else null)
+    Row(
+        GlanceModifier.fillMaxWidth().height(48.dp).padding(horizontal = 6.dp)
+            .clickable(actionRunCallback<CheckItemAction>(actionParametersOf(CheckItemAction.ItemId to item.id))),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Image(
+            ImageProvider(if (lingering) R.drawable.ic_widget_checked else R.drawable.ic_widget_unchecked),
+            if (lingering) "Zurücknehmen" else "Abhaken",
+            GlanceModifier.size(20.dp),
+            colorFilter = ColorFilter.tint(inkVariant),
+        )
+        Spacer(GlanceModifier.width(10.dp))
+        // The icon's place stays free without one, so names line up.
+        if (icon != null) Image(ImageProvider(icon), null, GlanceModifier.size(ICON_SIZE)) else Spacer(GlanceModifier.size(ICON_SIZE))
+        Spacer(GlanceModifier.width(6.dp))
+        Text(item.name, style = text, maxLines = 1, modifier = GlanceModifier.defaultWeight())
+        item.quantity?.let {
+            Spacer(GlanceModifier.width(6.dp))
+            Text(it, style = TextStyle(fontSize = 13.sp, color = inkVariant, textDecoration = text.textDecoration), maxLines = 1)
+        }
+    }
+}
+
+/**
+ * A tap on an item in the widget: checks it off (or takes that back while it is still shown), without opening the app,
+ * and sends it to the server right away.
+ */
 class CheckItemAction : ActionCallback, KoinComponent {
     override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) {
         val id = parameters[ItemId] ?: return
-        get<ShoppingRepository>().setChecked(id, true)
+        get<CheckOffs>().toggle(id)
         // Right away: the change watcher may not see the first change of a cold start, and offline no sync follows.
         runCatching { ShoppingWidget().update(context, glanceId) }
         // Not awaited (the next tap would wait for it): WorkManager sends it as soon as there is network, even if the

@@ -15,7 +15,7 @@ services:
       CloudflareAccess__Audience: ${CF_AUDIENCE}
       # Optional: recommend updates to old clients (non-blocking hint)
       # Notes__MinClientVersion__android: "120"   # versionCode
-      # Optional: category and emoji of new shopping items via Claude (ANTHROPIC_API_KEY=... in .env)
+      # Optional: category and icon of new shopping items via Claude (ANTHROPIC_API_KEY=... in .env)
       # Notes__Ai__ApiKey: ${ANTHROPIC_API_KEY}
     volumes:
       - notes-data:/data

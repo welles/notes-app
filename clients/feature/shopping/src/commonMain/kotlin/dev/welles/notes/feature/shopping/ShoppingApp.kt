@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.outlined.List
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
@@ -40,10 +41,13 @@ import dev.welles.notes.core.ui.StartupErrorScreen
 import dev.welles.notes.core.ui.ToolButton
 import dev.welles.notes.core.ui.TopBarAction
 import dev.welles.notes.core.ui.settingsRoute
+import dev.welles.notes.feature.shopping.data.CheckOffs
 import dev.welles.notes.feature.shopping.data.ShoppingItemHandler
 import dev.welles.notes.feature.shopping.data.ShoppingProductHandler
 import dev.welles.notes.feature.shopping.data.ShoppingRepository
 import dev.welles.notes.feature.shopping.data.ShoppingStoreHandler
+import dev.welles.notes.feature.shopping.ui.ProductsScreen
+import dev.welles.notes.feature.shopping.ui.ProductsViewModel
 import dev.welles.notes.feature.shopping.ui.ShoppingScreen
 import dev.welles.notes.feature.shopping.ui.ShoppingViewModel
 import kotlinx.coroutines.flow.Flow
@@ -62,7 +66,9 @@ val shoppingModule = module {
     single { ShoppingProductHandler(get()) } bind LocalEntityHandler::class
     single { ShoppingStoreHandler(get()) } bind LocalEntityHandler::class
     single { ShoppingRepository(get(), get(), get(), get()) }
+    single { CheckOffs(get()) }
     viewModelOf(::ShoppingViewModel)
+    viewModelOf(::ProductsViewModel)
 }
 
 /** The shopping app: the list and the settings (Verbindung, App). No contexts, no module bar. */
@@ -98,6 +104,7 @@ private fun ShoppingShell(addRequests: Flow<Unit>) {
     val section = sections.firstOrNull { settingsRoute(it.key) == path }
     val title = when {
         path == ROUTE_SETTINGS -> "Einstellungen"
+        path == ROUTE_PRODUCTS -> "Produkte"
         section != null -> section.title
         else -> "Einkauf"
     }
@@ -110,7 +117,10 @@ private fun ShoppingShell(addRequests: Flow<Unit>) {
                     title = { Text(title, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                     actions = {
                         topBarActions.forEach { it.Content(nav) }
-                        if (path == ROUTE_LIST) ToolButton(Icons.Outlined.Settings, "Einstellungen", { nav.navigate(ROUTE_SETTINGS) })
+                        if (path == ROUTE_LIST) {
+                            ToolButton(Icons.AutoMirrored.Outlined.List, "Produkte", { nav.navigate(ROUTE_PRODUCTS) })
+                            ToolButton(Icons.Outlined.Settings, "Einstellungen", { nav.navigate(ROUTE_SETTINGS) })
+                        }
                     },
                     colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
                 )
@@ -120,6 +130,7 @@ private fun ShoppingShell(addRequests: Flow<Unit>) {
             Box(Modifier.padding(padding).fillMaxSize()) {
                 when {
                     path == ROUTE_LIST -> ShoppingScreen(focusInput = focusInput, onInputFocused = { focusInput = false })
+                    path == ROUTE_PRODUCTS -> ProductsScreen()
                     path == ROUTE_SETTINGS -> FormColumn {
                         for (s in sections) {
                             val status = s.status()
@@ -140,3 +151,4 @@ private fun ShoppingShell(addRequests: Flow<Unit>) {
 }
 
 private const val ROUTE_LIST = "shopping"
+private const val ROUTE_PRODUCTS = "products"

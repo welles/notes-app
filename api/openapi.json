@@ -587,7 +587,6 @@
           "name",
           "quantity",
           "category",
-          "emoji",
           "storeId",
           "checkedAt",
           "id",
@@ -614,13 +613,6 @@
               "string"
             ],
             "description": "Category key (produce, bakery, dairy, meat, frozen, pantry, baking, breakfast, sweets, drinks, drugstore, household), none for deliberately none, or null while undecided (the server may fill it in). Unknown keys must be preserved and shown as none."
-          },
-          "emoji": {
-            "type": [
-              "null",
-              "string"
-            ],
-            "description": "One emoji, or null."
           },
           "storeId": {
             "type": [
@@ -673,7 +665,6 @@
         "required": [
           "name",
           "category",
-          "emoji",
           "purchaseCount",
           "lastPurchasedAt",
           "lastStoreId",
@@ -695,12 +686,6 @@
               "string"
             ],
             "description": "Category key or null, see shopping.item."
-          },
-          "emoji": {
-            "type": [
-              "null",
-              "string"
-            ]
           },
           "purchaseCount": {
             "type": "integer",
@@ -726,7 +711,7 @@
               "null",
               "string"
             ],
-            "description": "Icon as SVG: root svg with viewBox 0 0 64 64; only svg, g, defs, path, circle, ellipse, rect, polygon, polyline, line, linearGradient, radialGradient, stop with geometry and paint attributes; paint references only local url(#id); at most 8 KB. Anything else is rejected. Null = show the emoji. Drawn by the server; set it to null to have it drawn again."
+            "description": "Icon as SVG: root svg with viewBox 0 0 64 64; only svg, g, defs, path, circle, ellipse, rect, polygon, polyline, line, linearGradient, radialGradient, stop with geometry and paint attributes; paint references only local url(#id); at most 8 KB. Anything else is rejected. Null = no icon (yet). Drawn by the server; set it to null to have it drawn again."
           },
           "id": {
             "type": "string",

@@ -226,17 +226,14 @@ kbd { border: 1px solid var(--mud-palette-lines-default); border-radius: 4px; pa
   border: 0; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; justify-content: flex-start;
 }
 .shopping-item:focus-visible { outline: 2px solid var(--mud-palette-primary); border-radius: 6px; }
-.shopping-emoji { display: inline-block; width: 1.5em; flex: none; text-align: center; }
 .shopping-icon { display: block; width: 24px; height: 24px; flex: none; }
 .shopping-suggestion .shopping-icon { width: 20px; height: 20px; }
 .shopping-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .shopping-quantity { color: var(--mud-palette-text-secondary); font-size: .875rem; white-space: nowrap; }
 .shopping-store { display: inline-flex; align-items: center; gap: 4px; margin-left: auto; color: var(--mud-palette-text-secondary); font-size: .75rem; white-space: nowrap; }
 .shopping-row.done .shopping-name { text-decoration: line-through; opacity: .6; }
-.shopping-row.done .shopping-emoji, .shopping-row.done .shopping-icon, .shopping-row.done .shopping-quantity { opacity: .6; }
-.shopping-cart-header { display: flex; align-items: center; justify-content: space-between; }
-.shopping-cart-header .notes-section { margin-bottom: 8px; }
+.shopping-row.done .shopping-icon, .shopping-row.done .shopping-quantity { opacity: .6; }
 .shopping-dialog { display: flex; flex-direction: column; gap: 12px; }
 .shopping-dialog-row { display: flex; gap: 8px; }
 .shopping-dialog-icon { display: block; width: 56px; height: 56px; flex: none; align-self: center; }
-.shopping-dialog-emoji { flex: 0 0 88px; }
+

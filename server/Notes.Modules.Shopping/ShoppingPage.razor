@@ -24,6 +24,7 @@
             }
         }
         <MudIconButton Icon="@Icons.Material.Outlined.Storefront" Size="Size.Small" Href="/shopping/stores" aria-label="Läden" title="Läden" />
+        <MudIconButton Icon="@Icons.Material.Outlined.Inventory2" Size="Size.Small" Href="/shopping/products" aria-label="Produkte" title="Produkte" />
     </div>
 
     <div class="shopping-input">
@@ -39,7 +40,11 @@
             @foreach (var p in _suggestions)
             {
                 <button type="button" class="shopping-suggestion" @onclick="() => AddAsync(p.Name, split: false)">
-                    @Symbol(p.Icon, p.Emoji)@p.Name
+                    @if (p.Icon is not null)
+                    {
+                        <img class="shopping-icon" src="@ShoppingIconSvg.DataUrl(p.Icon)" alt="" aria-hidden="true" />
+                    }
+                    @p.Name
                 </button>
             }
         </div>
@@ -49,7 +54,7 @@
     {
         <MudProgressLinear Indeterminate="true" />
     }
-    else if (Visible.Count == 0)
+    else if (Shown.Count == 0)
     {
         <div class="notes-empty">
             <MudIcon Icon="@Icons.Material.Outlined.ShoppingCart" Size="Size.Large" />
@@ -58,7 +63,7 @@
     }
     else
     {
-        @foreach (var group in Waiting.GroupBy(i => ShoppingCategories.Known(i.Category)).OrderBy(g => ShoppingCategories.Order(g.Key)))
+        @foreach (var group in Shown.GroupBy(i => ShoppingCategories.Known(i.Category)).OrderBy(g => ShoppingCategories.Order(g.Key)))
         {
             @if (group.Key is { } category)
             {
@@ -66,19 +71,6 @@
             }
             <ul class="notes-list shopping-list">
                 @foreach (var item in group)
-                {
-                    @Row(item)
-                }
-            </ul>
-        }
-        @if (InCart.Count > 0)
-        {
-            <div class="shopping-cart-header">
-                <MudText Typo="Typo.overline" HtmlTag="h2" Class="notes-section">Im Wagen</MudText>
-                <MudButton Variant="Variant.Text" Color="Color.Primary" Size="Size.Small" StartIcon="@Icons.Material.Filled.DoneAll" OnClick="CompleteAsync">Fertig</MudButton>
-            </div>
-            <ul class="notes-list shopping-list shopping-cart">
-                @foreach (var item in InCart)
                 {
                     @Row(item)
                 }
@@ -96,6 +88,8 @@
     private string? _text;
     private int _query;
     private readonly SemaphoreSlim _adding = new(1, 1);
+    /// <summary>Checked here a moment ago: still shown, struck through, until <see cref="ShoppingService.CheckedLinger"/> is over.</summary>
+    private readonly HashSet<Guid> _lingering = [];
     private DotNetObjectReference<ShoppingPage>? _ref;
     private IDisposable? _subscription;
 
@@ -106,11 +100,11 @@
 
     /// <summary>In a shop's view: its items plus those for any shop.</summary>
     private List<ShoppingItem> Visible => (_items ?? []).Where(i => _store is null || StoreOf(i) is null || StoreOf(i) == _store).ToList();
-    private List<ShoppingItem> Waiting => Visible.Where(i => i.CheckedAt is null).ToList();
-    private List<ShoppingItem> InCart => Visible.Where(i => i.CheckedAt is not null).OrderByDescending(i => i.CheckedAt).ToList();
+    /// <summary>Waiting items, and checked ones only while they linger (checked elsewhere: gone right away).</summary>
+    private List<ShoppingItem> Shown => Visible.Where(i => i.CheckedAt is null || _lingering.Contains(i.Id)).ToList();
 
-    /// <summary>The product's icon, the emoji until it has one.</summary>
-    private static RenderFragment Symbol(string? icon, string? emoji) => __builder =>
+    /// <summary>The product's icon; its space stays empty until it has one.</summary>
+    private static RenderFragment Symbol(string? icon) => __builder =>
     {
         if (icon is not null)
         {
@@ -118,7 +112,7 @@
         }
         else
         {
-            <span class="shopping-emoji" aria-hidden="true">@emoji</span>
+            <span class="shopping-icon" aria-hidden="true"></span>
         }
     };
 
@@ -126,10 +120,10 @@
     {
         var store = _store is null && StoreOf(item) is { } sid ? _stores.First(s => s.Id == sid) : null;
         <li class="notes-row shopping-row @(item.CheckedAt is null ? "" : "done")" @key="item.Id">
-            <MudCheckBox T="bool" Value="item.CheckedAt is not null" ValueChanged="v => Shopping.SetCheckedAsync(item, v)"
-                         Color="Color.Primary" aria-label="@($"{item.Name} im Wagen")" Dense="true" />
+            <MudCheckBox T="bool" Value="item.CheckedAt is not null" ValueChanged="v => SetCheckedAsync(item, v)"
+                         Color="Color.Primary" aria-label="@($"{item.Name} abhaken")" Dense="true" />
             <button type="button" class="shopping-item" @onclick="() => EditAsync(item)" aria-label="@($"{item.Name} bearbeiten")">
-                @Symbol(_icons.GetValueOrDefault(ShoppingText.ProductId(item.Name)), item.Emoji)
+                @Symbol(_icons.GetValueOrDefault(ShoppingText.ProductId(item.Name)))
                 <span class="shopping-name">@item.Name</span>
                 @if (item.Quantity is { } q)
                 {
@@ -236,18 +230,34 @@
         });
     }
 
-    private async Task CompleteAsync()
+    /// <summary>
+    /// Ticked: stays a moment, struck through (unticking it then is the undo), then it is put away as bought. Runs on even
+    /// if the page is left meanwhile.
+    /// </summary>
+    private async Task SetCheckedAsync(ShoppingItem item, bool isChecked)
     {
-        try
+        if (!isChecked)
         {
-            var count = await Shopping.CompleteAsync();
-            if (count > 0) Snackbar.Add(count == 1 ? "1 Sache eingekauft" : $"{count} Sachen eingekauft", Severity.Normal);
+            _lingering.Remove(item.Id);
+            await Shopping.SetCheckedAsync(item, false);
+            return;
         }
-        catch (SyncRejectedException)
+        _lingering.Add(item.Id);
+        await Shopping.SetCheckedAsync(item, true);
+        _ = InvokeAsync(async () =>
         {
-            Snackbar.Add("Gerade woanders geändert · bitte nochmal", Severity.Warning);
-        }
-        await ReloadAsync();
+            await Task.Delay(ShoppingService.CheckedLinger);
+            if (!_lingering.Remove(item.Id)) return;
+            try
+            {
+                await Shopping.CompleteAsync(ids: [item.Id]);
+            }
+            catch (Exception)
+            {
+                // Left checked: the server puts it away a little later (ShoppingTripService).
+            }
+            await ReloadAsync();
+        });
     }
 
     public void Dispose()

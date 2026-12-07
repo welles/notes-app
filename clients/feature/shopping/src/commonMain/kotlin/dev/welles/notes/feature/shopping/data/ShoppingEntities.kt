@@ -27,7 +27,6 @@ data class ShoppingItemEntity(
     val quantity: String?,
     /** Stored unchanged, also unknown keys and "none"; see [dev.welles.notes.feature.shopping.ShoppingCategories]. */
     val category: String?,
-    val emoji: String?,
     val storeId: String?,
     val checkedAt: String?,
     val createdAt: String,
@@ -37,17 +36,16 @@ data class ShoppingItemEntity(
     val rawData: String,
 )
 
-/** What has been bought before (category, emoji, icon, suggestions). The id is derived from the name. */
+/** What has been bought before (category, icon, suggestions). The id is derived from the name. */
 @Entity(tableName = "shopping_product")
 data class ShoppingProductEntity(
     @PrimaryKey val id: String,
     val name: String,
     val category: String?,
-    val emoji: String?,
     val purchaseCount: Long,
     val lastPurchasedAt: String?,
     val lastStoreId: String?,
-    /** SVG drawn by the server's AI; null = show the emoji. Added in database version 2. */
+    /** SVG drawn by the server's AI; null = none (yet). Added in database version 2. */
     @ColumnInfo(defaultValue = "NULL") val icon: String?,
     val createdAt: String,
     val modifiedAt: String,
@@ -62,6 +60,15 @@ data class ShoppingProductEntity(
  */
 const val BACKFILL_PRODUCT_ICONS = "UPDATE shopping_product SET icon = json_extract(rawData, '\$.icon') " +
     "WHERE icon IS NULL AND CASE WHEN json_valid(rawData) THEN json_type(rawData, '\$.icon') = 'text' ELSE 0 END"
+
+/**
+ * For the database update that dropped the emoji (version 3): out of the kept JSON too, so this device never sends it
+ * again. Broken JSON is left alone.
+ */
+val DROP_EMOJI_FROM_RAW_DATA = listOf("shopping_item", "shopping_product").map { table ->
+    "UPDATE $table SET rawData = json_remove(rawData, '\$.emoji') " +
+        "WHERE CASE WHEN json_valid(rawData) THEN json_type(rawData, '\$.emoji') IS NOT NULL ELSE 0 END"
+}
 
 @Entity(tableName = "shopping_store")
 data class ShoppingStoreEntity(
@@ -133,7 +140,6 @@ data class ShoppingItem(
     val name: String,
     val quantity: String?,
     val category: String?,
-    val emoji: String?,
     val storeId: String?,
     val checkedAt: String?,
     val createdAt: String,
@@ -145,7 +151,6 @@ data class ShoppingProduct(
     val id: String,
     val name: String,
     val category: String?,
-    val emoji: String?,
     val purchaseCount: Long,
     val lastPurchasedAt: String?,
     val lastStoreId: String?,
@@ -156,8 +161,8 @@ data class ShoppingProduct(
 
 data class ShoppingStore(val id: String, val name: String, val color: String?, val position: Double)
 
-fun ShoppingItemEntity.toModel() = ShoppingItem(id, name, quantity, category, emoji, storeId, checkedAt, createdAt)
-fun ShoppingProductEntity.toModel() = ShoppingProduct(id, name, category, emoji, purchaseCount, lastPurchasedAt, lastStoreId, deletedAt != null, icon)
+fun ShoppingItemEntity.toModel() = ShoppingItem(id, name, quantity, category, storeId, checkedAt, createdAt)
+fun ShoppingProductEntity.toModel() = ShoppingProduct(id, name, category, purchaseCount, lastPurchasedAt, lastStoreId, deletedAt != null, icon)
 fun ShoppingStoreEntity.toModel() = ShoppingStore(id, name, color, position)
 
 private fun JsonObject.raw() = NotesJson.encodeToString(JsonObject.serializer(), this)
@@ -182,7 +187,6 @@ class ShoppingItemHandler(private val dao: ShoppingItemDao) : ShoppingHandler() 
                 name = d.str("name") ?: "",
                 quantity = d.str("quantity"),
                 category = d.str("category"),
-                emoji = d.str("emoji"),
                 storeId = d.str("storeId"),
                 checkedAt = d.str("checkedAt"),
                 createdAt = d.str("createdAt") ?: "",
@@ -206,7 +210,6 @@ class ShoppingProductHandler(private val dao: ShoppingProductDao) : ShoppingHand
                 id = record.id,
                 name = d.str("name") ?: "",
                 category = d.str("category"),
-                emoji = d.str("emoji"),
                 purchaseCount = d.long("purchaseCount"),
                 lastPurchasedAt = d.str("lastPurchasedAt"),
                 lastStoreId = d.str("lastStoreId"),

@@ -18,9 +18,12 @@ object ShoppingList {
         return items.filter { shop == null || storeOf(it, stores).let { s -> s == null || s == shop } }
     }
 
-    /** Waiting items grouped by category: none first, then the supermarket order; within a group as added. */
-    fun groups(items: List<ShoppingItem>): List<Pair<String?, List<ShoppingItem>>> =
-        items.filter { !it.checked }
+    /**
+     * Waiting items grouped by category: none first, then the supermarket order; within a group as added. Items just
+     * checked here ([lingering]) keep their place; other checked ones are not shown.
+     */
+    fun groups(items: List<ShoppingItem>, lingering: Set<String> = emptySet()): List<Pair<String?, List<ShoppingItem>>> =
+        items.filter { !it.checked || it.id in lingering }
             .groupBy { ShoppingCategories.known(it.category) }
             .toList()
             .sortedBy { (key, _) -> ShoppingCategories.order(key) }

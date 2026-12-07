@@ -225,7 +225,7 @@ gh secret set NOTES_KEY_PASSWORD
 | `Notes__DataProtectionKeysPath` | `/data/keys` | Data-Protection-Schlüssel (überleben Neustarts) |
 | `Notes__MinClientVersion__android` | – | Stickies-Apps mit kleinerem `versionCode` bekommen den Hinweis „Update empfohlen“ (Einkauf: `…__android-shopping`) |
 | `Notes__AndroidAppPath` | `android/` neben dem Server | Ordner mit einem Unterordner je App (`stickies/stickies.apk`, `shopping/shopping.apk`, jeweils mit `version.json`; kommt im Image mit) |
-| `Notes__Ai__ApiKey` (oder `ANTHROPIC_API_KEY`) | – | Anthropic-API-Schlüssel: Kategorie und Emoji neuer Einkaufsartikel per Claude Haiku 5.5. Ohne Schlüssel kommen sie nur aus bekannten Produkten. Mit Schlüssel gehen die Namen neuer Artikel an die Anthropic-API |
+| `Notes__Ai__ApiKey` (oder `ANTHROPIC_API_KEY`) | – | Anthropic-API-Schlüssel: Kategorie neuer Einkaufsartikel per Claude Haiku 5.5, Produkt-Icons per Claude Opus 5.5. Ohne Schlüssel kommen Kategorien nur aus bekannten Produkten, Icons gibt es keine. Mit Schlüssel gehen die Namen neuer Artikel an die Anthropic-API |
 | `ASPNETCORE_HTTP_PORTS` | `8080` (Image) | Port im Container |
 
 EF-Migrationen laufen beim Start automatisch. Health-Check: `GET /healthz` (ohne JWT).
