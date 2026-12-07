@@ -97,7 +97,7 @@ jobs:
           NOTES_KEY_PASSWORD: ${{ secrets.NOTES_KEY_PASSWORD }}
           CODE: ${{ steps.version.outputs.code }}
           NAME: ${{ steps.version.outputs.name }}
-        run: ./gradlew :androidApp:assembleRelease :shoppingApp:assembleRelease "-Pnotes.versionCode=$CODE" "-Pnotes.versionName=$NAME"
+        run: ./gradlew :androidApp:assembleRelease :shoppingApp:assembleRelease :tasksApp:assembleRelease "-Pnotes.versionCode=$CODE" "-Pnotes.versionName=$NAME"
       - name: Collect APKs
         if: steps.sign.outputs.signed == 'true'
         env:
@@ -105,7 +105,7 @@ jobs:
           NAME: ${{ steps.version.outputs.name }}
         run: |
           # <module>:<app key>; the server serves android-dist/<key>/<key>.apk (AndroidApps.All)
-          for pair in androidApp:stickies shoppingApp:shopping; do
+          for pair in androidApp:stickies shoppingApp:shopping tasksApp:tasks; do
             module=${pair%%:*} key=${pair##*:}
             apk=$(ls "$module/build/outputs/apk/release/$key"-*.apk)
             "$ANDROID_HOME/build-tools/37.0.0/apksigner" verify --print-certs "$apk"

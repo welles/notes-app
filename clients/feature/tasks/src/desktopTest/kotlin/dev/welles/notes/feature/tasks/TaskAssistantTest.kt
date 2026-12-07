@@ -1,0 +1,100 @@
+package dev.welles.notes.feature.tasks
+
+import dev.welles.notes.core.data.ContextHandler
+import dev.welles.notes.core.data.ContextRepository
+import dev.welles.notes.core.data.LocalStore
+import dev.welles.notes.core.data.RoomTransactionRunner
+import dev.welles.notes.feature.tasks.data.TaskHandler
+import dev.welles.notes.feature.tasks.data.TaskRepository
+import dev.welles.notes.feature.tasks.data.TasksContextKind
+import kotlin.test.AfterTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertIs
+import kotlin.test.assertNotNull
+import kotlin.test.assertTrue
+import kotlinx.coroutines.test.runTest
+
+class MatchingTest {
+    private val titles = listOf("Zahnarzt anrufen", "Milch kaufen", "Hafermilch kaufen", "Steuererklärung abgeben", "Müll rausbringen")
+
+    private fun find(q: String) = Matching.find(q, titles) { it }
+
+    @Test
+    fun exact_ignoring_case_umlauts_and_punctuation() {
+        assertEquals(Match.Found("Milch kaufen"), find("milch KAUFEN!"))
+        assertEquals(Match.Found("Müll rausbringen"), find("mull rausbringen"))
+        // The exact hit wins over the longer one containing it.
+        assertEquals(Match.Found("Milch kaufen"), find("Milch kaufen"))
+    }
+
+    @Test
+    fun part_of_the_title() {
+        assertEquals(Match.Found("Zahnarzt anrufen"), find("Zahnarzt"))
+        assertEquals(Match.Found("Steuererklärung abgeben"), find("steuererklärung"))
+        assertEquals(Match.Ambiguous(listOf("Milch kaufen", "Hafermilch kaufen")), find("milch"))
+    }
+
+    @Test
+    fun small_typos() {
+        assertEquals(Match.Found("Zahnarzt anrufen"), find("Zanarzt anrufen"))
+        assertEquals(Match.None, find("Auto waschen"))
+        assertEquals(Match.None, find("  "))
+        assertEquals(3, Matching.distance("kitten", "sitting"))
+    }
+}
+
+class TaskAssistantTest {
+    private val db = testTasksDatabase()
+    private val store = LocalStore(listOf(ContextHandler(db.contextDao(), TasksContextKind), TaskHandler(db.taskDao())), db.outboxDao(), RoomTransactionRunner(db))
+    private val repo = TaskRepository(db.taskDao(), store)
+    private val contexts = ContextRepository(db.contextDao(), db.localSettingsDao(), store, TasksContextKind)
+    private val assistant = TaskAssistant(repo, contexts)
+
+    @AfterTest
+    fun close() = db.close()
+
+    @Test
+    fun create_in_active_or_named_context() = runTest {
+        contexts.ensureDefaultContext()
+        val work = contexts.create("Arbeit")
+        contexts.setActive(work)
+
+        val a = assistant.create("Bericht schreiben", 1, null)
+        assertEquals(work, a.contextId)
+        assertEquals(1, a.priority)
+        val b = assistant.create("Zahnarzt", null, "privat")
+        assertEquals(TasksContextKind.defaultId, b.contextId)
+        assertEquals("Privat", assistant.contextName(b.contextId))
+
+        assertFailsWith<AssistantException> { assistant.create("x", 5, null) }
+        assertFailsWith<AssistantException> { assistant.create(" ", null, null) }
+        val e = assertFailsWith<AssistantException> { assistant.create("x", null, "Urlaub") }
+        assertTrue(e.notFound)
+    }
+
+    @Test
+    fun list_and_complete() = runTest {
+        contexts.ensureDefaultContext()
+        val work = contexts.create("Arbeit")
+        assistant.create("Milch kaufen", null, null)
+        assistant.create("Hafermilch kaufen", null, null)
+        assistant.create("Bericht", null, "Arbeit")
+
+        assertEquals(setOf("Milch kaufen", "Hafermilch kaufen"), assistant.list(null).map { it.title }.toSet())
+        assertEquals(listOf("Bericht"), assistant.list("arbeit").map { it.title })
+
+        val ambiguous = assertFailsWith<AssistantException> { assistant.complete("milch", null) }
+        assertTrue(!ambiguous.notFound && "Hafermilch kaufen" in ambiguous.message!!)
+
+        // Without a context: looked up in all of them; completed right away.
+        val done = assistant.complete("bericht", null)
+        assertNotNull(done.completedAt)
+        assertEquals(work, done.contextId)
+        assertTrue(assistant.list("Arbeit").isEmpty())
+
+        assertIs<AssistantException>(runCatching { assistant.complete("Bericht", null) }.exceptionOrNull())
+        assertEquals("Milch kaufen", assistant.complete("Milch kaufen", "Privat").title)
+    }
+}
