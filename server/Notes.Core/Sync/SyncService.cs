@@ -72,7 +72,7 @@ public sealed class SyncService(
     }
 
     /// <summary>
-    /// Applies a push as a whole in one transaction. Core types are applied before module types, core deletions last
+    /// Applies a push as a whole in one transaction. Context types (and other core types) are applied before module types, their deletions last
     /// (so "move everything out, then delete the context" works in one push).
     /// With <paramref name="atomic"/> the whole push is rolled back unless every entry is accepted.
     /// </summary>
@@ -216,7 +216,8 @@ public sealed class SyncService(
         if ((existing is null || !env.Deleted) && handler.Invalid(proposed) is { } invalid)
             return Outcome.Rejected(RejectReasons.InvalidData, invalid);
 
-        if (!env.Deleted && proposed is ContextScopedEntity scoped && !await EnsureContextAsync(db, scoped.ContextId, ct))
+        if (!env.Deleted && handler.ContextType is { } contextType && proposed is ContextScopedEntity scoped
+            && !await EnsureContextAsync(db, contextType, scoped.ContextId, ct))
             return Outcome.Rejected(RejectReasons.UnknownContext);
 
         Outcome outcome;
@@ -230,7 +231,7 @@ public sealed class SyncService(
         {
             if (env.Deleted)
             {
-                if (await ContextDeletionBlockedAsync(db, existing, ct) is { } reason)
+                if (await ContextDeletionBlockedAsync(db, handler, existing, ct) is { } reason)
                     outcome = new Outcome(PushStatus.Conflict, reason, ConflictWinner.Server, null, existing);
                 else
                 {
@@ -313,10 +314,14 @@ public sealed class SyncService(
         return new EntityRef(handler.EntityType, copy.Id);
     }
 
-    /// <summary>True if the context exists (a deleted one is implicitly restored so nothing becomes invisible).</summary>
-    private async Task<bool> EnsureContextAsync(NotesDbContext db, Guid contextId, CancellationToken ct)
+    /// <summary>
+    /// True if the context exists among the contexts of <paramref name="contextType"/> (a deleted one is implicitly
+    /// restored so nothing becomes invisible). A context created earlier in the same push is found: context types are
+    /// applied first and every entry is saved before the next.
+    /// </summary>
+    private async Task<bool> EnsureContextAsync(NotesDbContext db, string contextType, Guid contextId, CancellationToken ct)
     {
-        var context = await db.Contexts.FirstOrDefaultAsync(c => c.Id == contextId, ct);
+        var context = await handlers.GetContextType(contextType).FindAsync(db, contextId, ct);
         if (context is null) return false;
         if (context.IsDeleted)
         {
@@ -326,12 +331,13 @@ public sealed class SyncService(
         return true;
     }
 
-    private async Task<string?> ContextDeletionBlockedAsync(NotesDbContext db, SyncEntity entity, CancellationToken ct)
+    /// <summary>Why a context cannot be deleted: it is its type's default, or entities scoped to its type are still in it.</summary>
+    private async Task<string?> ContextDeletionBlockedAsync(NotesDbContext db, ISyncHandler handler, SyncEntity entity, CancellationToken ct)
     {
-        if (entity is not Context context || context.IsDeleted) return null;
-        if (context.Id == Context.DefaultId) return ConflictReasons.DefaultContext;
-        foreach (var h in handlers.All.Where(h => h.IsContextScoped))
-            if ((await h.ListInContextAsync(db, context.Id, ct)).Count > 0)
+        if (handler is not IContextSyncHandler contextType || entity.IsDeleted) return null;
+        if (entity.Id == contextType.DefaultId) return ConflictReasons.DefaultContext;
+        foreach (var h in handlers.All.Where(h => h.ContextType == handler.EntityType))
+            if ((await h.ListInContextAsync(db, entity.Id, ct)).Count > 0)
                 return ConflictReasons.ContextNotEmpty;
         return null;
     }

@@ -43,6 +43,7 @@ import androidx.glance.text.TextStyle
 import androidx.glance.unit.ColorProvider
 import dev.welles.notes.core.data.ContextRepository
 import dev.welles.notes.core.data.NotesContext
+import dev.welles.notes.core.data.resolve
 import dev.welles.notes.feature.stickies.R
 import dev.welles.notes.core.data.LocalSetting
 import dev.welles.notes.core.data.LocalSettingsDao
@@ -54,7 +55,6 @@ import dev.welles.notes.feature.stickies.data.preview
 import dev.welles.notes.feature.stickies.data.StickyRepository
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import dev.welles.notes.core.model.Contexts
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
@@ -157,7 +157,7 @@ class SingleStickyWidget : GlanceAppWidget(), KoinComponent {
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         val appWidgetId = GlanceAppWidgetManager(context).getAppWidgetId(id)
         // Collected inside the Glance session, so the widget follows changes while the session is alive.
-        val states = combine(settings.observe(WidgetConfig.key(appWidgetId)), contexts.activeContextId) { sid, active -> sid to (active ?: Contexts.DEFAULT_ID) }
+        val states = combine(settings.observe(WidgetConfig.key(appWidgetId)), contexts.activeContextId) { sid, active -> sid to (active ?: contexts.defaultId) }
             .flatMapLatest { (stickyId, active) ->
                 if (stickyId == null) flowOf(State.NotConfigured)
                 else repository.observe(stickyId, Unit).map { sticky ->
@@ -232,7 +232,7 @@ class PinnedStickiesWidget : GlanceAppWidget(), KoinComponent {
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         val appWidgetId = GlanceAppWidgetManager(context).getAppWidgetId(id)
         val data = combine(contexts.contexts, contexts.activeContextId) { list, active ->
-            list.firstOrNull { it.id == (active ?: Contexts.DEFAULT_ID) } ?: list.firstOrNull { it.isDefault }
+            list.resolve(active)
         }.flatMapLatest { ctx ->
             if (ctx == null) flowOf(null to emptyList()) else repository.observePinned(ctx.id).map { ctx to it }
         }

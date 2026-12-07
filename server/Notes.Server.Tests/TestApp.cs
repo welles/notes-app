@@ -30,6 +30,8 @@ public sealed class TestApp : IAsyncDisposable
     public SyncService Sync => _services.GetRequiredService<SyncService>();
     public EntityActions Actions => _services.GetRequiredService<EntityActions>();
     public ContextService Contexts => _services.GetRequiredService<ContextService>();
+    public ContextServices AllContexts => _services.GetRequiredService<ContextServices>();
+    public SyncHandlerRegistry Handlers => _services.GetRequiredService<SyncHandlerRegistry>();
     public StickyService Stickies => _services.GetRequiredService<StickyService>();
     public Notes.Modules.Shopping.ShoppingService Shopping => _services.GetRequiredService<Notes.Modules.Shopping.ShoppingService>();
     public Notes.Modules.Shopping.ShoppingClassifier Classifier => _services.GetRequiredService<Notes.Modules.Shopping.ShoppingClassifier>();
@@ -69,6 +71,26 @@ public sealed class TestApp : IAsyncDisposable
         var app = new TestApp(connection, services);
         await using var db = await app.Db.CreateDbContextAsync();
         await db.Database.EnsureCreatedAsync();
+        return app;
+    }
+
+    /// <summary>
+    /// Stickies and the dummy module (both in <c>core.context</c>) plus a module with its own context type
+    /// (<see cref="OwnContext"/>), prepared like at startup (seeded defaults published).
+    /// </summary>
+    public static async Task<TestApp> CreateWithOwnContextsAsync()
+    {
+        var connection = new SqliteConnection("Data Source=:memory:");
+        await connection.OpenAsync();
+        IModule[] modules = [new StickiesModule(), new DummyModule(), new OwnContextModule()];
+        var services = new ServiceCollection()
+            .AddSingleton<TimeProvider>(new ManualTimeProvider())
+            .AddNotesCore((_, o) => o.UseSqlite(connection), modules)
+            .BuildServiceProvider();
+        var app = new TestApp(connection, services);
+        await using (var db = await app.Db.CreateDbContextAsync())
+            await db.Database.EnsureCreatedAsync();
+        await app.AllContexts.PrepareAsync(assignColors: false);
         return app;
     }
 

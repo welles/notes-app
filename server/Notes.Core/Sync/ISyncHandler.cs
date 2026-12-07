@@ -23,7 +23,13 @@ public interface ISyncHandler
     /// </summary>
     bool StaleDeleteByLastWrite { get; }
 
-    bool IsContextScoped { get; }
+    /// <summary>
+    /// Context type (entity type name, e.g. <c>core.context</c>) the entities of this type belong to via <c>contextId</c>;
+    /// null if they are not context-scoped. Pushes are validated against contexts of exactly this type.
+    /// </summary>
+    string? ContextType { get; }
+
+    bool IsContextScoped => ContextType is not null;
 
     /// <summary>Documentation type describing <c>data</c> of this entity type in the OpenAPI spec (API contract only).</summary>
     Type? DataSchema { get; }
@@ -31,7 +37,7 @@ public interface ISyncHandler
     Task<SyncEntity?> FindAsync(NotesDbContext db, Guid id, CancellationToken ct);
     Task<IReadOnlyList<SyncEntity>> LoadAsync(NotesDbContext db, IReadOnlyCollection<Guid> ids, CancellationToken ct);
 
-    /// <summary>Non-deleted entities in the given context (empty for types that are not context-scoped).</summary>
+    /// <summary>Non-deleted entities in the given context of <see cref="ContextType"/> (empty for types that are not context-scoped).</summary>
     Task<IReadOnlyList<SyncEntity>> ListInContextAsync(NotesDbContext db, Guid contextId, CancellationToken ct);
 
     SyncEntity Create(Guid id);

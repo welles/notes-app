@@ -12,6 +12,7 @@ import dev.welles.notes.core.data.ContextRepository
 import dev.welles.notes.core.data.EntityActions
 import dev.welles.notes.core.data.LocalEntityHandler
 import dev.welles.notes.core.data.LocalStore
+import dev.welles.notes.core.model.ContextKind
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -25,9 +26,17 @@ val storeModule = module {
 }
 
 /** Contexts, capture, cross-module actions and the shell's view models: apps whose modules live in contexts. */
-val contextsModule = module {
-    single { ContextHandler(get()) } bind LocalEntityHandler::class
-    single { ContextRepository(get(), get(), get()) }
+val contextsModule = contextsModule(ContextKind.Core)
+
+/**
+ * Like [contextsModule], for an app with its own [kind] of contexts (e.g. `tasks.context`). The kind is provided once
+ * and injected everywhere; the app's context-scoped handlers must report it as their
+ * [LocalEntityHandler.contextType].
+ */
+fun contextsModule(kind: ContextKind) = module {
+    single { kind }
+    single { ContextHandler(get(), kind) } bind LocalEntityHandler::class
+    single { ContextRepository(get(), get(), get(), kind) }
     single { CaptureTargets(getAll()) }
     single { EntityActions(get(), get(), get()) }
     single { ActiveContextCheck(get()) } bind SyncObserver::class
@@ -36,7 +45,10 @@ val contextsModule = module {
 }
 
 /** Core of an app with contexts (Stickies). */
-val coreModule = module { includes(storeModule, contextsModule) }
+val coreModule = coreModule(ContextKind.Core)
+
+/** Core of an app with its own [kind] of contexts. */
+fun coreModule(kind: ContextKind) = module { includes(storeModule, contextsModule(kind)) }
 
 /** Sync engine + controller, pulling every type. The platform provides [ClientInfo] and a [dev.welles.notes.core.sync.CredentialStore]. */
 val syncModule = syncModule(pullOwnTypesOnly = false)

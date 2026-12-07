@@ -1,9 +1,8 @@
-@* Quick capture in the app bar (wide screens): "N" focuses it, Enter saves into the default capture target of the
-   active context, the expand icon opens the full editor with what was typed so far. Enter is handled in JS (read + clear
+@* Quick capture in the app bar (wide screens): "N" focuses it, Enter saves into the capture target of the current
+   context type, in its active context, the expand icon opens the full editor with what was typed so far. Enter is handled in JS (read + clear
    immediately) so fast typing never mixes two notes. Narrow screens use the "Neu" button instead. *@
 @implements IAsyncDisposable
 @inject EntityActions Actions
-@inject CaptureTargetRegistry Targets
 @inject ActiveContext Active
 @inject ISnackbar Snackbar
 @inject IJSRuntime JS
@@ -29,6 +28,11 @@
         await JS.InvokeVoidAsync("notes.attachCapture", "notes-capture-input", _ref);
     }
 
+    [Parameter, EditorRequired] public required string ContextType { get; set; }
+
+    /// <summary>Where captured text goes; its entities belong to <see cref="ContextType"/>.</summary>
+    [Parameter, EditorRequired] public required ICaptureTarget Target { get; set; }
+
     /// <summary>Opens the full editor with the text typed so far.</summary>
     [Parameter] public EventCallback<string> OnExpand { get; set; }
 
@@ -43,8 +47,8 @@
     {
         text = text.Trim();
         if (text.Length == 0) return;
-        await Actions.CaptureAsync(new CaptureContent(null, text), Active.Id);
-        await InvokeAsync(() => Snackbar.Add($"{Targets.Default.DisplayName} angelegt", Severity.Normal, o => o.VisibleStateDuration = 1500));
+        await Actions.CaptureAsync(new CaptureContent(null, text), Active.IdOf(ContextType), Target.Key);
+        await InvokeAsync(() => Snackbar.Add($"{Target.DisplayName} angelegt", Severity.Normal, o => o.VisibleStateDuration = 1500));
     }
 
     public ValueTask DisposeAsync()

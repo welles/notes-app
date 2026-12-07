@@ -8,23 +8,15 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.Button
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -35,20 +27,15 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.welles.notes.core.data.ContextRepository
 import dev.welles.notes.core.data.LocalSetting
 import dev.welles.notes.core.data.LocalSettingsDao
 import dev.welles.notes.core.data.NotesContext
-import dev.welles.notes.core.ui.ColorDot
-import dev.welles.notes.core.ui.NoteColors
 import dev.welles.notes.core.ui.NotesTheme
 import dev.welles.notes.core.ui.SectionLabel
+import dev.welles.notes.core.ui.contextChoices
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import org.koin.android.ext.android.inject
@@ -93,19 +80,7 @@ class ContextStickiesWidgetConfigActivity : ComponentActivity() {
                             item { Text("Kontext", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(bottom = 8.dp)) }
                             background?.let { current -> item { WidgetBackgroundChoice(current) { background = it } } }
                             item { SectionLabel("Kontext", Modifier.padding(top = 16.dp, bottom = 4.dp)) }
-                            items(list.orEmpty(), key = { it.id }) { c ->
-                                val selected = c.id == chosen
-                                Row(
-                                    Modifier.fillMaxWidth().heightIn(min = 56.dp).clip(MaterialTheme.shapes.medium)
-                                        .selectable(selected, role = Role.RadioButton) { chosen = c.id }.padding(horizontal = 12.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    ColorDot(NoteColors.accent(c.color), size = 16)
-                                    Spacer(Modifier.width(16.dp))
-                                    Text(c.name, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                                    if (selected) Icon(Icons.Filled.Check, "gewählt", tint = MaterialTheme.colorScheme.primary)
-                                }
-                            }
+                            contextChoices(list.orEmpty(), chosen) { chosen = it }
                         }
                         Row(Modifier.fillMaxWidth().padding(16.dp), horizontalArrangement = Arrangement.End) {
                             Button(onClick = { save() }, enabled = background != null && list?.any { it.id == chosen } == true) { Text("Fertig") }

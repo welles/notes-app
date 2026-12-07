@@ -28,7 +28,8 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<CaptureTargetRegistry>();
         services.AddSingleton<SyncService>();
         services.AddSingleton<EntityActions>();
-        services.AddSingleton<ContextService>();
+        services.AddSingleton<ContextServices>();
+        services.AddSingleton(sp => sp.GetRequiredService<ContextServices>().Core);
         services.AddSingleton<ISyncHandler, ContextSyncHandler>();
         services.AddScoped<Web.ActiveContext>();
         services.TryAddSingleton<Ai.IStructuredAi>(sp => new Ai.ClaudeStructuredAi(

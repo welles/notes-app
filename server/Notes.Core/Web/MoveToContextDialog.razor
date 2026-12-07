@@ -1,5 +1,5 @@
 @* Picks a target context for "In Kontext verschieben …" (core action, available for every entity). *@
-@inject ContextService Contexts
+@inject ContextServices Contexts
 
 <MudDialog>
     <DialogContent>
@@ -37,16 +37,19 @@
     /// <summary>Context the entity is in now (not offered).</summary>
     [Parameter] public Guid Exclude { get; set; }
 
-    private List<Context>? _contexts;
+    /// <summary>Context type offered (the one of the entities being moved).</summary>
+    [Parameter] public string ContextType { get; set; } = Context.TypeName;
+
+    private List<ContextEntity>? _contexts;
 
     protected override async Task OnInitializedAsync() =>
-        _contexts = (await Contexts.ListAsync()).Where(c => c.Id != Exclude).ToList();
+        _contexts = (await Contexts.For(ContextType).ListAsync()).Where(c => c.Id != Exclude).ToList();
 
-    /// <summary>Shows the dialog; returns the chosen context id or null.</summary>
-    public static async Task<Guid?> PickAsync(IDialogService dialogs, Guid exclude, string title = "In Kontext verschieben …")
+    /// <summary>Shows the dialog; returns the chosen context id (of <paramref name="contextType"/>, default <c>core.context</c>) or null.</summary>
+    public static async Task<Guid?> PickAsync(IDialogService dialogs, Guid exclude, string title = "In Kontext verschieben …", string contextType = Context.TypeName)
     {
         var reference = await dialogs.ShowAsync<MoveToContextDialog>(title,
-            new DialogParameters<MoveToContextDialog> { { x => x.Exclude, exclude } },
+            new DialogParameters<MoveToContextDialog> { { x => x.Exclude, exclude }, { x => x.ContextType, contextType } },
             new DialogOptions { MaxWidth = MaxWidth.ExtraSmall, FullWidth = true, CloseOnEscapeKey = true });
         var result = await reference.Result;
         return result is { Canceled: false, Data: Guid id } ? id : null;

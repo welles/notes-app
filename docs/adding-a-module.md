@@ -8,25 +8,49 @@ Vorher lesen: Kompatibilitätsregeln in der Spec, Abschnitt 5.2 (nur additiv, un
 
 1. **Projekt** `Notes.Modules.Todos` (Razor Class Library, `Microsoft.NET.Sdk.Razor`) mit Referenz auf `Notes.Core`; in `Notes.slnx`, als Referenz in `Notes.Server.csproj` und im `Dockerfile` (csproj-Kopie vor dem Restore) aufnehmen.
    Vorlage: `Notes.Modules.Stickies/Notes.Modules.Stickies.csproj`.
-2. **Entität** `Todo : ContextScopedEntity` mit `[SyncEntityType("todos.todo")]`; Aufzählungswerte als `string` speichern.
+2. **Entität** `Todo : ContextScopedEntity` mit `[SyncEntityType("todos.todo")]`; Aufzählungswerte als `string` speichern. Ohne Kontexte von `SyncEntity` ableiten.
    Vorlage: `Sticky.cs`.
 3. **Tabelle** mit Präfix (`todos_todo`) per `IEntityTypeConfiguration<Todo>`.
    Vorlage: `StickyConfiguration`.
-4. **Sync-Handler** `TodoSyncHandler : SyncHandler<Todo>`: `Fields`, `Write`, `Parse` (erst alles validieren, dann zuweisen), optional `NeedsConflictCopy`/`PrepareConflictCopy`, `Export` (→ `CaptureContent`), `DataSchema`.
+4. **Sync-Handler** `TodoSyncHandler : SyncHandler<Todo>`: `Fields`, `Write`, `Parse` (erst alles validieren, dann zuweisen), optional `NeedsConflictCopy`/`PrepareConflictCopy`, `Export` (→ `CaptureContent`), `DataSchema`. Mit eigenem Kontexttyp zusätzlich `protected override string ScopedContextType => TodoContext.TypeName;` (siehe unten).
    Vorlage: `StickySyncHandler.cs`.
 5. **Capture-Ziel** (falls aus Text etwas entstehen kann): `ICaptureTarget`. Ab dem zweiten Ziel erscheint „Umwandeln in …“ in Web und Clients automatisch. Für „Neu“ in der Web-Shell zusätzlich einen `ICaptureEditor` registrieren, der den Editor des Moduls öffnet (Vorlage: `StickyCaptureEditor`).
    Vorlage: `StickyCaptureTarget.cs`.
 6. **Service** für die Web-UI; alle Schreibzugriffe als Push über `SyncService.PushAsync(…, PushOrigin.Local)`.
    Vorlage: `StickyService.cs`.
-7. **`IModule`** implementieren: `Key`, `DisplayName`, `Navigation` (Seite des Moduls), `ConfigureServices` (Handler, Capture-Ziel, Service), `ConfigureModel`; ohne Kontexte `UsesContexts = false` und Entitäten von `SyncEntity` statt `ContextScopedEntity` ableiten, Unterseiten über `Subpages`.
+7. **`IModule`** implementieren: `Key`, `DisplayName`, `Navigation` (Seite des Moduls), `ConfigureServices` (Handler, Capture-Ziel, Service), `ConfigureModel`, Unterseiten über `Subpages`. `ContextType` ist der Kontexttyp, in dem das Modul arbeitet: Standard `core.context` (geteilt, wie Stickies), ein eigener (z. B. `todos.context`) oder `null` ohne Kontexte (wie Einkauf; dann weder Kontextwechsel noch Schnellnotiz).
    Vorlage: `StickiesModule.cs`.
 8. **Komposition**: in `Notes.Server/NotesComposition.Modules()` eintragen.
-9. **Web-UI**: Seite mit `@page "/todos"` im Modulprojekt; `ActiveContext` für den Kontext, `EventBus` für Live-Updates, `MoveToContextDialog` für „In Kontext verschieben …“.
+9. **Web-UI**: Seite mit `@page "/todos"` im Modulprojekt; `ActiveContext` für den Kontext (`Active.IdOf(TodoContext.TypeName)` bei eigenem Kontexttyp, sonst `Active.Id`), `EventBus` für Live-Updates, `MoveToContextDialog.PickAsync(…, contextType: …)` für „In Kontext verschieben …“. Kontextwechsel, Kontextverwaltung, Schnellnotiz und „Neu“ der Shell folgen automatisch dem `ContextType` des Moduls (Schnellnotiz/„Neu“ nutzen das erste Capture-Ziel dieses Kontexttyps).
    Vorlage: `StickiesPage.razor`.
 10. **OpenAPI**: Data-Record (`TodoData`) anlegen und in `Notes.Server/Api/OpenApiSetup.DataSchemas` eintragen; Server bauen, `api/openapi.json` committen (nur additive Änderungen).
 11. **Migration**: `dotnet ef migrations add AddTodos -p Notes.Server -o Data/Migrations`.
 12. **Fixtures**: `api/fixtures/todos.todo/v1-basic.json` (+ Tombstone). Veröffentlichte Fixtures nie ändern.
 13. **Tests**: Handler-Konflikte, Kontext-Filter (laufen über `ListInContextAsync` automatisch mit), Fixture-Roundtrip läuft automatisch.
+
+### Eigener Kontexttyp (optional)
+
+Ein Modul kann statt der geteilten Kontexte (`core.context`) eigene haben, z. B. `todos.context`. Die Kontext-Mechanik (Push-Prüfung `unknown_context`, Löschsperre `context_not_empty`/`default_context`, „Alles verschieben …“, Verwaltungsseite `/contexts/todos.context`, aktiver Kontext pro Browser) gilt dann je Typ getrennt; der JSON-Feldname bleibt `contextId`.
+
+```csharp
+[SyncEntityType(TypeName)]
+public sealed class TodoContext : ContextEntity
+{
+    public const string TypeName = "todos.context";
+    public static readonly Guid DefaultId = Guid.Parse("…"); // fest, auch den Clients bekannt
+}
+
+public sealed class TodoContextSyncHandler() : ContextSyncHandler<TodoContext>(TodoContext.DefaultId)
+{
+    public override Type DataSchema => typeof(TodoContextData); // Felder wie ContextData
+}
+```
+
+- Handler als `ISyncHandler` registrieren, Tabelle samt Standardkontext „Privat“ per `modelBuilder.ApplyConfiguration(new ContextEntityConfiguration<TodoContext>("todos_context", TodoContext.DefaultId))`. Der Seed hat Version 0; beim Start gibt `ContextServices.PrepareAsync` ihm eine echte Version, damit Clients ihn pullen.
+- Entitäten bleiben `ContextScopedEntity`; ihr Handler überschreibt `ScopedContextType`, das Modul `ContextType => TodoContext.TypeName`.
+- Verwaltung über `ContextServices.For(TodoContext.TypeName)` (Liste, Anlegen, Umbenennen, Farbe, Reihenfolge, Löschen, „Alles verschieben“).
+- „Umwandeln in …“ in ein Modul mit anderem Kontexttyp landet im Standardkontext des Zieltyps.
+- OpenAPI: `TodoContextData` in `OpenApiSetup.DataSchemas` eintragen; Fixture unter `api/fixtures/todos.context/`.
 
 ## Clients (`clients/`)
 

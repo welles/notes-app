@@ -1,5 +1,5 @@
 @* First start in a browser: choose an existing context or create one. *@
-@inject ContextService Contexts
+@inject ContextServices Contexts
 
 <MudDialog>
     <DialogContent>
@@ -23,10 +23,12 @@
 @code {
     [CascadingParameter] public required IMudDialogInstance Dialog { get; set; }
 
-    private IReadOnlyList<Context> _contexts = [];
+    [Parameter] public string ContextType { get; set; } = Context.TypeName;
+
+    private IReadOnlyList<ContextEntity> _contexts = [];
     private string? _newName;
 
-    protected override async Task OnInitializedAsync() => _contexts = await Contexts.ListAsync();
+    protected override async Task OnInitializedAsync() => _contexts = await Contexts.For(ContextType).ListAsync();
 
     private async Task OnKeyDown(KeyboardEventArgs e)
     {
@@ -36,6 +38,6 @@
     private async Task CreateAsync()
     {
         if (string.IsNullOrWhiteSpace(_newName)) return;
-        Dialog.Close(DialogResult.Ok(await Contexts.CreateAsync(_newName)));
+        Dialog.Close(DialogResult.Ok(await Contexts.For(ContextType).CreateAsync(_newName)));
     }
 }

@@ -1,5 +1,6 @@
 @page "/settings"
-@inject ContextService Contexts
+@inject ContextServices Contexts
+@inject ModuleSet Modules
 @inject Notes.Server.Api.AndroidApps AndroidApps
 @inject Notes.Server.Devices.DeviceTokens Devices
 @inject IDialogService Dialogs
@@ -9,11 +10,14 @@
 
 <div class="notes-narrow">
     <nav class="notes-list" aria-label="Einstellungen">
-        <a class="notes-row" href="/contexts">
-            <MudIcon Icon="@Icons.Material.Outlined.Layers" />
-            <span class="notes-row-text"><span>Kontexte</span><small>@_contextCount</small></span>
-            <MudIcon Icon="@Icons.Material.Filled.ChevronRight" Class="notes-row-end" />
-        </a>
+        @foreach (var (href, title, count) in _contextRows)
+        {
+            <a class="notes-row" href="@href">
+                <MudIcon Icon="@Icons.Material.Outlined.Layers" />
+                <span class="notes-row-text"><span>@title</span><small>@count</small></span>
+                <MudIcon Icon="@Icons.Material.Filled.ChevronRight" Class="notes-row-end" />
+            </a>
+        }
     </nav>
 
     <MudText Typo="Typo.overline" HtmlTag="h2" Class="notes-section">App</MudText>
@@ -61,11 +65,21 @@
 </div>
 
 @code {
-    private string _contextCount = "";
+    private List<(string Href, string Title, string Count)> _contextRows = [];
 
+    /// <summary>One row per context type the modules use; named after the modules once there is more than one.</summary>
     protected override async Task OnInitializedAsync()
     {
-        var count = (await Contexts.ListAsync()).Count;
-        _contextCount = count == 1 ? "1 Kontext" : $"{count} Kontexte";
+        var types = Modules.Modules.Select(m => m.ContextType).OfType<string>().Distinct().ToList();
+        if (types.Count == 0) types = [Context.TypeName];
+        var rows = new List<(string, string, string)>();
+        foreach (var type in types)
+        {
+            var count = (await Contexts.For(type).ListAsync()).Count;
+            var title = types.Count == 1 ? "Kontexte"
+                : "Kontexte · " + string.Join(", ", Modules.Modules.Where(m => m.ContextType == type).Select(m => m.Navigation.Title));
+            rows.Add((ContextsPage.Href(type), title, count == 1 ? "1 Kontext" : $"{count} Kontexte"));
+        }
+        _contextRows = rows;
     }
 }

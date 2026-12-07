@@ -1,6 +1,6 @@
 @inject ModuleSet Modules
 
-<CascadingValue Value="InitialContextId" Name="InitialContextId">
+<CascadingValue Value="InitialContextIds" Name="InitialContextIds">
     <Router AppAssembly="typeof(Program).Assembly" AdditionalAssemblies="_moduleAssemblies">
         <Found Context="routeData">
             <RouteView RouteData="routeData" DefaultLayout="typeof(MainLayout)" />
@@ -19,7 +19,8 @@
 </CascadingValue>
 
 @code {
-    [Parameter] public string? InitialContextId { get; set; }
+    /// <summary>Active context per context type from the cookies.</summary>
+    [Parameter] public Dictionary<string, string>? InitialContextIds { get; set; }
 
     private System.Reflection.Assembly[] _moduleAssemblies = [];
 

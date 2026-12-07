@@ -4,10 +4,10 @@
 
 <MudMenu AnchorOrigin="Origin.BottomLeft" TransformOrigin="Origin.TopLeft" Dense="true">
     <ActivatorContent>
-        <button type="button" class="notes-chip" aria-haspopup="menu" aria-label="@($"Kontext: {Active.Current?.Name}")" title="Kontext wechseln"
+        <button type="button" class="notes-chip" aria-haspopup="menu" aria-label="@($"Kontext: {Active.Get(ContextType)?.Name}")" title="Kontext wechseln"
                 @onclick="@(e => context.ToggleAsync(e))">
-            <span class="notes-dot" style="background:@NoteColors.Accent(Active.Current?.Color)"></span>
-            <span class="notes-chip-name">@Active.Current?.Name</span>
+            <span class="notes-dot" style="background:@NoteColors.Accent(Active.Get(ContextType)?.Color)"></span>
+            <span class="notes-chip-name">@Active.Get(ContextType)?.Name</span>
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10l5 5 5-5z" /></svg>
         </button>
     </ActivatorContent>
@@ -18,7 +18,7 @@
                 <div class="d-flex align-center gap-2 notes-menu-context">
                     <span class="notes-dot" style="background:@NoteColors.Accent(c.Color)"></span>
                     <span class="flex-grow-1">@c.Name</span>
-                    @if (c.Id == Active.Id)
+                    @if (c.Id == Active.IdOf(ContextType))
                     {
                         <MudIcon Icon="@Icons.Material.Filled.Check" Size="Size.Small" aria-label="aktiv" />
                     }
@@ -26,11 +26,12 @@
             </MudMenuItem>
         }
         <MudDivider Class="my-1" />
-        <MudMenuItem Icon="@Icons.Material.Outlined.Settings" OnClick="@(() => Navigation.NavigateTo("/contexts"))">Kontexte verwalten …</MudMenuItem>
+        <MudMenuItem Icon="@Icons.Material.Outlined.Settings" OnClick="@(() => Navigation.NavigateTo(Notes.Server.Components.Pages.ContextsPage.Href(ContextType)))">Kontexte verwalten …</MudMenuItem>
     </ChildContent>
 </MudMenu>
 
 @code {
-    [Parameter] public IReadOnlyList<Context> Contexts { get; set; } = [];
+    [Parameter, EditorRequired] public required string ContextType { get; set; }
+    [Parameter] public IReadOnlyList<ContextEntity> Contexts { get; set; } = [];
     [Parameter] public EventCallback<Guid> OnSwitch { get; set; }
 }

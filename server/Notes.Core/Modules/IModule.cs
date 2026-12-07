@@ -17,8 +17,12 @@ public interface IModule
     /// <summary>Entry in the app shell's navigation (web). <c>Href</c> is a page of the module's Razor components.</summary>
     ModuleNavigation Navigation { get; }
 
-    /// <summary>Whether the module works in the active context. Without, its pages show no context switcher and no quick capture.</summary>
-    bool UsesContexts => true;
+    /// <summary>
+    /// Context type the module works in (entity type name of a <see cref="Contexts.ContextEntity"/>): the shared
+    /// <c>core.context</c> by default, a module's own one (e.g. <c>tasks.context</c>), or null for a module without
+    /// contexts – its pages then show no context switcher and no quick capture.
+    /// </summary>
+    string? ContextType => Contexts.Context.TypeName;
 
     /// <summary>Pages below the module's own page, shown with a back arrow and a title instead of the context switcher.</summary>
     IReadOnlyList<ModuleSubpage> Subpages => [];
@@ -27,6 +31,12 @@ public interface IModule
 
     /// <summary>Adds the module's entities (typically via <c>ApplyConfiguration</c>).</summary>
     void ConfigureModel(ModelBuilder modelBuilder);
+}
+
+public static class ModuleExtensions
+{
+    /// <summary>Whether the module works in an active context (of its <see cref="IModule.ContextType"/>).</summary>
+    public static bool UsesContexts(this IModule module) => module.ContextType is not null;
 }
 
 /// <summary>The set of modules composed into this host.</summary>

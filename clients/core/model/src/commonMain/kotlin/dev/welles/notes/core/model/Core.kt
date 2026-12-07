@@ -28,6 +28,18 @@ object Contexts {
     }
 }
 
+/**
+ * Which context entity an app works with: Stickies use the shared [Contexts.TYPE]; an app with its own contexts
+ * (e.g. Aufgaben with `tasks.context`) stores them under its own type with its own fixed default id. The rows live in
+ * the same local context table, only the entity type differs.
+ */
+data class ContextKind(val type: String, val defaultId: String, val defaultName: String = Contexts.DEFAULT_NAME) {
+    companion object {
+        /** The shared contexts of the notes modules (`core.context`). */
+        val Core = ContextKind(Contexts.TYPE, Contexts.DEFAULT_ID, Contexts.DEFAULT_NAME)
+    }
+}
+
 /** Shared colour names (stickies and context accents). Unknown names are kept, the UI falls back for display. */
 object NoteColorNames {
     val all = listOf("yellow", "green", "blue", "pink", "purple", "orange", "gray")
