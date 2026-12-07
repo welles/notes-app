@@ -16,35 +16,43 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 
 /**
- * The app's tray icon with [items] as its menu; a click runs [onActivate]. Returns whether there is one, i.e. whether
- * the app stays reachable without its window.
+ * The app's tray icon with [items] as its menu; a click runs [onActivate]. Returns whether the app stays reachable
+ * without its window: there is an icon, or one is about to come.
  *
- * As a StatusNotifierItem where the desktop has a watcher (KDE Plasma, Cinnamon), else – after a grace period for a
- * panel that starts after the app – as AWT's XEmbed icon. Once the StatusNotifierItem is registered it stays the only
- * one (it re-registers with a restarted panel by itself).
+ * As a StatusNotifierItem where the desktop shows those (KDE Plasma, Cinnamon), else – after a grace period for a
+ * panel that starts after the app – as AWT's XEmbed icon. The StatusNotifierItem takes over again as soon as it is
+ * shown; when it is lost, the grace period starts over.
  */
 @Composable
 fun ApplicationScope.AppTray(spec: DesktopAppSpec, tooltip: String, items: List<TrayMenuItem>, onActivate: () -> Unit): Boolean {
     // D-Bus calls come in on their own threads: hand them to the UI thread like AWT's own tray does.
     val onUi: (() -> Unit) -> () -> Unit = { action -> { EventQueue.invokeLater(action) } }
-    var notifierActive by remember { mutableStateOf(false) }
-    var graceOver by remember { mutableStateOf(false) }
+    val image = remember { StatusNotifier.iconImage(spec) }
     val notifier = remember {
-        StatusNotifier(spec.id, tooltip, StatusNotifier.iconImage(spec), items.map { TrayMenuItem(it.label, onUi(it.onClick)) }, onUi(onActivate))
+        image?.let { StatusNotifier(spec.id, tooltip, it, items.map { item -> TrayMenuItem(item.label, onUi(item.onClick)) }, onUi(onActivate)) }
     }
+    var shown by remember { mutableStateOf(false) }
+    var busUp by remember { mutableStateOf(notifier != null) }
+    var waitOver by remember { mutableStateOf(false) }
     LaunchedEffect(notifier) {
-        withContext(Dispatchers.IO) { notifier.start { notifierActive = true } }
-        delay(10.seconds)
-        graceOver = true
+        if (notifier != null) busUp = withContext(Dispatchers.IO) { notifier.start { shown = it } }
     }
-    DisposableEffect(notifier) { onDispose { notifier.close() } }
+    LaunchedEffect(shown) {
+        waitOver = false
+        if (!shown) {
+            delay(10.seconds)
+            waitOver = true
+        }
+    }
+    DisposableEffect(notifier) { onDispose { notifier?.close() } }
 
     val awtAvailable by rememberTrayAvailable()
-    val awt = !notifierActive && graceOver && awtAvailable && appIcon(spec) != null
+    val icon = appIcon(spec)
+    val awt = !shown && (waitOver || !busUp) && awtAvailable && icon != null
     if (awt) {
-        Tray(icon = appIcon(spec)!!, tooltip = tooltip, onAction = onActivate) {
+        Tray(icon = icon!!, tooltip = tooltip, onAction = onActivate) {
             items.forEach { Item(it.label, onClick = it.onClick) }
         }
     }
-    return notifierActive || awt
+    return shown || awt || (busUp && !waitOver && awtAvailable && icon != null)
 }
