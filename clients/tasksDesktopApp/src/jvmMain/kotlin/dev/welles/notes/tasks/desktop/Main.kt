@@ -81,7 +81,8 @@ fun main(args: Array<String>) {
     }.exceptionOrNull()
     val sync = if (startupError == null) GlobalContext.get().startDesktopSync() else null
 
-    val showMain = MutableStateFlow("--background" !in argList)
+    // A database that cannot be opened shows its error in the main window, also when started in the background.
+    val showMain = MutableStateFlow(startupError != null || "--background" !in argList)
     val navigation = MutableSharedFlow<String>(extraBufferCapacity = 4)
     val newRequests = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
     val raise = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
