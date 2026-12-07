@@ -27,7 +27,7 @@
         {
             if (AndroidApps.Get(key) is not { } app) continue;
             var apk = Notes.Server.Api.AndroidApps.ApkName(key);
-            <a class="notes-row" href="@($"/api/app/{key}/{apk}")" download="@apk">
+            <a class="notes-row" href="@($"/api/app/{key}/{apk}?v={app.Sha256}")" download="@apk">
                 <MudIcon Icon="@Icons.Material.Outlined.Android" />
                 <span class="notes-row-text"><span>@name</span><small>@app.VersionName</small></span>
                 <MudIcon Icon="@Icons.Material.Outlined.FileDownload" Class="notes-row-end" />

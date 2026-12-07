@@ -8,7 +8,7 @@ class AppReleasesTest {
     @Test
     fun parsesServerAnswer() {
         assertEquals(
-            AppRelease(42, "a1b2c3d", "https://notes.example/api/app/stickies/stickies.apk", 12345, "abcdef01"),
+            AppRelease(42, "a1b2c3d", "https://notes.example/api/app/stickies/stickies.apk?v=abcdef01", 12345, "abcdef01"),
             AppReleases.parse("""{"versionCode": 42, "versionName": "a1b2c3d", "size": 12345, "sha256": "ABCDEF01"}""", "https://notes.example/", AppChannel("stickies", "stickies.apk")),
         )
     }
