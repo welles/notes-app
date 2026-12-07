@@ -43,6 +43,7 @@ public sealed class ShoppingIconPainter(
     private readonly SemaphoreSlim _running = new(1, 1);
     private DateOnly _day;
     private int _drawnToday;
+    private int _redrawnToday;
 
     internal const string Instructions = """
         Du zeichnest Icons für die Einträge einer Einkaufsliste, als SVG.
@@ -51,22 +52,20 @@ public sealed class ShoppingIconPainter(
         angezeigt (etwa 20 px) und muss dort auf einen Blick erkennbar sein.
         - Ein einziges Motiv als kräftige, einfache Silhouette, mittig, füllt die Fläche gut aus.
         - Höchstens drei flache Farben, die typisch für das Produkt sind. Keine Verläufe, keine Schatten, keine
-          Glanzlichter, keine Konturlinien.
+          Glanzlichter, keine Umrisslinien um Flächen.
         - Höchstens etwa sechs Formen. Keine Kleinteile: keine Etiketten, Muster, Krümel, Tropfen, Blätter oder
-          Spiegelungen, außer sie sind das, woran man das Produkt erkennt. Linien mindestens 4 breit.
+          Spiegelungen, außer sie sind das, woran man das Produkt erkennt. Ein Strich als eigene Form ist mindestens 4 breit.
         - Das Symbol, das jeder sofort mit dem Produkt verbindet: lieber das Produkt selbst (Banane, Brot, Ei,
           Kaffeebohne) als eine Verpackung; eine Verpackung nur, wenn die Form sie verrät (Milchtüte, Flasche, Dose).
         - Kein Hintergrund, keine Schrift, keine Buchstaben, kein Rahmen.
 
         Technisch: genau ein <svg>-Element mit xmlns="http://www.w3.org/2000/svg" und viewBox="0 0 64 64", ohne width/height.
-        Erlaubt: path, circle, ellipse, rect, polygon, polyline, line, g, defs, linearGradient, radialGradient, stop.
-        Erlaubte Attribute: viewBox, d, cx, cy, r, rx, ry, x, y, width, height, x1, y1, x2, y2, fx, fy, points, fill, stroke,
+        Erlaubt: path, circle, ellipse, rect, polygon, polyline, line, g.
+        Erlaubte Attribute: viewBox, d, cx, cy, r, rx, ry, x, y, width, height, x1, y1, x2, y2, points, fill, stroke,
         stroke-width, stroke-linecap, stroke-linejoin, stroke-dasharray, stroke-dashoffset, stroke-miterlimit, fill-rule,
-        clip-rule, opacity, fill-opacity, stroke-opacity, transform, id, offset, stop-color, stop-opacity, gradientUnits,
-        gradientTransform, spreadMethod.
-        Farben als #rrggbb, rgb()/rgba(), Farbname oder none (nicht currentColor, nicht transparent); Verläufe nur als
-        url(#id) auf einen eigenen Verlauf.
-        Nicht erlaubt: text, image, script, style, filter, foreignObject, clipPath, mask, Animationen, externe Referenzen.
+        clip-rule, opacity, fill-opacity, stroke-opacity, transform.
+        Farben als #rrggbb, rgb()/rgba(), Farbname oder none (nicht currentColor, nicht transparent, keine url()).
+        Nicht erlaubt: Verläufe, text, image, script, style, filter, foreignObject, clipPath, mask, Animationen, externe Referenzen.
         Das SVG kommt in das Feld svg der Antwort, höchstens 1500 Zeichen.
         """;
 
@@ -85,12 +84,17 @@ public sealed class ShoppingIconPainter(
         try
         {
             var stored = 0;
-            foreach (var (id, name) in await MissingAsync(ct))
+            var tried = new HashSet<Guid>();
+            // Asked anew after each drawing (each may take minutes): an entry added meanwhile without any icon goes
+            // ahead of the redraws still waiting.
+            while ((await MissingAsync(ct)).Where(p => !tried.Contains(p.Id) && (!p.Redraw || MayRedraw())).Take(1).ToList() is [var next])
             {
+                var (id, name) = (next.Id, next.Name);
+                tried.Add(id);
                 if (!ai.IsAvailable(Options)) break;
-                // The queue may take minutes: the entry may be gone or the icon there by now.
                 if (await StillMissingAsync(id, ct) is not { } version) continue;
                 if (!TryStartDrawing()) break;
+                if (next.Redraw) _redrawnToday++;
                 // 1. Draw (slow, outside the write lock).
                 var icon = await DrawAsync(name, ct);
                 if (icon is null && !ai.IsAvailable(Options))
@@ -98,6 +102,7 @@ public sealed class ShoppingIconPainter(
                     // No answer at all (outage, rate limit, bad key; the AI pauses itself): not the product's fault and
                     // nothing paid, so it costs neither an attempt nor a drawing of the day. Tried again after the pause.
                     _drawnToday--;
+                    if (next.Redraw) _redrawnToday--;
                     break;
                 }
                 // 2. Store it right away (it is paid for), but only if the product still has none.
@@ -116,8 +121,11 @@ public sealed class ShoppingIconPainter(
         }
     }
 
-    /// <summary>Products of the entries on the list (in list order) that have no icon and are not waiting after a failure.</summary>
-    private async Task<List<(Guid Id, string Name)>> MissingAsync(CancellationToken ct)
+    /// <summary>
+    /// Products of the entries on the list that have no icon or one in an older style (<c>Redraw</c>), and are not
+    /// waiting after a failure: first those without, each in list order.
+    /// </summary>
+    private async Task<List<(Guid Id, string Name, bool Redraw)>> MissingAsync(CancellationToken ct)
     {
         await using var db = await dbFactory.CreateDbContextAsync(ct);
         var items = await db.Set<ShoppingItem>().AsNoTracking().Where(i => i.DeletedAt == null).OrderBy(i => i.CreatedAt).ToListAsync(ct);
@@ -130,7 +138,7 @@ public sealed class ShoppingIconPainter(
             .Select(g => (g.Key, Product: products.GetValueOrDefault(g.Key), Name: g.First().Name))
             .Where(p => p.Product is not { Current: true } && !Waiting(p.Key, p.Product?.Version ?? 0, now))
             .OrderBy(p => p.Product is { HasIcon: true }) // stable: list order within each
-            .Select(p => (p.Key, p.Product?.Name ?? p.Name))
+            .Select(p => (p.Key, p.Product?.Name ?? p.Name, p.Product is { HasIcon: true }))
             .ToList();
     }
 
@@ -160,10 +168,22 @@ public sealed class ShoppingIconPainter(
         return names.Any(n => ShoppingText.ProductId(n) == id) ? product?.Version ?? 0 : null;
     }
 
-    private bool TryStartDrawing()
+    /// <summary>Redraws in a new style take at most half of the day's drawings: new products always have room.</summary>
+    private bool MayRedraw()
+    {
+        NewDay();
+        return _redrawnToday < PerDay / 2;
+    }
+
+    private void NewDay()
     {
         var today = DateOnly.FromDateTime(time.GetUtcNow().UtcDateTime);
-        if (today != _day) (_day, _drawnToday) = (today, 0);
+        if (today != _day) (_day, _drawnToday, _redrawnToday) = (today, 0, 0);
+    }
+
+    private bool TryStartDrawing()
+    {
+        NewDay();
         if (_drawnToday >= PerDay)
         {
             if (_drawnToday == PerDay) log.LogWarning("{Count} icons drawn today, no more until tomorrow (Notes:Ai:IconsPerDay)", PerDay);
