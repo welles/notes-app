@@ -9,7 +9,6 @@
                 {
                     <img class="shopping-dialog-icon" src="@ShoppingIconSvg.DataUrl(_icon)" alt="" aria-hidden="true" />
                 }
-                <MudTextField @bind-Value="_emoji" Label="Emoji" Variant="Variant.Outlined" Margin="Margin.Dense" MaxLength="16" Class="shopping-dialog-emoji" />
                 <MudTextField @bind-Value="_name" Label="Name" Variant="Variant.Outlined" Margin="Margin.Dense" MaxLength="120" AutoFocus="true" Immediate="true" />
             </div>
             <MudTextField @bind-Value="_quantity" Label="Menge" Variant="Variant.Outlined" Margin="Margin.Dense" MaxLength="40" />
@@ -54,7 +53,6 @@
 
     private string? _name;
     private string? _quantity;
-    private string? _emoji;
     private string _category = None;
     private Guid _store;
     private string? _icon;
@@ -64,12 +62,11 @@
         _icon = Icon;
         _name = Item.Name;
         _quantity = Item.Quantity;
-        _emoji = Item.Emoji;
         _category = Item.Category is null or ShoppingCategories.None ? None : Item.Category;
         _store = Item.StoreId is { } id && Stores.Any(s => s.Id == id) ? id : Guid.Empty;
     }
 
-    /// <summary>The product forgets its icon; the server draws a new one, meanwhile the emoji is shown.</summary>
+    /// <summary>The product forgets its icon; the server draws a new one.</summary>
     private async Task RedrawAsync()
     {
         await Shopping.ClearIconAsync(Item.Name);
@@ -81,7 +78,7 @@
         // "Keine" is remembered as a choice (nothing fills it in later); still undecided stays undecided.
         // An unknown category from a newer version stays as it is unless something else was picked.
         var category = _category != None ? _category : Item.Category is null ? null : ShoppingCategories.None;
-        Dialog.Close(DialogResult.Ok(new ShoppingItemEdit(_name ?? "", _quantity, category, _emoji,
+        Dialog.Close(DialogResult.Ok(new ShoppingItemEdit(_name ?? "", _quantity, category,
             _store == Guid.Empty ? (Item.StoreId is { } old && Stores.All(s => s.Id != old) ? old : null) : _store)));
     }
 }

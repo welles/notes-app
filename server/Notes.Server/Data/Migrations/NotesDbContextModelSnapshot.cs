@@ -160,9 +160,6 @@ namespace Notes.Server.Data.Migrations
                     b.Property<DateTime?>("DeletedAt")
                         .HasColumnType("TEXT");
 
-                    b.Property<string>("Emoji")
-                        .HasColumnType("TEXT");
-
                     b.Property<string>("ExtraJson")
                         .HasColumnType("TEXT");
 
@@ -204,9 +201,6 @@ namespace Notes.Server.Data.Migrations
                         .HasColumnType("TEXT");
 
                     b.Property<DateTime?>("DeletedAt")
-                        .HasColumnType("TEXT");
-
-                    b.Property<string>("Emoji")
                         .HasColumnType("TEXT");
 
                     b.Property<string>("ExtraJson")

@@ -8,7 +8,7 @@ import kotlin.test.assertEquals
 
 class ShoppingListTest {
     private fun item(name: String, category: String? = null, store: String? = null, checked: Boolean = false) =
-        ShoppingItem(name, name, null, category, null, store, if (checked) "2026-12-05T10:00:00.000Z" else null, "2026-12-05T09:00:00.000Z")
+        ShoppingItem(name, name, null, category, store, if (checked) "2026-12-05T10:00:00.000Z" else null, "2026-12-05T09:00:00.000Z")
 
     private val stores = listOf(ShoppingStore("edeka", "Edeka", null, 0.0), ShoppingStore("aldi", "Aldi", null, 1.0))
 
@@ -20,6 +20,15 @@ class ShoppingListTest {
 
         assertEquals(listOf(null, "produce", "bakery"), groups.map { it.first })
         assertEquals(listOf("Schrauben", "Äpfel", "Brot"), groups.flatMap { it.second }.map { it.name })
+    }
+
+    @Test
+    fun `an item just checked here keeps its place`() {
+        val items = listOf(item("Brot", "bakery"), item("Milch", "dairy", checked = true), item("Käse", "dairy", checked = true))
+
+        val groups = ShoppingList.groups(items, lingering = setOf("Milch"))
+
+        assertEquals(listOf("Brot", "Milch"), groups.flatMap { it.second }.map { it.name })
     }
 
     @Test
@@ -35,7 +44,7 @@ class ShoppingListTest {
     @Test
     fun `an item shows the icon of the product of its name`() {
         fun product(name: String, icon: String?, deleted: Boolean = false) =
-            ShoppingProduct(ShoppingText.productId(name), name, null, null, 1, null, null, deleted, icon)
+            ShoppingProduct(ShoppingText.productId(name), name, null, 1, null, null, deleted, icon)
         val items = listOf(item(" milch "), item("Brot"), item("Eier"))
         val products = listOf(product("Milch", "<svg/>"), product("Brot", null), product("Eier", "<svg/>", deleted = true))
 

@@ -17,7 +17,7 @@ public sealed class ShoppingModule : IModule
 
     public bool UsesContexts => false;
 
-    public IReadOnlyList<ModuleSubpage> Subpages { get; } = [new("shopping/stores", "Läden", "/shopping")];
+    public IReadOnlyList<ModuleSubpage> Subpages { get; } = [new("shopping/stores", "Läden", "/shopping"), new("shopping/products", "Produkte", "/shopping")];
 
     public void ConfigureServices(IServiceCollection services)
     {

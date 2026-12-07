@@ -60,6 +60,8 @@ class ShoppingKoinGraphTest {
         try {
             assertNotNull(koin.get<ShoppingRepository>())
             assertNotNull(koin.get<ShoppingViewModel>())
+            assertNotNull(koin.get<dev.welles.notes.feature.shopping.ui.ProductsViewModel>())
+            assertNotNull(koin.get<dev.welles.notes.feature.shopping.data.CheckOffs>())
             assertNotNull(koin.get<SyncController>())
             assertNotNull(koin.get<LiveSync>())
             assertTrue(koin.getAll<SettingsSection>().isNotEmpty())

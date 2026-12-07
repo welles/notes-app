@@ -11,7 +11,7 @@ public sealed class ShoppingItemSyncHandler : SyncHandler<ShoppingItem>
 {
     public override Type DataSchema => typeof(ShoppingItemData);
 
-    protected override IReadOnlyCollection<string> Fields { get; } = ["name", "quantity", "category", "emoji", "storeId", "checkedAt"];
+    protected override IReadOnlyCollection<string> Fields { get; } = ["name", "quantity", "category", "storeId", "checkedAt"];
 
     protected override string? Invalid(ShoppingItem e) => ShoppingFields.Named(e.Name);
 
@@ -20,7 +20,6 @@ public sealed class ShoppingItemSyncHandler : SyncHandler<ShoppingItem>
         data["name"] = e.Name;
         data["quantity"] = e.Quantity;
         data["category"] = e.Category;
-        data["emoji"] = e.Emoji;
         data["storeId"] = e.StoreId?.ToString();
         data["checkedAt"] = JsonFields.Value(e.CheckedAt);
     }
@@ -30,7 +29,6 @@ public sealed class ShoppingItemSyncHandler : SyncHandler<ShoppingItem>
         var name = ShoppingFields.Text(data, "name");
         var quantity = ShoppingFields.OptionalText(data, "quantity");
         var category = ShoppingFields.OptionalText(data, "category");
-        var emoji = ShoppingFields.OptionalText(data, "emoji");
         var store = ShoppingFields.OptionalGuid(data, "storeId");
         var checkedAt = ShoppingFields.OptionalTime(data, "checkedAt");
         return e =>
@@ -38,14 +36,13 @@ public sealed class ShoppingItemSyncHandler : SyncHandler<ShoppingItem>
             if (name.Present) e.Name = name.Value;
             if (quantity.Present) e.Quantity = quantity.Value;
             if (category.Present) e.Category = category.Value;
-            if (emoji.Present) e.Emoji = emoji.Value;
             if (store.Present) e.StoreId = store.Value;
             if (checkedAt.Present) e.CheckedAt = checkedAt.Value;
         };
     }
 
     /// <summary>
-    /// Apps send the whole entry. One that had not seen the category and emoji filled in meanwhile (by the AI or the
+    /// Apps send the whole entry. One that had not seen the category filled in meanwhile (by the AI or the
     /// web) sends them empty: that must not clear them.
     /// </summary>
     protected override Action<ShoppingItem> ParseStale(JsonObject data)
@@ -58,12 +55,11 @@ public sealed class ShoppingItemSyncHandler : SyncHandler<ShoppingItem>
                 apply(e);
                 return;
             }
-            var (name, category, emoji) = (e.Name, e.Category, e.Emoji);
+            var (name, category) = (e.Name, e.Category);
             apply(e);
             // Renamed: the old product's values do not fit the new name (the AI fills in what is empty).
             if (ShoppingText.ProductId(e.Name) != ShoppingText.ProductId(name)) return;
             e.Category ??= category;
-            e.Emoji ??= emoji;
         };
     }
 }
@@ -71,13 +67,13 @@ public sealed class ShoppingItemSyncHandler : SyncHandler<ShoppingItem>
 /// <summary>
 /// A product is what all devices learned about one name. A write that was not made on the stored version (an app that
 /// created the product offline while it already existed, or counted a purchase on an old copy) must not unlearn anything:
-/// the count and the last purchase only move forward, and an empty category, emoji or icon does not clear a known one.
+/// the count and the last purchase only move forward, and an empty category or icon does not clear a known one.
 /// </summary>
 public sealed class ShoppingProductSyncHandler : SyncHandler<ShoppingProduct>
 {
     public override Type DataSchema => typeof(ShoppingProductData);
 
-    protected override IReadOnlyCollection<string> Fields { get; } = ["name", "category", "emoji", "purchaseCount", "lastPurchasedAt", "lastStoreId", "icon"];
+    protected override IReadOnlyCollection<string> Fields { get; } = ["name", "category", "purchaseCount", "lastPurchasedAt", "lastStoreId", "icon"];
 
     protected override string? Invalid(ShoppingProduct e) =>
         e.IconRejected ? "'icon' must be an SVG icon (viewBox 0 0 64 64, basic shapes only, at most 8 KB)." : ShoppingFields.Named(e.Name);
@@ -86,7 +82,6 @@ public sealed class ShoppingProductSyncHandler : SyncHandler<ShoppingProduct>
     {
         data["name"] = e.Name;
         data["category"] = e.Category;
-        data["emoji"] = e.Emoji;
         data["purchaseCount"] = e.PurchaseCount;
         data["lastPurchasedAt"] = JsonFields.Value(e.LastPurchasedAt);
         data["lastStoreId"] = e.LastStoreId?.ToString();
@@ -102,7 +97,6 @@ public sealed class ShoppingProductSyncHandler : SyncHandler<ShoppingProduct>
     {
         var name = ShoppingFields.Text(data, "name");
         var category = ShoppingFields.OptionalText(data, "category");
-        var emoji = ShoppingFields.OptionalText(data, "emoji");
         var hasCount = JsonFields.Has(data, "purchaseCount", out var countNode);
         var count = hasCount && countNode is not null ? ShoppingFields.Count(countNode, "purchaseCount") : 0;
         var last = ShoppingFields.OptionalTime(data, "lastPurchasedAt");
@@ -115,7 +109,6 @@ public sealed class ShoppingProductSyncHandler : SyncHandler<ShoppingProduct>
         {
             if (name.Present) e.Name = name.Value;
             if (category.Present) e.Category = category.Value;
-            if (emoji.Present) e.Emoji = emoji.Value;
             if (hasCount) e.PurchaseCount = count;
             if (last.Present) e.LastPurchasedAt = last.Value;
             if (store.Present) e.LastStoreId = store.Value;
@@ -136,11 +129,10 @@ public sealed class ShoppingProductSyncHandler : SyncHandler<ShoppingProduct>
                 apply(e);
                 return;
             }
-            var (name, category, emoji, count, last, store, icon) = (e.Name, e.Category, e.Emoji, e.PurchaseCount, e.LastPurchasedAt, e.LastStoreId, e.Icon);
+            var (name, category, count, last, store, icon) = (e.Name, e.Category, e.PurchaseCount, e.LastPurchasedAt, e.LastStoreId, e.Icon);
             apply(e);
             e.Name = name;
             e.Category ??= category;
-            e.Emoji ??= emoji;
             // Icons come from the server: an old copy can neither clear one nor bring back one that was cleared for redrawing.
             // Its icon is dropped anyway, so one the allowlist no longer takes must not cost the rest (a purchase).
             e.Icon = icon;

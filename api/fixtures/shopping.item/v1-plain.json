@@ -1,5 +1,5 @@
 {
-  "description": "Entry without quantity, category, emoji or shop",
+  "description": "Entry without quantity, category or shop",
   "expect": "roundtrip",
   "envelope": {
     "entityType": "shopping.item",
@@ -15,7 +15,6 @@
       "name": "Brot",
       "quantity": null,
       "category": null,
-      "emoji": null,
       "storeId": null,
       "checkedAt": null
     }

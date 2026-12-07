@@ -10,7 +10,7 @@ using Microsoft.Extensions.Logging;
 namespace Notes.Core.Ai;
 
 /// <summary>
-/// Small, structured questions to a language model ("which category and emoji fit 'Milch'?"). Modules use it to fill in
+/// Small, structured questions to a language model ("which supermarket section is 'Milch' in?"). Modules use it to fill in
 /// fields the user left empty. Without an API key it is switched off and every answer is null.
 /// </summary>
 public interface IStructuredAi

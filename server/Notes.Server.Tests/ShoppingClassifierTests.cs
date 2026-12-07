@@ -9,7 +9,7 @@ namespace Notes.Server.Tests;
 public sealed class ShoppingClassifierTests
 {
     /// <summary>Answers from a table; counts the questions. <see cref="During"/> runs while "the model thinks".</summary>
-    private sealed class FakeAi(Dictionary<string, (string Category, string Emoji)> answers, bool enabled = true) : IStructuredAi
+    private sealed class FakeAi(Dictionary<string, string> answers, bool enabled = true) : IStructuredAi
     {
         public List<string> Asked { get; } = [];
         public bool Enabled { get; } = enabled;
@@ -21,41 +21,40 @@ public sealed class ShoppingClassifierTests
         {
             Asked.Add(input);
             if (During is { } during) await during();
-            return answers.TryGetValue(input, out var a) ? new JsonObject { ["category"] = a.Category, ["emoji"] = a.Emoji } : null;
+            return answers.TryGetValue(input, out var a) ? new JsonObject { ["category"] = a } : null;
         }
     }
 
     [Fact]
     public async Task The_ai_fills_item_and_product_once()
     {
-        var ai = new FakeAi(new() { ["Milch"] = ("dairy", "🥛") });
+        var ai = new FakeAi(new() { ["Milch"] = "dairy" });
         await using var app = await TestApp.CreateProductionAsync(ai);
         var (id, _) = await app.Shopping.AddAsync("2 Milch");
 
         Assert.Equal(1, await app.Classifier.RunAsync());
 
         var item = (await app.Shopping.GetItemAsync(id))!;
-        Assert.Equal(("dairy", "🥛", "2"), (item.Category, item.Emoji, item.Quantity));
-        var product = (await app.Shopping.GetProductAsync("milch"))!;
-        Assert.Equal(("dairy", "🥛"), (product.Category, product.Emoji));
+        Assert.Equal(("dairy", "2"), (item.Category, item.Quantity));
+        Assert.Equal("dairy", (await app.Shopping.GetProductAsync("milch"))!.Category);
 
         Assert.Equal(0, await app.Classifier.RunAsync());
         Assert.Single(ai.Asked);
     }
 
     [Fact]
-    public async Task A_value_set_by_hand_is_kept_and_only_the_gap_is_filled()
+    public async Task A_category_set_by_hand_is_kept_and_not_asked_for()
     {
-        var ai = new FakeAi(new() { ["Eier"] = ("dairy", "🥚") });
+        var ai = new FakeAi(new() { ["Eier"] = "dairy" });
         await using var app = await TestApp.CreateProductionAsync(ai);
         var (id, _) = await app.Shopping.AddAsync("Eier");
-        await app.Shopping.UpdateAsync((await app.Shopping.GetItemAsync(id))!, new ShoppingItemEdit("Eier", null, "breakfast", null, null));
+        await app.Shopping.UpdateAsync((await app.Shopping.GetItemAsync(id))!, new ShoppingItemEdit("Eier", null, "breakfast", null));
 
         await app.Classifier.RunAsync();
 
-        var item = (await app.Shopping.GetItemAsync(id))!;
-        Assert.Equal(("breakfast", "🥚"), (item.Category, item.Emoji));
-        Assert.Equal(("breakfast", "🥚"), ((await app.Shopping.GetProductAsync("Eier"))!.Category, (await app.Shopping.GetProductAsync("Eier"))!.Emoji));
+        Assert.Equal("breakfast", (await app.Shopping.GetItemAsync(id))!.Category);
+        Assert.Equal("breakfast", (await app.Shopping.GetProductAsync("Eier"))!.Category);
+        Assert.Empty(ai.Asked);
     }
 
     [Fact]
@@ -64,7 +63,7 @@ public sealed class ShoppingClassifierTests
         var ai = new FakeAi([], enabled: false);
         await using var app = await TestApp.CreateProductionAsync(ai);
         var (first, _) = await app.Shopping.AddAsync("Brot");
-        await app.Shopping.UpdateAsync((await app.Shopping.GetItemAsync(first))!, new ShoppingItemEdit("Brot", null, "bakery", "🍞", null));
+        await app.Shopping.UpdateAsync((await app.Shopping.GetItemAsync(first))!, new ShoppingItemEdit("Brot", null, "bakery", null));
         // An entry synced from a device that did not know the product yet.
         var id = Guid.CreateVersion7();
         await app.PushOneAsync(new(ShoppingItem.TypeName, id, null, app.Time.UtcNow, false, new JsonObject { ["name"] = "brot" }));
@@ -72,14 +71,14 @@ public sealed class ShoppingClassifierTests
         Assert.Equal(1, await app.Classifier.RunAsync());
 
         var item = (await app.Shopping.GetItemAsync(id))!;
-        Assert.Equal(("bakery", "🍞"), (item.Category, item.Emoji));
+        Assert.Equal("bakery", item.Category);
         Assert.Empty(ai.Asked);
     }
 
     [Fact]
     public async Task Failed_or_unusable_answers_are_retried_only_after_a_while()
     {
-        var ai = new FakeAi(new() { ["Geschenk"] = ("toys", "a present") });
+        var ai = new FakeAi(new() { ["Geschenk"] = "toys" });
         await using var app = await TestApp.CreateProductionAsync(ai);
         var (id, _) = await app.Shopping.AddAsync("Geschenk");
 
@@ -87,26 +86,12 @@ public sealed class ShoppingClassifierTests
         Assert.Equal(0, await app.Classifier.RunAsync());
         Assert.Single(ai.Asked);
         var item = (await app.Shopping.GetItemAsync(id))!;
-        Assert.Equal((null, null), (item.Category, item.Emoji));
+        Assert.Null(item.Category);
 
         app.Time.Advance(ShoppingClassifier.RetryAfter);
         await app.Classifier.RunAsync();
         Assert.Equal(2, ai.Asked.Count);
     }
-
-    [Theory]
-    [InlineData("🥛", "🥛")]
-    [InlineData(" 🧑‍🍳 ", "🧑‍🍳")]
-    [InlineData("milk 🥛", null)]
-    [InlineData("", null)]
-    [InlineData("!!!", null)]
-    [InlineData("–", null)]
-    [InlineData("Öl", null)]
-    [InlineData("牛乳", null)]
-    [InlineData("🥛🧀", null)]
-    [InlineData("☕", "☕")]
-    public void Emoji_answers_are_checked(string answer, string? expected) =>
-        Assert.Equal(expected, ShoppingClassifier.Emoji(answer));
 
     [Fact]
     public void The_schema_offers_every_category_and_none()
@@ -118,7 +103,7 @@ public sealed class ShoppingClassifierTests
     [Fact]
     public async Task None_is_an_answer_and_is_not_asked_again()
     {
-        var ai = new FakeAi(new() { ["Geschenkpapier"] = ("none", "🎁") });
+        var ai = new FakeAi(new() { ["Geschenkpapier"] = "none" });
         await using var app = await TestApp.CreateProductionAsync(ai);
         var (id, _) = await app.Shopping.AddAsync("Geschenkpapier");
 
@@ -128,14 +113,14 @@ public sealed class ShoppingClassifierTests
 
         Assert.Single(ai.Asked);
         var item = (await app.Shopping.GetItemAsync(id))!;
-        Assert.Equal(("none", "🎁"), (item.Category, item.Emoji));
+        Assert.Equal("none", item.Category);
         Assert.Equal(0, ShoppingCategories.Order(item.Category));
     }
 
     [Fact]
     public async Task An_entry_deleted_while_asking_stays_deleted()
     {
-        var ai = new FakeAi(new() { ["Milch"] = ("dairy", "🥛") });
+        var ai = new FakeAi(new() { ["Milch"] = "dairy" });
         await using var app = await TestApp.CreateProductionAsync(ai);
         var (id, _) = await app.Shopping.AddAsync("Milch");
         ai.During = async () => await app.Shopping.DeleteItemAsync(id);
@@ -149,23 +134,22 @@ public sealed class ShoppingClassifierTests
     [Fact]
     public async Task A_category_set_while_asking_is_kept()
     {
-        var ai = new FakeAi(new() { ["Eier"] = ("dairy", "🥚") });
+        var ai = new FakeAi(new() { ["Eier"] = "dairy" });
         await using var app = await TestApp.CreateProductionAsync(ai);
         var (id, _) = await app.Shopping.AddAsync("Eier");
         ai.During = async () =>
-            await app.Shopping.UpdateAsync((await app.Shopping.GetItemAsync(id))!, new ShoppingItemEdit("Eier", null, "breakfast", null, null));
+            await app.Shopping.UpdateAsync((await app.Shopping.GetItemAsync(id))!, new ShoppingItemEdit("Eier", null, "breakfast", null));
 
         await app.Classifier.RunAsync();
 
-        var item = (await app.Shopping.GetItemAsync(id))!;
-        Assert.Equal(("breakfast", "🥚"), (item.Category, item.Emoji));
+        Assert.Equal("breakfast", (await app.Shopping.GetItemAsync(id))!.Category);
         Assert.Equal("breakfast", (await app.Shopping.GetProductAsync("Eier"))!.Category);
     }
 
     [Fact]
     public async Task A_trip_completed_while_asking_is_not_undone()
     {
-        var ai = new FakeAi(new() { ["Brot"] = ("bakery", "🍞") });
+        var ai = new FakeAi(new() { ["Brot"] = "bakery" });
         await using var app = await TestApp.CreateProductionAsync(ai);
         var (id, _) = await app.Shopping.AddAsync("Brot");
         await app.Shopping.SetCheckedAsync((await app.Shopping.GetItemAsync(id))!, true);
@@ -181,7 +165,7 @@ public sealed class ShoppingClassifierTests
     [Fact]
     public async Task An_older_offline_edit_still_wins_over_the_fill_in()
     {
-        var ai = new FakeAi(new() { ["Käse"] = ("dairy", "🧀") });
+        var ai = new FakeAi(new() { ["Käse"] = "dairy" });
         await using var app = await TestApp.CreateProductionAsync(ai);
         var (id, _) = await app.Shopping.AddAsync("Käse");
         var seen = (await app.Shopping.GetItemAsync(id))!;
@@ -194,7 +178,7 @@ public sealed class ShoppingClassifierTests
             new JsonObject { ["category"] = "frozen", ["checkedAt"] = JsonFields.Value(offlineEdit) }));
 
         var item = (await app.Shopping.GetItemAsync(id))!;
-        Assert.Equal(("frozen", "🧀"), (item.Category, item.Emoji));
+        Assert.Equal("frozen", item.Category);
         Assert.NotNull(item.CheckedAt);
     }
 
@@ -204,7 +188,7 @@ public sealed class ShoppingClassifierTests
         var ai = new FakeAi([]);
         await using var app = await TestApp.CreateProductionAsync(ai);
         var (first, _) = await app.Shopping.AddAsync("Brot");
-        await app.Shopping.UpdateAsync((await app.Shopping.GetItemAsync(first))!, new ShoppingItemEdit("Brot", null, "bakery", "🍞", null));
+        await app.Shopping.UpdateAsync((await app.Shopping.GetItemAsync(first))!, new ShoppingItemEdit("Brot", null, "bakery", null));
         var known = Guid.CreateVersion7();
         await app.PushOneAsync(new(ShoppingItem.TypeName, known, null, app.Time.UtcNow, false, new JsonObject { ["name"] = "Brot" }));
         await app.Shopping.AddAsync("Apfel");
@@ -218,48 +202,48 @@ public sealed class ShoppingClassifierTests
     }
 
     [Fact]
-    public async Task A_category_from_an_entry_is_not_overruled_by_the_answer()
+    public async Task A_category_from_an_entry_is_not_asked_for()
     {
-        var ai = new FakeAi(new() { ["Eier"] = ("dairy", "🥚") });
+        var ai = new FakeAi(new() { ["Eier"] = "dairy" });
         await using var app = await TestApp.CreateProductionAsync(ai);
         var id = Guid.CreateVersion7();
         await app.PushOneAsync(new(ShoppingItem.TypeName, id, null, app.Time.UtcNow, false, new JsonObject { ["name"] = "Eier", ["category"] = "breakfast" }));
 
         await app.Classifier.RunAsync();
 
-        Assert.Equal(("breakfast", "🥚"), ((await app.Shopping.GetItemAsync(id))!.Category, (await app.Shopping.GetItemAsync(id))!.Emoji));
-        Assert.Null((await app.Shopping.GetProductAsync("Eier"))!.Category);
+        Assert.Equal("breakfast", (await app.Shopping.GetItemAsync(id))!.Category);
+        Assert.Empty(ai.Asked);
     }
 
     [Fact]
     public async Task A_deleted_product_comes_back_without_its_old_values()
     {
-        var ai = new FakeAi(new() { ["Erbsen"] = ("none", "🫛") });
+        var ai = new FakeAi(new() { ["Erbsen"] = "produce" });
         await using var app = await TestApp.CreateProductionAsync(ai);
         var productId = ShoppingText.ProductId("Erbsen");
         await app.PushOneAsync(new(ShoppingProduct.TypeName, productId, null, app.Time.UtcNow, true,
             new JsonObject { ["name"] = "Erbsen", ["category"] = "frozen", ["purchaseCount"] = 3 }));
         var id = Guid.CreateVersion7();
         app.Time.Advance(TimeSpan.FromSeconds(1));
-        await app.PushOneAsync(new(ShoppingItem.TypeName, id, null, app.Time.UtcNow, false, new JsonObject { ["name"] = "Erbsen", ["category"] = "pantry" }));
+        await app.PushOneAsync(new(ShoppingItem.TypeName, id, null, app.Time.UtcNow, false, new JsonObject { ["name"] = "Erbsen" }));
 
         await app.Classifier.RunAsync();
         await app.Classifier.RunAsync();
 
         var product = (await app.Shopping.GetProductAsync("Erbsen"))!;
         Assert.Null(product.DeletedAt);
-        Assert.Equal((null, "🫛", 0), (product.Category, product.Emoji, product.PurchaseCount));
-        Assert.Equal("pantry", (await app.Shopping.GetItemAsync(id))!.Category);
+        Assert.Equal(("produce", 0), (product.Category, product.PurchaseCount));
+        Assert.Equal("produce", (await app.Shopping.GetItemAsync(id))!.Category);
     }
 
     [Fact]
     public async Task Choosing_no_category_is_remembered()
     {
-        var ai = new FakeAi(new() { ["Kerzen"] = ("household", "🕯️") });
+        var ai = new FakeAi(new() { ["Kerzen"] = "household" });
         await using var app = await TestApp.CreateProductionAsync(ai);
         var (id, _) = await app.Shopping.AddAsync("Kerzen");
         await app.Classifier.RunAsync();
-        await app.Shopping.UpdateAsync((await app.Shopping.GetItemAsync(id))!, new ShoppingItemEdit("Kerzen", null, ShoppingCategories.None, "🕯️", null));
+        await app.Shopping.UpdateAsync((await app.Shopping.GetItemAsync(id))!, new ShoppingItemEdit("Kerzen", null, ShoppingCategories.None, null));
 
         app.Time.Advance(ShoppingClassifier.RetryAfter * 2);
         await app.Classifier.RunAsync();
@@ -328,7 +312,7 @@ public sealed class ClaudeStructuredAiTests
     [Fact]
     public async Task A_structured_answer_is_returned()
     {
-        var text = System.Text.Json.JsonSerializer.Serialize("""{"category":"dairy","emoji":"🥛"}""");
+        var text = System.Text.Json.JsonSerializer.Serialize("""{"category":"dairy"}""");
         using var api = new FakeApi(200, $$$"""
             {"id":"msg_1","type":"message","role":"assistant","model":"claude-haiku-5-5",
              "content":[{"type":"text","text":{{{text}}}}],"stop_reason":"end_turn","stop_sequence":null,

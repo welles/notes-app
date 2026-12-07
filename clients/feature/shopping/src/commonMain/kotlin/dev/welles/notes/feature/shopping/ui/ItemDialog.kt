@@ -4,7 +4,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Delete
@@ -32,7 +31,7 @@ import dev.welles.notes.feature.shopping.data.ItemEdit
 import dev.welles.notes.feature.shopping.data.ShoppingItem
 import dev.welles.notes.feature.shopping.data.ShoppingStore
 
-/** Edit an entry: emoji, name, quantity, category, shop; delete; have the product's [icon] drawn anew. */
+/** Edit an entry: name, quantity, category, shop; delete; have the product's [icon] drawn anew. */
 @Composable
 fun ItemDialog(
     item: ShoppingItem,
@@ -45,7 +44,6 @@ fun ItemDialog(
 ) {
     // Gone right away when a new one is asked for; the new icon replaces it once it arrives (also while open).
     var shownIcon by remember(icon) { mutableStateOf(icon) }
-    var emoji by remember { mutableStateOf(item.emoji.orEmpty()) }
     var name by remember { mutableStateOf(item.name) }
     var quantity by remember { mutableStateOf(item.quantity.orEmpty()) }
     // null = "Keine". An unknown category from a newer version stays selected (and saved) unless another is picked.
@@ -58,7 +56,7 @@ fun ItemDialog(
         val chosen = category ?: if (item.category == null) null else ShoppingCategories.NONE
         // A shop deleted meanwhile stays as it is unless another one is picked.
         val shop = store ?: if (knownStore == null) item.storeId else null
-        onSave(ItemEdit(name, quantity, chosen, emoji, shop))
+        onSave(ItemEdit(name, quantity, chosen, shop))
     }
 
     AlertDialog(
@@ -74,27 +72,16 @@ fun ItemDialog(
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 shownIcon?.let { svg ->
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        ProductSymbol(svg, null, 56.dp)
+                        ProductSymbol(svg, 56.dp)
                         TextButton(onClick = { shownIcon = null; onRedrawIcon() }) { Text("Icon neu zeichnen") }
                     }
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    // Too long is refused rather than cut: cutting could split an emoji sequence.
-                    OutlinedTextField(emoji, { if (it.length <= 32) emoji = it }, Modifier.width(88.dp), label = { Text("Emoji") }, singleLine = true)
-                    OutlinedTextField(
-                        name, { name = it.take(120) }, Modifier.weight(1f), label = { Text("Name") }, singleLine = true,
-                        keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
-                    )
-                }
-                OutlinedTextField(quantity, { quantity = it.take(40) }, Modifier.fillMaxWidth(), label = { Text("Menge") }, singleLine = true)
-                Picker(
-                    label = "Kategorie",
-                    selected = category,
-                    options = listOf<Pair<String?, String>>(null to "Keine") + ShoppingCategories.all,
-                    // An unknown category is listed without a heading, so it reads as "Keine" here too (and is kept on save).
-                    display = { key -> ShoppingCategories.known(key)?.let(ShoppingCategories::label) ?: "Keine" },
-                    onSelect = { category = it },
+                OutlinedTextField(
+                    name, { name = it.take(120) }, Modifier.fillMaxWidth(), label = { Text("Name") }, singleLine = true,
+                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
                 )
+                OutlinedTextField(quantity, { quantity = it.take(40) }, Modifier.fillMaxWidth(), label = { Text("Menge") }, singleLine = true)
+                CategoryPicker(category) { category = it }
                 Picker(
                     label = "Laden",
                     selected = store,
@@ -106,6 +93,16 @@ fun ItemDialog(
         },
     )
 }
+
+/** null = "Keine". An unknown category is listed without a heading, so it reads as "Keine" here too (and is kept on save). */
+@Composable
+internal fun CategoryPicker(selected: String?, onSelect: (String?) -> Unit) = Picker(
+    label = "Kategorie",
+    selected = selected,
+    options = listOf<Pair<String?, String>>(null to "Keine") + ShoppingCategories.all,
+    display = { key -> ShoppingCategories.known(key)?.let(ShoppingCategories::label) ?: "Keine" },
+    onSelect = onSelect,
+)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable

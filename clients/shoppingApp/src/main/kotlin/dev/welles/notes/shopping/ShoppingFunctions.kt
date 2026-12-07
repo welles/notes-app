@@ -19,7 +19,7 @@ data class ShoppingListEntry(
     val name: String,
     /** Amount as free text such as "2" or "500 g"; empty if none. */
     val quantity: String,
-    /** True once it is in the trolley. */
+    /** True once it is checked off. */
     val checked: Boolean,
 )
 
@@ -55,7 +55,7 @@ abstract class ShoppingFunctions : AppFunctionService() {
     suspend fun listShoppingItems(): List<ShoppingListEntry> = repository.openItems().map { it.toEntry() }
 
     /**
-     * Checks an item off the shopping list (puts it in the trolley).
+     * Checks an item off the shopping list (bought: it leaves the list).
      *
      * @param item Name of the item, e.g. "Milch".
      * @return The checked entry.
@@ -69,7 +69,9 @@ abstract class ShoppingFunctions : AppFunctionService() {
             .map(ShoppingText::productId)
             .firstNotNullOfOrNull { wanted -> open.firstOrNull { ShoppingText.productId(it.name) == wanted } }
             ?: throw AppFunctionElementNotFoundException("$item is not on the shopping list")
+        // Straight into the bought ones: nobody sees a moment to take it back.
         repository.setChecked(match.id, true)
+        repository.complete(listOf(match.id))
         sync.requestSync()
         return match.copy(checkedAt = "").toEntry()
     }

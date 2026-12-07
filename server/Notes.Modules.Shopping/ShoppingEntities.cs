@@ -19,8 +19,6 @@ public sealed class ShoppingItem : SyncEntity
     /// <summary>One of <see cref="ShoppingCategories"/>, null = none yet. Unknown keys are kept and shown as none.</summary>
     public string? Category { get; set; }
 
-    public string? Emoji { get; set; }
-
     /// <summary>Null = any shop.</summary>
     public Guid? StoreId { get; set; }
 
@@ -29,7 +27,7 @@ public sealed class ShoppingItem : SyncEntity
 }
 
 /// <summary>
-/// What has been bought before: remembers category and emoji and feeds the suggestions. Entity type <c>shopping.product</c>.
+/// What has been bought before: remembers the category and feeds the suggestions. Entity type <c>shopping.product</c>.
 /// The id is derived from the name (<see cref="ShoppingText.ProductId"/>), so every device arrives at the same product.
 /// </summary>
 [SyncEntityType(TypeName)]
@@ -39,12 +37,11 @@ public sealed class ShoppingProduct : SyncEntity
 
     public string Name { get; set; } = "";
     public string? Category { get; set; }
-    public string? Emoji { get; set; }
     public int PurchaseCount { get; set; }
     public DateTime? LastPurchasedAt { get; set; }
     public Guid? LastStoreId { get; set; }
 
-    /// <summary>Drawn once by the AI (<see cref="ShoppingIconPainter"/>), sanitised SVG (<see cref="ShoppingIconSvg"/>); null = show the emoji.</summary>
+    /// <summary>Drawn once by the AI (<see cref="ShoppingIconPainter"/>), sanitised SVG (<see cref="ShoppingIconSvg"/>); null = none (yet).</summary>
     public string? Icon { get; set; }
 
     /// <summary>A write brought an icon that is not allowed (checked in <see cref="ShoppingProductSyncHandler"/>, not stored).</summary>
@@ -92,7 +89,6 @@ public sealed record ShoppingItemData(
     string Name,
     [property: Description("Free text such as \"2\" or \"500 g\", null if none.")] string? Quantity,
     [property: Description("Category key (produce, bakery, dairy, meat, frozen, pantry, baking, breakfast, sweets, drinks, drugstore, household), none for deliberately none, or null while undecided (the server may fill it in). Unknown keys must be preserved and shown as none.")] string? Category,
-    [property: Description("One emoji, or null.")] string? Emoji,
     [property: Description("shopping.store the item is for, null = any shop. An unknown or deleted store counts as none.")] Guid? StoreId,
     [property: Description("When it was checked off (in the trolley), null = still to buy.")] DateTime? CheckedAt) : SyncDataBase(Id, CreatedAt, ModifiedAt, DeletedAt, Version);
 
@@ -102,11 +98,10 @@ public sealed record ShoppingProductData(
     Guid Id, DateTime CreatedAt, DateTime ModifiedAt, DateTime? DeletedAt, long Version,
     string Name,
     [property: Description("Category key or null, see shopping.item.")] string? Category,
-    string? Emoji,
     [property: Description("How often it was bought (completed shopping trips).")] int PurchaseCount,
     DateTime? LastPurchasedAt,
     Guid? LastStoreId,
-    [property: Description("Icon as SVG: root svg with viewBox 0 0 64 64; only svg, g, defs, path, circle, ellipse, rect, polygon, polyline, line, linearGradient, radialGradient, stop with geometry and paint attributes; paint references only local url(#id); at most 8 KB. Anything else is rejected. Null = show the emoji. Drawn by the server; set it to null to have it drawn again.")] string? Icon) : SyncDataBase(Id, CreatedAt, ModifiedAt, DeletedAt, Version);
+    [property: Description("Icon as SVG: root svg with viewBox 0 0 64 64; only svg, g, defs, path, circle, ellipse, rect, polygon, polyline, line, linearGradient, radialGradient, stop with geometry and paint attributes; paint references only local url(#id); at most 8 KB. Anything else is rejected. Null = no icon (yet). Drawn by the server; set it to null to have it drawn again.")] string? Icon) : SyncDataBase(Id, CreatedAt, ModifiedAt, DeletedAt, Version);
 
 /// <summary><c>data</c> of <c>shopping.store</c> (API documentation).</summary>
 [Description("data of entity type shopping.store")]

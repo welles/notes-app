@@ -34,9 +34,11 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Clock
+import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Instant
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.JsonElement
@@ -44,7 +46,7 @@ import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 
-@Database(entities = [OutboxEntry::class, dev.welles.notes.core.data.SyncStateEntry::class, dev.welles.notes.core.data.LocalSetting::class, ShoppingItemEntity::class, ShoppingProductEntity::class, ShoppingStoreEntity::class], version = 2, exportSchema = false)
+@Database(entities = [OutboxEntry::class, dev.welles.notes.core.data.SyncStateEntry::class, dev.welles.notes.core.data.LocalSetting::class, ShoppingItemEntity::class, ShoppingProductEntity::class, ShoppingStoreEntity::class], version = 3, exportSchema = false)
 abstract class TestShoppingDatabase : RoomDatabase() {
     abstract fun outboxDao(): OutboxDao
     abstract fun syncStateDao(): dev.welles.notes.core.data.SyncStateDao
@@ -74,10 +76,10 @@ class ShoppingRepositoryTest {
     @AfterTest
     fun close() = db.close()
 
-    /** A product as the server knows it (bought before, category and emoji filled in). */
+    /** A product as the server knows it (bought before, category filled in). */
     private suspend fun known(
-        name: String, category: String? = "dairy", emoji: String? = "🥛", bought: Long = 3, lastBought: String? = "2026-12-01T10:00:00.000Z",
-        icon: String? = null,
+        name: String, category: String? = "dairy", bought: Long = 3, lastBought: String? = "2026-12-01T10:00:00.000Z",
+        icon: String? = null, lastStore: String? = null,
     ) {
         val id = ShoppingText.productId(name)
         products.put(
@@ -85,8 +87,8 @@ class ShoppingRepositoryTest {
                 id, 5, false,
                 jsonOf(
                     "id" to id, "createdAt" to "2026-11-01T10:00:00.000Z", "modifiedAt" to "2026-12-01T10:00:00.000Z", "deletedAt" to null,
-                    "version" to 5, "name" to name, "category" to category, "emoji" to emoji,
-                    "purchaseCount" to bought, "lastPurchasedAt" to lastBought, "lastStoreId" to null,
+                    "version" to 5, "name" to name, "category" to category,
+                    "purchaseCount" to bought, "lastPurchasedAt" to lastBought, "lastStoreId" to lastStore,
                 ).let { if (icon == null) it else JsonObject(it + ("icon" to JsonPrimitive(icon))) },
             ),
         )
@@ -121,7 +123,7 @@ class ShoppingRepositoryTest {
 
         val id = repo.add("Milch")!!.id
         repo.setChecked(id, true)
-        repo.complete()
+        repo.complete(listOf(id))
         // The app pushes the whole product: the icon goes along unchanged.
         val pushed = parsed(db.outboxDao().all().single { it.entityType == PRODUCT_TYPE }.payload)
         assertEquals(JsonPrimitive(svg), pushed["icon"])
@@ -137,54 +139,56 @@ class ShoppingRepositoryTest {
     }
 
     @Test
-    fun a_known_product_brings_its_name_category_and_emoji() = runTest {
+    fun a_known_product_brings_its_name_and_category() = runTest {
         known("Milch")
         val id = assertNotNull(repo.add("milch")).id
         val item = repo.item(id)!!
         assertEquals("Milch", item.name)
         assertEquals("dairy", item.category)
-        assertEquals("🥛", item.emoji)
         assertEquals(listOf(ITEM_TYPE), db.outboxDao().all().map { it.entityType })
     }
 
     @Test
-    fun completing_puts_checked_items_away_and_counts_them_as_bought() = runTest {
+    fun completing_puts_the_given_checked_items_away_and_counts_them_as_bought() = runTest {
         known("Milch")
         val milk = repo.add("Milch")!!.id
         val bread = repo.add("Brot")!!.id
-        repo.add("Butter")
+        val butter = repo.add("Butter")!!.id
+        val eggs = repo.add("Eier")!!.id
         clock.now += 1.minutes
         repo.setChecked(milk, true)
         repo.setChecked(bread, true)
+        repo.setChecked(eggs, true)
 
-        assertEquals(2, repo.complete())
+        // Butter is not checked, the eggs are not asked for.
+        assertEquals(2, repo.complete(listOf(milk, bread, butter)))
 
         assertTrue(items.get(milk)!!.deleted)
         assertTrue(items.get(bread)!!.deleted)
         assertEquals(listOf("Butter"), repo.openItems().map { it.name })
+        assertEquals(false, items.get(eggs)!!.deleted)
         val milkProduct = products.get(ShoppingText.productId("Milch"))!!.data
         assertEquals(4, milkProduct.long("purchaseCount"))
         assertEquals("2026-12-05T10:01:00.000Z", milkProduct.str("lastPurchasedAt"))
         assertEquals(1, products.get(ShoppingText.productId("Brot"))!!.data.long("purchaseCount"))
-        assertEquals(0, repo.complete())
+        assertEquals(0, repo.complete(listOf(milk)))
     }
 
     @Test
-    fun editing_teaches_the_product_category_and_emoji() = runTest {
+    fun editing_teaches_the_product_its_category() = runTest {
         val id = repo.add("Hack")!!.id
-        repo.update(repo.item(id)!!, ItemEdit("Hack", "500 g", "meat", "🥩", null))
+        repo.update(repo.item(id)!!, ItemEdit("Hack", "500 g", "meat", null))
 
         val item = repo.item(id)!!
         assertEquals("500 g", item.quantity)
         assertEquals("meat", item.category)
         val product = products.get(ShoppingText.productId("Hack"))!!.data
         assertEquals("meat", product.str("category"))
-        assertEquals("🥩", product.str("emoji"))
 
         // The next "Hack" gets them right away.
         clock.now += 1.minutes
         repo.setChecked(id, true)
-        repo.complete()
+        repo.complete(listOf(id))
         assertEquals("meat", repo.item(repo.add("Hack")!!.id)!!.category)
     }
 
@@ -216,15 +220,14 @@ class ShoppingRepositoryTest {
     fun saving_the_dialog_keeps_what_arrived_while_it_was_open() = runTest {
         val id = repo.add("Quark")!!.id
         val opened = repo.item(id)!!
-        arrives(items, id, "category" to "dairy", "emoji" to "🧀")
-        arrives(products, ShoppingText.productId("Quark"), "category" to "dairy", "emoji" to "🧀")
+        arrives(items, id, "category" to "dairy")
+        arrives(products, ShoppingText.productId("Quark"), "category" to "dairy")
 
-        repo.update(opened, ItemEdit("Quark", "2", opened.category, opened.emoji, null))
+        repo.update(opened, ItemEdit("Quark", "2", opened.category, null))
 
         val item = repo.item(id)!!
-        assertEquals(Triple("2", "dairy", "🧀"), Triple(item.quantity, item.category, item.emoji))
-        val product = products.get(ShoppingText.productId("Quark"))!!.data
-        assertEquals("dairy" to "🧀", product.str("category") to product.str("emoji"))
+        assertEquals("2" to "dairy", item.quantity to item.category)
+        assertEquals("dairy", products.get(ShoppingText.productId("Quark"))!!.data.str("category"))
     }
 
     @Test
@@ -232,37 +235,34 @@ class ShoppingRepositoryTest {
         known("Milch")
         val typo = repo.add("Mlich")!!.id
 
-        repo.update(repo.item(typo)!!, ItemEdit("Milch", null, null, null, null))
+        repo.update(repo.item(typo)!!, ItemEdit("Milch", null, null, null))
 
         val item = repo.item(typo)!!
-        assertEquals(Triple("Milch", "dairy", "🥛"), Triple(item.name, item.category, item.emoji))
-        val product = products.get(ShoppingText.productId("Milch"))!!.data
-        assertEquals("dairy" to "🥛", product.str("category") to product.str("emoji"))
+        assertEquals("Milch" to "dairy", item.name to item.category)
+        assertEquals("dairy", products.get(ShoppingText.productId("Milch"))!!.data.str("category"))
     }
 
     @Test
     fun clearing_while_renaming_only_clears_the_entry() = runTest {
         known("Milch")
         val typo = repo.add("Mlich")!!.id
-        repo.update(repo.item(typo)!!, ItemEdit("Mlich", null, null, "🍼", null))
+        repo.update(repo.item(typo)!!, ItemEdit("Mlich", null, "drinks", null))
 
-        repo.update(repo.item(typo)!!, ItemEdit("Milch", null, null, null, null))
+        repo.update(repo.item(typo)!!, ItemEdit("Milch", null, null, null))
 
-        val item = repo.item(typo)!!
-        assertEquals("dairy" to null, item.category to item.emoji)
-        assertEquals("🥛", products.get(ShoppingText.productId("Milch"))!!.data.str("emoji"))
+        assertNull(repo.item(typo)!!.category)
+        assertEquals("dairy", products.get(ShoppingText.productId("Milch"))!!.data.str("category"))
     }
 
     @Test
     fun renaming_teaches_an_unknown_product_what_the_entry_has() = runTest {
-        known("Milch", category = null, emoji = null)
+        known("Milch", category = null)
         val typo = repo.add("Mlich")!!.id
-        repo.update(repo.item(typo)!!, ItemEdit("Mlich", null, "dairy", "🥛", null))
+        repo.update(repo.item(typo)!!, ItemEdit("Mlich", null, "dairy", null))
 
-        repo.update(repo.item(typo)!!, ItemEdit("Milch", null, "dairy", "🥛", null))
+        repo.update(repo.item(typo)!!, ItemEdit("Milch", null, "dairy", null))
 
-        val product = products.get(ShoppingText.productId("Milch"))!!.data
-        assertEquals("dairy" to "🥛", product.str("category") to product.str("emoji"))
+        assertEquals("dairy", products.get(ShoppingText.productId("Milch"))!!.data.str("category"))
     }
 
     @Test
@@ -273,7 +273,7 @@ class ShoppingRepositoryTest {
 
         val item = repo.item(repo.add("milch")!!.id)!!
 
-        assertEquals(Triple("milch", null, null), Triple(item.name, item.category, item.emoji))
+        assertEquals("milch" to null, item.name to item.category)
         val product = products.get(id)!!
         assertEquals(false, product.deleted)
         assertEquals(0, product.data.long("purchaseCount"))
@@ -290,5 +290,128 @@ class ShoppingRepositoryTest {
         repo.setChecked(id, false)
         assertNull(repo.item(id)!!.checkedAt)
         assertEquals(PRODUCT_TYPE, db.outboxDao().all().map { it.entityType }.sorted().last())
+    }
+
+    private suspend fun product(name: String) = repo.products.first().single { it.id == ShoppingText.productId(name) }
+
+    @Test
+    fun a_product_renamed_in_place_keeps_its_id() = runTest {
+        known("Milch", icon = "<svg/>")
+        repo.updateProduct(product("Milch"), "MILCH ", "drinks")
+
+        val p = product("Milch")
+        assertEquals("MILCH" to "drinks", p.name to p.category)
+        assertEquals(listOf(PRODUCT_TYPE), db.outboxDao().all().map { it.entityType })
+    }
+
+    @Test
+    fun a_category_chosen_for_a_product_sorts_its_waiting_entries() = runTest {
+        known("Milch", category = null)
+        val waiting = repo.add("Milch")!!.id
+
+        repo.updateProduct(product("Milch"), "Milch", "dairy")
+
+        assertEquals("dairy", repo.item(waiting)!!.category)
+        assertEquals(1, db.outboxDao().all().map { it.batchId }.distinct().size)
+    }
+
+    @Test
+    fun a_product_renamed_to_a_new_name_moves_with_everything_and_takes_the_list_along() = runTest {
+        known("Mlich", category = "dairy", bought = 2, icon = "<svg/>")
+        val waiting = repo.add("mlich")!!.id
+
+        repo.updateProduct(product("Mlich"), "Milch", "dairy")
+
+        assertTrue(products.get(ShoppingText.productId("Mlich"))!!.deleted)
+        val moved = product("Milch")
+        assertEquals(listOf("Milch", "dairy", "<svg/>"), listOf(moved.name, moved.category, moved.icon))
+        assertEquals(2, moved.purchaseCount)
+        assertEquals("2026-12-01T10:00:00.000Z", moved.lastPurchasedAt)
+        assertEquals("Milch", repo.item(waiting)!!.name)
+        // One push.
+        assertEquals(1, db.outboxDao().all().map { it.batchId }.distinct().size)
+    }
+
+    @Test
+    fun a_product_renamed_onto_a_known_one_merges_into_it() = runTest {
+        known("Mlich", category = "drinks", bought = 2, lastBought = "2026-12-03T10:00:00.000Z", icon = "<svg id=\"old\"/>", lastStore = "s1")
+        known("Milch", category = null, bought = 5, lastBought = "2026-11-01T10:00:00.000Z", icon = null)
+
+        // Category untouched: the target has none, so the old one's comes along.
+        repo.updateProduct(product("Mlich"), "Milch", "drinks")
+
+        val merged = product("Milch")
+        assertEquals(7, merged.purchaseCount)
+        assertEquals("2026-12-03T10:00:00.000Z", merged.lastPurchasedAt)
+        assertEquals("s1", merged.lastStoreId)
+        assertEquals("drinks", merged.category)
+        assertEquals("<svg id=\"old\"/>", merged.icon)
+        assertTrue(products.get(ShoppingText.productId("Mlich"))!!.deleted)
+    }
+
+    @Test
+    fun merging_keeps_the_target_s_category_and_icon_unless_the_user_picked_one() = runTest {
+        known("Mlich", category = "drinks", icon = "<svg id=\"old\"/>")
+        known("Milch", category = "dairy", icon = "<svg id=\"new\"/>")
+
+        repo.updateProduct(product("Mlich"), "Milch", "drinks")
+        assertEquals("dairy" to "<svg id=\"new\"/>", product("Milch").let { it.category to it.icon })
+
+        known("Quark", category = "drinks")
+        known("Topfen", category = "pantry")
+        repo.updateProduct(product("Quark"), "Topfen", "dairy")
+        assertEquals("dairy", product("Topfen").category)
+    }
+
+    @Test
+    fun renaming_onto_a_name_already_on_the_list_drops_the_old_entry() = runTest {
+        known("Mlich")
+        known("Milch")
+        val typo = repo.add("Mlich")!!.id
+        val milk = repo.add("Milch")!!.id
+
+        repo.updateProduct(product("Mlich"), "Milch", "dairy")
+
+        assertTrue(items.get(typo)!!.deleted)
+        assertEquals(listOf(milk), repo.openItems().map { it.id })
+    }
+
+    @Test
+    fun a_deleted_product_can_be_restored() = runTest {
+        known("Milch")
+        repo.deleteProduct(ShoppingText.productId("Milch"))
+        assertTrue(repo.products.first().isEmpty())
+        repo.restoreProduct(ShoppingText.productId("Milch"))
+        assertEquals("dairy", product("Milch").category)
+    }
+
+    @Test
+    fun a_check_off_lingers_can_be_taken_back_and_is_then_put_away() = runTest {
+        val scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + Dispatchers.Default)
+        try {
+            val checkOffs = dev.welles.notes.feature.shopping.data.CheckOffs(repo, 300.milliseconds, scope)
+            val milk = repo.add("Milch")!!.id
+            val bread = repo.add("Brot")!!.id
+
+            checkOffs.toggle(milk)
+            assertEquals(setOf(milk), checkOffs.lingering.value)
+            assertNotNull(repo.item(milk)!!.checkedAt)
+            // Shown in place while it lingers, then gone.
+            assertEquals(listOf("Milch", "Brot"), ShoppingList.groups(repo.items.first(), checkOffs.lingering.value).flatMap { it.second }.map { it.name })
+
+            checkOffs.toggle(milk) // taken back
+            assertNull(repo.item(milk)!!.checkedAt)
+            assertTrue(checkOffs.lingering.value.isEmpty())
+
+            checkOffs.toggle(bread)
+            kotlinx.coroutines.withContext(Dispatchers.Default) { kotlinx.coroutines.delay(800) }
+            assertTrue(checkOffs.lingering.value.isEmpty())
+            assertTrue(items.get(bread)!!.deleted)
+            assertEquals(false, items.get(milk)!!.deleted)
+            assertEquals(1, products.get(ShoppingText.productId("Brot"))!!.data.long("purchaseCount"))
+            assertEquals(false, checkOffs.undo(bread))
+        } finally {
+            scope.cancel()
+        }
     }
 }

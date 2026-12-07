@@ -193,7 +193,7 @@ public sealed class ShoppingIconPainter(
             if (!names.Any(n => ShoppingText.ProductId(n) == id)) return [];
             return [new PushEnvelope(ShoppingProduct.TypeName, id, stored?.Version, now, false, new JsonObject
             {
-                ["createdAt"] = JsonFields.Value(now), ["name"] = name, ["category"] = null, ["emoji"] = null,
+                ["createdAt"] = JsonFields.Value(now), ["name"] = name, ["category"] = null,
                 ["purchaseCount"] = 0, ["lastPurchasedAt"] = null, ["lastStoreId"] = null, ["icon"] = icon,
             })];
         }, ct);
@@ -209,7 +209,7 @@ internal sealed class ShoppingIconPainterService(
 
     protected override async Task ExecuteAsync(CancellationToken ct)
     {
-        if (!ai.Enabled) return; // emoji only
+        if (!ai.Enabled) return; // no icons
         var wake = Channel.CreateBounded<bool>(new BoundedChannelOptions(1) { FullMode = BoundedChannelFullMode.DropWrite });
         using var subscription = events.Subscribe(Types, _ => wake.Writer.TryWrite(true));
         await Task.Delay(TimeSpan.FromSeconds(45), time, ct); // not during short host runs; after the classifier's first pass

@@ -17,7 +17,6 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.DoneAll
 import androidx.compose.material.icons.outlined.ShoppingCart
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.AssistChipDefaults
@@ -29,7 +28,6 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -65,7 +63,7 @@ import kotlinx.coroutines.launch
 import org.koin.compose.viewmodel.koinViewModel
 
 /**
- * The list: shop chips, the input with suggestions, waiting items by category, then "Im Wagen".
+ * The list: shop chips, the input with suggestions, waiting items by category.
  * [focusInput]: scroll to the input and focus it with the keyboard open, then report it with [onInputFocused].
  */
 @Composable
@@ -138,8 +136,8 @@ fun ShoppingScreen(vm: ShoppingViewModel = koinViewModel(), focusInput: Boolean 
                     items(state.suggestions, key = { it.id }) { p ->
                         AssistChip(
                             onClick = { text = ""; vm.onQuery(""); add(p.name, split = false) },
-                            label = { Text(if (p.icon != null) p.name else listOfNotNull(p.emoji, p.name).joinToString(" ")) },
-                            leadingIcon = p.icon?.let { icon -> { ProductSymbol(icon, null, AssistChipDefaults.IconSize) } },
+                            label = { Text(p.name) },
+                            leadingIcon = p.icon?.let { icon -> { ProductSymbol(icon, AssistChipDefaults.IconSize) } },
                         )
                     }
                 }
@@ -152,23 +150,7 @@ fun ShoppingScreen(vm: ShoppingViewModel = koinViewModel(), focusInput: Boolean 
                     SectionLabel(ShoppingCategories.label(category), Modifier.padding(start = 16.dp, top = 16.dp, bottom = 4.dp))
                 }
                 items(list, key = { it.id }) { item ->
-                    ItemRow(item, state, onChecked = { vm.setChecked(item, it) }, onOpen = { editing = item })
-                }
-            }
-            if (state.inCart.isNotEmpty()) {
-                item(key = "cart") {
-                    Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                        SectionLabel("Im Wagen", Modifier.weight(1f))
-                        TextButton(onClick = {
-                            vm.complete { n -> if (n > 0) notify(if (n == 1) "1 Sache eingekauft" else "$n Sachen eingekauft") }
-                        }) {
-                            Icon(Icons.Filled.DoneAll, null, Modifier.padding(end = 8.dp))
-                            Text("Fertig")
-                        }
-                    }
-                }
-                items(state.inCart, key = { it.id }) { item ->
-                    ItemRow(item, state, onChecked = { vm.setChecked(item, it) }, onOpen = { editing = item })
+                    ItemRow(item, state, onToggle = { vm.toggle(item) }, onOpen = { editing = item })
                 }
             }
         }
@@ -197,7 +179,7 @@ fun ShoppingScreen(vm: ShoppingViewModel = koinViewModel(), focusInput: Boolean 
 }
 
 @Composable
-private fun ItemRow(item: ShoppingItem, state: ShoppingUiState, onChecked: (Boolean) -> Unit, onOpen: () -> Unit) {
+private fun ItemRow(item: ShoppingItem, state: ShoppingUiState, onToggle: () -> Unit, onOpen: () -> Unit) {
     // The shop is shown only in the "Alle" view.
     val store = if (state.store == null) state.storeOf(item) else null
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
@@ -207,7 +189,7 @@ private fun ItemRow(item: ShoppingItem, state: ShoppingUiState, onChecked: (Bool
     ) {
         Checkbox(
             checked = item.checked,
-            onCheckedChange = onChecked,
+            onCheckedChange = { onToggle() },
             modifier = Modifier.semantics { contentDescription = "${item.name} im Wagen" },
         )
         Row(
@@ -215,7 +197,7 @@ private fun ItemRow(item: ShoppingItem, state: ShoppingUiState, onChecked: (Bool
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            ProductSymbol(state.iconOf(item), item.emoji, 24.dp)
+            ProductSymbol(state.iconOf(item), 24.dp)
             Text(
                 item.name,
                 style = MaterialTheme.typography.bodyLarge,

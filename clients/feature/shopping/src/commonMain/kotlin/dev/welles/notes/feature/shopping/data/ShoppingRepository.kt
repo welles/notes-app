@@ -14,14 +14,14 @@ import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 
-/** What the item dialog shows and saves. Category and emoji are also remembered for the product. */
-data class ItemEdit(val name: String, val quantity: String?, val category: String?, val emoji: String?, val storeId: String?)
+/** What the item dialog shows and saves. The category is also remembered for the product. */
+data class ItemEdit(val name: String, val quantity: String?, val category: String?, val storeId: String?)
 
 data class AddResult(val id: String, val existed: Boolean)
 
 /**
  * Shopping list operations, the same rules as the web (`ShoppingService.cs`). Every write goes through [LocalStore]
- * (raw JSON merge + outbox). Category and emoji are never guessed here: the server's AI fills empty ones.
+ * (raw JSON merge + outbox). Categories are never guessed here: the server's AI fills empty ones.
  */
 class ShoppingRepository(
     private val itemDao: ShoppingItemDao,
@@ -67,14 +67,13 @@ class ShoppingRepository(
                     "name" to (known?.name ?: name),
                     "quantity" to quantity,
                     "category" to known?.category,
-                    "emoji" to known?.emoji,
                     "storeId" to storeId,
                     "checkedAt" to null,
                 ),
             )
             if (known == null) {
                 val data = jsonOf(
-                    "name" to name, "category" to null, "emoji" to null,
+                    "name" to name, "category" to null,
                     "purchaseCount" to 0, "lastPurchasedAt" to null, "lastStoreId" to null,
                 )
                 if (product == null) create(PRODUCT_TYPE, data, id = productId) else change(PRODUCT_TYPE, productId, data)
@@ -85,22 +84,20 @@ class ShoppingRepository(
     }
 
     /**
-     * Saves the dialog. Category and emoji also go to the product, so the next "Milch" gets them right away.
+     * Saves the dialog. The category also goes to the product, so the next "Milch" gets it right away.
      * Only what differs from [current] (the entry as the dialog opened with it) counts as changed: values that arrived
-     * meanwhile, such as the server's category and emoji, are not overwritten with the empty ones the dialog showed.
+     * meanwhile, such as the server's category, are not overwritten with the empty ones the dialog showed.
      */
     suspend fun update(current: ShoppingItem, edit: ItemEdit) {
         val id = current.id
         if (itemDao.get(id).let { it == null || it.deletedAt != null }) return
         val name = ShoppingText.clean(edit.name).ifEmpty { current.name }
         val quantity = edit.quantity?.trim()?.ifEmpty { null }
-        val emoji = edit.emoji?.trim()?.ifEmpty { null }
 
         val data = linkedMapOf<String, JsonElement>()
         if (name != current.name) data["name"] = JsonPrimitive(name)
         if (quantity != current.quantity) data["quantity"] = quantity.json()
         if (edit.category != current.category) data["category"] = edit.category.json()
-        if (emoji != current.emoji) data["emoji"] = emoji.json()
         if (edit.storeId != current.storeId) data["storeId"] = edit.storeId.json()
 
         val productId = ShoppingText.productId(name)
@@ -108,7 +105,7 @@ class ShoppingRepository(
         val remember = linkedMapOf<String, JsonElement>()
         if (product == null || product.deletedAt != null) {
             remember += jsonOf(
-                "name" to name, "category" to edit.category, "emoji" to emoji,
+                "name" to name, "category" to edit.category,
                 "purchaseCount" to 0, "lastPurchasedAt" to null, "lastStoreId" to null,
             )
         } else {
@@ -123,7 +120,6 @@ class ShoppingRepository(
                 else if (renamed && value != null && known == null) remember[field] = JsonPrimitive(value)
             }
             merge("category", edit.category, product.category)
-            merge("emoji", emoji, product.emoji)
         }
         if (data.isEmpty() && (product != null && product.deletedAt == null) && remember.isEmpty()) return
         store.batch {
@@ -154,11 +150,12 @@ class ShoppingRepository(
     suspend fun restore(id: String) = store.restore(ITEM_TYPE, id)
 
     /**
-     * Ends the shopping trip: checked items leave the list and count as bought for their product
-     * (feeds "last bought" and the ranking of suggestions). Returns how many were put away.
+     * Puts checked items away: they leave the list and count as bought for their product (feeds "last bought" and the
+     * ranking of suggestions). Only [ids] that are still checked; returns how many were put away.
      */
-    suspend fun complete(): Int {
-        val done = itemDao.all().filter { it.checkedAt != null }
+    suspend fun complete(ids: Collection<String>): Int {
+        val wanted = ids.toSet()
+        val done = itemDao.all().filter { it.checkedAt != null && it.id in wanted }
         if (done.isEmpty()) return 0
         val products = productDao.allIncludingDeleted().associateBy { it.id }
         store.batch {
@@ -177,13 +174,85 @@ class ShoppingRepository(
                 if (!alive) {
                     data["name"] = JsonPrimitive(last.name)
                     data["category"] = last.category.json()
-                    data["emoji"] = last.emoji.json()
                 }
                 if (product == null) create(PRODUCT_TYPE, JsonObject(data), id = productId) else change(PRODUCT_TYPE, productId, data)
             }
         }
         return done.size
     }
+
+    /**
+     * The product view's edit. Same name (up to case and spacing): name and category change. Another name moves the
+     * product there: into an existing one (counts added, the later purchase, its own category and icon unless the user
+     * just chose a category or it has none), or as a new one with everything it knew. The old one is deleted, and open
+     * list entries of it take the new name (or go, if the new name is already waiting on the list). [category] is what
+     * the dialog saves ("none" for "Keine").
+     */
+    suspend fun updateProduct(current: ShoppingProduct, name: String, category: String?) {
+        val newName = ShoppingText.clean(name).ifEmpty { return }
+        val old = productDao.get(current.id)?.takeIf { it.deletedAt == null } ?: return
+        val categoryChanged = category != current.category
+        val newId = ShoppingText.productId(newName)
+        if (newId == old.id) {
+            val data = linkedMapOf<String, JsonElement>()
+            if (newName != old.name) data["name"] = JsonPrimitive(newName)
+            if (categoryChanged) data["category"] = category.json()
+            if (data.isEmpty()) return
+            // A category chosen here also re-sorts the entries waiting for this product.
+            val sorted = if (categoryChanged) itemDao.all().filter { it.checkedAt == null && ShoppingText.productId(it.name) == old.id } else emptyList()
+            store.batch {
+                change(PRODUCT_TYPE, old.id, data)
+                for (item in sorted) change(ITEM_TYPE, item.id, mapOf("category" to category.json()))
+            }
+            return
+        }
+        val target = productDao.get(newId)
+        val alive = target?.takeIf { it.deletedAt == null }
+        val oldCategory = if (categoryChanged) category else old.category
+        val data = if (alive != null) {
+            val oldLater = later(old.lastPurchasedAt, alive.lastPurchasedAt)
+            linkedMapOf(
+                "name" to JsonPrimitive(newName),
+                "category" to (if (categoryChanged) category else alive.category ?: old.category).json(),
+                "icon" to (alive.icon ?: old.icon).json(),
+                "purchaseCount" to JsonPrimitive(alive.purchaseCount + old.purchaseCount),
+                "lastPurchasedAt" to (if (oldLater) old.lastPurchasedAt else alive.lastPurchasedAt).json(),
+                "lastStoreId" to (if (oldLater) old.lastStoreId else alive.lastStoreId).json(),
+            )
+        } else {
+            linkedMapOf(
+                "name" to JsonPrimitive(newName),
+                "category" to oldCategory.json(),
+                "icon" to old.icon.json(),
+                "purchaseCount" to JsonPrimitive(old.purchaseCount),
+                "lastPurchasedAt" to old.lastPurchasedAt.json(),
+                "lastStoreId" to old.lastStoreId.json(),
+            )
+        }
+        val open = itemDao.all().filter { it.checkedAt == null }
+        val moving = open.filter { ShoppingText.productId(it.name) == old.id }
+        // Already waiting under the new name: the old entries go instead, so the product is not listed twice.
+        val waiting = open.any { ShoppingText.productId(it.name) == newId }
+        store.batch {
+            if (target == null) create(PRODUCT_TYPE, JsonObject(data), id = newId) else change(PRODUCT_TYPE, newId, data)
+            delete(PRODUCT_TYPE, old.id)
+            for (item in moving) {
+                if (waiting) delete(ITEM_TYPE, item.id)
+                else change(ITEM_TYPE, item.id, buildMap { put("name", JsonPrimitive(newName)); if (categoryChanged) put("category", category.json()) })
+            }
+            // A category chosen here also re-sorts the entries already waiting under the new name.
+            if (categoryChanged) for (item in open) {
+                if (ShoppingText.productId(item.name) == newId) change(ITEM_TYPE, item.id, mapOf("category" to category.json()))
+            }
+        }
+    }
+
+    suspend fun deleteProduct(id: String) = store.delete(PRODUCT_TYPE, id)
+    suspend fun restoreProduct(id: String) = store.restore(PRODUCT_TYPE, id)
+
+    /** [a] is strictly later than [b] (null = never). */
+    private fun later(a: String?, b: String?): Boolean =
+        a != null && (b == null || SyncTime.parse(a) > SyncTime.parse(b))
 
     private fun String?.json(): JsonElement = this?.let(::JsonPrimitive) ?: JsonNull
 

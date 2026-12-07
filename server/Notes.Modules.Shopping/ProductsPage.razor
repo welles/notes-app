@@ -1,0 +1,101 @@
+@page "/shopping/products"
+@implements IDisposable
+@inject ShoppingService Shopping
+@inject EventBus Events
+@inject IDialogService Dialogs
+@inject ISnackbar Snackbar
+
+<PageTitle>Produkte · Notes</PageTitle>
+<h1 class="visually-hidden" tabindex="-1">Produkte</h1>
+
+<div class="notes-narrow shopping">
+    <div class="shopping-input">
+        <MudTextField T="string" @bind-Value="_query" Immediate="true" Placeholder="Suchen" Variant="Variant.Outlined" Margin="Margin.Dense"
+                      Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Outlined.Search" aria-label="Suchen" />
+    </div>
+    @if (_products is null)
+    {
+        <MudProgressLinear Indeterminate="true" />
+    }
+    else if (Shown.Count == 0)
+    {
+        <div class="notes-empty">
+            <MudIcon Icon="@Icons.Material.Outlined.Inventory2" Size="Size.Large" />
+            <MudText>Keine Produkte</MudText>
+        </div>
+    }
+    else
+    {
+        <ul class="notes-list shopping-list">
+            @foreach (var p in Shown)
+            {
+                <li class="notes-row shopping-row" @key="p.Id">
+                    <button type="button" class="shopping-item" @onclick="() => EditAsync(p)" aria-label="@($"{p.Name} bearbeiten")">
+                        @if (p.Icon is not null)
+                        {
+                            <img class="shopping-icon" src="@ShoppingIconSvg.DataUrl(p.Icon)" alt="" aria-hidden="true" />
+                        }
+                        else
+                        {
+                            <span class="shopping-icon" aria-hidden="true"></span>
+                        }
+                        <span class="shopping-name">@p.Name</span>
+                        @if (ShoppingCategories.Known(p.Category) is { } category)
+                        {
+                            <span class="shopping-quantity">@ShoppingCategories.Label(category)</span>
+                        }
+                        <span class="shopping-store">@(p.PurchaseCount)×</span>
+                    </button>
+                </li>
+            }
+        </ul>
+    }
+</div>
+
+@code {
+    private IReadOnlyList<ShoppingProduct>? _products;
+    private string? _query;
+    private IDisposable? _subscription;
+
+    private List<ShoppingProduct> Shown => string.IsNullOrWhiteSpace(_query)
+        ? (_products ?? []).ToList()
+        : (_products ?? []).Where(p => ShoppingText.Normalize(p.Name).Contains(ShoppingText.Normalize(_query), StringComparison.Ordinal)).ToList();
+
+    protected override async Task OnInitializedAsync()
+    {
+        _subscription = Events.Subscribe(new HashSet<string> { ShoppingProduct.TypeName }, _ => InvokeAsync(async () => { await LoadAsync(); StateHasChanged(); }));
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync() => _products = await Shopping.ListProductsAsync();
+
+    private async Task EditAsync(ShoppingProduct product)
+    {
+        var reference = await Dialogs.ShowAsync<ShoppingProductDialog>(product.Name, new DialogParameters<ShoppingProductDialog> { { d => d.Product, product } },
+            new DialogOptions { MaxWidth = MaxWidth.ExtraSmall, FullWidth = true, CloseButton = true });
+        if (await reference.Result is not { Canceled: false, Data: var data }) return;
+        try
+        {
+            if (data is ShoppingProductDialog.Edit edit)
+                await Shopping.UpdateProductAsync(product, edit.Name, edit.Category);
+            else if (data is ShoppingProductDialog.DeleteRequest)
+            {
+                await Shopping.DeleteProductAsync(product.Id);
+                Snackbar.Add($"{product.Name} gelöscht", Severity.Normal, o =>
+                {
+                    o.Action = "Rückgängig";
+                    o.ActionColor = Color.Primary;
+                    o.VisibleStateDuration = 5000;
+                    o.OnClick = async _ => await Shopping.RestoreProductAsync(product.Id);
+                });
+            }
+        }
+        catch (SyncRejectedException)
+        {
+            Snackbar.Add("Gerade woanders geändert · bitte nochmal", Severity.Warning);
+        }
+        await LoadAsync();
+    }
+
+    public void Dispose() => _subscription?.Dispose();
+}

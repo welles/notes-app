@@ -240,7 +240,7 @@ public sealed class ShoppingIconPainterTests
         var (id, _) = await app.Shopping.AddAsync("Milch");
         await app.Painter.RunAsync();
 
-        await app.Shopping.UpdateAsync((await app.Shopping.GetItemAsync(id))!, new ShoppingItemEdit("Sahne", null, null, null, null));
+        await app.Shopping.UpdateAsync((await app.Shopping.GetItemAsync(id))!, new ShoppingItemEdit("Sahne", null, null, null));
         await app.Painter.RunAsync();
 
         Assert.Equal(["Milch", "Sahne"], ai.Asked);
@@ -394,7 +394,7 @@ public sealed class ShoppingIconSyncTests
 
     private static JsonObject Product(string? icon, int count = 1) => new()
     {
-        ["createdAt"] = "2026-11-20T12:00:00.000Z", ["name"] = "Milch", ["category"] = "dairy", ["emoji"] = "🥛",
+        ["createdAt"] = "2026-11-20T12:00:00.000Z", ["name"] = "Milch", ["category"] = "dairy",
         ["purchaseCount"] = count, ["lastPurchasedAt"] = null, ["lastStoreId"] = null, ["icon"] = icon,
     };
 

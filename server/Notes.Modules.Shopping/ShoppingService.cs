@@ -5,16 +5,21 @@ using Notes.Core.Sync;
 
 namespace Notes.Modules.Shopping;
 
-/// <summary>What the item dialog shows and saves. Category and emoji are also remembered for the product.</summary>
-public sealed record ShoppingItemEdit(string Name, string? Quantity, string? Category, string? Emoji, Guid? StoreId);
+/// <summary>What the item dialog shows and saves. The category is also remembered for the product.</summary>
+public sealed record ShoppingItemEdit(string Name, string? Quantity, string? Category, Guid? StoreId);
 
 /// <summary>
 /// Shopping list operations for the web UI. Every write is a push through <see cref="SyncService"/> (same rules as the apps).
 /// </summary>
 public sealed class ShoppingService(IDbContextFactory<NotesDbContext> dbFactory, SyncService sync, TimeProvider time)
 {
-    /// <summary>Checked items older than this are put away automatically (the trip is over).</summary>
-    public static readonly TimeSpan TripLength = TimeSpan.FromHours(6);
+    /// <summary>
+    /// A checked item stays on screen this long (struck through, can be unticked), then the device that checked it puts it away.
+    /// </summary>
+    public static readonly TimeSpan CheckedLinger = TimeSpan.FromSeconds(1);
+
+    /// <summary>Checked items still there after this are put away by the server (the device was gone before it could).</summary>
+    public static readonly TimeSpan LeftoverAfter = TimeSpan.FromMinutes(1);
 
     public async Task<IReadOnlyList<ShoppingItem>> ListItemsAsync(CancellationToken ct = default)
     {
@@ -117,7 +122,6 @@ public sealed class ShoppingService(IDbContextFactory<NotesDbContext> dbFactory,
                 ["name"] = product is { DeletedAt: null } ? product.Name : name,
                 ["quantity"] = quantity,
                 ["category"] = product?.DeletedAt is null ? product?.Category : null,
-                ["emoji"] = product?.DeletedAt is null ? product?.Emoji : null,
                 ["storeId"] = storeId?.ToString(),
                 ["checkedAt"] = null,
             }),
@@ -125,26 +129,24 @@ public sealed class ShoppingService(IDbContextFactory<NotesDbContext> dbFactory,
         if (product is null || product.DeletedAt is not null)
             entries.Add(new(ShoppingProduct.TypeName, productId, product?.Version, now, false, new JsonObject
             {
-                ["createdAt"] = JsonFields.Value(now), ["name"] = name, ["category"] = null, ["emoji"] = null,
+                ["createdAt"] = JsonFields.Value(now), ["name"] = name, ["category"] = null,
                 ["purchaseCount"] = 0, ["lastPurchasedAt"] = null, ["lastStoreId"] = null,
             }));
         await sync.PushAsync(entries, PushOrigin.Local, atomic: true, ct);
         return (id, false);
     }
 
-    /// <summary>Saves the dialog. Category and emoji also go to the product, so the next "Milch" gets them right away.</summary>
+    /// <summary>Saves the dialog. The category also goes to the product, so the next "Milch" gets them right away.</summary>
     public async Task<PushEntryResult> UpdateAsync(ShoppingItem current, ShoppingItemEdit edit, CancellationToken ct = default)
     {
         var name = ShoppingText.Clean(edit.Name);
         if (name.Length == 0) name = current.Name;
         var quantity = string.IsNullOrWhiteSpace(edit.Quantity) ? null : edit.Quantity.Trim();
-        var emoji = string.IsNullOrWhiteSpace(edit.Emoji) ? null : edit.Emoji.Trim();
 
         var data = new JsonObject();
         if (name != current.Name) data["name"] = name;
         if (quantity != current.Quantity) data["quantity"] = quantity;
         if (edit.Category != current.Category) data["category"] = edit.Category;
-        if (emoji != current.Emoji) data["emoji"] = emoji;
         if (edit.StoreId != current.StoreId) data["storeId"] = edit.StoreId?.ToString();
 
         var now = SyncTime.Now(time);
@@ -156,7 +158,7 @@ public sealed class ShoppingService(IDbContextFactory<NotesDbContext> dbFactory,
             if (product is null || product.DeletedAt is not null)
                 entries.Add(new(ShoppingProduct.TypeName, productId, product?.Version, now, false, new JsonObject
                 {
-                    ["createdAt"] = JsonFields.Value(now), ["name"] = name, ["category"] = edit.Category, ["emoji"] = emoji,
+                    ["createdAt"] = JsonFields.Value(now), ["name"] = name, ["category"] = edit.Category,
                     ["purchaseCount"] = 0, ["lastPurchasedAt"] = null, ["lastStoreId"] = null,
                 }));
             else
@@ -166,7 +168,6 @@ public sealed class ShoppingService(IDbContextFactory<NotesDbContext> dbFactory,
                 var renamed = data.ContainsKey("name");
                 var remember = new JsonObject();
                 Merge("category", edit.Category, product.Category);
-                Merge("emoji", emoji, product.Emoji);
                 if (remember.Count > 0) entries.Add(new(ShoppingProduct.TypeName, productId, product.Version, now, false, remember));
 
                 void Merge(string field, string? value, string? known)
@@ -207,14 +208,15 @@ public sealed class ShoppingService(IDbContextFactory<NotesDbContext> dbFactory,
 
     /// <summary>
     /// Ends the shopping trip: checked items leave the list and count as bought for their product
-    /// (feeds "last bought" and the ranking of suggestions). With <paramref name="checkedBefore"/> only older ones.
-    /// Returns how many were put away.
+    /// (feeds "last bought" and the ranking of suggestions). With <paramref name="checkedBefore"/> only older ones, with
+    /// <paramref name="ids"/> only those. Returns how many were put away.
     /// </summary>
-    public async Task<int> CompleteAsync(DateTime? checkedBefore = null, CancellationToken ct = default)
+    public async Task<int> CompleteAsync(DateTime? checkedBefore = null, IReadOnlyCollection<Guid>? ids = null, CancellationToken ct = default)
     {
         await using var db = await dbFactory.CreateDbContextAsync(ct);
         var done = await db.Set<ShoppingItem>().AsNoTracking()
             .Where(i => i.DeletedAt == null && i.CheckedAt != null && (checkedBefore == null || i.CheckedAt < checkedBefore))
+            .Where(i => ids == null || ids.Contains(i.Id))
             .ToListAsync(ct);
         if (done.Count == 0) return 0;
 
@@ -237,12 +239,99 @@ public sealed class ShoppingService(IDbContextFactory<NotesDbContext> dbFactory,
                 data["createdAt"] = JsonFields.Value(now);
                 data["name"] = last.Name;
                 data["category"] = last.Category;
-                data["emoji"] = last.Emoji;
             }
             entries.Add(new(ShoppingProduct.TypeName, group.Key, product?.Version, now, false, data));
         }
         await sync.PushAsync(entries, PushOrigin.Local, atomic: true, ct);
         return done.Count;
+    }
+
+    /// <summary>All products for the "Produkte" view, by name.</summary>
+    public async Task<IReadOnlyList<ShoppingProduct>> ListProductsAsync(CancellationToken ct = default)
+    {
+        await using var db = await dbFactory.CreateDbContextAsync(ct);
+        return (await db.Set<ShoppingProduct>().AsNoTracking().Where(p => p.DeletedAt == null).ToListAsync(ct))
+            .OrderBy(p => ShoppingText.Normalize(p.Name), StringComparer.Ordinal).ToList();
+    }
+
+    /// <summary>
+    /// Saves a product from the "Produkte" view. A new name that is another product (the id comes from the name) moves
+    /// everything there: an existing one gets the purchases added and keeps its own category and icon unless they are
+    /// empty or the category was changed here; otherwise it is created with this product's values. The old product is
+    /// deleted, and open entries with its name are renamed (or removed if the new name is already on the list).
+    /// </summary>
+    public async Task UpdateProductAsync(ShoppingProduct current, string name, string? category, CancellationToken ct = default)
+    {
+        var clean = ShoppingText.Clean(name);
+        if (clean.Length == 0) clean = current.Name;
+        var id = ShoppingText.ProductId(clean);
+        var now = SyncTime.Now(time);
+        if (id == current.Id)
+        {
+            var data = new JsonObject();
+            if (clean != current.Name) data["name"] = clean;
+            if (category != current.Category) data["category"] = category;
+            if (data.Count == 0) return;
+            var same = new List<PushEnvelope> { new(ShoppingProduct.TypeName, id, current.Version, now, false, data) };
+            // A category chosen here also re-sorts the entries waiting for this product.
+            if (data.ContainsKey("category"))
+                same.AddRange((await ListItemsAsync(ct)).Where(i => i.CheckedAt == null && ShoppingText.ProductId(i.Name) == id)
+                    .Select(i => new PushEnvelope(ShoppingItem.TypeName, i.Id, i.Version, now, false, new JsonObject { ["category"] = category })));
+            await sync.PushAsync(same, PushOrigin.Local, atomic: true, ct);
+            return;
+        }
+
+        await using var db = await dbFactory.CreateDbContextAsync(ct);
+        var target = await db.Set<ShoppingProduct>().AsNoTracking().FirstOrDefaultAsync(p => p.Id == id, ct);
+        var entries = new List<PushEnvelope>();
+        if (target is { DeletedAt: null })
+        {
+            var later = current.LastPurchasedAt > target.LastPurchasedAt || target.LastPurchasedAt is null ? current : target;
+            var data = new JsonObject
+            {
+                ["name"] = clean,
+                ["category"] = category != current.Category ? category : target.Category ?? current.Category,
+                ["purchaseCount"] = target.PurchaseCount + current.PurchaseCount,
+                ["lastPurchasedAt"] = JsonFields.Value(later.LastPurchasedAt),
+                ["lastStoreId"] = later.LastStoreId?.ToString(),
+            };
+            if (target.Icon is null && current.Icon is not null) data["icon"] = current.Icon;
+            entries.Add(new(ShoppingProduct.TypeName, id, target.Version, now, false, data));
+        }
+        else
+            entries.Add(new(ShoppingProduct.TypeName, id, target?.Version, now, false, new JsonObject
+            {
+                ["createdAt"] = JsonFields.Value(now), ["name"] = clean, ["category"] = category,
+                ["purchaseCount"] = current.PurchaseCount, ["lastPurchasedAt"] = JsonFields.Value(current.LastPurchasedAt),
+                ["lastStoreId"] = current.LastStoreId?.ToString(), ["icon"] = current.Icon,
+            }));
+        entries.Add(new(ShoppingProduct.TypeName, current.Id, current.Version, now, true, null));
+        var open = await db.Set<ShoppingItem>().AsNoTracking().Where(i => i.DeletedAt == null && i.CheckedAt == null).ToListAsync(ct);
+        // The list holds a product once: if the new name is already waiting, the moved entries go.
+        var waiting = open.Any(i => ShoppingText.ProductId(i.Name) == id);
+        entries.AddRange(open.Where(i => ShoppingText.ProductId(i.Name) == current.Id).Select(i => waiting
+            ? new PushEnvelope(ShoppingItem.TypeName, i.Id, i.Version, now, true, null)
+            : new PushEnvelope(ShoppingItem.TypeName, i.Id, i.Version, now, false, Moved())));
+        // A category chosen here also re-sorts the entries already waiting under the new name.
+        if (category != current.Category)
+            entries.AddRange(open.Where(i => ShoppingText.ProductId(i.Name) == id)
+                .Select(i => new PushEnvelope(ShoppingItem.TypeName, i.Id, i.Version, now, false, new JsonObject { ["category"] = category })));
+        await sync.PushAsync(entries, PushOrigin.Local, atomic: true, ct);
+
+        JsonObject Moved() => category != current.Category ? new() { ["name"] = clean, ["category"] = category } : new() { ["name"] = clean };
+    }
+
+    /// <summary>Tombstone (undo with <see cref="RestoreProductAsync"/>); it comes back on its own when the name is added again.</summary>
+    public async Task DeleteProductAsync(Guid id, CancellationToken ct = default) => await SetProductDeletedAsync(id, true, ct);
+
+    public async Task RestoreProductAsync(Guid id, CancellationToken ct = default) => await SetProductDeletedAsync(id, false, ct);
+
+    private async Task SetProductDeletedAsync(Guid id, bool deleted, CancellationToken ct)
+    {
+        await using var db = await dbFactory.CreateDbContextAsync(ct);
+        if (await db.Set<ShoppingProduct>().AsNoTracking().FirstOrDefaultAsync(p => p.Id == id, ct) is not { } product) return;
+        if (deleted == product.DeletedAt is not null) return;
+        await sync.PushAsync([new PushEnvelope(ShoppingProduct.TypeName, id, product.Version, SyncTime.Now(time), deleted, deleted ? null : [])], PushOrigin.Local, ct: ct);
     }
 
     public async Task<Guid> CreateStoreAsync(string name, string? color = null, CancellationToken ct = default)
