@@ -177,7 +177,7 @@
             StateHasChanged();
         }
         await JS.InvokeVoidAsync("notes.init");
-        foreach (var type in _staleCookies) await JS.InvokeVoidAsync("notes.setCookie", ActiveContext.CookieName(type), Active.IdOf(type).ToString());
+        foreach (var type in _staleCookies.ToList()) await JS.InvokeVoidAsync("notes.setCookie", ActiveContext.CookieName(type), Active.IdOf(type).ToString());
         await AskForContextAsync();
     }
 
