@@ -23,6 +23,9 @@ kotlin {
             implementation(libs.kotlinx.coroutines.swing)
             implementation(libs.kotlinx.serialization.json)
             implementation(libs.koin.core)
+            // Tray icon as StatusNotifierItem (Cinnamon via xapp, KDE Plasma); pure Java, no native code.
+            implementation(libs.dbus.java.core)
+            implementation(libs.dbus.java.transport)
         }
         getByName("desktopTest").dependencies {
             implementation(kotlin("test"))
