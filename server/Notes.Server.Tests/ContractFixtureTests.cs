@@ -8,6 +8,9 @@ public sealed class ContractFixtureTests
 {
     private static readonly (string Type, string Field)[] AddedLater = [("shopping.product", "icon")];
 
+    /// <summary>Fields the server no longer knows: kept as unknown fields, but an explicit null of one is not stored.</summary>
+    private static readonly (string Type, string Field)[] RemovedLater = [("shopping.item", "emoji"), ("shopping.product", "emoji")];
+
     public static TheoryData<string> Fixtures()
     {
         var data = new TheoryData<string>();
@@ -57,6 +60,8 @@ public sealed class ContractFixtureTests
                 // Fields added after the fixture was published come back empty; only these, anything else must match.
                 foreach (var (type, key) in AddedLater)
                     if (envelope["entityType"]!.GetValue<string>() == type && !expected.ContainsKey(key) && actual[key] is null) actual.Remove(key);
+                foreach (var (type, key) in RemovedLater)
+                    if (envelope["entityType"]!.GetValue<string>() == type && expected.TryGetPropertyValue(key, out var old) && old is null && !actual.ContainsKey(key)) expected.Remove(key);
                 Assert.Equal(Normalize(expected), Normalize(actual));
                 break;
             default:

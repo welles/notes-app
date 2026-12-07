@@ -15,6 +15,7 @@
       "name": "Kaffee",
       "quantity": null,
       "category": "coffee-bar",
+      "emoji": "☕",
       "storeId": null,
       "checkedAt": null,
       "note": "die guten Bohnen"

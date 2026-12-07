@@ -15,6 +15,7 @@
       "name": "Eier",
       "quantity": "10",
       "category": "dairy",
+      "emoji": "🥚",
       "storeId": null,
       "checkedAt": "2026-12-05T08:30:00.000Z"
     }
