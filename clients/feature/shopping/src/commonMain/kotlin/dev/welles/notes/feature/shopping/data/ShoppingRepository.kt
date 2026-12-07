@@ -149,14 +149,14 @@ class ShoppingRepository(
     suspend fun delete(id: String) = store.delete(ITEM_TYPE, id)
     suspend fun restore(id: String) = store.restore(ITEM_TYPE, id)
 
-    /**
-     * Puts checked items away: they leave the list and count as bought for their product (feeds "last bought" and the
-     * ranking of suggestions). Only [ids] that are still checked; returns how many were put away.
-     */
     /** Checked items whose check is older than [before]: left behind when the app died within the second. */
     suspend fun leftovers(before: kotlin.time.Instant): List<String> =
         itemDao.all().filter { it.checkedAt != null && SyncTime.parse(it.checkedAt) < before }.map { it.id }
 
+    /**
+     * Puts checked items away: they leave the list and count as bought for their product (feeds "last bought" and the
+     * ranking of suggestions). Only [ids] that are still checked; returns how many were put away.
+     */
     suspend fun complete(ids: Collection<String>): Int {
         val wanted = ids.toSet()
         val done = itemDao.all().filter { it.checkedAt != null && it.id in wanted }
