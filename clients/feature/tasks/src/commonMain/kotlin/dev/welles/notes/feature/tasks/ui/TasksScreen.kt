@@ -103,13 +103,8 @@ fun TasksScreen(vm: TasksViewModel = koinViewModel()) {
     }
 
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
-        LazyColumn(
-            Modifier.widthIn(max = 640.dp).fillMaxSize(),
-            state = listState,
-            // Room for the "Neu" button below the last task.
-            contentPadding = PaddingValues(bottom = 88.dp),
-        ) {
-            item(key = "input") {
+      // The field stays at the top while the list scrolls: it is the only way to add a task here.
+      Column(Modifier.widthIn(max = 640.dp).fillMaxSize()) {
                 OutlinedTextField(
                     value = text,
                     onValueChange = { text = it },
@@ -120,7 +115,11 @@ fun TasksScreen(vm: TasksViewModel = koinViewModel()) {
                     keyboardActions = KeyboardActions(onDone = { submit() }),
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
                 )
-            }
+        LazyColumn(
+            Modifier.fillMaxWidth().weight(1f),
+            state = listState,
+            contentPadding = PaddingValues(bottom = 16.dp),
+        ) {
             if (!state.loading && groups.isEmpty()) item(key = "empty") {
                 EmptyState(Icons.Outlined.TaskAlt, "Keine Aufgaben", Modifier.fillParentMaxHeight(0.6f), scrollable = false)
             }
@@ -156,6 +155,7 @@ fun TasksScreen(vm: TasksViewModel = koinViewModel()) {
                 }
             }
         }
+      }
     }
 
     editing?.let { id -> TaskEditorDialog(id, onClose = { editing = null }) }

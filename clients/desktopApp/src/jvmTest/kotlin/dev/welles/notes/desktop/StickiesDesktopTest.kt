@@ -1,5 +1,6 @@
 package dev.welles.notes.desktop
 
+import dev.welles.notes.app.NotesDatabase
 import dev.welles.notes.core.desktop.DesktopDirs
 import java.io.File
 import kotlin.test.Test
@@ -22,6 +23,7 @@ class StickiesDesktopTest {
         val fallback = DesktopDirs.of(spec.id, env = { null }, home = "/h")
         assertEquals(File("/h/.local/share/notes"), fallback.data)
         assertEquals(File("/h/.config/notes"), fallback.config)
+        assertEquals("notes.db", NotesDatabase.FILE_NAME)
         assertNotNull(StickiesDesktopTest::class.java.getResourceAsStream(spec.iconResource), "icon ${spec.iconResource}")
     }
 }

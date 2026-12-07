@@ -34,7 +34,7 @@ clients/                   Gradle-KMP-Projekt (Android + Desktop/JVM)
   shoppingApp/             Android-App Einkauf: eigene Datenbank, synchronisiert nur `shopping.*`, AppFunctions für Gemini, Widget zum Abhaken
   tasksApp/, tasksDesktopApp/  Android- und Desktop-App Aufgaben: eigene Datenbank, synchronisiert nur `tasks.*`
 docs/decisions.md          Entscheidungslog
-flake.nix                  Dev-Shells und Desktop-Pakete (nix/desktop-app.nix)
+flake.nix                  Dev-Shells und Desktop-Pakete (nix/desktop-dist.nix, nix/desktop-app.nix)
 ```
 
 ## Lokal entwickeln
@@ -173,7 +173,7 @@ nix run github:welles/notes-app                 # Stickies
 nix run github:welles/notes-app#tasks-desktop   # Aufgaben
 ```
 
-Gebaut wird aus dem Quellcode (`nix/desktop-app.nix`; Gradle-Abhängigkeiten beider Apps gepinnt in `nix/desktop-deps.json`). Nach Änderungen an Abhängigkeiten:
+Gebaut wird aus dem Quellcode, beide Apps in einem Gradle-Lauf (`nix/desktop-dist.nix`, verpackt von `nix/desktop-app.nix`; Gradle-Abhängigkeiten beider Apps gepinnt in `nix/desktop-deps.json`). Nach Änderungen an Abhängigkeiten:
 
 ```bash
 nix build .#notes-desktop.mitmCache.updateScript -o update-deps && ./update-deps
@@ -253,7 +253,7 @@ gh secret set NOTES_KEY_PASSWORD
 | `CloudflareAccess__TeamDomain` | – | z. B. `meinteam.cloudflareaccess.com` |
 | `CloudflareAccess__Audience` | – | AUD-Tag der Access-Application |
 | `Notes__DataProtectionKeysPath` | `/data/keys` | Data-Protection-Schlüssel (überleben Neustarts) |
-| `Notes__MinClientVersion__android` | – | Stickies-Apps mit kleinerem `versionCode` bekommen den Hinweis „Update empfohlen“ (Einkauf: `…__android-shopping`, Aufgaben: `…__android-tasks`; Desktop: `…__desktop`, `…__desktop-tasks`) |
+| `Notes__MinClientVersion__android` | – | Stickies-Apps mit kleinerem `versionCode` bekommen den Hinweis „Update empfohlen“ (Einkauf: `…__android-shopping`, Aufgaben: `…__android-tasks`) |
 | `Notes__AndroidAppPath` | `android/` neben dem Server | Ordner mit einem Unterordner je App (`stickies/stickies.apk`, `shopping/shopping.apk`, `tasks/tasks.apk`, jeweils mit `version.json`; kommt im Image mit) |
 | `Notes__Ai__ApiKey` (oder `ANTHROPIC_API_KEY`) | – | Anthropic-API-Schlüssel: Kategorie neuer Einkaufsartikel per Claude Haiku 5.5, Produkt- und Aufgaben-Icons per Claude Opus 5.5. Ohne Schlüssel kommen Kategorien nur aus bekannten Produkten, Icons gibt es keine. Mit Schlüssel gehen die Namen neuer Artikel und die Titel offener Aufgaben an die Anthropic-API |
 | `Notes__Ai__IconsPerDay` | `50` | Höchstzahl gezeichneter Produkt-Icons pro Tag (UTC) |
