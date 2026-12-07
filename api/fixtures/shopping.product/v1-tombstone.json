@@ -14,6 +14,7 @@
       "version": 26,
       "name": "Grüner Tee",
       "category": null,
+      "emoji": null,
       "purchaseCount": 0,
       "lastPurchasedAt": null,
       "lastStoreId": null
