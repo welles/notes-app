@@ -26,8 +26,9 @@ public sealed class EntityActions(
     }
 
     /// <summary>
-    /// "Convert to …": exports the source as neutral content, creates it in the target (same context) and optionally deletes the source –
-    /// atomically in one push.
+    /// "Convert to …": exports the source as neutral content, creates it in the target and optionally deletes the source –
+    /// atomically in one push. The new entity stays in the source's context if the target uses the same context type;
+    /// otherwise it lands in the default context of the target's context type.
     /// </summary>
     public async Task<EntityRef> ConvertAsync(EntityRef source, string targetKey, bool deleteSource, CancellationToken ct = default)
     {
@@ -41,7 +42,10 @@ public sealed class EntityActions(
                 : throw new InvalidOperationException($"{source} does not exist.");
 
         var content = handler.Export(entity) ?? throw new InvalidOperationException($"{source.EntityType} cannot be exported.");
-        var contextId = entity is ContextScopedEntity scoped ? scoped.ContextId : Context.DefaultId;
+        var targetContextType = handlers.Get(target.EntityType).ContextType;
+        var contextId = entity is ContextScopedEntity scoped && (targetContextType is null || targetContextType == handler.ContextType)
+            ? scoped.ContextId
+            : targetContextType is null ? Context.DefaultId : handlers.GetContextType(targetContextType).DefaultId;
 
         var entries = new List<PushEnvelope> { await BuildCreateAsync(target, content with { Source = source }, contextId, ct) };
         if (deleteSource)
@@ -51,12 +55,20 @@ public sealed class EntityActions(
         return new EntityRef(entries[0].EntityType, entries[0].Id);
     }
 
-    /// <summary>"Move to context …" for any context-scoped entity: only changes <c>contextId</c>.</summary>
+    /// <summary>
+    /// "Move to context …" for any context-scoped entity: only changes <c>contextId</c>. All entities must share one
+    /// context type, and the target must be a context of that type (otherwise the push is rejected as a whole).
+    /// </summary>
     public Task MoveToContextAsync(EntityRef reference, Guid contextId, CancellationToken ct = default) =>
         MoveToContextAsync([reference], contextId, ct);
 
     public async Task MoveToContextAsync(IReadOnlyCollection<EntityRef> references, Guid contextId, CancellationToken ct = default)
     {
+        var contextTypes = references.Select(r => handlers.Get(r.EntityType).ContextType).Distinct().ToList();
+        if (contextTypes.Contains(null))
+            throw new InvalidOperationException($"{references.First(r => handlers.Get(r.EntityType).ContextType is null).EntityType} has no context.");
+        if (contextTypes.Count > 1) throw new InvalidOperationException("Entities of different context types cannot be moved together.");
+
         var now = SyncTime.Now(time);
         var entries = new List<PushEnvelope>();
         await using (var db = await dbFactory.CreateDbContextAsync(ct))
@@ -64,7 +76,6 @@ public sealed class EntityActions(
             foreach (var r in references)
             {
                 var handler = handlers.Get(r.EntityType);
-                if (!handler.IsContextScoped) throw new InvalidOperationException($"{r.EntityType} has no context.");
                 var entity = await handler.FindAsync(db, r.Id, ct) ?? throw new InvalidOperationException($"{r} does not exist.");
                 entries.Add(new PushEnvelope(r.EntityType, r.Id, entity.Version, now, false, new() { ["contextId"] = contextId.ToString() }));
             }
@@ -72,15 +83,26 @@ public sealed class EntityActions(
         if (entries.Count > 0) await sync.PushAsync(entries, PushOrigin.Local, atomic: true, ct);
     }
 
-    /// <summary>All non-deleted entities of all modules in a context.</summary>
-    public async Task<IReadOnlyList<EntityRef>> ListInContextAsync(Guid contextId, CancellationToken ct = default)
+    /// <summary>All non-deleted entities of all modules in a context of <c>core.context</c>.</summary>
+    public Task<IReadOnlyList<EntityRef>> ListInContextAsync(Guid contextId, CancellationToken ct = default) =>
+        ListInContextAsync(Context.TypeName, contextId, ct);
+
+    /// <summary>All non-deleted entities of all modules in a context of <paramref name="contextType"/>.</summary>
+    public async Task<IReadOnlyList<EntityRef>> ListInContextAsync(string contextType, Guid contextId, CancellationToken ct = default)
     {
         await using var db = await dbFactory.CreateDbContextAsync(ct);
         var result = new List<EntityRef>();
-        foreach (var handler in handlers.All.Where(h => h.IsContextScoped))
+        foreach (var handler in handlers.All.Where(h => h.ContextType == contextType))
             result.AddRange((await handler.ListInContextAsync(db, contextId, ct)).Select(e => new EntityRef(handler.EntityType, e.Id)));
         return result;
     }
+
+    /// <summary>
+    /// Target for quick capture and "Neu" in a context of <paramref name="contextType"/>: the first capture target whose
+    /// entities belong to that context type, or null if there is none.
+    /// </summary>
+    public ICaptureTarget? DefaultTargetFor(string contextType) =>
+        targets.All.FirstOrDefault(t => handlers.Find(t.EntityType)?.ContextType == contextType);
 
     private async Task<PushEnvelope> BuildCreateAsync(ICaptureTarget target, CaptureContent content, Guid contextId, CancellationToken ct)
     {

@@ -13,7 +13,7 @@ import androidx.glance.appwidget.provideContent
 import dev.welles.notes.core.data.ContextRepository
 import dev.welles.notes.core.data.LocalSettingsDao
 import dev.welles.notes.core.data.NotesContext
-import dev.welles.notes.core.model.Contexts
+import dev.welles.notes.core.data.resolve
 import dev.welles.notes.core.ui.AppIntents
 import dev.welles.notes.feature.stickies.R
 import dev.welles.notes.feature.stickies.data.Sticky
@@ -48,7 +48,7 @@ class ContextStickiesWidget : GlanceAppWidget(), KoinComponent {
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         val appWidgetId = GlanceAppWidgetManager(context).getAppWidgetId(id)
         val data = combine(contexts.contexts, settings.observe(WidgetConfig.contextKey(appWidgetId))) { list, chosen ->
-            list.firstOrNull { it.id == (chosen ?: Contexts.DEFAULT_ID) } ?: list.firstOrNull { it.id == Contexts.DEFAULT_ID }
+            list.resolve(chosen)
         }.flatMapLatest { ctx ->
             if (ctx == null) flowOf<Pair<NotesContext?, List<Sticky>>>(null to emptyList())
             else repository.observe(ctx.id).map { ctx to it }

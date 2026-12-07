@@ -15,7 +15,7 @@ public sealed class ShoppingModule : IModule
 
     public ModuleNavigation Navigation { get; } = new("Einkauf", "/shopping", MudBlazor.Icons.Material.Outlined.ShoppingCart);
 
-    public bool UsesContexts => false;
+    public string? ContextType => null;
 
     public IReadOnlyList<ModuleSubpage> Subpages { get; } = [new("shopping/stores", "Läden", "/shopping"), new("shopping/products", "Produkte", "/shopping")];
 

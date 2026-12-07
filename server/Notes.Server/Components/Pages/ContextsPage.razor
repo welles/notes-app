@@ -1,21 +1,23 @@
 @page "/contexts"
+@page "/contexts/{Type}"
 @implements IDisposable
-@inject ContextService Contexts
+@inject ContextServices ContextServices
 @inject EntityActions Actions
 @inject ActiveContext Active
 @inject EventBus Events
 @inject IDialogService Dialogs
 @inject ISnackbar Snackbar
 @inject IJSRuntime JS
+@inject NavigationManager Navigation
 
 <PageTitle>Kontexte · Notes</PageTitle>
 <h1 class="visually-hidden" tabindex="-1">Kontexte</h1>
 
 <div class="notes-narrow">
-    <MudDropContainer T="Context" @ref="_container" Items="_contexts" ItemsSelector="@((_, _) => true)" ItemDropped="OnDroppedAsync"
+    <MudDropContainer T="ContextEntity" @ref="_container" Items="_contexts" ItemsSelector="@((_, _) => true)" ItemDropped="OnDroppedAsync"
                       Class="notes-list">
         <ChildContent>
-            <MudDropZone T="Context" AllowReorder="true" />
+            <MudDropZone T="ContextEntity" AllowReorder="true" />
         </ChildContent>
         <ItemRenderer>
             @{ var c = context; var count = _counts.GetValueOrDefault(c.Id); }
@@ -36,7 +38,7 @@
                     <MudIcon Icon="@Icons.Material.Outlined.StickyNote2" Size="Size.Small" />@count
                 </span>
                 <span class="notes-active">
-                    @if (c.Id == Active.Id)
+                    @if (c.Id == Active.IdOf(ContextType))
                     {
                         <MudIcon Icon="@Icons.Material.Filled.Check" Size="Size.Small" aria-label="aktiv" title="aktiv" />
                     }
@@ -45,7 +47,7 @@
                     <MudMenuItem Icon="@Icons.Material.Outlined.ArrowUpward" Disabled="_contexts.IndexOf(c) == 0" OnClick="() => MoveByAsync(c, -1)">Nach oben</MudMenuItem>
                     <MudMenuItem Icon="@Icons.Material.Outlined.ArrowDownward" Disabled="_contexts.IndexOf(c) == _contexts.Count - 1" OnClick="() => MoveByAsync(c, 1)">Nach unten</MudMenuItem>
                     <MudMenuItem Icon="@Icons.Material.Outlined.DriveFileMove" Disabled="count == 0" OnClick="() => Detach(() => MoveAllAsync(c))">Alles verschieben …</MudMenuItem>
-                    <MudMenuItem Icon="@Icons.Material.Outlined.Delete" Disabled="c.Id == Context.DefaultId || count > 0" OnClick="() => DeleteAsync(c)">Löschen</MudMenuItem>
+                    <MudMenuItem Icon="@Icons.Material.Outlined.Delete" Disabled="c.Id == Contexts.DefaultId || count > 0" OnClick="() => DeleteAsync(c)">Löschen</MudMenuItem>
                 </MudMenu>
             </div>
         </ItemRenderer>
@@ -59,17 +61,36 @@
 </div>
 
 @code {
-    private List<Context> _contexts = [];
+    /// <summary>Context type managed here; <c>core.context</c> without a segment.</summary>
+    [Parameter] public string? Type { get; set; }
+
+    /// <summary>Address of the management page of <paramref name="contextType"/>.</summary>
+    public static string Href(string contextType) => contextType == Context.TypeName ? "/contexts" : $"/contexts/{Uri.EscapeDataString(contextType)}";
+
+    private string ContextType => Type ?? Context.TypeName;
+    private ContextService Contexts => ContextServices.For(ContextType);
+
+    private List<ContextEntity> _contexts = [];
     private Dictionary<Guid, int> _counts = [];
     private string? _newName;
-    private MudDropContainer<Context>? _container;
+    private MudDropContainer<ContextEntity>? _container;
     private IDisposable? _subscription;
 
-    protected override async Task OnInitializedAsync()
+    protected override void OnInitialized()
     {
         Active.Changed += OnActiveChanged;
         _subscription = Events.Subscribe(_ => InvokeAsync(async () => { await LoadAsync(); StateHasChanged(); _container?.Refresh(); }));
+    }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (!ContextServices.Types.Contains(ContextType))
+        {
+            Navigation.NavigateTo("/contexts", replace: true);
+            return;
+        }
         await LoadAsync();
+        _container?.Refresh();
     }
 
     private Task OnActiveChanged() => InvokeAsync(StateHasChanged);
@@ -78,11 +99,11 @@
     {
         _contexts = (await Contexts.ListAsync()).ToList();
         var counts = new Dictionary<Guid, int>();
-        foreach (var c in _contexts) counts[c.Id] = (await Actions.ListInContextAsync(c.Id)).Count;
+        foreach (var c in _contexts) counts[c.Id] = (await Contexts.ListContentAsync(c.Id)).Count;
         _counts = counts;
     }
 
-    private async Task RenameAsync(Context c, string? name)
+    private async Task RenameAsync(ContextEntity c, string? name)
     {
         if (string.IsNullOrWhiteSpace(name))
         {
@@ -93,17 +114,17 @@
         if (name.Trim() != c.Name) await Contexts.UpdateAsync(c.Id, name: name);
     }
 
-    private Task OnDroppedAsync(MudItemDropInfo<Context> drop) =>
+    private Task OnDroppedAsync(MudItemDropInfo<ContextEntity> drop) =>
         drop.Item is { } item ? PlaceAsync(item, drop.IndexInZone) : Task.CompletedTask;
 
     // Keyboard path for sorting (the drag handle needs a pointer).
-    private async Task MoveByAsync(Context c, int delta)
+    private async Task MoveByAsync(ContextEntity c, int delta)
     {
         await PlaceAsync(c, _contexts.IndexOf(c) + delta);
         _container?.Refresh();
     }
 
-    private async Task PlaceAsync(Context item, int index)
+    private async Task PlaceAsync(ContextEntity item, int index)
     {
         var list = _contexts.Where(c => c.Id != item.Id).ToList();
         list.Insert(Math.Clamp(index, 0, list.Count), item);
@@ -112,10 +133,10 @@
             if (list[i].Position != i) await Contexts.UpdateAsync(list[i].Id, position: i);
     }
 
-    private async Task MoveAllAsync(Context from)
+    private async Task MoveAllAsync(ContextEntity from)
     {
-        if (await MoveToContextDialog.PickAsync(Dialogs, from.Id, $"Alles aus „{from.Name}“ verschieben nach …") is not { } to) return;
-        var moved = await Actions.ListInContextAsync(from.Id);
+        if (await MoveToContextDialog.PickAsync(Dialogs, from.Id, $"Alles aus „{from.Name}“ verschieben nach …", ContextType) is not { } to) return;
+        var moved = await Contexts.ListContentAsync(from.Id);
         await Actions.MoveToContextAsync(moved, to);
         Snackbar.Add("Alles verschoben", Severity.Normal, o =>
         {
@@ -126,7 +147,7 @@
         });
     }
 
-    private async Task DeleteAsync(Context c)
+    private async Task DeleteAsync(ContextEntity c)
     {
         if (!await Contexts.TryDeleteAsync(c.Id))
         {

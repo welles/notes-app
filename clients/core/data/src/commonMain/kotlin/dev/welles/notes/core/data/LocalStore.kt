@@ -1,6 +1,7 @@
 package dev.welles.notes.core.data
 
 import dev.welles.notes.core.model.CaptureContent
+import dev.welles.notes.core.model.Contexts
 import dev.welles.notes.core.model.Ids
 import dev.welles.notes.core.model.NotesJson
 import dev.welles.notes.core.model.SyncEnvelope
@@ -24,6 +25,11 @@ data class LocalRecord(val id: String, val version: Long, val deleted: Boolean, 
 interface LocalEntityHandler {
     val entityType: String
     val contextScoped: Boolean
+    /**
+     * The context entity type this handler's entities belong to (their `contextId` points to it); null without context.
+     * Override for modules with their own contexts (e.g. `tasks.context`).
+     */
+    val contextType: String? get() = if (contextScoped) Contexts.TYPE else null
     suspend fun get(id: String): LocalRecord?
     suspend fun put(record: LocalRecord)
     /** Ids of non-deleted entities in a context (empty for types without context). */

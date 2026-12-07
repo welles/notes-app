@@ -1,14 +1,14 @@
 @inherits LayoutComponentBase
 @implements IDisposable
 @inject ModuleSet Modules
-@inject ContextService Contexts
+@inject ContextServices Contexts
+@inject EntityActions Actions
 @inject ActiveContext Active
 @inject EventBus Events
 @inject IDialogService Dialogs
 @inject ISnackbar Snackbar
 @inject IJSRuntime JS
 @inject NavigationManager Navigation
-@inject CaptureTargetRegistry Targets
 @inject IEnumerable<ICaptureEditor> Editors
 
 <MudThemeProvider @ref="_themeProvider" Theme="NotesTheme.Theme" @bind-IsDarkMode="_dark" />
@@ -29,10 +29,13 @@
             {
                 <MudIconButton Icon="@Icons.Material.Filled.Menu" Edge="Edge.Start" aria-label="Module" title="Module" OnClick="() => _drawer = !_drawer" />
             }
-            @if (InContext)
+            @if (CurrentContextType is { } type)
             {
-                <ContextSwitcher Contexts="_contexts" OnSwitch="SwitchFromMenuAsync" />
-                <QuickCapture OnExpand="OpenEditorAsync" />
+                <ContextSwitcher ContextType="@type" Contexts="ContextsOf(type)" OnSwitch="id => SwitchFromMenuAsync(type, id)" />
+                @if (CaptureTarget is { } target)
+                {
+                    <QuickCapture @key="type" ContextType="@type" Target="target" OnExpand="OpenEditorAsync" />
+                }
             }
             else if (CurrentModule is { } module)
             {
@@ -63,7 +66,7 @@
                 @Body
             }
         </div>
-        @if (Subpage is null && _ready && InContext)
+        @if (Subpage is null && _ready && CaptureTarget is not null)
         {
             <MudFab Class="notes-fab" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" Label="Neu" aria-label="Neu" OnClick="() => OpenEditorAsync(string.Empty)" />
         }
@@ -71,7 +74,8 @@
 </MudLayout>
 
 @code {
-    [CascadingParameter(Name = "InitialContextId")] public string? InitialContextId { get; set; }
+    /// <summary>Active context per context type from the cookies (a type without cookie was never chosen in this browser).</summary>
+    [CascadingParameter(Name = "InitialContextIds")] public Dictionary<string, string>? InitialContextIds { get; set; }
 
     /// <summary>Pages of the settings area: back arrow and title instead of the context chip.</summary>
     private sealed record SubpageInfo(string Title, string Back);
@@ -80,15 +84,15 @@
     private bool _dark;
     private bool _drawer = true;
     private bool _ready;
-    private bool _askForContext;
-    private bool _staleCookie;   // the browser's context no longer exists: store the fallback once
-    private IReadOnlyList<Context> _contexts = [];
+    private readonly HashSet<string> _askForContext = [];   // context types never chosen in this browser
+    private readonly HashSet<string> _staleCookies = [];    // the browser's context no longer exists: store the fallback once
+    private readonly Dictionary<string, IReadOnlyList<ContextEntity>> _contexts = [];
     private IDisposable? _subscription;
 
     /// <summary>A drawer is only shown once there is more than one module.</summary>
     private bool ShowNavigation => Modules.Modules.Count > 1;
 
-    private string AccentStyle => InContext ? $"--notes-accent:{NoteColors.Accent(Active.Current?.Color)}" : "--notes-accent:transparent";
+    private string AccentStyle => CurrentContextType is { } type ? $"--notes-accent:{NoteColors.Accent(Active.Get(type)?.Color)}" : "--notes-accent:transparent";
 
     private string CurrentPath => Navigation.ToBaseRelativePath(Navigation.Uri).Split('?', '#')[0].TrimEnd('/');
 
@@ -96,13 +100,21 @@
     private IModule? CurrentModule => Modules.Modules.FirstOrDefault(m =>
         CurrentPath == m.Navigation.Href.Trim('/') || CurrentPath.StartsWith(m.Navigation.Href.Trim('/') + "/", StringComparison.Ordinal));
 
-    /// <summary>Context switcher, quick capture and "Neu" only where the page works in a context.</summary>
-    private bool InContext => CurrentModule?.UsesContexts ?? true;
+    /// <summary>
+    /// Context type of the page: the current module's (null for a module without contexts), <c>core.context</c> elsewhere.
+    /// Context switcher, quick capture and "Neu" only where the page works in a context.
+    /// </summary>
+    private string? CurrentContextType => CurrentModule is { } module ? module.ContextType : Context.TypeName;
+
+    /// <summary>Target of quick capture and "Neu" in the current context type.</summary>
+    private ICaptureTarget? CaptureTarget => CurrentContextType is { } type ? Actions.DefaultTargetFor(type) : null;
+
+    private IReadOnlyList<ContextEntity> ContextsOf(string type) => _contexts.GetValueOrDefault(type) ?? [];
 
     private SubpageInfo? Subpage => CurrentPath switch
     {
         "settings" => new("Einstellungen", "/"),
-        "contexts" => new("Kontexte", "/settings"),
+        var path when path == "contexts" || path.StartsWith("contexts/", StringComparison.Ordinal) => new("Kontexte", "/settings"),
         var path => Modules.Modules.SelectMany(m => m.Subpages).FirstOrDefault(p => p.Path == path) is { } p ? new(p.Title, p.Back) : null,
     };
 
@@ -122,31 +134,37 @@
 
     private Task OnActiveChanged() => InvokeAsync(StateHasChanged);
 
-    /// <summary>"Neu": the editor of the default capture target, in the active context.</summary>
+    /// <summary>"Neu": the editor of the capture target of the current context type, in its active context.</summary>
     private async Task OpenEditorAsync(string text)
     {
-        if (Editors.FirstOrDefault(e => e.TargetKey == Targets.Default.Key) is { } editor)
-            await editor.OpenNewAsync(Dialogs, Active.Id, text);
+        if (CurrentContextType is { } type && CaptureTarget is { } target && Editors.FirstOrDefault(e => e.TargetKey == target.Key) is { } editor)
+            await editor.OpenNewAsync(Dialogs, Active.IdOf(type), text);
     }
 
-    private async Task SwitchFromMenuAsync(Guid id)
+    private async Task SwitchFromMenuAsync(string type, Guid id)
     {
-        if (id == Active.Id) return;
-        await SwitchAsync(id);
-        Snackbar.Add(Active.Current!.Name, Severity.Normal);
+        if (id == Active.IdOf(type)) return;
+        await SwitchAsync(type, id);
+        Snackbar.Add(Active.Get(type)!.Name, Severity.Normal);
     }
 
     protected override async Task OnInitializedAsync()
     {
-        _contexts = await Contexts.ListAsync();
-        var wanted = Guid.TryParse(InitialContextId, out var id) ? _contexts.FirstOrDefault(c => c.Id == id) : null;
-        _askForContext = InitialContextId is null;
-        await Active.SetAsync(wanted ?? _contexts.First(c => c.Id == Context.DefaultId));
-        _staleCookie = InitialContextId is not null && wanted is null;
-        if (_staleCookie)
-            Snackbar.Add($"Kontext nicht mehr da · jetzt in {Active.Current!.Name}", Severity.Normal);
+        foreach (var type in Contexts.Types)
+        {
+            var contexts = _contexts[type] = await Contexts.For(type).ListAsync();
+            var cookie = InitialContextIds?.GetValueOrDefault(type);
+            var wanted = Guid.TryParse(cookie, out var id) ? contexts.FirstOrDefault(c => c.Id == id) : null;
+            if (cookie is null) _askForContext.Add(type);
+            await Active.SetAsync(wanted ?? contexts.First(c => c.Id == Contexts.For(type).DefaultId));
+            if (cookie is not null && wanted is null)
+            {
+                _staleCookies.Add(type);
+                Snackbar.Add($"Kontext nicht mehr da · jetzt in {Active.Get(type)!.Name}", Severity.Normal);
+            }
+        }
         _ready = true;
-        _subscription = Events.Subscribe(new HashSet<string> { Context.TypeName }, _ => InvokeAsync(OnContextsChangedAsync));
+        _subscription = Events.Subscribe(Contexts.Types.ToHashSet(), _ => InvokeAsync(OnContextsChangedAsync));
     }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
@@ -159,39 +177,44 @@
             StateHasChanged();
         }
         await JS.InvokeVoidAsync("notes.init");
-        if (_staleCookie) await JS.InvokeVoidAsync("notes.setCookie", App.ContextCookie, Active.Id.ToString());
+        foreach (var type in _staleCookies) await JS.InvokeVoidAsync("notes.setCookie", ActiveContext.CookieName(type), Active.IdOf(type).ToString());
         await AskForContextAsync();
     }
 
-    /// <summary>First start in this browser: ask once which context to work in – on the first page that uses one.</summary>
+    /// <summary>
+    /// First start in this browser: ask once per context type which context to work in – on the first page that uses one.
+    /// </summary>
     private async Task AskForContextAsync()
     {
-        if (!_askForContext || !InContext || Subpage is not null) return;
-        _askForContext = false;
+        if (Subpage is not null || CurrentContextType is not { } type || !_askForContext.Remove(type)) return;
         var reference = await Dialogs.ShowAsync<ContextPickerDialog>("Kontext",
+            new DialogParameters<ContextPickerDialog> { { x => x.ContextType, type } },
             new DialogOptions { MaxWidth = MaxWidth.ExtraSmall, FullWidth = true, BackdropClick = false, CloseOnEscapeKey = false, Position = DialogPosition.Center });
-        if (await reference.Result is { Canceled: false, Data: Guid chosen }) await SwitchAsync(chosen);
-        else await SwitchAsync(Active.Id);
+        if (await reference.Result is { Canceled: false, Data: Guid chosen }) await SwitchAsync(type, chosen);
+        else await SwitchAsync(type, Active.IdOf(type));
     }
 
-    private async Task SwitchAsync(Guid id)
+    private async Task SwitchAsync(string type, Guid id)
     {
-        _contexts = await Contexts.ListAsync();
-        if (_contexts.FirstOrDefault(c => c.Id == id) is not { } context) return;
-        await JS.InvokeVoidAsync("notes.setCookie", App.ContextCookie, id.ToString());
+        var contexts = _contexts[type] = await Contexts.For(type).ListAsync();
+        if (contexts.FirstOrDefault(c => c.Id == id) is not { } context) return;
+        await JS.InvokeVoidAsync("notes.setCookie", ActiveContext.CookieName(type), id.ToString());
         await Active.SetAsync(context);
         StateHasChanged();
     }
 
     private async Task OnContextsChangedAsync()
     {
-        _contexts = await Contexts.ListAsync();
-        if (_contexts.FirstOrDefault(c => c.Id == Active.Id) is { } current)
-            await Active.SetAsync(current); // renamed / recoloured elsewhere
-        else
+        foreach (var type in Contexts.Types)
         {
-            await SwitchAsync(Context.DefaultId);
-            Snackbar.Add($"Kontext gelöscht · jetzt in {Active.Current!.Name}", Severity.Normal);
+            var contexts = _contexts[type] = await Contexts.For(type).ListAsync();
+            if (contexts.FirstOrDefault(c => c.Id == Active.IdOf(type)) is { } current)
+                await Active.SetAsync(current); // renamed / recoloured elsewhere
+            else
+            {
+                await SwitchAsync(type, Contexts.For(type).DefaultId);
+                Snackbar.Add($"Kontext gelöscht · jetzt in {Active.Get(type)!.Name}", Severity.Normal);
+            }
         }
         StateHasChanged();
     }

@@ -56,7 +56,7 @@ class EntityActions(
     }
 
     suspend fun listInContext(contextId: String): List<EntityRef> =
-        store.handlers.filter { it.contextScoped }.flatMap { h -> h.idsInContext(contextId).map { EntityRef(h.entityType, it) } }
+        contexts.scopedHandlers.flatMap { h -> h.idsInContext(contextId).map { EntityRef(h.entityType, it) } }
 
     /** "Move everything to …". */
     suspend fun moveAll(from: String, to: String) = moveToContext(listInContext(from), to)

@@ -64,8 +64,8 @@ if (!generatingOpenApi)
     var factory = scope.ServiceProvider.GetRequiredService<IDbContextFactory<NotesDbContext>>();
     await using var db = await factory.CreateDbContextAsync();
     await db.Database.MigrateAsync();
-    if (app.Configuration.GetValue("Notes:AssignContextColors", true))
-        await scope.ServiceProvider.GetRequiredService<Notes.Core.Contexts.ContextService>().AssignMissingColorsAsync();
+    await scope.ServiceProvider.GetRequiredService<Notes.Core.Contexts.ContextServices>()
+        .PrepareAsync(assignColors: app.Configuration.GetValue("Notes:AssignContextColors", true));
 }
 
 app.UseForwardedHeaders();

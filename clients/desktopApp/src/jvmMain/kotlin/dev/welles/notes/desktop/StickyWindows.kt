@@ -57,7 +57,6 @@ import androidx.compose.ui.unit.sp
 import dev.welles.notes.core.data.ContextRepository
 import dev.welles.notes.core.data.LocalSetting
 import dev.welles.notes.core.data.LocalSettingsDao
-import dev.welles.notes.core.model.Contexts
 import dev.welles.notes.core.ui.ColorRow
 import dev.welles.notes.core.ui.NoteColors
 import dev.welles.notes.core.ui.MarkdownHighlight
@@ -111,14 +110,14 @@ class DesktopStickyWindows(
     private val json = Json { ignoreUnknownKeys = true }
     private val windows = mutableMapOf<String, ComposeWindow>()
     private var states = mutableListOf<StickyWindowState>()
-    private var contextId: String = Contexts.DEFAULT_ID
+    private var contextId: String = contexts.defaultId
     private var saveJob: Job? = null
 
     /** Opens the sticky in the main window (set by Main). */
     var openInMainWindow: (String) -> Unit = {}
 
     fun start() = scope.launch(Dispatchers.Swing) {
-        contexts.activeContextId.map { it ?: Contexts.DEFAULT_ID }.distinctUntilChanged().collect { ctx ->
+        contexts.activeContextId.map { it ?: contexts.defaultId }.distinctUntilChanged().collect { ctx ->
             closeAll(persist = false)
             contextId = ctx
             states = load(ctx).toMutableList()

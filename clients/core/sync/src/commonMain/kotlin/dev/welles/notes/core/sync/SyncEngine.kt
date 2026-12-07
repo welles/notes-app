@@ -96,8 +96,9 @@ class SyncEngine(
      * entries of one batch always travel in the same push.
      */
     private fun chunks(entries: List<OutboxEntry>): List<List<OutboxEntry>> {
+        val contextTypes = store.handlers.mapNotNullTo(mutableSetOf(Contexts.TYPE)) { it.contextType }
         val batches = entries.groupBy { it.batchId }.values
-            .sortedWith(compareBy({ b -> if (b.any { it.entityType == Contexts.TYPE }) 0 else 1 }, { b -> b.minOf { it.sequence } }))
+            .sortedWith(compareBy({ b -> if (b.any { it.entityType in contextTypes }) 0 else 1 }, { b -> b.minOf { it.sequence } }))
         val result = mutableListOf<MutableList<OutboxEntry>>()
         for (batch in batches) {
             val current = result.lastOrNull()

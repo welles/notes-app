@@ -21,6 +21,14 @@ public abstract class SyncHandler<T> : ISyncHandler where T : SyncEntity, new()
     public virtual bool StaleDeleteByLastWrite => false;
     public bool IsContextScoped { get; } = typeof(ContextScopedEntity).IsAssignableFrom(typeof(T));
 
+    public string? ContextType => IsContextScoped ? ScopedContextType : null;
+
+    /// <summary>
+    /// Context type of a context-scoped entity: the shared <c>core.context</c> unless the module keeps its own
+    /// (then the entity type name of its <see cref="Contexts.ContextEntity"/>).
+    /// </summary>
+    protected virtual string ScopedContextType => Contexts.Context.TypeName;
+
     public virtual Type? DataSchema => null;
 
     /// <summary>JSON names of the module-specific fields.</summary>
