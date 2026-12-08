@@ -27,6 +27,9 @@ public sealed class TasksModule : IModule
         services.AddSingleton<Notes.Core.Images.IImageReferences, TaskImages>();
         services.AddSingleton<ISyncHandler, TaskItemSyncHandler>();
         services.AddSingleton<TasksService>();
+        services.AddSingleton<TaskCalendar>();
+        services.AddSingleton<TaskRescheduler>();
+        services.AddHostedService<TaskReschedulerService>();
         services.AddIconPainter<TaskIconPainter>();
     }
 

@@ -24,7 +24,7 @@ public sealed class TaskItemSyncHandler : SyncHandler<TaskItem>
     /// <summary>A task deleted on an old copy must not come back because its icon was drawn meanwhile.</summary>
     public override bool StaleDeleteByLastWrite => true;
 
-    protected override IReadOnlyCollection<string> Fields { get; } = ["title", "description", "priority", "position", "completedAt", "icon"];
+    protected override IReadOnlyCollection<string> Fields { get; } = ["title", "description", "priority", "position", "completedAt", "icon", "dueDate"];
 
     protected override string? Invalid(TaskItem e) =>
         e.IconRejected ? "'icon' must be an SVG icon (viewBox 0 0 64 64, basic shapes only, at most 8 KB)."
@@ -38,6 +38,8 @@ public sealed class TaskItemSyncHandler : SyncHandler<TaskItem>
         data["position"] = e.Position;
         data["completedAt"] = JsonFields.Value(e.CompletedAt);
         data["icon"] = e.Icon;
+        // Only when set: tasks of earlier versions come back as they were (no new null field).
+        if (e.DueDate is { } due) data["dueDate"] = due.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
     }
 
     protected override Action<TaskItem> Parse(JsonObject data) => Parse(data, stored: false);
@@ -62,6 +64,8 @@ public sealed class TaskItemSyncHandler : SyncHandler<TaskItem>
         // Stored only in the sanitised form, anything else is refused (Invalid). Apps send the whole task, so the icon
         // they got from here passes unchanged even if the allowlist has become stricter since.
         var cleanIcon = icon is null || stored ? icon : IconSvg.Sanitize(icon);
+        var hasDue = JsonFields.Has(data, "dueDate", out var dueNode);
+        var due = hasDue ? DueDate(dueNode) : null;
         return e =>
         {
             var retitled = hasTitle && e.Title.Length > 0 && title != e.Title;
@@ -70,6 +74,7 @@ public sealed class TaskItemSyncHandler : SyncHandler<TaskItem>
             if (hasPriority) e.Priority = priority;
             if (hasPosition) e.Position = position;
             if (hasCompleted) e.CompletedAt = completedAt;
+            if (hasDue) e.DueDate = due;
             if (hasIcon && icon != e.Icon)
             {
                 if (icon is not null && cleanIcon is null) e.IconRejected = true;
@@ -107,6 +112,16 @@ public sealed class TaskItemSyncHandler : SyncHandler<TaskItem>
         if (string.IsNullOrEmpty(title)) throw new SyncDataException("'title' must not be empty.");
         if (title.Length > TaskItem.MaxTitleLength) throw new SyncDataException($"'title' must be at most {TaskItem.MaxTitleLength} characters.");
         return title;
+    }
+
+    /// <summary>Null or a day as <c>yyyy-MM-dd</c>; past days are taken (an app that was offline), they count as today.</summary>
+    private static DateOnly? DueDate(JsonNode? node)
+    {
+        if (node is null) return null;
+        var text = JsonFields.String(node, "dueDate");
+        return DateOnly.TryParseExact(text, "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var day)
+            ? day
+            : throw new SyncDataException("'dueDate' must be null or a day as yyyy-MM-dd.");
     }
 
     /// <summary>Null or a whole number ≥ 1: 1–3 are known, higher ones (a newer version's) are kept.</summary>

@@ -6,6 +6,7 @@
 @inject IDialogService Dialogs
 @inject ISnackbar Snackbar
 @inject IJSRuntime JS
+@inject TaskCalendar Calendar
 
 <PageTitle>Aufgaben · Notes</PageTitle>
 <h1 class="visually-hidden" tabindex="-1">Aufgaben</h1>
@@ -18,6 +19,9 @@
                           MaxLength="@TaskItem.MaxTitleLength" Adornment="Adornment.End" AdornmentIcon="@Icons.Material.Filled.Add"
                           OnAdornmentClick="SubmitAsync" AdornmentAriaLabel="Hinzufügen" />
         </div>
+        <MudToggleIconButton Toggled="_view.Today" ToggledChanged="v => SetViewAsync(_view with { Today = v })"
+                             Icon="@Icons.Material.Outlined.Today" ToggledIcon="@Icons.Material.Filled.Today" ToggledColor="Color.Primary"
+                             aria-label="Heute" title="Heute" aria-pressed="@(_view.Today ? "true" : "false")" />
         <MudMenu Icon="@Icons.Material.Filled.Sort" AriaLabel="Sortieren" title="Sortieren" Dense="true"
                  AnchorOrigin="Origin.BottomRight" TransformOrigin="Origin.TopRight">
             <MudMenuItem Icon="@(_view.Grouped ? Icons.Material.Filled.CheckBox : Icons.Material.Filled.CheckBoxOutlineBlank)"
@@ -79,14 +83,15 @@
     public enum TaskSort { Manual, Newest, Oldest, Title }
 
     /// <summary>How this browser shows a context's list (remembered per context, device-local).</summary>
-    public sealed record TaskView(TaskSort Sort = TaskSort.Manual, bool Grouped = false)
+    /// <summary><c>Today</c>: only tasks planned for today (or a past day).</summary>
+    public sealed record TaskView(TaskSort Sort = TaskSort.Manual, bool Grouped = false, bool Today = false)
     {
-        public string Serialize() => $"{Sort}{(Grouped ? ",grouped" : "")}";
+        public string Serialize() => $"{Sort}{(Grouped ? ",grouped" : "")}{(Today ? ",today" : "")}";
 
         public static TaskView Parse(string? value)
         {
             var parts = (value ?? "").Split(',');
-            return new(Enum.TryParse<TaskSort>(parts[0], out var sort) && Enum.IsDefined(sort) ? sort : TaskSort.Manual, parts.Contains("grouped"));
+            return new(Enum.TryParse<TaskSort>(parts[0], out var sort) && Enum.IsDefined(sort) ? sort : TaskSort.Manual, parts.Contains("grouped"), parts.Contains("today"));
         }
     }
 
@@ -114,7 +119,8 @@
     {
         get
         {
-            var all = (_open ?? []).Where(t => !_lingering.ContainsKey(t.Id)).Concat(_lingering.Values.Where(t => t.ContextId == _contextId));
+            var all = (_open ?? []).Where(t => !_lingering.ContainsKey(t.Id)).Concat(_lingering.Values.Where(t => t.ContextId == _contextId))
+                .Where(t => !_view.Today || Calendar.IsDue(t.DueDate));
             return (_view.Sort switch
             {
                 TaskSort.Newest => all.OrderByDescending(t => t.CreatedAt),
@@ -177,6 +183,7 @@
         {
             _view = TaskView.Parse(await JS.InvokeAsync<string?>("notes.getLocal", ViewKey));
             StateHasChanged();
+            _container?.Refresh(); // it keeps the items it was handed: the filter may have changed them
         }
         catch (JSDisconnectedException) { }
     }
@@ -184,6 +191,8 @@
     private async Task SetViewAsync(TaskView view)
     {
         _view = view;
+        StateHasChanged();
+        _container?.Refresh();
         await JS.InvokeVoidAsync("notes.setLocal", ViewKey, view.Serialize());
     }
 
@@ -199,7 +208,8 @@
         await _adding.WaitAsync(); // a quick second Enter waits for the first task instead of racing it
         try
         {
-            await Tasks.CreateAsync(_contextId, text);
+            // Seen under "Heute", a new task is for today (else it would vanish right away).
+            await Tasks.CreateAsync(_contextId, text, dueDate: _view.Today ? Calendar.Today : null);
             await ReloadAsync();
         }
         catch (SyncRejectedException)

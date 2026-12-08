@@ -9,13 +9,14 @@ import kotlin.math.abs
 import kotlin.time.Clock
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
+import kotlinx.datetime.LocalDate
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 
 /** What the editor changes at once. */
-data class TaskEdit(val title: String, val description: String?, val priority: Int?)
+data class TaskEdit(val title: String, val description: String?, val priority: Int?, val dueDate: LocalDate?)
 
 /** Task operations. Every write goes through [LocalStore] (raw JSON merge + outbox). */
 class TaskRepository(private val dao: TaskDao, private val store: LocalStore, private val clock: Clock = Clock.System) {
@@ -36,12 +37,12 @@ class TaskRepository(private val dao: TaskDao, private val store: LocalStore, pr
     suspend fun allOpenTasks(): List<Task> = dao.listAllOpen().map { it.toModel() }
 
     /** A new open task at the top of its context. Null if [title] is blank. */
-    suspend fun create(contextId: String, title: String, priority: Int? = null, description: String? = null): String? {
-        val data = newData(contextId, title, priority, description) ?: return null
+    suspend fun create(contextId: String, title: String, priority: Int? = null, description: String? = null, dueDate: LocalDate? = null): String? {
+        val data = newData(contextId, title, priority, description, dueDate) ?: return null
         return store.create(TASK_TYPE, data)
     }
 
-    suspend fun newData(contextId: String, title: String, priority: Int? = null, description: String? = null): JsonObject? {
+    suspend fun newData(contextId: String, title: String, priority: Int? = null, description: String? = null, dueDate: LocalDate? = null): JsonObject? {
         val clean = cleanTitle(title)
         if (clean.isEmpty()) return null
         return jsonOf(
@@ -52,6 +53,7 @@ class TaskRepository(private val dao: TaskDao, private val store: LocalStore, pr
             "position" to (dao.minOpenPosition(contextId) ?: 1.0) - 1,
             "completedAt" to null,
             "icon" to null,
+            "dueDate" to dueDate?.toString(),
         )
     }
 
@@ -68,6 +70,8 @@ class TaskRepository(private val dao: TaskDao, private val store: LocalStore, pr
             }
             if (description != current.description) put("description", description?.let(::JsonPrimitive) ?: JsonNull)
             if (priority != current.priority) put("priority", priority?.let(::JsonPrimitive) ?: JsonNull)
+            val due = edit.dueDate?.toString()
+            if (due != current.dueDate) put("dueDate", due?.let(::JsonPrimitive) ?: JsonNull)
         }
         if (patch.isNotEmpty()) store.change(TASK_TYPE, id, patch)
     }

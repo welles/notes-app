@@ -1,0 +1,25 @@
+{
+  "description": "Task planned for a day (dueDate, yyyy-MM-dd)",
+  "expect": "roundtrip",
+  "envelope": {
+    "entityType": "tasks.task",
+    "id": "019a9b00-0000-7000-8000-00000000e005",
+    "version": 35,
+    "deleted": false,
+    "data": {
+      "id": "019a9b00-0000-7000-8000-00000000e005",
+      "createdAt": "2026-12-08T08:00:00.000Z",
+      "modifiedAt": "2026-12-08T08:00:00.000Z",
+      "deletedAt": null,
+      "version": 35,
+      "contextId": "019a0000-0000-7000-8000-000000000101",
+      "title": "Geschenke einpacken",
+      "description": null,
+      "priority": 2,
+      "position": 4,
+      "completedAt": null,
+      "icon": null,
+      "dueDate": "2099-12-24"
+    }
+  }
+}

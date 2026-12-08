@@ -89,11 +89,11 @@ class TaskRepositoryTest {
         tasks.put(LocalRecord(id, 3, false, tasks.get(id)!!.data.let { JsonObject(it + ("icon" to JsonPrimitive("<svg/>"))) }))
         db.outboxDao().delete(TASK_TYPE, id)
 
-        repo.update(id, TaskEdit("Milch", "fettarm", 2))
+        repo.update(id, TaskEdit("Milch", "fettarm", 2, null))
         assertEquals("<svg/>", repo.get(id)!!.icon)
         assertEquals(JsonPrimitive("<svg/>"), pushed(id)["icon"])
 
-        repo.update(id, TaskEdit("Hafermilch", "fettarm", 2))
+        repo.update(id, TaskEdit("Hafermilch", "fettarm", 2, null))
         assertNull(repo.get(id)!!.icon)
         assertEquals(JsonNull, pushed(id)["icon"])
         assertEquals("Hafermilch", repo.get(id)!!.title)
@@ -101,7 +101,7 @@ class TaskRepositoryTest {
         assertEquals("fettarm", repo.get(id)!!.description)
 
         // A blank title keeps the old one; an empty description becomes null.
-        repo.update(id, TaskEdit(" ", "", null))
+        repo.update(id, TaskEdit(" ", "", null, null))
         assertEquals("Hafermilch", repo.get(id)!!.title)
         assertNull(repo.get(id)!!.description)
         assertNull(repo.get(id)!!.priority)
@@ -228,10 +228,26 @@ class TaskRepositoryTest {
             ),
         )
         assertNull(repo.get(id)!!.priority)
-        repo.update(id, TaskEdit("Neuer", null, null))
+        repo.update(id, TaskEdit("Neuer", null, null, null))
         val data = pushed(id)
         assertEquals("2026-12-24", data.str("dueAt"))
         // Not touched: the newer version's priority stays.
         assertEquals(JsonPrimitive(4), data["priority"])
+    }
+
+    @Test
+    fun a_planned_day_is_written_read_and_cleared() = runTest {
+        val id = repo.create(home, "Steuer", dueDate = kotlinx.datetime.LocalDate(2026, 12, 24))!!
+        assertEquals(kotlinx.datetime.LocalDate(2026, 12, 24), repo.get(id)!!.dueDate)
+        assertEquals(JsonPrimitive("2026-12-24"), pushed(id)["dueDate"])
+
+        repo.update(id, TaskEdit("Steuer", null, null, null))
+        assertNull(repo.get(id)!!.dueDate)
+        assertEquals(JsonNull, pushed(id)["dueDate"])
+
+        // A malformed day from elsewhere reads as none, and stays as it came in the kept JSON.
+        tasks.put(LocalRecord(id, 9, false, JsonObject(tasks.get(id)!!.data + ("dueDate" to JsonPrimitive("bald")))))
+        assertNull(repo.get(id)!!.dueDate)
+        assertEquals(JsonPrimitive("bald"), tasks.get(id)!!.data["dueDate"])
     }
 }

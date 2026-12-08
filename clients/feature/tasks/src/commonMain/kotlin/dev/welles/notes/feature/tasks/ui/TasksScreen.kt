@@ -65,6 +65,12 @@ import dev.welles.notes.feature.tasks.TaskGroup
 import dev.welles.notes.feature.tasks.TaskList
 import dev.welles.notes.feature.tasks.TaskSort
 import dev.welles.notes.feature.tasks.data.Task
+import androidx.compose.material3.IconToggleButton
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.material.icons.filled.Today
+import androidx.compose.material.icons.outlined.Today
+import androidx.compose.ui.text.font.FontWeight
+import dev.welles.notes.feature.tasks.TaskDates
 import org.koin.compose.viewmodel.koinViewModel
 import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.rememberReorderableLazyListState
@@ -160,7 +166,7 @@ fun TasksScreen(vm: TasksViewModel = koinViewModel()) {
     editing?.let { id -> TaskEditorDialog(id, onClose = { editing = null }) }
 }
 
-/** Box (priority colour), icon, title, first line of the description; the grip in manual order. */
+/** Box (priority colour), icon, title, first line of the description, the planned day; the grip in manual order. */
 @Composable
 internal fun TaskRow(task: Task, lingering: Boolean, onToggle: () -> Unit, onOpen: () -> Unit, grip: Modifier? = null) {
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
@@ -194,6 +200,17 @@ internal fun TaskRow(task: Task, lingering: Boolean, onToggle: () -> Unit, onOpe
                     Text(it, style = MaterialTheme.typography.bodySmall, color = muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
+            if (!task.completed) task.dueDate?.let { due ->
+                val dates = remember { TaskDates() }
+                val today = dates.isDue(due)
+                Text(
+                    dates.label(due),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = if (today) MaterialTheme.colorScheme.primary else muted,
+                    fontWeight = if (today) FontWeight.SemiBold else null,
+                    maxLines = 1,
+                )
+            }
         }
         if (grip != null) Box(grip.size(48.dp), contentAlignment = Alignment.Center) {
             Icon(Icons.Outlined.DragIndicator, "Verschieben", tint = muted)
@@ -210,6 +227,10 @@ internal fun descriptionPreview(description: String?): String? =
 fun TasksTopBarActions(navigator: Navigator, vm: TasksViewModel = koinViewModel()) {
     val state by vm.state.collectAsStateCompat()
     var open by remember { mutableStateOf(false) }
+    val today = state.view.todayOnly
+    IconToggleButton(today, { vm.setView(state.view.copy(todayOnly = it)) }) {
+        Icon(if (today) Icons.Filled.Today else Icons.Outlined.Today, "Heute", tint = if (today) MaterialTheme.colorScheme.primary else LocalContentColor.current)
+    }
     Box {
         ToolButton(Icons.AutoMirrored.Outlined.Sort, "Sortieren", { open = true })
         DropdownMenu(open, { open = false }) {

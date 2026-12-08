@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dev.welles.notes.core.data.ContextRepository
 import dev.welles.notes.core.data.NotesContext
+import dev.welles.notes.feature.tasks.TaskDates
 import dev.welles.notes.feature.tasks.TaskGroup
 import dev.welles.notes.feature.tasks.TaskList
 import dev.welles.notes.feature.tasks.TaskView
@@ -41,6 +42,7 @@ class TasksViewModel(
     private val contexts: ContextRepository,
     private val checkOffs: TaskCheckOffs,
     private val viewSettings: TaskViewSettings,
+    private val dates: TaskDates = TaskDates(),
 ) : ViewModel() {
 
     val state: StateFlow<TasksUiState> = contexts.active.filterNotNull()
@@ -48,15 +50,16 @@ class TasksViewModel(
             val tasks: Flow<Pair<List<Task>, Set<String>>> = checkOffs.lingering.flatMapLatest { lingering ->
                 repository.visible(ctx.id, lingering).map { it to lingering }
             }
-            combine(tasks, viewSettings.observe(ctx.id)) { (list, lingering), view ->
-                TasksUiState(false, ctx.id, view, TaskList.arrange(list, view), lingering)
+            combine(tasks, viewSettings.observe(ctx.id), dates.todays) { (list, lingering), view, today ->
+                TasksUiState(false, ctx.id, view, TaskList.arrange(list, view, today), lingering)
             }
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), TasksUiState())
 
     fun add(title: String) = viewModelScope.launch {
         val ctx = state.value.contextId ?: contexts.activeIdOrDefault()
-        repository.create(ctx, title)
+        // Seen under "Heute", a new task is for today (else it would vanish right away).
+        repository.create(ctx, title, dueDate = if (state.value.view.todayOnly) dates.today else null)
     }
 
     /** Tick, or take the tick back while it is still shown. */
@@ -76,7 +79,7 @@ class TaskEditorViewModel(private val repository: TaskRepository, private val co
 
     /** Saves on leaving the editor. New tasks are only created with a title. */
     fun save(id: String?, edit: TaskEdit) = viewModelScope.launch {
-        if (id == null) repository.create(contexts.activeIdOrDefault(), edit.title, edit.priority, edit.description)
+        if (id == null) repository.create(contexts.activeIdOrDefault(), edit.title, edit.priority, edit.description, edit.dueDate)
         else repository.update(id, edit)
     }
 

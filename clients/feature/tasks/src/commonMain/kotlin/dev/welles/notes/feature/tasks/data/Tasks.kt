@@ -1,5 +1,6 @@
 package dev.welles.notes.feature.tasks.data
 
+import androidx.room.ColumnInfo
 import androidx.room.Dao
 import androidx.room.Entity
 import androidx.room.Index
@@ -13,7 +14,9 @@ import dev.welles.notes.core.data.str
 import dev.welles.notes.core.model.CaptureContent
 import dev.welles.notes.core.model.ContextKind
 import dev.welles.notes.core.model.NotesJson
+import dev.welles.notes.feature.tasks.TaskDates
 import kotlinx.coroutines.flow.Flow
+import kotlinx.datetime.LocalDate
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.intOrNull
@@ -38,6 +41,8 @@ data class TaskEntity(
     val completedAt: String?,
     /** SVG drawn by the server; null = none (yet). */
     val icon: String?,
+    /** Planned day, `yyyy-MM-dd`; null = none. */
+    @ColumnInfo(defaultValue = "NULL") val dueDate: String? = null,
     val createdAt: String,
     val modifiedAt: String,
     val deletedAt: String?,
@@ -96,11 +101,13 @@ data class Task(
     val completedAt: String?,
     val icon: String?,
     val createdAt: String,
+    /** Planned day (a past one counts as today, see [TaskDates]); null = none. */
+    val dueDate: LocalDate? = null,
 ) {
     val completed: Boolean get() = completedAt != null
 }
 
-fun TaskEntity.toModel() = Task(id, contextId, title, description, priority, position, completedAt, icon, createdAt)
+fun TaskEntity.toModel() = Task(id, contextId, title, description, priority, position, completedAt, icon, createdAt, TaskDates.parse(dueDate))
 
 /** Priorities a task can have; anything else reads as none. */
 val PRIORITIES = 1..3
@@ -126,6 +133,7 @@ class TaskHandler(private val dao: TaskDao) : LocalEntityHandler {
                 position = d.double("position"),
                 completedAt = d.str("completedAt"),
                 icon = d.str("icon"),
+                dueDate = TaskDates.parse(d.str("dueDate"))?.toString(),
                 createdAt = d.str("createdAt") ?: "",
                 modifiedAt = d.str("modifiedAt") ?: "",
                 deletedAt = if (record.deleted) d.str("deletedAt") ?: d.str("modifiedAt") ?: "" else null,

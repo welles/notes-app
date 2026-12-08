@@ -1,5 +1,6 @@
 @* One task in a list: checkbox in the priority's colour, icon (its space stays empty until there is one), title and the
-   first line of the description. *@
+   first line of the description, the planned day of an open task. *@
+@inject TaskCalendar Calendar
 <div class="notes-row tasks-row @TaskPriorities.CssClass(Item.Priority) @(Done ? "done" : "")" role="listitem">
     <MudCheckBox T="bool" Value="Done" ValueChanged="OnToggle" Class="tasks-check" Dense="true"
                  aria-label="@($"{Item.Title} {(Done ? "wieder öffnen" : "erledigen")}")" />
@@ -45,6 +46,10 @@
                 <span class="tasks-preview">@preview</span>
             }
         </span>
+        @if (Item is { CompletedAt: null, DueDate: { } due })
+        {
+            <span class="tasks-due @(Calendar.IsDue(due) ? "today" : "")">@Calendar.Label(due)</span>
+        }
     };
 
     /// <summary>The first non-empty line of the description, without markup.</summary>

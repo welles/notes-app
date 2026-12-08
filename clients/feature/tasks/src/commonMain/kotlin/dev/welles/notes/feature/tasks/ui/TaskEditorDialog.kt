@@ -65,6 +65,20 @@ import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import kotlinx.coroutines.launch
 import org.koin.compose.viewmodel.koinViewModel
+import androidx.compose.foundation.layout.size
+import androidx.compose.material.icons.outlined.Event
+import androidx.compose.material3.DatePicker
+import androidx.compose.material3.DatePickerDialog
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.SelectableDates
+import androidx.compose.material3.rememberDatePickerState
+import dev.welles.notes.feature.tasks.TaskDates
+import kotlin.time.Instant
+import kotlinx.datetime.LocalDate
+import kotlinx.datetime.TimeZone
+import kotlinx.datetime.atStartOfDayIn
+import kotlinx.datetime.toLocalDateTime
 
 /** Priority chips: P1–P3 and none. */
 private val PRIORITY_CHOICES = listOf(1, 2, 3, null)
@@ -85,6 +99,9 @@ fun TaskEditorDialog(id: String?, onClose: () -> Unit, initialTitle: String = ""
     var loaded by remember { mutableStateOf(id == null) }
     var title by remember { mutableStateOf(if (id == null) initialTitle.trim() else "") }
     var priority by remember { mutableStateOf<Int?>(null) }
+    val dates = remember { TaskDates() }
+    var due by remember { mutableStateOf<LocalDate?>(null) }
+    var picking by remember { mutableStateOf(false) }
     var descriptionField by remember { mutableStateOf(TextFieldValue("")) }
     val description = descriptionField.text
     var preview by remember { mutableStateOf(false) }
@@ -96,14 +113,15 @@ fun TaskEditorDialog(id: String?, onClose: () -> Unit, initialTitle: String = ""
 
     LaunchedEffect(id) {
         if (id != null) vm.load(id)?.let { t ->
-            title = t.title; priority = t.priority; descriptionField = t.description.orEmpty().let { TextFieldValue(it, TextRange(it.length)) }; contextId = t.contextId
+            // A past day is shown (and saved) as today.
+            title = t.title; priority = t.priority; due = dates.effective(t.dueDate); descriptionField = t.description.orEmpty().let { TextFieldValue(it, TextRange(it.length)) }; contextId = t.contextId
             preview = !t.description.isNullOrBlank()
         }
         loaded = true
         if (id == null) runCatching { focus.requestFocus() }
     }
 
-    fun edit() = TaskEdit(title, descriptionField.text, priority)
+    fun edit() = TaskEdit(title, descriptionField.text, priority, due)
     val images = rememberImageInsertion(descriptionField, { descriptionField = it }) {
         scope.launch { snackbar.showSnackbar("Bild konnte nicht eingefügt werden", duration = SnackbarDuration.Short) }
     }
@@ -139,6 +157,21 @@ fun TaskEditorDialog(id: String?, onClose: () -> Unit, initialTitle: String = ""
                         label = { Text(if (p == null) "Keine" else "P$p") },
                         leadingIcon = { ColorDot(PriorityColors.of(p), size = 10) },
                     )
+                }
+                SectionLabel("Datum")
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    val today = dates.today
+                    val tomorrow = dates.tomorrow
+                    FilterChip(selected = due == today, onClick = { due = today }, label = { Text("Heute") })
+                    FilterChip(selected = due == tomorrow, onClick = { due = tomorrow }, label = { Text("Morgen") })
+                    val other = due?.takeIf { it != today && it != tomorrow }
+                    FilterChip(
+                        selected = other != null,
+                        onClick = { picking = true },
+                        label = { Text(other?.let(dates::label) ?: "Datum") },
+                        leadingIcon = { Icon(Icons.Outlined.Event, null, Modifier.size(18.dp)) },
+                    )
+                    FilterChip(selected = due == null, onClick = { due = null }, label = { Text("Ohne") })
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     SectionLabel("Beschreibung", Modifier.weight(1f))
@@ -184,6 +217,8 @@ fun TaskEditorDialog(id: String?, onClose: () -> Unit, initialTitle: String = ""
         }
     }
 
+    if (picking) DuePicker(due ?: dates.today, dates.today, onPick = { due = it; picking = false }, onDismiss = { picking = false })
+
     if (moving && id != null) {
         MoveToContextDialog(contexts, exclude = contextId, onPick = { target ->
             val from = contextId
@@ -198,4 +233,26 @@ fun TaskEditorDialog(id: String?, onClose: () -> Unit, initialTitle: String = ""
             }
         }, onDismiss = { moving = false })
     }
+}
+
+/** The calendar for any other day; days before [today] cannot be picked. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun DuePicker(initial: LocalDate, today: LocalDate, onPick: (LocalDate) -> Unit, onDismiss: () -> Unit) {
+    // The picker counts in UTC milliseconds of midnight.
+    fun LocalDate.millis() = atStartOfDayIn(TimeZone.UTC).toEpochMilliseconds()
+    fun Long.date() = Instant.fromEpochMilliseconds(this).toLocalDateTime(TimeZone.UTC).date
+    val first = today.millis()
+    val state = rememberDatePickerState(
+        initialSelectedDateMillis = initial.millis(),
+        selectableDates = object : SelectableDates {
+            override fun isSelectableDate(utcTimeMillis: Long) = utcTimeMillis >= first
+            override fun isSelectableYear(year: Int) = year >= today.year
+        },
+    )
+    DatePickerDialog(
+        onDismissRequest = onDismiss,
+        confirmButton = { TextButton(onClick = { state.selectedDateMillis?.let { onPick(it.date()) } ?: onDismiss() }) { Text("OK") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Abbrechen") } },
+    ) { DatePicker(state, showModeToggle = false) }
 }
