@@ -29,7 +29,10 @@ public sealed class TaskInputReader(
     /// <summary>An input the AI could not answer for is asked again at most this often.</summary>
     public static readonly TimeSpan RetryAfter = TimeSpan.FromMinutes(10);
 
-    private readonly ConcurrentDictionary<Guid, DateTime> _asked = new();
+    /// <summary>After this many questions without an answer the input stops waiting (no endless paid retries).</summary>
+    public const int MaxAttempts = 3;
+
+    private readonly ConcurrentDictionary<Guid, (DateTime Last, int Count)> _asked = new();
     private readonly SemaphoreSlim _running = new(1, 1);
 
     internal const string Instructions = """
@@ -73,6 +76,7 @@ public sealed class TaskInputReader(
             foreach (var task in pending)
             {
                 if (!ai.Enabled) readings[task.Id] = null; // nothing will ever read it: just no longer pending
+                else if (_asked.TryGetValue(task.Id, out var asked) && asked.Count >= MaxAttempts) readings[task.Id] = null; // given up
                 else if (!ai.IsAvailable(AiOptions.Quick)) break;
                 else if (ShouldAsk(task.Id, SyncTime.Now(time)) && await AskAsync(task, ct) is { } reading) readings[task.Id] = reading;
             }
@@ -99,6 +103,7 @@ public sealed class TaskInputReader(
                 }
                 return entries;
             }, ct);
+            foreach (var id in readings.Keys) _asked.TryRemove(id, out _);
             return response.Results.Count(r => r.Status == PushStatus.Accepted);
         }
         finally
@@ -118,8 +123,9 @@ public sealed class TaskInputReader(
 
     private bool ShouldAsk(Guid id, DateTime now)
     {
-        if (_asked.TryGetValue(id, out var last) && now - last < RetryAfter) return false;
-        _asked[id] = now;
+        var asked = _asked.GetValueOrDefault(id);
+        if (asked.Count > 0 && now - asked.Last < RetryAfter) return false;
+        _asked[id] = (now, asked.Count + 1);
         return true;
     }
 
@@ -135,6 +141,8 @@ public sealed class TaskInputReader(
         // A day before the one it was typed on is not what was meant: the one recognised offline stays then.
         DateOnly? due = DateOnly.TryParseExact(Text(answer, "dueDate"), "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var d) ? d : null;
         if (due < typed) due = task.DueDate;
+        // No day in the input, but the task has one (seen under "Heute" when typed): it stays, else it would vanish.
+        if (due is null && TaskInput.Parse(task.Input!, typed).DueDate is null) due = task.DueDate;
         log.LogInformation("AI read a task input: priority {Priority}, day {Day}", priority?.ToString(CultureInfo.InvariantCulture) ?? "-", due?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) ?? "-");
         return new Reading(title.Length > 0 ? title : task.Title, priority, due);
     }

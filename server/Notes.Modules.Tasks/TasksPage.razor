@@ -16,7 +16,7 @@
         <div class="notes-page-capture">
             @* Enter is handled in JS (read + clear at once) so fast typing never mixes two tasks, as in quick capture. *@
             <MudTextField T="string" InputId="tasks-input" Placeholder="Neue Aufgabe" Variant="Variant.Outlined" Margin="Margin.Dense"
-                          MaxLength="@TaskItem.MaxTitleLength" Adornment="Adornment.End" AdornmentIcon="@Icons.Material.Filled.Add"
+                          MaxLength="@TaskItem.MaxInputLength" Adornment="Adornment.End" AdornmentIcon="@Icons.Material.Filled.Add"
                           OnAdornmentClick="SubmitAsync" AdornmentAriaLabel="Hinzufügen" />
         </div>
         <MudToggleIconButton Toggled="_view.Today" ToggledChanged="v => SetViewAsync(_view with { Today = v })"
