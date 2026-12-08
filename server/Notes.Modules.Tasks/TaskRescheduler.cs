@@ -24,7 +24,8 @@ public sealed class TaskRescheduler(IDbContextFactory<NotesDbContext> dbFactory,
         {
             await using var db = await dbFactory.CreateDbContextAsync(token);
             var past = await db.Set<TaskItem>().AsNoTracking()
-                .Where(t => t.DeletedAt == null && t.CompletedAt == null && t.DueDate != null && t.DueDate < yesterday)
+                // Not while the AI may still read the quick entry: moving the day would end that wait.
+                .Where(t => t.DeletedAt == null && t.CompletedAt == null && !t.InputPending && t.DueDate != null && t.DueDate < yesterday)
                 .ToListAsync(token);
             var day = yesterday.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
             // The task's own time: a real edit made after it (even offline) still wins.

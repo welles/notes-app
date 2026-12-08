@@ -70,6 +70,8 @@ public sealed class TaskInputReader(
         try
         {
             var pending = await LoadAsync(ct);
+            // Tasks that stopped waiting another way (edited, deleted) are forgotten.
+            foreach (var id in _asked.Keys.Except(pending.Select(t => t.Id))) _asked.TryRemove(id, out _);
             if (pending.Count == 0) return 0;
             // 1. Ask (slow, outside the write lock).
             var readings = new Dictionary<Guid, Reading?>();
