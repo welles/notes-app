@@ -96,7 +96,7 @@ fun TaskEditorDialog(id: String?, onClose: () -> Unit, initialTitle: String = ""
 
     LaunchedEffect(id) {
         if (id != null) vm.load(id)?.let { t ->
-            title = t.title; priority = t.priority; descriptionField = TextFieldValue(t.description.orEmpty()); contextId = t.contextId
+            title = t.title; priority = t.priority; descriptionField = t.description.orEmpty().let { TextFieldValue(it, TextRange(it.length)) }; contextId = t.contextId
             preview = !t.description.isNullOrBlank()
         }
         loaded = true

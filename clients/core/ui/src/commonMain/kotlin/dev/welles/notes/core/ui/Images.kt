@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -121,12 +122,13 @@ fun NotesImage(url: String, alt: String, modifier: Modifier = Modifier, maxHeigh
             value = if (image == null) ImageState.Missing else ImageState.Ready(image).also { ImageMemory.put(key, image) }
         }
         val shape = RoundedCornerShape(6.dp)
+        val faint = LocalContentColor.current
         when (val s = state) {
             ImageState.Loading -> Box(
-                (if (crop) Modifier.fillMaxSize() else Modifier.fillMaxWidth().height(96.dp)).clip(shape).background(NoteColors.text.copy(alpha = .06f)),
+                (if (crop) Modifier.fillMaxSize() else Modifier.fillMaxWidth().height(96.dp)).clip(shape).background(faint.copy(alpha = .08f)),
             )
-            ImageState.Missing -> if (crop) Box(Modifier.fillMaxSize().clip(shape).background(NoteColors.text.copy(alpha = .06f))) else Text(
-                alt.ifEmpty { "[Bild]" }, style = LocalTextStyle.current.merge(TextStyle(color = NoteColors.text.copy(alpha = .4f))),
+            ImageState.Missing -> if (crop) Box(Modifier.fillMaxSize().clip(shape).background(faint.copy(alpha = .08f))) else Text(
+                alt.ifEmpty { "[Bild]" }, style = LocalTextStyle.current.merge(TextStyle(color = faint.copy(alpha = .45f))),
                 maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
             is ImageState.Ready -> if (crop) androidx.compose.foundation.Image(

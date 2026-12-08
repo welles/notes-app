@@ -217,6 +217,20 @@ object Markdown {
     fun isImageUrl(url: String): Boolean =
         ImageRef.parse(url) != null || (url.startsWith("https://") && url.length > 8 && url.none { it.isWhitespace() })
 
+    /** [text] without its images (where they are shown on their own, e.g. in widgets and one-line summaries). */
+    fun withoutImages(text: String): String {
+        val found = images(text)
+        if (found.isEmpty()) return text
+        val result = StringBuilder()
+        var from = 0
+        for (image in found) {
+            result.append(text, from, image.start)
+            from = image.end
+        }
+        result.append(text, from, text.length)
+        return result.toString().replace(Regex("\n{3,}"), "\n\n")
+    }
+
     /** Images in [text], in order. */
     fun images(text: String): List<Image> = parse(text).flatMap { b ->
         when (b) {
