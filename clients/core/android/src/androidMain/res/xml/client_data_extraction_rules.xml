@@ -1,13 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Data (database) may be backed up; credentials never (encrypted with a key in the Android Keystore,
-     which neither backup nor transfer brings along). Names from AndroidCredentialStore. -->
+     which neither backup nor transfer brings along). Names from AndroidCredentialStore. live-sync.xml: whether the
+     battery exemption was asked for; the exemption itself does not move to another device. -->
 <data-extraction-rules>
     <cloud-backup>
         <exclude domain="file" path="datastore/credentials.preferences_pb" />
         <exclude domain="sharedpref" path="notes_keyset_prefs.xml" />
+        <exclude domain="sharedpref" path="live-sync.xml" />
     </cloud-backup>
     <device-transfer>
         <exclude domain="file" path="datastore/credentials.preferences_pb" />
         <exclude domain="sharedpref" path="notes_keyset_prefs.xml" />
+        <exclude domain="sharedpref" path="live-sync.xml" />
     </device-transfer>
 </data-extraction-rules>

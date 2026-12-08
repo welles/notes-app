@@ -55,11 +55,19 @@ abstract class PeriodicSyncWorker(context: Context, params: WorkerParameters) : 
          * burst of hints or a failing sync does not grow the chain beyond the running sync plus one.
          */
         fun syncSoonOnce(context: Context, worker: Class<out PeriodicSyncWorker>, name: String) {
-            val waiting = runCatching {
-                WorkManager.getInstance(context).getWorkInfosForUniqueWork("$name-now").get()
-                    .any { it.state == WorkInfo.State.ENQUEUED || it.state == WorkInfo.State.BLOCKED }
-            }.getOrDefault(false)
-            if (!waiting) syncSoon(context, worker, name)
+            val infos = runCatching { WorkManager.getInstance(context).getWorkInfosForUniqueWork("$name-now").get() }.getOrDefault(emptyList())
+            val waiting = infos.filter { it.state == WorkInfo.State.ENQUEUED || it.state == WorkInfo.State.BLOCKED }
+            when {
+                waiting.isEmpty() -> syncSoon(context, worker, name)
+                // Only one in retry backoff (failed before, maybe much later): start afresh now.
+                infos.none { it.state == WorkInfo.State.RUNNING } && waiting.all { it.runAttemptCount > 0 } -> {
+                    val request = OneTimeWorkRequest.Builder(worker)
+                        .setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)
+                        .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
+                        .build()
+                    WorkManager.getInstance(context).enqueueUniqueWork("$name-now", ExistingWorkPolicy.REPLACE, request)
+                }
+            }
         }
     }
 }

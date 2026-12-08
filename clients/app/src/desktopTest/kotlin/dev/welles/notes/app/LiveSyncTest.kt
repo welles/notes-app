@@ -98,6 +98,22 @@ class LiveSyncTest {
     }
 
     @Test
+    fun no_live_connection_while_sync_is_paused() = runBlocking {
+        val server = LiveFakeServer()
+        val b = Device("b", { server })
+        try {
+            b.controller.syncNow() // capabilities known
+            server.inner.protocol = dev.welles.notes.core.model.ProtocolRange(2, 2)
+            b.controller.syncNow() // app too old: paused
+            b.live.start()
+            delay(300.milliseconds)
+            assertEquals(0, server.connections)
+        } finally {
+            b.close()
+        }
+    }
+
+    @Test
     fun no_live_connection_to_servers_without_the_capability() = runBlocking {
         val server = LiveFakeServer()
         val old = object : NotesApi by server {

@@ -57,13 +57,16 @@ class LiveSync(
                 delay(60.seconds)
                 continue
             }
+            // Sync paused on purpose (credentials, app too old): that needs the user, not a connection every few seconds.
+            if (paused(controller.state.value.status)) {
+                controller.state.first { !paused(it.status) }
+                continue
+            }
             // Capabilities are known after a successful sync. None yet (e.g. offline since the start): ask for one every
             // [capabilityWait] instead of waiting for the controller's retry (up to 10 min apart).
             var capabilities = controller.state.value.capabilities
             if (capabilities.isEmpty()) {
-                // Not while sync is paused on purpose (credentials, app too old): that needs the user, not a retry.
-                val paused = controller.state.value.status.let { it is SyncStatus.UpdateRequired || (it is SyncStatus.Failed && it.credentials) }
-                if (!paused) controller.requestSync()
+                controller.requestSync()
                 capabilities = withTimeoutOrNull(capabilityWait) { controller.state.first { it.capabilities.isNotEmpty() } }?.capabilities
                     ?: continue
             }
@@ -88,4 +91,6 @@ class LiveSync(
             backoff = (backoff * 2).coerceAtMost(maxBackoff)
         }
     }
+
+    private fun paused(status: SyncStatus) = status is SyncStatus.UpdateRequired || (status is SyncStatus.Failed && status.credentials)
 }

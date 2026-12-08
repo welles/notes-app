@@ -92,13 +92,12 @@ abstract class ClientApplication : Application() {
         if (power.isIgnoringBatteryOptimizations(packageName)) return
         val prefs = getSharedPreferences("live-sync", MODE_PRIVATE)
         if (prefs.getBoolean("asked-battery", false)) return
-        prefs.edit().putBoolean("asked-battery", true).apply()
         runCatching {
             startActivity(
                 Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:$packageName"))
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
             )
-        }
+        }.onSuccess { prefs.edit().putBoolean("asked-battery", true).apply() }
     }
 
     /** Secure credential storage, client identity, QR scanner, self-update. */
