@@ -106,6 +106,7 @@
     private MudDropContainer<TaskItem>? _container;
     private DotNetObjectReference<TasksPage>? _ref;
     private IDisposable? _subscription;
+    private IDisposable? _newDay;
     private readonly SemaphoreSlim _adding = new(1, 1);
 
     /// <summary>Ticked here a moment ago: still shown, struck through, until <see cref="TasksService.CompletedLinger"/> is over.</summary>
@@ -148,6 +149,8 @@
     {
         Active.Changed += OnContextChanged;
         _subscription = Events.Subscribe(new HashSet<string> { TaskItem.TypeName }, _ => InvokeAsync(ReloadAsync));
+        // "Heute" and the day labels turn at midnight, also without any change to the tasks.
+        _newDay = Calendar.EveryNewDay(() => _ = InvokeAsync(() => { StateHasChanged(); _container?.Refresh(); }));
         _contextId = Active.IdOf(TaskContext.TypeName);
         await ReloadAsync();
     }
@@ -320,6 +323,7 @@
     {
         Active.Changed -= OnContextChanged;
         _subscription?.Dispose();
+        _newDay?.Dispose();
         _ref?.Dispose();
     }
 }

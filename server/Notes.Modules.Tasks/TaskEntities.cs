@@ -96,6 +96,21 @@ public sealed class TaskCalendar(TimeProvider time, TimeZoneInfo zone)
         }
     }
 
+    /// <summary>
+    /// Calls <paramref name="callback"/> shortly after every midnight (views whose "today" turned), until disposed.
+    /// </summary>
+    public IDisposable EveryNewDay(Action callback)
+    {
+        var late = TimeSpan.FromSeconds(1);
+        ITimer? timer = null;
+        timer = time.CreateTimer(_ =>
+        {
+            callback();
+            timer?.Change(UntilTomorrow + late, Timeout.InfiniteTimeSpan);
+        }, null, UntilTomorrow + late, Timeout.InfiniteTimeSpan);
+        return timer;
+    }
+
     /// <summary>The day a task is shown for: a past day counts as today (until it is moved).</summary>
     public DateOnly? Effective(DateOnly? due) => due is { } d && d < Today ? Today : due;
 
@@ -148,4 +163,4 @@ public sealed record TaskItemData(
     [property: Description("Ascending manual order within the context.")] double Position,
     [property: Description("When it was done, null = open.")] DateTime? CompletedAt,
     [property: Description("Icon as SVG, same rules as shopping.product icon. Drawn by the server from the title for open tasks; set it to null to have it drawn again. A write that changes the title clears the icon (it is drawn anew) unless it brings a different icon itself.")] string? Icon,
-    [property: Description("Planned day as yyyy-MM-dd (no time, no zone), null = none. Left out when none. A past day counts as today; the server moves open tasks of past days to today (in its time zone).")] string? DueDate) : SyncDataBase(Id, CreatedAt, ModifiedAt, DeletedAt, Version);
+    [property: Description("Planned day as yyyy-MM-dd (no time, no zone), null = none. Left out when none. A past day counts as today; the server moves open tasks of days before yesterday (in its time zone) to yesterday.")] string? DueDate = null) : SyncDataBase(Id, CreatedAt, ModifiedAt, DeletedAt, Version);

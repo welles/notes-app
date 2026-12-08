@@ -1068,7 +1068,6 @@
           "position",
           "completedAt",
           "icon",
-          "dueDate",
           "id",
           "createdAt",
           "modifiedAt",
@@ -1126,7 +1125,7 @@
               "null",
               "string"
             ],
-            "description": "Planned day as yyyy-MM-dd (no time, no zone), null = none. Left out when none. A past day counts as today; the server moves open tasks of past days to today (in its time zone)."
+            "description": "Planned day as yyyy-MM-dd (no time, no zone), null = none. Left out when none. A past day counts as today; the server moves open tasks of days before yesterday (in its time zone) to yesterday."
           },
           "id": {
             "type": "string",

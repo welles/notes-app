@@ -40,22 +40,25 @@ public sealed class TaskDatesTests
     }
 
     [Fact]
-    public async Task Open_tasks_of_past_days_move_to_today_others_stay()
+    public async Task Open_tasks_of_days_before_yesterday_move_to_yesterday_others_stay()
     {
         await using var app = await CreateAsync();
         var rescheduler = app.Services.GetRequiredService<TaskRescheduler>();
         var calendar = app.Services.GetRequiredService<TaskCalendar>();
         // 2026-11-20 12:00 UTC is 13:00 in Berlin.
         Assert.Equal(new DateOnly(2026, 11, 20), calendar.Today);
-        var (past, done, future, none) = (Guid.CreateVersion7(), Guid.CreateVersion7(), Guid.CreateVersion7(), Guid.CreateVersion7());
+        var (past, done, future, none, yesterday) = (Guid.CreateVersion7(), Guid.CreateVersion7(), Guid.CreateVersion7(), Guid.CreateVersion7(), Guid.CreateVersion7());
         await app.PushOneAsync(TasksTests.NewTask(past, "Gestern", extra: new() { ["dueDate"] = "2026-11-18" }));
         await app.PushOneAsync(TasksTests.NewTask(done, "Erledigt", extra: new() { ["dueDate"] = "2026-11-18", ["completedAt"] = "2026-11-19T08:00:00.000Z" }));
         await app.PushOneAsync(TasksTests.NewTask(future, "Später", extra: new() { ["dueDate"] = "2026-11-21" }));
         await app.PushOneAsync(TasksTests.NewTask(none, "Irgendwann"));
+        await app.PushOneAsync(TasksTests.NewTask(yesterday, "Gestern geplant", extra: new() { ["dueDate"] = "2026-11-19" }));
 
         Assert.Equal(1, await rescheduler.RunAsync());
 
-        Assert.Equal(new DateOnly(2026, 11, 20), (await app.Tasks.GetAsync(past))!.DueDate);
+        // Yesterday (shown as today everywhere): a device behind the server's zone may still be on that day.
+        Assert.Equal(new DateOnly(2026, 11, 19), (await app.Tasks.GetAsync(past))!.DueDate);
+        Assert.Equal(new DateOnly(2026, 11, 19), (await app.Tasks.GetAsync(yesterday))!.DueDate);
         Assert.Equal(new DateOnly(2026, 11, 18), (await app.Tasks.GetAsync(done))!.DueDate);
         Assert.Equal(new DateOnly(2026, 11, 21), (await app.Tasks.GetAsync(future))!.DueDate);
         Assert.Null((await app.Tasks.GetAsync(none))!.DueDate);
@@ -126,5 +129,41 @@ public sealed class TaskDatesTests
             Assert.Null((await db.Set<TaskItem>().SingleAsync(t => t.Id == day)).ExtraJson);
             Assert.Contains("2027-02-30", (await db.Set<TaskItem>().SingleAsync(t => t.Id == odd)).ExtraJson);
         }
+    }
+
+    [Fact]
+    public void Views_are_told_shortly_after_every_midnight()
+    {
+        // 22:30 UTC = 23:30 in Berlin: the day turns in half an hour.
+        var time = new TimerTime { Now = new DateTimeOffset(2026, 11, 20, 22, 30, 0, TimeSpan.Zero) };
+        var calendar = new TaskCalendar(time, TimeZoneInfo.FindSystemTimeZoneById("Europe/Berlin"));
+        var days = new List<DateOnly>();
+
+        using var subscription = calendar.EveryNewDay(() => days.Add(calendar.Today));
+        Assert.Equal(TimeSpan.FromMinutes(30) + TimeSpan.FromSeconds(1), time.Timer!.Due);
+
+        time.Now += time.Timer.Due;
+        time.Timer.Fire();
+        Assert.Equal([new DateOnly(2026, 11, 21)], days);
+        // Re-armed for the next midnight.
+        Assert.Equal(TimeSpan.FromHours(24), time.Timer.Due);
+    }
+
+    private sealed class TimerTime : TimeProvider
+    {
+        public DateTimeOffset Now { get; set; }
+        public FakeTimer? Timer { get; private set; }
+        public override DateTimeOffset GetUtcNow() => Now;
+        public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period) =>
+            Timer = new FakeTimer(() => callback(state)) { Due = dueTime };
+    }
+
+    private sealed class FakeTimer(Action fire) : ITimer
+    {
+        public TimeSpan Due { get; set; }
+        public void Fire() => fire();
+        public bool Change(TimeSpan dueTime, TimeSpan period) { Due = dueTime; return true; }
+        public void Dispose() { }
+        public ValueTask DisposeAsync() => ValueTask.CompletedTask;
     }
 }
