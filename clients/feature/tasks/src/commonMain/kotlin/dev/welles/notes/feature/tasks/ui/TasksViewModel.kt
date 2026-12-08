@@ -59,11 +59,16 @@ class TasksViewModel(
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), TasksUiState())
 
-    fun add(title: String) = viewModelScope.launch {
+    /** From the quick entry: day and priority in [input] count ([dev.welles.notes.feature.tasks.TaskInput]). */
+    fun add(input: String) = viewModelScope.launch {
         val ctx = state.value.contextId ?: contexts.activeIdOrDefault()
-        // Seen under "Heute", a new task is for today (else it would vanish right away).
-        repository.create(ctx, title, dueDate = if (state.value.view.todayOnly) dates.today else null)
+        val today = dates.today
+        // Seen under "Heute", a new task without a day is for today (else it would vanish right away).
+        repository.capture(ctx, input, today, dueDate = if (state.value.view.todayOnly) today else null)
     }
+
+    /** The device's day, for what the quick entry recognises while typing. */
+    fun today(): LocalDate = dates.today
 
     /** Tick, or take the tick back while it is still shown. */
     fun toggle(task: Task) = checkOffs.tap(task.id)

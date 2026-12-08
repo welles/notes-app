@@ -30,13 +30,21 @@ import org.koin.dsl.module
     entities = [OutboxEntry::class, SyncStateEntry::class, LocalSetting::class, ContextEntity::class, TaskEntity::class],
     version = TasksDatabase.VERSION,
     exportSchema = true,
-    autoMigrations = [AutoMigration(from = 1, to = 2, spec = TasksDatabase.DueDateBackfill::class)], // tasks_task.dueDate
+    autoMigrations = [
+        AutoMigration(from = 1, to = 2, spec = TasksDatabase.DueDateBackfill::class), // tasks_task.dueDate
+        AutoMigration(from = 2, to = 3, spec = TasksDatabase.InputBackfill::class), // tasks_task.input, inputPending
+    ],
 )
 @ConstructedBy(TasksDatabaseConstructor::class)
 abstract class TasksDatabase : RoomDatabase() {
     /** Days an older version already received (kept in the raw JSON). */
     class DueDateBackfill : AutoMigrationSpec {
         override fun onPostMigrate(connection: SQLiteConnection) = connection.execSQL(BACKFILL_DUE_DATES)
+    }
+
+    /** Quick entries an older version already received (kept in the raw JSON). */
+    class InputBackfill : AutoMigrationSpec {
+        override fun onPostMigrate(connection: SQLiteConnection) = connection.execSQL(BACKFILL_INPUTS)
     }
 
     abstract fun outboxDao(): OutboxDao
@@ -46,7 +54,7 @@ abstract class TasksDatabase : RoomDatabase() {
     abstract fun taskDao(): TaskDao
 
     companion object {
-        const val VERSION = 2
+        const val VERSION = 3
         const val FILE_NAME = "tasks.db"
     }
 }
@@ -56,6 +64,12 @@ internal const val BACKFILL_DUE_DATES =
     "UPDATE tasks_task SET dueDate = json_extract(rawData, '$.dueDate') " +
         "WHERE json_valid(rawData) AND json_type(rawData, '$.dueDate') = 'text' AND json_extract(rawData, '$.dueDate') GLOB '[0-9][0-9][0-9][0-9]-[0-1][0-9]-[0-3][0-9]' " +
         "AND date(json_extract(rawData, '$.dueDate')) = json_extract(rawData, '$.dueDate')"
+
+/** As [TaskHandler] reads them: a text input, pending only if `true`. */
+internal const val BACKFILL_INPUTS =
+    "UPDATE tasks_task SET input = json_extract(rawData, '$.input'), " +
+        "inputPending = coalesce(json_type(rawData, '$.inputPending') = 'true', 0) " +
+        "WHERE json_valid(rawData) AND json_type(rawData, '$.input') = 'text' AND trim(json_extract(rawData, '$.input')) <> ''"
 
 @Suppress("NO_ACTUAL_FOR_EXPECT", "KotlinNoActualForExpect")
 expect object TasksDatabaseConstructor : RoomDatabaseConstructor<TasksDatabase> {

@@ -256,4 +256,38 @@ class TaskRepositoryTest {
         assertNull(repo.get(id)!!.dueDate)
         assertEquals(JsonPrimitive("bald"), tasks.get(id)!!.data["dueDate"])
     }
+
+    @Test
+    fun the_quick_entry_keeps_the_input_for_the_ai_until_the_user_decides() = runTest {
+        val today = kotlinx.datetime.LocalDate(2026, 12, 8)
+        val id = repo.capture(home, " P1 Heute Email an Chef schreibn ", today)!!
+        val task = repo.get(id)!!
+        assertEquals(Triple("Email an Chef schreibn", 1, today), Triple(task.title, task.priority, task.dueDate))
+        assertEquals("P1 Heute Email an Chef schreibn", task.input)
+        assertTrue(task.inputPending)
+        assertEquals(JsonPrimitive(true), pushed(id)["inputPending"])
+
+        // The AI's reading arrives; an editor opened before leaves the fields it did not touch.
+        tasks.put(LocalRecord(id, 5, false, JsonObject(tasks.get(id)!!.data + mapOf(
+            "title" to JsonPrimitive("Email an Chef schreiben"), "inputPending" to JsonPrimitive(false),
+        ))))
+        db.outboxDao().delete(TASK_TYPE, id)
+        repo.update(id, TaskEdit("Email an Chef schreibn", "Bis Mittag", 1, today, dueDateChanged = false, titleChanged = false, priorityChanged = false))
+        assertEquals("Email an Chef schreiben", repo.get(id)!!.title)
+        assertEquals(JsonPrimitive("Email an Chef schreiben"), pushed(id)["title"])
+
+        // Changed by the user before the AI: no longer pending.
+        val other = repo.capture(home, "morgen Stuer", today)!!
+        repo.update(other, TaskEdit("Steuer", null, null, null, dueDateChanged = false))
+        assertFalse(repo.get(other)!!.inputPending)
+        assertEquals(JsonPrimitive(false), pushed(other)["inputPending"])
+    }
+
+    @Test
+    fun a_task_made_otherwise_has_no_input() = runTest {
+        val id = repo.create(home, "Steuer")!!
+        assertNull(repo.get(id)!!.input)
+        assertFalse(repo.get(id)!!.inputPending)
+        assertFalse("input" in pushed(id))
+    }
 }

@@ -21,12 +21,14 @@ public static class MetaEndpoints
     public static string ServerVersion => AppVersion.Label;
 
     public static void MapMetaEndpoints(this IEndpointRouteBuilder app) =>
-        app.MapGet("/api/meta", (SyncHandlerRegistry handlers, ModuleSet modules, CaptureTargetRegistry targets, IConfiguration config) =>
+        app.MapGet("/api/meta", (SyncHandlerRegistry handlers, ModuleSet modules, CaptureTargetRegistry targets, Notes.Core.Ai.IStructuredAi ai, IConfiguration config) =>
                 new MetaResponse(
                     ServerVersion,
                     Protocol,
                     handlers.EntityTypes.ToList(),
-                    ["sync.v1", "sync.events", "sync.types", "contexts", "images", .. modules.Modules.Select(m => m.Key), .. targets.ConversionAvailable ? ["convert"] : Array.Empty<string>()],
+                    ["sync.v1", "sync.events", "sync.types", "contexts", "images", .. modules.Modules.Select(m => m.Key), .. targets.ConversionAvailable ? ["convert"] : Array.Empty<string>(),
+                        // The server fills in with AI what is left open (shopping categories, quick entries of tasks).
+                        .. ai.Enabled ? ["ai"] : Array.Empty<string>()],
                     config.GetSection("Notes:MinClientVersion").GetChildren()
                         .Where(c => !string.IsNullOrWhiteSpace(c.Value))
                         .ToDictionary(c => c.Key, c => c.Value!)))

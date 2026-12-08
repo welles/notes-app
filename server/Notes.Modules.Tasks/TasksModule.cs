@@ -30,6 +30,8 @@ public sealed class TasksModule : IModule
         services.AddSingleton<TaskCalendar>();
         services.AddSingleton<TaskRescheduler>();
         services.AddHostedService<TaskReschedulerService>();
+        services.AddSingleton<TaskInputReader>();
+        services.AddHostedService<TaskInputReaderService>();
         services.AddIconPainter<TaskIconPainter>();
     }
 

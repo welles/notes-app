@@ -75,6 +75,15 @@ import kotlinx.datetime.LocalDate
 import org.koin.compose.viewmodel.koinViewModel
 import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.rememberReorderableLazyListState
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.input.OffsetMapping
+import androidx.compose.ui.text.input.TransformedText
+import androidx.compose.ui.text.input.VisualTransformation
+import dev.welles.notes.core.ui.pending
+import dev.welles.notes.feature.tasks.TaskInput
 
 const val ROUTE_TASKS = "tasks"
 const val ROUTE_DONE = "tasks/done"
@@ -100,6 +109,10 @@ fun TasksScreen(vm: TasksViewModel = koinViewModel()) {
         groups = TaskList.move(groups, from.key as? String ?: return@rememberReorderableLazyListState, to.key as? String ?: return@rememberReorderableLazyListState)
     }
 
+    // What the quick entry recognises (day, priority) is underlaid while typing.
+    val dateMark = MaterialTheme.colorScheme.primary.copy(alpha = .22f)
+    val inputMarks = remember(dateMark) { TaskInputMarks(vm::today, dateMark) }
+
     fun submit() {
         val input = text
         text = ""
@@ -118,6 +131,7 @@ fun TasksScreen(vm: TasksViewModel = koinViewModel()) {
                 value = text,
                 onValueChange = { text = it },
                 placeholder = { Text("Neue Aufgabe") },
+                visualTransformation = inputMarks,
                 singleLine = true,
                 trailingIcon = { ToolButton(Icons.Filled.Add, "Hinzufügen", ::submit) },
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
@@ -181,7 +195,8 @@ internal fun TaskRow(task: Task, lingering: Boolean, onToggle: () -> Unit, onOpe
             checked = lingering || task.completed,
             onCheckedChange = { onToggle() },
             colors = CheckboxDefaults.colors(checkedColor = color, uncheckedColor = color),
-            modifier = Modifier.semantics { contentDescription = "${task.title} erledigt" + (task.priority?.let { ", Priorität $it" } ?: "") },
+            modifier = Modifier.pending(task.inputPending && !task.completed && !lingering)
+                .semantics { contentDescription = "${task.title} erledigt" + (task.priority?.let { ", Priorität $it" } ?: "") },
         )
         Row(
             Modifier.weight(1f).heightIn(min = 48.dp).clickable(onClickLabel = "${task.title} bearbeiten", role = Role.Button, onClick = onOpen),
@@ -251,4 +266,23 @@ fun TasksTopBarActions(navigator: Navigator, vm: TasksViewModel = koinViewModel(
         }
     }
     ToolButton(Icons.Outlined.DoneAll, "Erledigt", { navigator.navigate(ROUTE_DONE) })
+}
+
+/** Underlays what [TaskInput] recognises: the day in [dateMark], the priority in its colour. */
+private class TaskInputMarks(private val today: () -> LocalDate, private val dateMark: Color) : VisualTransformation {
+    override fun filter(text: AnnotatedString): TransformedText {
+        val parsed = TaskInput.parse(text.text, today())
+        if (parsed.spans.isEmpty()) return TransformedText(text, OffsetMapping.Identity)
+        val marked = buildAnnotatedString {
+            append(text)
+            for (s in parsed.spans) {
+                val color = if (s.kind == TaskInput.Kind.Date) dateMark else PriorityColors.of(parsed.priority).copy(alpha = .3f)
+                addStyle(SpanStyle(background = color), s.start, s.end)
+            }
+        }
+        return TransformedText(marked, OffsetMapping.Identity)
+    }
+
+    override fun equals(other: Any?) = other is TaskInputMarks && other.dateMark == dateMark
+    override fun hashCode() = dateMark.hashCode()
 }

@@ -5,6 +5,8 @@ import dev.welles.notes.core.data.LocalStore
 import dev.welles.notes.core.data.jsonOf
 import dev.welles.notes.core.model.CaptureContent
 import dev.welles.notes.core.model.SyncTime
+import dev.welles.notes.feature.tasks.TaskInput
+import dev.welles.notes.feature.tasks.TaskDates
 import kotlin.math.abs
 import kotlin.time.Clock
 import kotlinx.coroutines.flow.Flow
@@ -15,8 +17,19 @@ import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 
-/** What the editor changes at once. [dueDateChanged] false: the day is left as it is (also if a sync moved it meanwhile). */
-data class TaskEdit(val title: String, val description: String?, val priority: Int?, val dueDate: LocalDate?, val dueDateChanged: Boolean = true)
+/**
+ * What the editor changes at once. A field whose `…Changed` is false is left as it is, also if a sync changed it
+ * meanwhile (the server's AI reading the quick entry, another device).
+ */
+data class TaskEdit(
+    val title: String,
+    val description: String?,
+    val priority: Int?,
+    val dueDate: LocalDate?,
+    val dueDateChanged: Boolean = true,
+    val titleChanged: Boolean = true,
+    val priorityChanged: Boolean = true,
+)
 
 /** Task operations. Every write goes through [LocalStore] (raw JSON merge + outbox). */
 class TaskRepository(private val dao: TaskDao, private val store: LocalStore, private val clock: Clock = Clock.System) {
@@ -36,13 +49,23 @@ class TaskRepository(private val dao: TaskDao, private val store: LocalStore, pr
     suspend fun openTasks(contextId: String): List<Task> = dao.listOpen(contextId).map { it.toModel() }
     suspend fun allOpenTasks(): List<Task> = dao.listAllOpen().map { it.toModel() }
 
-    /** A new open task at the top of its context. Null if [title] is blank. */
-    suspend fun create(contextId: String, title: String, priority: Int? = null, description: String? = null, dueDate: LocalDate? = null): String? {
-        val data = newData(contextId, title, priority, description, dueDate) ?: return null
+    /**
+     * A new open task at the top of its context. Null if [title] is blank. [input]: typed into the quick entry, kept
+     * for the server's AI (`inputPending`).
+     */
+    suspend fun create(contextId: String, title: String, priority: Int? = null, description: String? = null, dueDate: LocalDate? = null, input: String? = null): String? {
+        val data = newData(contextId, title, priority, description, dueDate, input) ?: return null
         return store.create(TASK_TYPE, data)
     }
 
-    suspend fun newData(contextId: String, title: String, priority: Int? = null, description: String? = null, dueDate: LocalDate? = null): JsonObject? {
+    /** From the quick entry: what [TaskInput] recognises in [input]; without a day in it, [dueDate]. */
+    suspend fun capture(contextId: String, input: String, today: LocalDate, dueDate: LocalDate? = null): String? {
+        val text = input.trim().take(MAX_INPUT)
+        val parsed = TaskInput.parse(text, today)
+        return create(contextId, parsed.title, parsed.priority, dueDate = parsed.dueDate ?: dueDate, input = text)
+    }
+
+    suspend fun newData(contextId: String, title: String, priority: Int? = null, description: String? = null, dueDate: LocalDate? = null, input: String? = null): JsonObject? {
         val clean = cleanTitle(title)
         if (clean.isEmpty()) return null
         return jsonOf(
@@ -54,7 +77,10 @@ class TaskRepository(private val dao: TaskDao, private val store: LocalStore, pr
             "completedAt" to null,
             "icon" to null,
             "dueDate" to dueDate?.toString(),
-        )
+        ).let { data ->
+            val typed = input?.takeIf { it.isNotBlank() } ?: return@let data
+            JsonObject(data + ("input" to JsonPrimitive(typed)) + ("inputPending" to JsonPrimitive(true)))
+        }
     }
 
     /** Only changed fields are written. A new title clears the icon: the server draws one for the new title. */
@@ -64,14 +90,16 @@ class TaskRepository(private val dao: TaskDao, private val store: LocalStore, pr
         val description = edit.description?.takeIf { it.isNotBlank() }
         val priority = edit.priority?.takeIf { it in PRIORITIES }
         val patch = buildMap<String, JsonElement> {
-            if (title != current.title) {
+            if (edit.titleChanged && title != current.title) {
                 put("title", JsonPrimitive(title))
                 if (current.icon != null) put("icon", JsonNull)
             }
             if (description != current.description) put("description", description?.let(::JsonPrimitive) ?: JsonNull)
-            if (priority != current.priority) put("priority", priority?.let(::JsonPrimitive) ?: JsonNull)
+            if (edit.priorityChanged && priority != current.priority) put("priority", priority?.let(::JsonPrimitive) ?: JsonNull)
             val due = edit.dueDate?.toString()
             if (edit.dueDateChanged && due != current.dueDate) put("dueDate", due?.let(::JsonPrimitive) ?: JsonNull)
+            // The user decided these: the AI must not change them any more.
+            if (current.inputPending && isNotEmpty() && keys.any { it in DECIDED }) put("inputPending", JsonPrimitive(false))
         }
         if (patch.isNotEmpty()) store.change(TASK_TYPE, id, patch)
     }
@@ -130,6 +158,9 @@ class TaskRepository(private val dao: TaskDao, private val store: LocalStore, pr
 
         /** The server takes at most this many characters. */
         const val MAX_TITLE = 500
+        const val MAX_INPUT = 1000
+
+        private val DECIDED = setOf("title", "priority", "dueDate")
 
         /** One line, trimmed (titles are single-line), at most [MAX_TITLE] characters. */
         fun cleanTitle(title: String) = title.replace(Regex("\\s+"), " ").trim().take(MAX_TITLE).trim()
@@ -143,8 +174,12 @@ class TaskCaptureTarget(private val repository: TaskRepository) : CaptureTarget 
     override val entityType = TASK_TYPE
     override suspend fun createData(content: CaptureContent, contextId: String): JsonObject {
         val lines = content.text.trim().lines()
-        val title = content.title?.takeIf { it.isNotBlank() } ?: lines.first()
         val description = if (content.title.isNullOrBlank()) lines.drop(1).joinToString("\n").trim() else content.text.trim()
-        return repository.newData(contextId, title.ifBlank { "Aufgabe" }, description = description.ifBlank { null })!!
+        content.title?.takeIf { it.isNotBlank() }?.let { return repository.newData(contextId, it, description = description.ifBlank { null })!! }
+        // Typed in one go like the quick entry: day and priority in the first line count.
+        val typed = lines.first().trim().take(TaskRepository.MAX_INPUT)
+        val parsed = TaskInput.parse(typed, TaskDates().today)
+        return repository.newData(contextId, parsed.title.ifBlank { "Aufgabe" }, parsed.priority, description.ifBlank { null }, parsed.dueDate,
+            input = typed.takeIf { it.isNotBlank() })!!
     }
 }

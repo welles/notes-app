@@ -5,6 +5,7 @@
 @inject IDialogService Dialogs
 @inject ISnackbar Snackbar
 @inject IJSRuntime JS
+@inject Notes.Core.Ai.IStructuredAi Ai
 
 <PageTitle>Einkauf · Notes</PageTitle>
 <h1 class="visually-hidden" tabindex="-1">Einkauf</h1>
@@ -123,7 +124,8 @@
         var store = _store is null && StoreOf(item) is { } sid ? _stores.First(s => s.Id == sid) : null;
         <li class="notes-row shopping-row @(item.CheckedAt is null ? "" : "done")" @key="item.Id">
             <MudCheckBox T="bool" Value="item.CheckedAt is not null" ValueChanged="v => SetCheckedAsync(item, v)"
-                         Color="Color.Primary" aria-label="@($"{item.Name} abhaken")" Dense="true" />
+                         Color="Color.Primary" aria-label="@($"{item.Name} abhaken")" Dense="true"
+                         Class="@(item is { Category: null, CheckedAt: null } && Ai.Enabled ? "notes-pending" : null)" />
             <button type="button" class="shopping-item" @onclick="() => EditAsync(item)" aria-label="@($"{item.Name} bearbeiten")">
                 @Symbol(_icons.GetValueOrDefault(ShoppingText.ProductId(item.Name)))
                 <span class="shopping-name">@item.Name</span>

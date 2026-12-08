@@ -34,12 +34,15 @@ public sealed class TaskIconPainter(
 
     protected override string Prompt => Instructions;
 
-    /// <summary>Open tasks without an icon in today's style, oldest first (<c>Redraw</c>: one in an older style).</summary>
+    /// <summary>
+    /// Open tasks without an icon in today's style, oldest first (<c>Redraw</c>: one in an older style). Not while the
+    /// AI may still correct the title (<see cref="TaskItem.InputPending"/>).
+    /// </summary>
     protected override async Task<IReadOnlyList<Candidate>> CandidatesAsync(CancellationToken ct)
     {
         await using var db = await dbFactory.CreateDbContextAsync(ct);
         return (await db.Set<TaskItem>().AsNoTracking()
-                .Where(t => t.DeletedAt == null && t.CompletedAt == null && (t.Icon == null || !t.Icon.Contains(IconSvg.StyleMark)))
+                .Where(t => t.DeletedAt == null && t.CompletedAt == null && !t.InputPending && (t.Icon == null || !t.Icon.Contains(IconSvg.StyleMark)))
                 .OrderBy(t => t.CreatedAt).ThenBy(t => t.Id)
                 .Select(t => new { t.Id, t.Title, t.Version, HasIcon = t.Icon != null })
                 .ToListAsync(ct))

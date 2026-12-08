@@ -61,6 +61,8 @@ import dev.welles.notes.feature.shopping.ShoppingCategories
 import dev.welles.notes.feature.shopping.data.ShoppingItem
 import kotlinx.coroutines.launch
 import org.koin.compose.viewmodel.koinViewModel
+import dev.welles.notes.core.ui.serverHasAi
+import dev.welles.notes.core.ui.pending
 
 /**
  * The list: shop chips, the input with suggestions, waiting items by category.
@@ -190,7 +192,9 @@ private fun ItemRow(item: ShoppingItem, state: ShoppingUiState, onToggle: () -> 
         Checkbox(
             checked = item.checked,
             onCheckedChange = { onToggle() },
-            modifier = Modifier.semantics { contentDescription = "${item.name} im Wagen" },
+            // No section yet: the server's AI is still sorting it.
+            modifier = Modifier.pending(item.category == null && !item.checked && serverHasAi())
+                .semantics { contentDescription = "${item.name} im Wagen" },
         )
         Row(
             Modifier.weight(1f).heightIn(min = 48.dp).clickable(onClickLabel = "${item.name} bearbeiten", role = Role.Button, onClick = onOpen),

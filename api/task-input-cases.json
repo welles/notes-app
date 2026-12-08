@@ -1,0 +1,259 @@
+{
+  "description": "Quick entry of tasks: what is recognised offline in the input (the server's AI may correct it later). 'today' is a Tuesday. Spans are UTF-16 offsets [start, end) into the input.",
+  "today": "2026-12-08",
+  "cases": [
+    {
+      "input": "P1 Heute Email an Chef schreiben",
+      "title": "Email an Chef schreiben",
+      "priority": 1,
+      "dueDate": "2026-12-08",
+      "spans": [
+        {
+          "start": 0,
+          "end": 2,
+          "kind": "priority"
+        },
+        {
+          "start": 3,
+          "end": 8,
+          "kind": "date"
+        }
+      ]
+    },
+    {
+      "input": "Zahnarzt anrufen morgen",
+      "title": "Zahnarzt anrufen",
+      "priority": null,
+      "dueDate": "2026-12-09",
+      "spans": [
+        {
+          "start": 17,
+          "end": 23,
+          "kind": "date"
+        }
+      ]
+    },
+    {
+      "input": "Übermorgen Müll rausbringen p3",
+      "title": "Müll rausbringen",
+      "priority": 3,
+      "dueDate": "2026-12-10",
+      "spans": [
+        {
+          "start": 0,
+          "end": 10,
+          "kind": "date"
+        },
+        {
+          "start": 28,
+          "end": 30,
+          "kind": "priority"
+        }
+      ]
+    },
+    {
+      "input": "Steuer am Freitag",
+      "title": "Steuer",
+      "priority": null,
+      "dueDate": "2026-12-11",
+      "spans": [
+        {
+          "start": 7,
+          "end": 17,
+          "kind": "date"
+        }
+      ]
+    },
+    {
+      "input": "Meeting Dienstag vorbereiten",
+      "title": "Meeting vorbereiten",
+      "priority": null,
+      "dueDate": "2026-12-15",
+      "spans": [
+        {
+          "start": 8,
+          "end": 16,
+          "kind": "date"
+        }
+      ]
+    },
+    {
+      "input": "Am Montag Wäsche waschen",
+      "title": "Wäsche waschen",
+      "priority": null,
+      "dueDate": "2026-12-14",
+      "spans": [
+        {
+          "start": 0,
+          "end": 9,
+          "kind": "date"
+        }
+      ]
+    },
+    {
+      "input": "Bericht nächste Woche abgeben",
+      "title": "Bericht abgeben",
+      "priority": null,
+      "dueDate": "2026-12-14",
+      "spans": [
+        {
+          "start": 8,
+          "end": 21,
+          "kind": "date"
+        }
+      ]
+    },
+    {
+      "input": "Geschenke kaufen am 24.12.",
+      "title": "Geschenke kaufen",
+      "priority": null,
+      "dueDate": "2026-12-24",
+      "spans": [
+        {
+          "start": 17,
+          "end": 26,
+          "kind": "date"
+        }
+      ]
+    },
+    {
+      "input": "Urlaub buchen 3.1.",
+      "title": "Urlaub buchen",
+      "priority": null,
+      "dueDate": "2027-01-03",
+      "spans": [
+        {
+          "start": 14,
+          "end": 18,
+          "kind": "date"
+        }
+      ]
+    },
+    {
+      "input": "Arzt anrufen am 8.12.",
+      "title": "Arzt anrufen",
+      "priority": null,
+      "dueDate": "2026-12-08",
+      "spans": [
+        {
+          "start": 13,
+          "end": 21,
+          "kind": "date"
+        }
+      ]
+    },
+    {
+      "input": "Vertrag kündigen 15.03.2027",
+      "title": "Vertrag kündigen",
+      "priority": null,
+      "dueDate": "2027-03-15",
+      "spans": [
+        {
+          "start": 17,
+          "end": 27,
+          "kind": "date"
+        }
+      ]
+    },
+    {
+      "input": "in 3 Tagen Reifen wechseln",
+      "title": "Reifen wechseln",
+      "priority": null,
+      "dueDate": "2026-12-11",
+      "spans": [
+        {
+          "start": 0,
+          "end": 10,
+          "kind": "date"
+        }
+      ]
+    },
+    {
+      "input": "Kur beantragen in einer Woche",
+      "title": "Kur beantragen",
+      "priority": null,
+      "dueDate": "2026-12-15",
+      "spans": [
+        {
+          "start": 15,
+          "end": 29,
+          "kind": "date"
+        }
+      ]
+    },
+    {
+      "input": "Rechnung zahlen, morgen",
+      "title": "Rechnung zahlen",
+      "priority": null,
+      "dueDate": "2026-12-09",
+      "spans": [
+        {
+          "start": 17,
+          "end": 23,
+          "kind": "date"
+        }
+      ]
+    },
+    {
+      "input": "p2 Auto waschen",
+      "title": "Auto waschen",
+      "priority": 2,
+      "dueDate": null,
+      "spans": [
+        {
+          "start": 0,
+          "end": 2,
+          "kind": "priority"
+        }
+      ]
+    },
+    {
+      "input": "Heute Abend kochen morgen putzen",
+      "title": "Abend kochen morgen putzen",
+      "priority": null,
+      "dueDate": "2026-12-08",
+      "spans": [
+        {
+          "start": 0,
+          "end": 5,
+          "kind": "date"
+        }
+      ]
+    },
+    {
+      "input": "31.2. Quatsch",
+      "title": "31.2. Quatsch",
+      "priority": null,
+      "dueDate": null,
+      "spans": []
+    },
+    {
+      "input": "Morgenroutine planen",
+      "title": "Morgenroutine planen",
+      "priority": null,
+      "dueDate": null,
+      "spans": []
+    },
+    {
+      "input": "P4 Test",
+      "title": "P4 Test",
+      "priority": null,
+      "dueDate": null,
+      "spans": []
+    },
+    {
+      "input": "morgen",
+      "title": "morgen",
+      "priority": null,
+      "dueDate": null,
+      "spans": []
+    },
+    {
+      "input": "P1 morgen",
+      "title": "P1 morgen",
+      "priority": null,
+      "dueDate": null,
+      "spans": []
+    }
+  ]
+}

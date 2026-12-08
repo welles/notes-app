@@ -304,3 +304,18 @@ kbd { border: 1px solid var(--mud-palette-lines-default); border-radius: 4px; pa
 .tasks-description .notes-editor-highlight { color: var(--mud-palette-text-primary); }
 .tasks-description .md-source code, .tasks-description .md code { background: var(--mud-palette-action-default-hover); }
 .tasks-item-static { cursor: default; }
+
+/* Quick entry: recognised day and priority underlaid (notes.attachInputMarks). */
+.notes-input-marks { position: absolute; z-index: 0; overflow: hidden; white-space: pre; color: transparent; pointer-events: none; box-sizing: border-box; }
+.notes-input-marks mark { color: transparent; border-radius: 4px; padding: 1px 0; background: color-mix(in srgb, var(--mud-palette-primary) 22%, transparent); }
+.notes-input-marks mark.notes-mark-p1 { background: color-mix(in srgb, var(--tasks-p1) 26%, transparent); }
+.notes-input-marks mark.notes-mark-p2 { background: color-mix(in srgb, var(--tasks-p2) 30%, transparent); }
+.notes-input-marks mark.notes-mark-p3 { background: color-mix(in srgb, var(--tasks-p3) 26%, transparent); }
+input.notes-input-marked { position: relative; z-index: 1; background: transparent; }
+
+/* Still waiting for the AI (task quick entry, shopping category): the box breathes. */
+@keyframes notes-pending { 0%, 100% { opacity: 1; } 50% { opacity: .3; } }
+.notes-pending { animation: notes-pending 1.6s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) { .notes-pending { animation: none; opacity: .5; } }
+.tasks-input-original { display: flex; flex-direction: column; gap: 2px; font-size: .875rem; color: var(--mud-palette-text-secondary); overflow-wrap: anywhere; }
+.tasks-input-original-label { font-size: .75rem; }

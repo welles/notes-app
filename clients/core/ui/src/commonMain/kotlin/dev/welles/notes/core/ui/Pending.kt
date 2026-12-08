@@ -1,0 +1,39 @@
+package dev.welles.notes.core.ui
+
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import dev.welles.notes.core.sync.SyncController
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
+import org.koin.compose.getKoin
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
+
+/** Still waiting for the server's AI (a task's quick entry, a shopping category): the element breathes. */
+@Composable
+fun Modifier.pending(active: Boolean): Modifier {
+    if (!active) return this
+    val alpha by rememberInfiniteTransition(label = "pending").animateFloat(
+        initialValue = 1f, targetValue = .3f,
+        animationSpec = infiniteRepeatable(tween(800), RepeatMode.Reverse), label = "pending",
+    )
+    return this.graphicsLayer { this.alpha = alpha }
+}
+
+/**
+ * Whether the server fills in with AI what is left open (capability `ai`). Not known yet (offline since the start):
+ * assumed, so what waits for it is marked until the server says otherwise.
+ */
+@Composable
+fun serverHasAi(): Boolean {
+    val sync: SyncController? = getKoin().getOrNull()
+    val flow = remember(sync) { sync?.state?.map { it.capabilities.isEmpty() || "ai" in it.capabilities } ?: flowOf(true) }
+    return flow.collectAsState(true).value
+}

@@ -2,7 +2,7 @@
    first line of the description, the planned day of an open task. *@
 @inject TaskCalendar Calendar
 <div class="notes-row tasks-row @TaskPriorities.CssClass(Item.Priority) @(Done ? "done" : "")" role="listitem">
-    <MudCheckBox T="bool" Value="Done" ValueChanged="OnToggle" Class="tasks-check" Dense="true"
+    <MudCheckBox T="bool" Value="Done" ValueChanged="OnToggle" Class="@($"tasks-check{(Item.InputPending && !Done ? " notes-pending" : "")}")" Dense="true"
                  aria-label="@($"{Item.Title} {(Done ? "wieder öffnen" : "erledigen")}")" />
     @if (OnOpen.HasDelegate)
     {
