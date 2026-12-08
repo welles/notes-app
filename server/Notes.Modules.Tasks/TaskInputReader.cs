@@ -26,11 +26,17 @@ public sealed class TaskInputReader(
     TimeProvider time,
     ILogger<TaskInputReader> log)
 {
-    /// <summary>An input the AI could not answer for is asked again at most this often.</summary>
-    public static readonly TimeSpan RetryAfter = TimeSpan.FromMinutes(10);
+    /// <summary>
+    /// Waits before asking again about an input the AI could not answer for, by questions asked so far: an outage of a
+    /// few hours does not end the wait yet.
+    /// </summary>
+    private static readonly TimeSpan[] Retries = [TimeSpan.FromMinutes(10), TimeSpan.FromHours(1), TimeSpan.FromHours(6)];
+
+    /// <summary>How long to wait after <paramref name="asked"/> questions without an answer.</summary>
+    public static TimeSpan RetryAfter(int asked) => Retries[Math.Clamp(asked - 1, 0, Retries.Length - 1)];
 
     /// <summary>After this many questions without an answer the input stops waiting (no endless paid retries).</summary>
-    public const int MaxAttempts = 3;
+    public const int MaxAttempts = 4;
 
     private readonly ConcurrentDictionary<Guid, (DateTime Last, int Count)> _asked = new();
     private readonly SemaphoreSlim _running = new(1, 1);
@@ -78,7 +84,11 @@ public sealed class TaskInputReader(
             foreach (var task in pending)
             {
                 if (!ai.Enabled) readings[task.Id] = null; // nothing will ever read it: just no longer pending
-                else if (_asked.TryGetValue(task.Id, out var asked) && asked.Count >= MaxAttempts) readings[task.Id] = null; // given up
+                else if (_asked.TryGetValue(task.Id, out var asked) && asked.Count >= MaxAttempts)
+                {
+                    // Given up, once the last answer had its time to come.
+                    if (SyncTime.Now(time) - asked.Last >= RetryAfter(asked.Count)) readings[task.Id] = null;
+                }
                 else if (!ai.IsAvailable(AiOptions.Quick)) break;
                 else if (ShouldAsk(task.Id, SyncTime.Now(time)) && await AskAsync(task, ct) is { } reading) readings[task.Id] = reading;
             }
@@ -126,7 +136,7 @@ public sealed class TaskInputReader(
     private bool ShouldAsk(Guid id, DateTime now)
     {
         var asked = _asked.GetValueOrDefault(id);
-        if (asked.Count > 0 && now - asked.Last < RetryAfter) return false;
+        if (asked.Count > 0 && now - asked.Last < RetryAfter(asked.Count)) return false;
         _asked[id] = (now, asked.Count + 1);
         return true;
     }
