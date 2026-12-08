@@ -15,8 +15,8 @@ import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 
-/** What the editor changes at once. */
-data class TaskEdit(val title: String, val description: String?, val priority: Int?, val dueDate: LocalDate?)
+/** What the editor changes at once. [dueDateChanged] false: the day is left as it is (also if a sync moved it meanwhile). */
+data class TaskEdit(val title: String, val description: String?, val priority: Int?, val dueDate: LocalDate?, val dueDateChanged: Boolean = true)
 
 /** Task operations. Every write goes through [LocalStore] (raw JSON merge + outbox). */
 class TaskRepository(private val dao: TaskDao, private val store: LocalStore, private val clock: Clock = Clock.System) {
@@ -71,7 +71,7 @@ class TaskRepository(private val dao: TaskDao, private val store: LocalStore, pr
             if (description != current.description) put("description", description?.let(::JsonPrimitive) ?: JsonNull)
             if (priority != current.priority) put("priority", priority?.let(::JsonPrimitive) ?: JsonNull)
             val due = edit.dueDate?.toString()
-            if (due != current.dueDate) put("dueDate", due?.let(::JsonPrimitive) ?: JsonNull)
+            if (edit.dueDateChanged && due != current.dueDate) put("dueDate", due?.let(::JsonPrimitive) ?: JsonNull)
         }
         if (patch.isNotEmpty()) store.change(TASK_TYPE, id, patch)
     }
