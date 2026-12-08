@@ -145,7 +145,7 @@ Kurz und knapp, neueste unten.
 ## Versionen (Dezember 2026 umgestellt, wie music-manager)
 
 - **Jeder Commit auf `main` ist ein Release**, benannt nach seinem Hash (`sha-<commit>`): Image-Tag, Anzeige in der Web-App, `serverVersion` in `/api/meta`. Keine Tags, keine GitHub Releases, keine Versionsdatei. Die frühere Zählung `vN` mit Release-Workflow ist abgeschafft; der einzige Release v1 wurde zurückgenommen.
-- **Deploy**: Die Server-Action pusht das Image und startet in welles/nixos-config `update-notes.yml`, das den Tag im Stack setzt; der nächste Deploy bringt ihn.
+- **Deploy**: Die Server-Action pusht das Image und startet in welles/nixos-config `update-notes.yml`, das den Tag im Stack setzt; der nächste Deploy bringt ihn. Ebenso die Desktop-Apps: nach grünem `clients`-Lauf auf `main` hebt `update-notes-input.yml` dort den Flake-Input `notes` (nur ihn, nach einem Bau der Hosts, die ihn benutzen), statt auf das nächtliche `nix flake update` zu warten.
 - **Android-Apps kommen im Image mit** (`/app/android/<app>/`): App und Server aus demselben Commit, die App sieht ihr Update erst, wenn der Server es ausliefert. `versionCode` = Zahl der Commits, die `clients/` geändert haben, damit eine reine Server-Änderung kein App-Update auslöst.
 - **Kompatibilitätsprüfungen gegen den laufenden Server** (Commit aus dem Image-Tag in welles/nixos-config) statt gegen den letzten Release-Tag: installierte Apps sind höchstens so neu wie er.
 - **Desktop** über die Flake auf `main`; `version` ist der kurze Hash. jpackage bekommt fest `1.0.0`.

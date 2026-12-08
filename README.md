@@ -336,7 +336,7 @@ Checkliste: [`docs/adding-a-module.md`](docs/adding-a-module.md).
 
 - `.github/workflows/server.yml`: Build + Tests bei jedem Push und PR; prüft, dass `api/openapi.json` aktuell ist; `scripts/check-api-compat.sh` vergleicht die Spec mit dem Server, der gerade auf dem Homeserver läuft (`oasdiff breaking`, Commit aus dem Image-Tag in welles/nixos-config), und stellt sicher, dass veröffentlichte Fixtures nicht verändert wurden. Baut die signierte APK und das Image; auf `main` wird es gepusht und welles/nixos-config per `update-notes.yml` auf `sha-<commit>` gesetzt (Secret `NIXOS_CONFIG_DISPATCH_TOKEN`).
 
-- `.github/workflows/clients.yml`: Client-Tests, Android-/Desktop-Build, Nix-Pakete (`nix build .#notes-desktop .#tasks-desktop`).
+- `.github/workflows/clients.yml`: Client-Tests, Android-/Desktop-Build, Nix-Pakete (`nix build .#notes-desktop .#tasks-desktop`). Auf `main` startet es danach in welles/nixos-config `update-notes-input.yml`, das den Flake-Input `notes` auf diesen Commit hebt (gleiches Secret).
 - `.github/workflows/compat.yml`: echte Client-Sync-Engine gegen echten Server über Versionsgrenzen (`scripts/compat-e2e.sh`): aktuell↔aktuell, Clients des laufenden Servers gegen aktuellen Server, aktuelle Clients gegen den laufenden Server. Lokal:
 
 ```bash
