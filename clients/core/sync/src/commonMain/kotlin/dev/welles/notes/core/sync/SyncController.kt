@@ -1,5 +1,8 @@
 package dev.welles.notes.core.sync
 
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.CancellationException
 import dev.welles.notes.core.data.OutboxDao
 import dev.welles.notes.core.data.SyncStateDao
 import dev.welles.notes.core.data.SyncStateEntry
@@ -102,6 +105,7 @@ class SyncController(
             _state.value = _state.value.copy(status = SyncStatus.NotConfigured)
             return true
         }
+        val before = _state.value.status
         _state.value = _state.value.copy(status = SyncStatus.Syncing)
         try {
             val result = engine.sync(apiFactory(config))
@@ -123,6 +127,11 @@ class SyncController(
             _state.value = _state.value.copy(status = SyncStatus.Failed(e.message ?: "Zugangsdaten prüfen", credentials = true))
             false
         } catch (e: Exception) {
+            // Cancelled from outside (e.g. WorkManager replaced the worker): not a failure, no retry.
+            if (e is CancellationException && !currentCoroutineContext().isActive) {
+                _state.value = _state.value.copy(status = before)
+                throw e
+            }
             _state.value = _state.value.copy(status = SyncStatus.Failed(e.message ?: e.toString(), credentials = false, offline = e is ApiException.Network))
             scheduleRetry()
             false

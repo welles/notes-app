@@ -59,7 +59,8 @@ class LiveSync(
             }
             // Sync paused on purpose (credentials, app too old): that needs the user, not a connection every few seconds.
             if (paused(controller.state.value.status)) {
-                controller.state.first { !paused(it.status) }
+                // A sync attempt (Syncing) is not yet an end of the pause; only its settled result is.
+                controller.state.first { it.status !is SyncStatus.Syncing && !paused(it.status) }
                 continue
             }
             // Capabilities are known after a successful sync. None yet (e.g. offline since the start): ask for one every
