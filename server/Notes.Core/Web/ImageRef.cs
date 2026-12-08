@@ -20,7 +20,7 @@ public sealed partial record ImageRef(string Sha256, string Extension)
         ["gif"] = "image/gif",
     };
 
-    [GeneratedRegex("^([0-9a-f]{64})\\.(webp|jpg|png|gif)$")] private static partial Regex NameRx();
+    [GeneratedRegex("^([0-9a-f]{64})\\.(webp|jpg|png|gif)\\z")] private static partial Regex NameRx();
 
     /// <summary>File name, e.g. <c>ab12….webp</c>.</summary>
     public string FileName => $"{Sha256}.{Extension}";

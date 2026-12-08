@@ -28,6 +28,8 @@
     { "markdown": "![exe](image:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef.exe)", "plain": "![exe](image:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef.exe)" },
     { "markdown": "\\![kein Bild](https://example.org/a.png)", "plain": "!kein Bild" },
     { "markdown": "`![code](https://example.org/a.png)`", "plain": "![code](https://example.org/a.png)" },
-    { "markdown": "**![fett](https://example.org/a.png)**", "plain": "fett" }
+    { "markdown": "**![fett](https://example.org/a.png)**", "plain": "fett" },
+    { "markdown": "[![a](https://x.org/a.png)](https://x.org)", "plain": "![a](https://x.org)" },
+    { "markdown": "offen ![a](", "plain": "offen ![a](" }
   ]
 }

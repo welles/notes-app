@@ -18,6 +18,9 @@ public sealed class ImageStorage(string root)
 
     public string Root { get; } = Path.GetFullPath(root);
 
+    // Between putting an upload in place and the cleanup's check-and-delete: an image uploaded again must not vanish.
+    private readonly Lock _gate = new();
+
     private string TempDir => Path.Combine(Root, "tmp");
 
     public string PathOf(ImageRef image) => Path.Combine(Root, image.Sha256[..2], image.FileName);
@@ -56,8 +59,12 @@ public sealed class ImageStorage(string root)
             if (Convert.ToHexStringLower(sha.GetHashAndReset()) != image.Sha256) return ImageSaveResult.HashMismatch;
             if (Sniff(header.AsSpan(0, headerLength)) != image.Extension) return ImageSaveResult.TypeMismatch;
             Directory.CreateDirectory(Path.GetDirectoryName(target)!);
-            if (File.Exists(target)) File.SetLastWriteTimeUtc(target, DateTime.UtcNow); // fresh again for the cleanup
-            else File.Move(temp, target);
+            lock (_gate)
+            {
+                // Same name, same bytes: replacing an existing file (or one a parallel upload just put there) is harmless,
+                // and the new write time makes it fresh again for the cleanup.
+                File.Move(temp, target, overwrite: true);
+            }
             return ImageSaveResult.Saved;
         }
         finally
@@ -91,7 +98,27 @@ public sealed class ImageStorage(string root)
         }
     }
 
-    public void Delete(ImageRef image) => File.Delete(PathOf(image));
+    /// <summary>Marks an image as just used (see <see cref="ImageCleanup"/>).</summary>
+    public void Touch(ImageRef image)
+    {
+        lock (_gate)
+        {
+            try { File.SetLastWriteTimeUtc(PathOf(image), DateTime.UtcNow); }
+            catch (FileNotFoundException) { }
+        }
+    }
+
+    /// <summary>Deletes an image unless it was written (uploaded again) within <paramref name="minAge"/>.</summary>
+    public bool DeleteIfOlder(ImageRef image, TimeSpan minAge)
+    {
+        lock (_gate)
+        {
+            var file = new FileInfo(PathOf(image));
+            if (!file.Exists || DateTime.UtcNow - file.LastWriteTimeUtc <= minAge) return false;
+            file.Delete();
+            return true;
+        }
+    }
 
     /// <summary>Removes uploads that were cut off (a crash between writing and moving).</summary>
     public void DeleteStaleTempFiles(TimeSpan maxAge)

@@ -34,7 +34,11 @@ internal static class Backup
 
     public static int CopyImages(string source, string target)
     {
-        if (!Directory.Exists(source)) return 0;
+        if (!Directory.Exists(source))
+        {
+            Console.WriteLine($"No images folder at {source}: no images copied.");
+            return 0;
+        }
         var copied = 0;
         foreach (var dir in Directory.EnumerateDirectories(source).Where(d => Path.GetFileName(d).Length == 2))
         {

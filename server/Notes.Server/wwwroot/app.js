@@ -79,7 +79,10 @@ window.notes = {
         e.preventDefault();
         window.notes.insertImages(input, images);
       };
-      input.addEventListener("paste", (e) => take(e, e.clipboardData && e.clipboardData.files));
+      // Only a picture alone: spreadsheet cells and documents bring a rendered image along with their text.
+      input.addEventListener("paste", (e) => {
+        if (e.clipboardData && !e.clipboardData.types.includes("text/plain")) take(e, e.clipboardData.files);
+      });
       input.addEventListener("dragover", (e) => { if ([...e.dataTransfer.items].some((i) => i.type.startsWith("image/"))) e.preventDefault(); });
       input.addEventListener("drop", (e) => take(e, e.dataTransfer && e.dataTransfer.files));
     }
@@ -112,21 +115,23 @@ window.notes = {
         ref = await window.notes.uploadImage(file);
       } catch (err) {
         console.error("Image upload failed", err);
-        input._notesRef?.invokeMethodAsync("ImageFailed");
+        if (input.isConnected) input._notesRef?.invokeMethodAsync("ImageFailed").catch(() => {});
         continue;
       }
+      if (!input.isConnected) return; // closed meanwhile: the upload is harmless, the cleanup takes it
       const start = input.selectionStart, end = input.selectionEnd, value = input.value;
       const before = start > 0 && value[start - 1] !== "\n" ? "\n" : "";
       const after = end < value.length && value[end] !== "\n" ? "\n" : "";
       const text = `${before}![](${ref})${after}`;
-      input.focus({ preventScroll: true });
+      if (document.activeElement === input && document.execCommand("insertText", false, text)) continue; // undoable
       input.setRangeText(text, start, end, "end");
       input.dispatchEvent(new Event("input", { bubbles: true }));
     }
   },
   /**
-   * Shrinks a picture to at most 2000 px (WebP, orientation applied, metadata dropped), uploads it under its SHA-256
-   * and returns its Markdown reference. GIFs and pictures that are small already stay as they are.
+   * Redraws a picture at most 2000 px wide or high (WebP, else JPEG where the browser cannot write WebP; orientation
+   * applied, metadata such as GPS dropped), uploads it under its SHA-256 and returns its Markdown reference. GIFs stay
+   * as they are (animation).
    */
   async uploadImage(file) {
     const types = { "image/webp": "webp", "image/jpeg": "jpg", "image/png": "png", "image/gif": "gif" };
@@ -134,14 +139,14 @@ window.notes = {
     if (file.type !== "image/gif") {
       const bitmap = await createImageBitmap(file, { imageOrientation: "from-image" });
       const scale = Math.min(1, 2000 / Math.max(bitmap.width, bitmap.height));
-      if (scale < 1 || file.size > 1024 * 1024 || !types[file.type]) {
-        const canvas = document.createElement("canvas");
-        canvas.width = Math.round(bitmap.width * scale);
-        canvas.height = Math.round(bitmap.height * scale);
-        canvas.getContext("2d").drawImage(bitmap, 0, 0, canvas.width, canvas.height);
-        blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/webp", 0.8));
-      }
+      const canvas = document.createElement("canvas");
+      canvas.width = Math.round(bitmap.width * scale);
+      canvas.height = Math.round(bitmap.height * scale);
+      canvas.getContext("2d").drawImage(bitmap, 0, 0, canvas.width, canvas.height);
       bitmap.close();
+      const encode = (type, quality) => new Promise((resolve) => canvas.toBlob(resolve, type, quality));
+      blob = await encode("image/webp", 0.8);
+      if (!blob || blob.type !== "image/webp") blob = await encode("image/jpeg", 0.85); // Safari: PNG instead of WebP
     }
     const ext = blob && types[blob.type];
     if (!ext) throw new Error(`unsupported image type ${blob && blob.type}`);
@@ -175,8 +180,8 @@ window.notes = {
       .replace(/(`)([^`]+)(`)/g, '<span class="md-syn">$1</span><code>$2</code><span class="md-syn">$3</span>')
       .replace(/(\*\*)([^*]+)(\*\*)/g, '<span class="md-syn">$1</span><b>$2</b><span class="md-syn">$3</span>')
       .replace(/(~~)([^~]+)(~~)/g, '<span class="md-syn">$1</span><s>$2</s><span class="md-syn">$3</span>')
-      .replace(/!\[[^\]]*\]\([^)\s]+\)/g, '<span class="md-syn">$&</span>')
-      .replace(/(?<!!)(\[)([^\]]+)(\]\()([^)]+)(\))/g, '<span class="md-syn">$1</span><u>$2</u><span class="md-syn">$3$4$5</span>');
+      .replace(/!\[[^\]]*\]\((?:image:[0-9a-f]{64}\.(?:webp|jpg|png|gif)|https:\/\/[^)\s]+)\)/g, '<span class="md-syn">$&</span>')
+      .replace(/(^|[^!])(\[)([^\]]+)(\]\()([^)]+)(\))/g, '$1<span class="md-syn">$2</span><u>$3</u><span class="md-syn">$4$5$6</span>');
     return text.split("\n").map((line) => {
       let m;
       if ((m = /^(#{1,3} )(.*)$/.exec(line))) return `<span class="md-syn">${esc(m[1])}</span><b>${inline(m[2])}</b>`;

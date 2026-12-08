@@ -25,11 +25,25 @@ public static class ImageEndpoints
                     _ => Results.BadRequest(new { error = "type_mismatch" }),
                 };
             })
-            .Accepts<IFormFile>("image/webp", "image/jpeg", "image/png", "image/gif")
+            // The raw file as body, sent with its image content type (others get 415).
+            .Accepts<Stream>(ImageRef.ContentTypes.Values.First(), [.. ImageRef.ContentTypes.Values.Skip(1)])
+            .AddOpenApiOperationTransformer((op, _, _) =>
+            {
+                op.RequestBody = new Microsoft.OpenApi.OpenApiRequestBody
+                {
+                    Required = true,
+                    Content = ImageRef.ContentTypes.Values.ToDictionary(t => t, _ => new Microsoft.OpenApi.OpenApiMediaType
+                    {
+                        Schema = new Microsoft.OpenApi.OpenApiSchema { Type = Microsoft.OpenApi.JsonSchemaType.String, Format = "binary" },
+                    }),
+                };
+                return Task.CompletedTask;
+            })
             .Produces(StatusCodes.Status204NoContent)
             .Produces(StatusCodes.Status400BadRequest)
             .Produces(StatusCodes.Status404NotFound)
             .Produces(StatusCodes.Status413PayloadTooLarge)
+            .Produces(StatusCodes.Status415UnsupportedMediaType)
             .WithTags("Images")
             .WithName("PutImage")
             .WithSummary("Stores an image under <sha256>.<ext> (webp, jpg, png, gif): the body's SHA-256 and file type must match the name, at most 10 MB. Uploading an existing image again is fine.");

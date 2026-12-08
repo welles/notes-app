@@ -306,7 +306,7 @@ SQLite im laufenden Betrieb sichern (konsistent, ohne Stopp):
 docker compose exec notes sh -c 'dotnet Notes.Server.dll --backup /data/backup-$(date +%F).db'
 ```
 
-`--backup` nutzt `VACUUM INTO` und schreibt eine vollständige Kopie, während der Server weiterläuft; die hochgeladenen Bilder kopiert es daneben (`backup-….db` → `backup-…-images/`). Ohne Docker: `scripts/backup.sh <ziel.db>` (braucht `sqlite3`).
+`--backup` nutzt `VACUUM INTO` und schreibt eine vollständige Kopie, während der Server weiterläuft; die hochgeladenen Bilder kopiert es daneben (`backup-….db` → `backup-…-images/`). Ohne Docker: `scripts/backup.sh <ziel.db>` (braucht `sqlite3`; kopiert die Bilder ebenso). Jedes Backup kopiert alle Bilder neu; alte Backups bei Bedarf aufräumen.
 Wiederherstellen: Container stoppen, Datei als `/data/notes.db` und den Bilder-Ordner als `/data/images` zurückkopieren (alte `-wal`/`-shm` löschen), starten.
 
 ## Cloudflare Zero Trust einrichten
