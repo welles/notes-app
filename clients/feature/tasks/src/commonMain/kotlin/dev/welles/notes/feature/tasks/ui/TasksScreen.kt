@@ -71,6 +71,7 @@ import androidx.compose.material.icons.filled.Today
 import androidx.compose.material.icons.outlined.Today
 import androidx.compose.ui.text.font.FontWeight
 import dev.welles.notes.feature.tasks.TaskDates
+import kotlinx.datetime.LocalDate
 import org.koin.compose.viewmodel.koinViewModel
 import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.rememberReorderableLazyListState
@@ -140,6 +141,7 @@ fun TasksScreen(vm: TasksViewModel = koinViewModel()) {
                                 TaskRow(
                                     task = task,
                                     lingering = task.id in state.lingering,
+                                    today = state.today,
                                     onToggle = { vm.toggle(task) },
                                     onOpen = { editing = task.id },
                                     grip = if (!manual) null else Modifier.draggableHandle(
@@ -168,7 +170,7 @@ fun TasksScreen(vm: TasksViewModel = koinViewModel()) {
 
 /** Box (priority colour), icon, title, first line of the description, the planned day; the grip in manual order. */
 @Composable
-internal fun TaskRow(task: Task, lingering: Boolean, onToggle: () -> Unit, onOpen: () -> Unit, grip: Modifier? = null) {
+internal fun TaskRow(task: Task, lingering: Boolean, onToggle: () -> Unit, onOpen: () -> Unit, grip: Modifier? = null, today: LocalDate? = null) {
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     val color = PriorityColors.of(task.priority)
     Row(
@@ -202,12 +204,13 @@ internal fun TaskRow(task: Task, lingering: Boolean, onToggle: () -> Unit, onOpe
             }
             if (!task.completed) task.dueDate?.let { due ->
                 val dates = remember { TaskDates() }
-                val today = dates.isDue(due)
+                // Keyed to the list's day, so the label turns at midnight.
+                val (label, isToday) = remember(due, today) { dates.label(due) to dates.isDue(due) }
                 Text(
-                    dates.label(due),
+                    label,
                     style = MaterialTheme.typography.labelMedium,
-                    color = if (today) MaterialTheme.colorScheme.primary else muted,
-                    fontWeight = if (today) FontWeight.SemiBold else null,
+                    color = if (isToday) MaterialTheme.colorScheme.primary else muted,
+                    fontWeight = if (isToday) FontWeight.SemiBold else null,
                     maxLines = 1,
                 )
             }

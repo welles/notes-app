@@ -1,4 +1,7 @@
 using System.Text.Json.Nodes;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.Extensions.DependencyInjection;
 using Notes.Core.Sync;
 using Notes.Modules.Tasks;
@@ -98,5 +101,30 @@ public sealed class TaskDatesTests
         await app.Tasks.UpdateAsync(task, new TaskEdit("Bericht", null, null, null));
 
         Assert.Null((await app.Tasks.GetAsync(id))!.DueDate);
+    }
+
+    [Fact]
+    public async Task The_update_moves_days_kept_as_unknown_fields_into_the_column()
+    {
+        await using var app = await CreateAsync();
+        var home = TaskContext.DefaultId;
+        var day = await app.Tasks.CreateAsync(home, "Steuer");
+        var odd = await app.Tasks.CreateAsync(home, "Bald");
+        await using (var db = await app.Db.CreateDbContextAsync())
+        {
+            // As kept by the version before: the day was an unknown field.
+            await db.GetService<IMigrator>().MigrateAsync("20261207174347_AddTasks");
+            await db.Database.ExecuteSqlAsync($"UPDATE tasks_task SET ExtraJson = '{{\"dueDate\":\"2027-05-31\"}}' WHERE Id = {day}");
+            await db.Database.ExecuteSqlAsync($"UPDATE tasks_task SET ExtraJson = '{{\"dueDate\":\"2027-02-30\",\"labels\":1}}' WHERE Id = {odd}");
+            await db.Database.MigrateAsync();
+        }
+
+        Assert.Equal(new DateOnly(2027, 5, 31), (await app.Tasks.GetAsync(day))!.DueDate);
+        Assert.Null((await app.Tasks.GetAsync(odd))!.DueDate);
+        await using (var db = await app.Db.CreateDbContextAsync())
+        {
+            Assert.Null((await db.Set<TaskItem>().SingleAsync(t => t.Id == day)).ExtraJson);
+            Assert.Contains("2027-02-30", (await db.Set<TaskItem>().SingleAsync(t => t.Id == odd)).ExtraJson);
+        }
     }
 }

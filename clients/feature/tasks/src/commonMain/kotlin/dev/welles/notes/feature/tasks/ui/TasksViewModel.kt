@@ -13,6 +13,7 @@ import dev.welles.notes.feature.tasks.data.Task
 import dev.welles.notes.feature.tasks.data.TaskCheckOffs
 import dev.welles.notes.feature.tasks.data.TaskEdit
 import dev.welles.notes.feature.tasks.data.TaskRepository
+import kotlinx.datetime.LocalDate
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharingStarted
@@ -32,6 +33,8 @@ data class TasksUiState(
     val groups: List<TaskGroup> = emptyList(),
     /** Ticked here a moment ago: still shown, struck through. */
     val lingering: Set<String> = emptySet(),
+    /** Changes at midnight: the rows' day labels follow. */
+    val today: LocalDate? = null,
 ) {
     val empty: Boolean get() = groups.isEmpty()
 }
@@ -51,7 +54,7 @@ class TasksViewModel(
                 repository.visible(ctx.id, lingering).map { it to lingering }
             }
             combine(tasks, viewSettings.observe(ctx.id), dates.todays) { (list, lingering), view, today ->
-                TasksUiState(false, ctx.id, view, TaskList.arrange(list, view, today), lingering)
+                TasksUiState(false, ctx.id, view, TaskList.arrange(list, view, today), lingering, today)
             }
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), TasksUiState())
@@ -71,8 +74,16 @@ class TasksViewModel(
     fun drop(id: String, after: String?, before: String?) = viewModelScope.launch { repository.place(id, after, before) }
 }
 
-class TaskEditorViewModel(private val repository: TaskRepository, private val contexts: ContextRepository) : ViewModel() {
+class TaskEditorViewModel(
+    private val repository: TaskRepository,
+    private val contexts: ContextRepository,
+    private val viewSettings: TaskViewSettings,
+    private val dates: TaskDates,
+) : ViewModel() {
     val contextList: StateFlow<List<NotesContext>> = contexts.contexts.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    /** The day a new task starts with: today while the list shows only today (else it would vanish on saving). */
+    suspend fun newTaskDay(): LocalDate? = if (viewSettings.get(contexts.activeIdOrDefault()).todayOnly) dates.today else null
 
     suspend fun load(id: String): Task? = repository.get(id)
     fun observe(id: String) = repository.observe(id)
