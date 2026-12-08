@@ -247,6 +247,8 @@ kbd { border: 1px solid var(--mud-palette-lines-default); border-radius: 4px; pa
 .tasks-bar .mud-input-control { margin: 0; }
 .tasks .notes-section { margin-top: 20px; }
 .tasks-list { display: block; }
+/* Priority groups without headings: the boxes' colours tell them apart, a gap separates them. */
+.tasks-group + .tasks-group { margin-top: 20px; }
 .tasks-row { gap: 4px; min-height: 48px; padding: 0 8px 0 4px; background: var(--mud-palette-surface); }
 .tasks-row .mud-checkbox { margin: 0; }
 .tasks-p1 { --tasks-priority: var(--tasks-p1); }

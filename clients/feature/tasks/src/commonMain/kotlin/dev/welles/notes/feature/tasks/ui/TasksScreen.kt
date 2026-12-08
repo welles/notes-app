@@ -6,8 +6,10 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -56,7 +58,6 @@ import androidx.compose.ui.unit.dp
 import dev.welles.notes.core.model.Markdown
 import dev.welles.notes.core.ui.EmptyState
 import dev.welles.notes.core.ui.Navigator
-import dev.welles.notes.core.ui.SectionLabel
 import dev.welles.notes.core.ui.ToolButton
 import dev.welles.notes.core.ui.collectAsStateCompat
 import dev.welles.notes.core.ui.markdownAnnotated
@@ -124,12 +125,9 @@ fun TasksScreen(vm: TasksViewModel = koinViewModel()) {
                 if (!state.loading && groups.isEmpty()) item(key = "empty") {
                     EmptyState(Icons.Outlined.TaskAlt, "Keine Aufgaben", Modifier.fillParentMaxHeight(0.6f), scrollable = false)
                 }
-                for (group in groups) {
-                    group.title?.let { title ->
-                        item(key = "h-${group.priority}") {
-                            SectionLabel(title, Modifier.padding(start = 16.dp, top = 16.dp, bottom = 4.dp))
-                        }
-                    }
+                // Groups by priority without headings: the boxes' colours tell them apart, a gap separates them.
+                groups.forEachIndexed { i, group ->
+                    if (i > 0) item(key = "gap-${group.priority}") { Spacer(Modifier.height(16.dp)) }
                     items(group.tasks, key = { it.id }) { task ->
                         ReorderableItem(reorder, key = task.id, enabled = manual) { isDragging ->
                             Surface(tonalElevation = if (isDragging) 4.dp else 0.dp, shadowElevation = if (isDragging) 4.dp else 0.dp) {

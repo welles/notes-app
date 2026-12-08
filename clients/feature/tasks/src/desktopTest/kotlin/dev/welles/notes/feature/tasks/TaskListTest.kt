@@ -16,7 +16,7 @@ class TaskListTest {
         task("t4", "Auto", priority = 2, position = 0.0),
     )
 
-    private fun List<TaskGroup>.titles() = map { g -> g.title to g.tasks.map { it.title } }
+    private fun List<TaskGroup>.titles() = map { g -> g.priority to g.tasks.map { it.title } }
 
     @Test
     fun sorts() {
@@ -32,15 +32,15 @@ class TaskListTest {
         val groups = TaskList.arrange(tasks, TaskView(groupByPriority = true, sort = TaskSort.Manual))
         assertEquals(
             listOf(
-                "Priorität 1" to listOf("Bericht"),
-                "Priorität 2" to listOf("Auto", "Zahnarzt"),
-                "Ohne Priorität" to listOf("äpfel kaufen"),
+                1 to listOf("Bericht"),
+                2 to listOf("Auto", "Zahnarzt"),
+                null to listOf("äpfel kaufen"),
             ),
             groups.titles(),
         )
         val flat = TaskList.arrange(tasks, TaskView(groupByPriority = false, sort = TaskSort.Alphabetical))
         assertEquals(1, flat.size)
-        assertNull(flat.single().title)
+        assertNull(flat.single().priority)
         assertEquals(emptyList(), TaskList.arrange(emptyList(), TaskView()))
     }
 
