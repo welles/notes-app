@@ -51,10 +51,11 @@ abstract class TasksDatabase : RoomDatabase() {
     }
 }
 
-/** Fills the new column from the kept JSON (a malformed day stays null, as the handler reads it). */
+/** Fills the new column from the kept JSON (a malformed or impossible day stays null, as the handler reads it). */
 internal const val BACKFILL_DUE_DATES =
     "UPDATE tasks_task SET dueDate = json_extract(rawData, '$.dueDate') " +
-        "WHERE json_valid(rawData) AND json_type(rawData, '$.dueDate') = 'text' AND json_extract(rawData, '$.dueDate') GLOB '[0-9][0-9][0-9][0-9]-[0-1][0-9]-[0-3][0-9]'"
+        "WHERE json_valid(rawData) AND json_type(rawData, '$.dueDate') = 'text' AND json_extract(rawData, '$.dueDate') GLOB '[0-9][0-9][0-9][0-9]-[0-1][0-9]-[0-3][0-9]' " +
+        "AND date(json_extract(rawData, '$.dueDate')) = json_extract(rawData, '$.dueDate')"
 
 @Suppress("NO_ACTUAL_FOR_EXPECT", "KotlinNoActualForExpect")
 expect object TasksDatabaseConstructor : RoomDatabaseConstructor<TasksDatabase> {

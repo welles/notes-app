@@ -20,6 +20,8 @@ class DueDateBackfillTest {
                 "odd" to """{"title":"C","dueDate":"bald"}""",
                 "number" to """{"title":"D","dueDate":20270531}""",
                 "broken" to """{"title":""",
+                "feb30" to """{"title":"E","dueDate":"2027-02-30"}""",
+                "month19" to """{"title":"F","dueDate":"2027-19-39"}""",
             )
             for ((id, raw) in rows) {
                 db.prepare("INSERT INTO tasks_task (id, rawData) VALUES (?, ?)").use { it.bindText(1, id); it.bindText(2, raw); it.step() }
@@ -30,7 +32,7 @@ class DueDateBackfillTest {
             val days = buildMap {
                 db.prepare("SELECT id, dueDate FROM tasks_task").use { while (it.step()) put(it.getText(0), if (it.isNull(1)) null else it.getText(1)) }
             }
-            assertEquals(mapOf("day" to "2027-05-31", "none" to null, "old" to null, "odd" to null, "number" to null, "broken" to null), days)
+            assertEquals(mapOf("day" to "2027-05-31", "none" to null, "old" to null, "odd" to null, "number" to null, "broken" to null, "feb30" to null, "month19" to null), days)
         } finally {
             db.close()
         }

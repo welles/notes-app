@@ -101,6 +101,10 @@ fun TaskEditorDialog(id: String?, onClose: () -> Unit, initialTitle: String = ""
     var priority by remember { mutableStateOf<Int?>(null) }
     val dates = remember { TaskDates() }
     var due by remember { mutableStateOf<LocalDate?>(null) }
+    // The stored day and how it was shown: a past day shows as today, but only a real change is written
+    // (opening a task must not be an edit that could win over a newer one from elsewhere).
+    var storedDue by remember { mutableStateOf<LocalDate?>(null) }
+    var shownDue by remember { mutableStateOf<LocalDate?>(null) }
     var picking by remember { mutableStateOf(false) }
     var descriptionField by remember { mutableStateOf(TextFieldValue("")) }
     val description = descriptionField.text
@@ -112,16 +116,17 @@ fun TaskEditorDialog(id: String?, onClose: () -> Unit, initialTitle: String = ""
     val focus = remember { FocusRequester() }
 
     LaunchedEffect(id) {
-        if (id != null) vm.load(id)?.let { t ->
-            // A past day is shown (and saved) as today.
-            title = t.title; priority = t.priority; due = dates.effective(t.dueDate); descriptionField = t.description.orEmpty().let { TextFieldValue(it, TextRange(it.length)) }; contextId = t.contextId
+        if (id == null) due = vm.newTaskDay()
+        else vm.load(id)?.let { t ->
+            storedDue = t.dueDate; shownDue = dates.effective(t.dueDate)
+            title = t.title; priority = t.priority; due = shownDue; descriptionField = t.description.orEmpty().let { TextFieldValue(it, TextRange(it.length)) }; contextId = t.contextId
             preview = !t.description.isNullOrBlank()
         }
         loaded = true
         if (id == null) runCatching { focus.requestFocus() }
     }
 
-    fun edit() = TaskEdit(title, descriptionField.text, priority, due)
+    fun edit() = TaskEdit(title, descriptionField.text, priority, if (id != null && due == shownDue) storedDue else due)
     val images = rememberImageInsertion(descriptionField, { descriptionField = it }) {
         scope.launch { snackbar.showSnackbar("Bild konnte nicht eingefügt werden", duration = SnackbarDuration.Short) }
     }
