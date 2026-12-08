@@ -10,6 +10,7 @@
     android:widgetCategory="home_screen"
     android:updatePeriodMillis="0"
     android:initialLayout="@layout/glance_default_loading_layout"
+    android:previewLayout="@layout/shopping_widget_preview"
     android:configure="dev.welles.notes.shopping.widget.ShoppingWidgetConfigActivity"
     android:widgetFeatures="reconfigurable|configuration_optional"
     android:description="@string/widget_description" />

@@ -10,6 +10,7 @@
     android:widgetCategory="home_screen"
     android:updatePeriodMillis="0"
     android:initialLayout="@layout/glance_default_loading_layout"
+    android:previewLayout="@layout/tasks_widget_preview"
     android:configure="dev.welles.notes.tasks.widget.TasksWidgetConfigActivity"
     android:widgetFeatures="reconfigurable"
     android:description="@string/widget_description" />
