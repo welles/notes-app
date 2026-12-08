@@ -176,6 +176,89 @@
         }
       }
     },
+    "/api/images/{name}": {
+      "put": {
+        "tags": [
+          "Images"
+        ],
+        "summary": "Stores an image under <sha256>.<ext> (webp, jpg, png, gif): the body's SHA-256 and file type must match the name, at most 10 MB. Uploading an existing image again is fine.",
+        "operationId": "PutImage",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "image/webp": {
+              "schema": {
+                "$ref": "#/components/schemas/IFormFile"
+              }
+            },
+            "image/jpeg": {
+              "schema": {
+                "$ref": "#/components/schemas/IFormFile"
+              }
+            },
+            "image/png": {
+              "schema": {
+                "$ref": "#/components/schemas/IFormFile"
+              }
+            },
+            "image/gif": {
+              "schema": {
+                "$ref": "#/components/schemas/IFormFile"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "400": {
+            "description": "Bad Request"
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "413": {
+            "description": "Payload Too Large"
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "Images"
+        ],
+        "summary": "An uploaded image; never changes.",
+        "operationId": "GetImage",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        }
+      }
+    },
     "/api/sync/changes": {
       "get": {
         "tags": [
@@ -362,6 +445,10 @@
             "format": "uuid"
           }
         }
+      },
+      "IFormFile": {
+        "type": "string",
+        "format": "binary"
       },
       "JsonObject": {
         "type": "object"
@@ -1071,6 +1158,9 @@
     },
     {
       "name": "App"
+    },
+    {
+      "name": "Images"
     }
   ]
 }

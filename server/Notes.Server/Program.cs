@@ -22,7 +22,11 @@ var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddNotes();
 // Not while generating the OpenAPI document: it would touch the (missing) database and fail the build at random.
-if (!generatingOpenApi) builder.Services.AddHostedService<TombstonePurgeService>();
+if (!generatingOpenApi)
+{
+    builder.Services.AddHostedService<TombstonePurgeService>();
+    builder.Services.AddHostedService<ImageCleanupService>();
+}
 builder.Services.AddSingleton<Notes.Server.Api.AndroidApps>();
 builder.Services.AddSingleton<Notes.Server.Devices.DeviceTokens>();
 builder.Services.AddCloudflareAccess(builder.Configuration);
@@ -82,6 +86,7 @@ app.MapSyncEndpoints();
 app.MapSyncEventsEndpoint();
 app.MapExportEndpoints();
 app.MapAndroidAppEndpoints();
+app.MapImageEndpoints();
 app.MapDeviceEndpoints();
 app.MapRazorComponents<App>()
     .AddInteractiveServerRenderMode()

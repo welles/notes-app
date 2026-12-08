@@ -35,3 +35,6 @@ keys-dev/
 # Android app for the image (CI)
 /android-dist/*
 !/android-dist/.gitkeep
+
+# Uploaded images of the local dev server
+server/Notes.Server/images/

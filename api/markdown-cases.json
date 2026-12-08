@@ -19,6 +19,15 @@
     { "markdown": "[Notes](https://notes.welles.app) lesen", "plain": "Notes lesen" },
     { "markdown": "[böse](javascript:alert(1))", "plain": "[böse](javascript:alert(1))" },
     { "markdown": "Siehe https://example.org/a_b_c.", "plain": "Siehe https://example.org/a_b_c." },
-    { "markdown": "<b>kein</b> HTML & so", "plain": "<b>kein</b> HTML & so" }
+    { "markdown": "<b>kein</b> HTML & so", "plain": "<b>kein</b> HTML & so" },
+    { "markdown": "Vorher ![Skizze](image:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef.webp) nachher", "plain": "Vorher Skizze nachher" },
+    { "markdown": "![](image:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef.jpg)", "plain": "[Bild]" },
+    { "markdown": "- ![Logo](https://example.org/logo.png)", "plain": "• Logo" },
+    { "markdown": "![nur http](http://example.org/a.png)", "plain": "!nur http" },
+    { "markdown": "![falsch](image:abc.webp)", "plain": "![falsch](image:abc.webp)" },
+    { "markdown": "![exe](image:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef.exe)", "plain": "![exe](image:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef.exe)" },
+    { "markdown": "\\![kein Bild](https://example.org/a.png)", "plain": "!kein Bild" },
+    { "markdown": "`![code](https://example.org/a.png)`", "plain": "![code](https://example.org/a.png)" },
+    { "markdown": "**![fett](https://example.org/a.png)**", "plain": "fett" }
   ]
 }

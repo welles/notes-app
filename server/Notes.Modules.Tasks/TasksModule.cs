@@ -24,6 +24,7 @@ public sealed class TasksModule : IModule
     public void ConfigureServices(IServiceCollection services)
     {
         services.AddSingleton<ISyncHandler, TaskContextSyncHandler>();
+        services.AddSingleton<Notes.Core.Images.IImageReferences, TaskImages>();
         services.AddSingleton<ISyncHandler, TaskItemSyncHandler>();
         services.AddSingleton<TasksService>();
         services.AddIconPainter<TaskIconPainter>();

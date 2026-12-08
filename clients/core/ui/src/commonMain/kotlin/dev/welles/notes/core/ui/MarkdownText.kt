@@ -68,6 +68,7 @@ private fun AnnotatedString.Builder.inlines(nodes: List<Markdown.Inline>) {
         is Markdown.Code -> withStyle(MarkdownStyles.code) { append(n.text) }
         is Markdown.Styled -> withStyle(MarkdownStyles.of(n.style)) { inlines(n.children) }
         is Markdown.Link -> withLink(LinkAnnotation.Url(n.url, TextLinkStyles(MarkdownStyles.link))) { inlines(n.children) }
+        is Markdown.Image -> withStyle(MarkdownStyles.syntax) { append(n.alt.ifEmpty { "[Bild]" }) }
     }
 }
 
@@ -119,6 +120,7 @@ object MarkdownHighlight : VisualTransformation {
                 }
                 inlines(n.children)
             }
+            is Markdown.Image -> addStyle(MarkdownStyles.syntax, n.start, n.end)
         }
     }
 }
