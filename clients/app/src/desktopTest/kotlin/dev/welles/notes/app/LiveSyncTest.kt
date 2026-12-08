@@ -85,6 +85,19 @@ class LiveSyncTest {
     }
 
     @Test
+    fun connects_without_an_earlier_successful_sync() = runBlocking<Unit> {
+        val server = LiveFakeServer()
+        val b = Device("b", { server })
+        try {
+            // No sync yet (e.g. offline when the app started): the live connection asks for one itself.
+            b.live.start()
+            withTimeout(5.seconds) { b.live.connected.first { it } }
+        } finally {
+            b.close()
+        }
+    }
+
+    @Test
     fun no_live_connection_to_servers_without_the_capability() = runBlocking {
         val server = LiveFakeServer()
         val old = object : NotesApi by server {

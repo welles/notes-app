@@ -12,10 +12,11 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
- * Live sync while the app is in the foreground: keeps a Server-Sent-Events connection open and triggers the normal
- * sync when the server reports a version newer than ours. Servers without the capability `sync.events`
+ * Live sync: keeps a Server-Sent-Events connection open and triggers the normal sync when the server reports a
+ * version newer than ours (desktop while running, Android also in the background through its LiveSyncService). Servers without the capability `sync.events`
  * are left alone (polling as before).
  */
 class LiveSync(
@@ -27,10 +28,15 @@ class LiveSync(
     private val maxBackoff: Duration = 10.seconds,
     /** Only wake up for these entity types (same as the engine's pull filter); null = all. */
     private val types: Set<String>? = null,
+    /** How long to wait for the sync asked for when the capabilities are unknown, before asking again. */
+    private val capabilityWait: Duration = 60.seconds,
 ) {
     private var job: Job? = null
     private val _connected = MutableStateFlow(false)
     val connected: StateFlow<Boolean> = _connected.asStateFlow()
+
+    /** What a version newer than ours does; Android hands it to WorkManager while in the background (no wake lock here). */
+    var onBehind: () -> Unit = { controller.requestSync() }
 
     fun start() {
         if (job?.isActive == true) return
@@ -47,9 +53,19 @@ class LiveSync(
         var backoff = minBackoff
         while (scope.isActive) {
             val config = credentials.load()
-            // Capabilities are known after the first successful sync.
-            val capabilities = controller.state.first { it.capabilities.isNotEmpty() || config == null }.capabilities
-            if (config == null || "sync.events" !in capabilities) {
+            if (config == null) {
+                delay(60.seconds)
+                continue
+            }
+            // Capabilities are known after a successful sync. None yet (e.g. offline since the start): ask for one every
+            // [capabilityWait] instead of waiting for the controller's retry (up to 10 min apart).
+            var capabilities = controller.state.value.capabilities
+            if (capabilities.isEmpty()) {
+                controller.requestSync()
+                capabilities = withTimeoutOrNull(capabilityWait) { controller.state.first { it.capabilities.isNotEmpty() } }?.capabilities
+                    ?: continue
+            }
+            if ("sync.events" !in capabilities) {
                 delay(60.seconds)
                 continue
             }
@@ -58,7 +74,7 @@ class LiveSync(
                 apiFactory(config).events(filter).collect { version ->
                     _connected.value = true
                     backoff = minBackoff
-                    if (version > controller.cursor()) controller.requestSync()
+                    if (version > controller.cursor()) onBehind()
                 }
             } catch (e: CancellationException) {
                 throw e

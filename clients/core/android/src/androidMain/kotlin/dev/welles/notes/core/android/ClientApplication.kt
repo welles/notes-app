@@ -1,6 +1,11 @@
 package dev.welles.notes.core.android
 
 import android.app.Application
+import android.content.Intent
+import android.net.Uri
+import android.os.PowerManager
+import android.provider.Settings
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.ProcessLifecycleOwner
@@ -23,7 +28,7 @@ import org.koin.dsl.module
 
 /**
  * Start of every client app: Koin, self-update, the first database access (a newer schema becomes [startupError]
- * instead of a crash), background sync and the live connection while in the foreground.
+ * instead of a crash), background sync and the live connection (also in the background, see [LiveSyncService]).
  */
 abstract class ClientApplication : Application() {
     /** Error while opening the database (e.g. written by a newer app version) – shown instead of crashing. */
@@ -63,14 +68,39 @@ abstract class ClientApplication : Application() {
         val sync = GlobalContext.get().get<SyncController>()
         val live = GlobalContext.get().get<LiveSync>()
         PeriodicSyncWorker.schedule(this, syncWorker, syncWorkName)
-        // Foreground: sync now and keep the live connection; background: only WorkManager.
-        ProcessLifecycleOwner.get().lifecycle.addObserver(object : DefaultLifecycleObserver {
+        val lifecycle = ProcessLifecycleOwner.get().lifecycle
+        // In the background a hint goes to WorkManager, which keeps the device awake until the sync is done.
+        live.onBehind = {
+            if (lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) sync.requestSync() else syncSoon()
+        }
+        // The live connection stays open in the background too, held by LiveSyncService (started here, where Android
+        // allows it; after a reboot or update by LiveSyncStarter; otherwise by the periodic sync).
+        lifecycle.addObserver(object : DefaultLifecycleObserver {
             override fun onStart(owner: LifecycleOwner) {
                 sync.requestSync()
                 live.start()
+                LiveSyncService.start(this@ClientApplication)
+                askForBatteryExemptionOnce()
             }
-            override fun onStop(owner: LifecycleOwner) = live.stop()
         })
+    }
+
+    /** One sync through WorkManager, as soon as there is network. */
+    internal fun syncSoon() = PeriodicSyncWorker.syncSoon(this, syncWorker, syncWorkName)
+
+    /** Without it Android may not restart the live connection from the background (e.g. after it ended it). */
+    private fun askForBatteryExemptionOnce() {
+        val power = getSystemService(PowerManager::class.java)
+        if (power.isIgnoringBatteryOptimizations(packageName)) return
+        val prefs = getSharedPreferences("live-sync", MODE_PRIVATE)
+        if (prefs.getBoolean("asked-battery", false)) return
+        prefs.edit().putBoolean("asked-battery", true).apply()
+        runCatching {
+            startActivity(
+                Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:$packageName"))
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            )
+        }
     }
 
     /** Secure credential storage, client identity, QR scanner, self-update. */
