@@ -45,8 +45,8 @@ public sealed class TaskItem : ContextScopedEntity
     public DateTime? CompletedAt { get; set; }
 
     /// <summary>
-    /// The day it is planned for, null = none. Never in the past for long: <see cref="TaskRescheduler"/> moves open tasks
-    /// of past days to today, and until then they count as today (<see cref="TaskCalendar.Effective"/>).
+    /// The day it is planned for, null = none. A past day counts as today (<see cref="TaskCalendar.Effective"/>);
+    /// <see cref="TaskRescheduler"/> moves open tasks of days before yesterday to yesterday.
     /// </summary>
     public DateOnly? DueDate { get; set; }
 
@@ -105,13 +105,13 @@ public sealed class TaskCalendar(TimeProvider time, TimeZoneInfo zone)
         ITimer? timer = null;
         timer = time.CreateTimer(_ =>
         {
-            callback();
-            timer?.Change(UntilTomorrow + late, Timeout.InfiniteTimeSpan);
+            try { callback(); }
+            finally { timer?.Change(UntilTomorrow + late, Timeout.InfiniteTimeSpan); }
         }, null, UntilTomorrow + late, Timeout.InfiniteTimeSpan);
         return timer;
     }
 
-    /// <summary>The day a task is shown for: a past day counts as today (until it is moved).</summary>
+    /// <summary>The day a task is shown for: a past day counts as today.</summary>
     public DateOnly? Effective(DateOnly? due) => due is { } d && d < Today ? Today : due;
 
     /// <summary>Planned for today (or a past day).</summary>

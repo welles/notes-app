@@ -12,7 +12,7 @@ public sealed record TaskEdit(string Title, string? Description, int? Priority, 
 /// Task operations for the web UI. Every write is a push through <see cref="SyncService"/> (same rules as the apps), on
 /// the stored version: last write wins, and what the user did not change is not sent.
 /// </summary>
-public sealed class TasksService(IDbContextFactory<NotesDbContext> dbFactory, SyncService sync, TimeProvider time)
+public sealed class TasksService(IDbContextFactory<NotesDbContext> dbFactory, SyncService sync, TimeProvider time, TaskCalendar calendar)
 {
     /// <summary>A task ticked off stays on screen this long (struck through, can be unticked), then it leaves the list.</summary>
     public static readonly TimeSpan CompletedLinger = TimeSpan.FromSeconds(1);
@@ -79,7 +79,8 @@ public sealed class TasksService(IDbContextFactory<NotesDbContext> dbFactory, Sy
         if (description != shown.Description) data["description"] = description;
         // An unknown priority (shown as none) stays unless another one was picked.
         if (edit.Priority != TaskPriorities.Known(shown.Priority)) data["priority"] = edit.Priority;
-        if (edit.DueDate != shown.DueDate) data["dueDate"] = Day(edit.DueDate);
+        // The dialog shows a past day as today: saving it unchanged keeps the stored day (another device may still be on it).
+        if (edit.DueDate != calendar.Effective(shown.DueDate)) data["dueDate"] = Day(edit.DueDate);
         await PushAsync(shown.Id, data, ct);
     }
 

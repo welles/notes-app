@@ -14,8 +14,8 @@ import kotlinx.datetime.plus
 import kotlinx.datetime.todayIn
 
 /**
- * The planned day of a task (`dueDate`, `yyyy-MM-dd`), on this device's calendar. A past day counts as today: the
- * server moves such tasks to today, until then they are shown and filtered as today's.
+ * The planned day of a task (`dueDate`, `yyyy-MM-dd`), on this device's calendar. A past day counts as today: it
+ * is shown and filtered as today's (the server keeps open tasks of past days at yesterday).
  */
 class TaskDates(private val clock: Clock = Clock.System, private val zone: () -> TimeZone = { TimeZone.currentSystemDefault() }) {
     val today: LocalDate get() = clock.todayIn(zone())

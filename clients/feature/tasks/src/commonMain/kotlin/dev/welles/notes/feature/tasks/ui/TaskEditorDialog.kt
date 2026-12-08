@@ -142,6 +142,8 @@ fun TaskEditorDialog(id: String?, onClose: () -> Unit, initialTitle: String = ""
             tonalElevation = 6.dp,
             modifier = Modifier.padding(16.dp).imePadding().widthIn(max = 560.dp).fillMaxWidth(),
         ) {
+            val ink = MaterialTheme.colorScheme.onSurface
+            val highlighter = remember(ink) { MarkdownHighlighter(ink) }
             Column(Modifier.verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     live?.icon?.let { TaskSymbol(it, 32.dp) }
@@ -194,7 +196,7 @@ fun TaskEditorDialog(id: String?, onClose: () -> Unit, initialTitle: String = ""
                     value = descriptionField,
                     onValueChange = { descriptionField = it },
                     // On the dialog's surface, not sticky paper: faded markup from the text colour there.
-                    visualTransformation = MarkdownHighlighter(MaterialTheme.colorScheme.onSurface),
+                    visualTransformation = highlighter,
                     minLines = 4,
                     keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
                     modifier = Modifier.fillMaxWidth().heightIn(max = 360.dp).pasteImages(images.paste),

@@ -66,6 +66,23 @@ public sealed class TaskDatesTests
     }
 
     [Fact]
+    public async Task Saving_a_task_of_a_past_day_unchanged_keeps_its_day()
+    {
+        await using var app = await CreateAsync();
+        var calendar = app.Services.GetRequiredService<TaskCalendar>();
+        var id = Guid.CreateVersion7();
+        await app.PushOneAsync(TasksTests.NewTask(id, "Steuer", extra: new() { ["dueDate"] = "2026-11-19" }));
+        var shown = (await app.Tasks.GetAsync(id))!;
+
+        // The dialog shows yesterday as today and saves what it shows.
+        await app.Tasks.UpdateAsync(shown, new TaskEdit("Steuern", null, null, calendar.Effective(shown.DueDate)));
+        Assert.Equal(new DateOnly(2026, 11, 19), (await app.Tasks.GetAsync(id))!.DueDate);
+
+        await app.Tasks.UpdateAsync((await app.Tasks.GetAsync(id))!, new TaskEdit("Steuern", null, null, new DateOnly(2026, 11, 22)));
+        Assert.Equal(new DateOnly(2026, 11, 22), (await app.Tasks.GetAsync(id))!.DueDate);
+    }
+
+    [Fact]
     public async Task The_day_follows_the_time_zone_not_UTC()
     {
         await using var app = await CreateAsync();

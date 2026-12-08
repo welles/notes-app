@@ -5,6 +5,7 @@ import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import androidx.glance.appwidget.GlanceAppWidgetManager
 import androidx.glance.appwidget.updateAll
 import kotlin.time.Clock
 import kotlinx.coroutines.CoroutineScope
@@ -26,7 +27,9 @@ class NewDayReceiver : BroadcastReceiver() {
         CoroutineScope(Dispatchers.Default).launch {
             try {
                 runCatching { TasksWidget().updateAll(context) }
-                schedule(context)
+                // No widget placed (any more): no daily wake-up either; placing one schedules it again.
+                if (runCatching { GlanceAppWidgetManager(context).getGlanceIds(TasksWidget::class.java) }.getOrNull().isNullOrEmpty()) cancel(context)
+                else schedule(context)
             } finally {
                 pending.finish()
             }
@@ -39,12 +42,17 @@ class NewDayReceiver : BroadcastReceiver() {
             val alarms = context.getSystemService(AlarmManager::class.java) ?: return
             val zone = TimeZone.currentSystemDefault()
             val next = Clock.System.todayIn(zone).plus(DatePeriod(days = 1)).atStartOfDayIn(zone).toEpochMilliseconds()
-            val intent = PendingIntent.getBroadcast(
-                context, 0, Intent(context, NewDayReceiver::class.java),
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-            )
             // Within ten minutes after midnight; the system may batch it with other alarms.
-            runCatching { alarms.setWindow(AlarmManager.RTC, next, 10 * 60 * 1000L, intent) }
+            runCatching { alarms.setWindow(AlarmManager.RTC, next, 10 * 60 * 1000L, intent(context)) }
         }
+
+        private fun cancel(context: Context) {
+            runCatching { context.getSystemService(AlarmManager::class.java)?.cancel(intent(context)) }
+        }
+
+        private fun intent(context: Context) = PendingIntent.getBroadcast(
+            context, 0, Intent(context, NewDayReceiver::class.java),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
     }
 }
