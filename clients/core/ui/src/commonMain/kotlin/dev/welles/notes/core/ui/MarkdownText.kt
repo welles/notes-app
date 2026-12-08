@@ -22,7 +22,7 @@ import dev.welles.notes.core.model.Markdown
  * Styles of the basic Markdown of notes (see [Markdown]), relative to the surrounding text whose colour is [ink]
  * (faded parts are made from it, so they show on paper and on dark surfaces alike).
  */
-class MarkdownStyles(ink: Color) {
+class MarkdownStyles(ink: Color, codeBackground: Color = ink.copy(alpha = .1f), syntaxAlpha: Float = .45f) {
     fun heading(level: Int) = SpanStyle(
         fontWeight = FontWeight.Bold,
         fontSize = when (level) { 1 -> 1.25.em; 2 -> 1.1.em; else -> 1.em },
@@ -30,13 +30,13 @@ class MarkdownStyles(ink: Color) {
     val strong = SpanStyle(fontWeight = FontWeight.Bold)
     val emphasis = SpanStyle(fontStyle = FontStyle.Italic)
     val strike = SpanStyle(textDecoration = TextDecoration.LineThrough)
-    val code = SpanStyle(fontFamily = FontFamily.Monospace, background = ink.copy(alpha = .1f), fontSize = .92.em)
+    val code = SpanStyle(fontFamily = FontFamily.Monospace, background = codeBackground, fontSize = .92.em)
     val link = SpanStyle(textDecoration = TextDecoration.Underline)
     val done = SpanStyle(textDecoration = TextDecoration.LineThrough, color = ink.copy(alpha = .6f))
     val marker = SpanStyle(color = ink.copy(alpha = .7f))
 
     /** Markup characters in the editor: still visible, but faded. */
-    val syntax = SpanStyle(color = ink.copy(alpha = .45f))
+    val syntax = SpanStyle(color = ink.copy(alpha = syntaxAlpha))
 
     fun of(style: Markdown.Style) = when (style) {
         Markdown.Style.Strong -> strong
@@ -46,7 +46,7 @@ class MarkdownStyles(ink: Color) {
 
     companion object {
         /** On sticky paper. */
-        val Paper = MarkdownStyles(NoteColors.text)
+        val Paper = MarkdownStyles(NoteColors.text, Color.Black.copy(alpha = .07f), syntaxAlpha = .4f)
     }
 }
 
