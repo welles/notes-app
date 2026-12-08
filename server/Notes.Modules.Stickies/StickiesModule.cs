@@ -21,6 +21,7 @@ public sealed class StickiesModule : IModule
         services.AddSingleton<ICaptureTarget, StickyCaptureTarget>();
         services.AddSingleton<StickyService>();
         services.AddSingleton<Notes.Core.Web.ICaptureEditor, StickyCaptureEditor>();
+        services.AddSingleton<Notes.Core.Images.IImageReferences, StickyImages>();
     }
 
     public void ConfigureModel(ModelBuilder modelBuilder) => modelBuilder.ApplyConfiguration(new StickyConfiguration());

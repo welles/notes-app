@@ -20,6 +20,8 @@
                 <div class="notes-sticky-editor-tools">
                     <MudIconButton Icon="@Icons.Material.Outlined.Palette" Class="notes-tool" aria-label="Farbe" title="Farbe"
                                    aria-expanded="@(_colorsOpen ? "true" : "false")" aria-controls="@(_inputId + "-colors")" OnClick="ToggleColors" />
+                    <MudIconButton Icon="@Icons.Material.Outlined.Image" Class="notes-tool" aria-label="Bild einfügen" title="Bild einfügen"
+                                   OnClick="PickImagesAsync" />
                     <MudIconButton Icon="@(_pinned ? Icons.Material.Filled.PushPin : Icons.Material.Outlined.PushPin)" Class="notes-tool"
                                    aria-label="@(_pinned ? "Lösen" : "Anpinnen")" title="@(_pinned ? "Lösen" : "Anpinnen")" OnClick="TogglePinAsync" />
                     @if (_id is not null)
@@ -95,7 +97,7 @@
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-        if (firstRender) await JS.InvokeVoidAsync("notes.attachEditor", _inputId);
+        if (firstRender) await JS.InvokeVoidAsync("notes.attachEditor", _inputId, null, _self ??= DotNetObjectReference.Create(this));
     }
 
     private void OnInput(ChangeEventArgs e)
@@ -256,8 +258,16 @@
         Dialog.Close();
     }
 
+    private DotNetObjectReference<StickyEditDialog>? _self;
+
+    private async Task PickImagesAsync() => await JS.InvokeVoidAsync("notes.pickImages", _inputId);
+
+    [JSInvokable]
+    public void ImageFailed() => Snackbar.Add("Bild konnte nicht hochgeladen werden");
+
     public async ValueTask DisposeAsync()
     {
+        _self?.Dispose();
         // Closing in any way saves (✓, Esc, click next to the sticky, navigating away).
         _disposed = true;
         _debounce?.Cancel();

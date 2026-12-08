@@ -2,6 +2,8 @@
 @inject TasksService Tasks
 @inject IStructuredAi Ai
 @inject IJSRuntime JS
+@inject ISnackbar Snackbar
+@implements IDisposable
 
 <MudDialog>
     <DialogContent>
@@ -44,6 +46,10 @@
     </DialogContent>
     <DialogActions>
         <MudIconButton Icon="@Icons.Material.Outlined.Delete" aria-label="Löschen" title="Löschen" OnClick="() => Dialog.Close(DialogResult.Ok(new DeleteRequest()))" />
+        @if (_editing)
+        {
+            <MudIconButton Icon="@Icons.Material.Outlined.Image" aria-label="Bild einfügen" title="Bild einfügen" OnClick="PickImagesAsync" />
+        }
         <MudMenu Icon="@Icons.Material.Filled.MoreVert" AriaLabel="Mehr" title="Mehr" Dense="true">
             <MudMenuItem Icon="@Icons.Material.Outlined.DriveFileMove" OnClick="() => Dialog.Close(DialogResult.Ok(new MoveRequest(Edit)))">In Kontext verschieben …</MudMenuItem>
             @if (_icon is not null && Ai.Enabled)
@@ -95,8 +101,17 @@
     {
         if (!_attach) return;
         _attach = false;
-        await JS.InvokeVoidAsync("notes.attachEditor", _inputId, new { label = (string?)null, focus = _focusEditor });
+        await JS.InvokeVoidAsync("notes.attachEditor", _inputId, new { label = (string?)null, focus = _focusEditor }, _self ??= DotNetObjectReference.Create(this));
     }
+
+    private DotNetObjectReference<TaskDialog>? _self;
+
+    private async Task PickImagesAsync() => await JS.InvokeVoidAsync("notes.pickImages", _inputId);
+
+    [JSInvokable]
+    public void ImageFailed() => Snackbar.Add("Bild konnte nicht hochgeladen werden");
+
+    public void Dispose() => _self?.Dispose();
 
     private void StartEditing(bool focus)
     {

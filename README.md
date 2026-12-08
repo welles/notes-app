@@ -269,6 +269,7 @@ gh secret set NOTES_KEY_PASSWORD
 | `CloudflareAccess__TeamDomain` | – | z. B. `meinteam.cloudflareaccess.com` |
 | `CloudflareAccess__Audience` | – | AUD-Tag der Access-Application |
 | `Notes__DataProtectionKeysPath` | `/data/keys` | Data-Protection-Schlüssel (überleben Neustarts) |
+| `Notes__ImagePath` | `images/` neben der Datenbank (`/data/images`) | Hochgeladene Bilder aus Stickies und Aufgaben; unbenutzte werden nach 7 Tagen gelöscht |
 | `Notes__MinClientVersion__android` | – | Stickies-Apps mit kleinerem `versionCode` bekommen den Hinweis „Update empfohlen“ (Einkauf: `…__android-shopping`, Aufgaben: `…__android-tasks`) |
 | `Notes__AndroidAppPath` | `android/` neben dem Server | Ordner mit einem Unterordner je App (`stickies/stickies.apk`, `shopping/shopping.apk`, `tasks/tasks.apk`, jeweils mit `version.json`; kommt im Image mit) |
 | `Notes__Ai__ApiKey` (oder `ANTHROPIC_API_KEY`) | – | Anthropic-API-Schlüssel: Kategorie neuer Einkaufsartikel per Claude Haiku 5.5, Produkt- und Aufgaben-Icons per Claude Opus 5.5. Ohne Schlüssel kommen Kategorien nur aus bekannten Produkten, Icons gibt es keine. Mit Schlüssel gehen die Namen neuer Artikel und die Titel offener Aufgaben an die Anthropic-API |
@@ -305,8 +306,8 @@ SQLite im laufenden Betrieb sichern (konsistent, ohne Stopp):
 docker compose exec notes sh -c 'dotnet Notes.Server.dll --backup /data/backup-$(date +%F).db'
 ```
 
-`--backup` nutzt `VACUUM INTO` und schreibt eine vollständige Kopie, während der Server weiterläuft. Ohne Docker: `scripts/backup.sh <ziel.db>` (braucht `sqlite3`).
-Wiederherstellen: Container stoppen, Datei als `/data/notes.db` zurückkopieren (alte `-wal`/`-shm` löschen), starten.
+`--backup` nutzt `VACUUM INTO` und schreibt eine vollständige Kopie, während der Server weiterläuft; die hochgeladenen Bilder kopiert es daneben (`backup-….db` → `backup-…-images/`). Ohne Docker: `scripts/backup.sh <ziel.db>` (braucht `sqlite3`).
+Wiederherstellen: Container stoppen, Datei als `/data/notes.db` und den Bilder-Ordner als `/data/images` zurückkopieren (alte `-wal`/`-shm` löschen), starten.
 
 ## Cloudflare Zero Trust einrichten
 

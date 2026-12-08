@@ -11,7 +11,8 @@ namespace Notes.Core.Web;
 /// Blocks are single lines (line breaks stay as written): headings <c>#</c>–<c>######</c>, list items <c>-</c>/<c>*</c>/<c>+</c>,
 /// numbered items <c>1.</c>/<c>1)</c>, tasks <c>- [ ]</c>/<c>- [x]</c>, rules <c>---</c>, everything else is a plain line.
 /// Inline: <c>**bold**</c>, <c>*italic*</c>/<c>_italic_</c>, <c>~~strike~~</c>, <c>`code`</c>, <c>[text](https://…)</c>,
-/// bare http(s) links and backslash escapes.
+/// bare http(s) links, images <c>![alt](image:&lt;sha256&gt;.webp)</c> (uploaded, see <see cref="ImageRef"/>) or
+/// <c>![alt](https://…)</c>, and backslash escapes.
 /// </para>
 /// All text is HTML-encoded; raw HTML is never passed through and links are limited to http(s) and mailto.
 /// </summary>
@@ -29,6 +30,8 @@ public static partial class Markdown
     public sealed record Styled(Style Style, IReadOnlyList<Inline> Children) : Inline;
     public sealed record Code(string Value) : Inline;
     public sealed record Link(string Url, IReadOnlyList<Inline> Children) : Inline;
+    /// <summary>An image; <see cref="Url"/> is an <c>image:</c> reference or an https URL. Shown as a block of its own.</summary>
+    public sealed record Image(string Alt, string Url) : Inline;
 
     [GeneratedRegex(@"^(#{1,6})[ \t]+")] private static partial Regex HeadingRx();
     [GeneratedRegex(@"^([ \t]*)[-*+][ \t]+\[([ xX])\][ \t]+")] private static partial Regex TaskRx();
@@ -85,6 +88,7 @@ public static partial class Markdown
                 '_' => s.AsSpan(i).StartsWith("__") ? StyledAt(s, i, "__", Style.Strong) : StyledAt(s, i, "_", Style.Emphasis),
                 '~' => s.AsSpan(i).StartsWith("~~") ? StyledAt(s, i, "~~", Style.Strike) : (null, 0),
                 '[' => LinkAt(s, i),
+                '!' => ImageAt(s, i),
                 'h' => AutolinkAt(s, i),
                 _ => (null, 0),
             };
@@ -137,6 +141,23 @@ public static partial class Markdown
         return (new Link(url, ParseInline(s[(i + 1)..mid])), close + 1);
     }
 
+    private static (Inline?, int) ImageAt(string s, int i)
+    {
+        if (i + 1 >= s.Length || s[i + 1] != '[') return (null, 0);
+        var mid = s.IndexOf("](", i + 2, StringComparison.Ordinal);
+        if (mid < 0) return (null, 0);
+        var close = s.IndexOf(')', mid + 2);
+        if (close < 0) return (null, 0);
+        var alt = s[(i + 2)..mid];
+        var url = s[(mid + 2)..close].Trim();
+        if (alt.Contains(']') || !IsImageUrl(url)) return (null, 0);
+        return (new Image(alt, url), close + 1);
+    }
+
+    /// <summary>An uploaded image (<c>image:&lt;sha256&gt;.&lt;ext&gt;</c>) or an https URL without whitespace.</summary>
+    public static bool IsImageUrl(string url) =>
+        ImageRef.TryParse(url, out _) || (url.StartsWith("https://", StringComparison.Ordinal) && url.Length > 8 && !url.Any(char.IsWhiteSpace));
+
     private static (Inline?, int) AutolinkAt(string s, int i)
     {
         var rest = s.AsSpan(i);
@@ -170,6 +191,7 @@ public static partial class Markdown
         Code c => c.Value,
         Styled st => Plain(st.Children),
         Link l => Plain(l.Children),
+        Image img => img.Alt.Length > 0 ? img.Alt : "[Bild]",
         _ => "",
     }));
 
@@ -226,6 +248,11 @@ public static partial class Markdown
                     sb.Append("<a href=\"").Append(Enc(l.Url)).Append("\" target=\"_blank\" rel=\"noopener noreferrer\">");
                     AppendInlines(sb, l.Children);
                     sb.Append("</a>");
+                    break;
+                case Image img:
+                    var src = ImageRef.TryParse(img.Url, out var image) ? image.Path : img.Url;
+                    sb.Append("<img class=\"md-img\" src=\"").Append(Enc(src)).Append("\" alt=\"").Append(Enc(img.Alt))
+                        .Append("\" loading=\"lazy\" referrerpolicy=\"no-referrer\" />");
                     break;
             }
         }

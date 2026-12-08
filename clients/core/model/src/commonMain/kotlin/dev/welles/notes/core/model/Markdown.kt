@@ -6,7 +6,8 @@ package dev.welles.notes.core.model
  * Blocks are single lines (line breaks are kept as written, like in a plaintext note):
  * headings `#`–`######`, list items `-`/`*`/`+`, numbered items `1.`/`1)`, tasks `- [ ]`/`- [x]`,
  * rules `---`, everything else is a paragraph line. Inline: `**bold**`, `*italic*`/`_italic_`,
- * `~~strike~~`, `` `code` ``, `[text](https://…)`, bare `http(s)://` links and `\`-escapes.
+ * `~~strike~~`, `` `code` ``, `[text](https://…)`, bare `http(s)://` links, images `![alt](image:<sha256>.webp)`
+ * (uploaded, see [ImageRef]) or `![alt](https://…)`, and `\`-escapes.
  *
  * Every node keeps its range in the source, so an editor can style the raw text in place.
  */
@@ -65,6 +66,9 @@ object Markdown {
         val contentStart: Int,
         val contentEnd: Int,
     ) : Inline
+
+    /** An image; [url] is an `image:` reference or an https URL. Shown as a block of its own. */
+    data class Image(val alt: String, val url: String, override val start: Int, override val end: Int) : Inline
 
     private val heading = Regex("""^(#{1,6})[ \t]+""")
     private val task = Regex("""^([ \t]*)[-*+][ \t]+\[([ xX])][ \t]+""")
@@ -143,6 +147,7 @@ object Markdown {
                 '_' -> if (text.startsWith("__", i)) styled(text, i, to, "__", Style.Strong) else styled(text, i, to, "_", Style.Emphasis)
                 '~' -> if (text.startsWith("~~", i)) styled(text, i, to, "~~", Style.Strike) else null
                 '[' -> link(text, i, to)
+                '!' -> image(text, i, to)
                 'h' -> autolink(text, i, to)
                 else -> null
             }
@@ -196,6 +201,41 @@ object Markdown {
         return Link(url, parseInline(text, i + 1, mid), i, close + 1, i + 1, mid)
     }
 
+    private fun image(text: String, i: Int, to: Int): Inline? {
+        if (i + 1 >= to || text[i + 1] != '[') return null
+        val mid = text.indexOf("](", i + 2)
+        if (mid < 0 || mid >= to) return null
+        val close = text.indexOf(')', mid + 2)
+        if (close < 0 || close >= to) return null
+        val alt = text.substring(i + 2, mid)
+        val url = text.substring(mid + 2, close).trim()
+        if (']' in alt || !isImageUrl(url)) return null
+        return Image(alt, url, i, close + 1)
+    }
+
+    /** An uploaded image (`image:<sha256>.<ext>`) or an https URL without whitespace. */
+    fun isImageUrl(url: String): Boolean =
+        ImageRef.parse(url) != null || (url.startsWith("https://") && url.length > 8 && url.none { it.isWhitespace() })
+
+    /** Images in [text], in order. */
+    fun images(text: String): List<Image> = parse(text).flatMap { b ->
+        when (b) {
+            is Heading -> images(b.inlines)
+            is ListItem -> images(b.inlines)
+            is Line -> images(b.inlines)
+            is Rule -> emptyList()
+        }
+    }
+
+    private fun images(inlines: List<Inline>): List<Image> = inlines.flatMap { n ->
+        when (n) {
+            is Image -> listOf(n)
+            is Styled -> images(n.children)
+            is Link -> images(n.children)
+            else -> emptyList()
+        }
+    }
+
     private fun autolink(text: String, i: Int, to: Int): Inline? {
         if (!text.startsWith("http://", i) && !text.startsWith("https://", i)) return null
         if (i > 0 && text[i - 1].isLetterOrDigit()) return null
@@ -228,6 +268,7 @@ object Markdown {
             is Code -> append(n.text)
             is Styled -> append(plain(n.children))
             is Link -> append(plain(n.children))
+            is Image -> append(n.alt.ifEmpty { "[Bild]" })
         }
     }
 }
