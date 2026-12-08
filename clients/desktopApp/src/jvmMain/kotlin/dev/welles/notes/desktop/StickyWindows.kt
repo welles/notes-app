@@ -427,7 +427,10 @@ private fun StickyWindowContent(
         val windowFocused = LocalWindowInfo.current.isWindowFocused
         // Only once the window had the focus: a sticky opened for editing keeps its editor until then.
         var windowHadFocus by remember { mutableStateOf(false) }
-        LaunchedEffect(windowFocused) { if (windowFocused) windowHadFocus = true else if (windowHadFocus) editing = false }
+        // Back in the window with the field still focused (no focus event then): editing again.
+        LaunchedEffect(windowFocused) {
+            if (windowFocused) { windowHadFocus = true; if (hadFocus) editing = true } else if (windowHadFocus) editing = false
+        }
         Box(Modifier.fillMaxWidth().height(16.dp)) {
             Box(Modifier.align(Alignment.BottomEnd).size(16.dp).resizeWindow(window).pointerHoverIcon(PointerIcon(java.awt.Cursor(java.awt.Cursor.SE_RESIZE_CURSOR)))) {
                 if (hovered) ResizeGrip(Modifier.fillMaxSize().padding(3.dp))
