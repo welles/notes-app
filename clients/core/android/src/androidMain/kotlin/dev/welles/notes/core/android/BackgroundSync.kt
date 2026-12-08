@@ -23,7 +23,11 @@ import org.koin.core.component.inject
 abstract class PeriodicSyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params), KoinComponent {
     private val controller: SyncController by inject()
 
-    override suspend fun doWork(): Result = if (controller.syncNow()) Result.success() else Result.retry()
+    override suspend fun doWork(): Result {
+        // The live connection may have been ended by the system; start it again where Android allows it.
+        LiveSyncService.start(applicationContext)
+        return if (controller.syncNow()) Result.success() else Result.retry()
+    }
 
     companion object {
         fun schedule(context: Context, worker: Class<out PeriodicSyncWorker>, name: String) {
