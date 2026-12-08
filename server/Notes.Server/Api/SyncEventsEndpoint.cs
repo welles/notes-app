@@ -6,7 +6,7 @@ using Notes.Core.Sync;
 namespace Notes.Server.Api;
 
 /// <summary>
-/// Live sync hint for clients in the foreground (Server-Sent Events). The stream carries no data, only
+/// Live sync hint for running clients (Server-Sent Events; Android apps also in the background). The stream carries no data, only
 /// "something changed, latest version is N"; clients then use the normal pull. Capability: <c>sync.events</c>.
 /// </summary>
 public static class SyncEventsEndpoint

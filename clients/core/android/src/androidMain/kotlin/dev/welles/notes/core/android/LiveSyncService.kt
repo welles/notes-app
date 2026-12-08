@@ -1,6 +1,5 @@
 package dev.welles.notes.core.android
 
-import android.app.ForegroundServiceStartNotAllowedException
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -25,12 +24,17 @@ class LiveSyncService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         try {
             startForeground(NOTIFICATION_ID, notification(), ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
-        } catch (_: ForegroundServiceStartNotAllowedException) {
+        } catch (_: RuntimeException) {
             // Restarted by the system while the app may not start one: the next app start or periodic sync tries again.
             stopSelf()
             return START_NOT_STICKY
         }
-        // Koin is missing when the app failed to start (newer database).
+        // The app could not open its database (written by a newer version): nothing to sync, and building the sync
+        // objects would throw.
+        if ((application as? ClientApplication)?.startupError != null) {
+            stopSelf()
+            return START_NOT_STICKY
+        }
         GlobalContext.getOrNull()?.getOrNull<LiveSync>()?.start()
         return START_STICKY
     }
@@ -58,13 +62,15 @@ class LiveSyncService : Service() {
         private const val NOTIFICATION_ID = 7301
 
         /** Starts the service unless Android forbids it right now (background start); returns whether it runs. */
-        fun start(context: Context): Boolean = try {
-            context.startForegroundService(Intent(context, LiveSyncService::class.java))
-            true
-        } catch (_: ForegroundServiceStartNotAllowedException) {
-            false
-        } catch (_: IllegalStateException) {
-            false
+        fun start(context: Context): Boolean {
+            if ((context.applicationContext as? ClientApplication)?.startupError != null) return false
+            return try {
+                context.startForegroundService(Intent(context, LiveSyncService::class.java))
+                true
+            } catch (_: RuntimeException) {
+                // Not allowed right now (background start restrictions) – the next app start or periodic sync tries again.
+                false
+            }
         }
     }
 }

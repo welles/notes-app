@@ -10,6 +10,8 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
+    <!-- Not asked for: without it the service's notification stays hidden; allowed in the settings, its channel can be hidden. -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
     <!-- Every app gets the credential exclusions from here (the app must not set its own rules). -->
     <application android:dataExtractionRules="@xml/client_data_extraction_rules">
