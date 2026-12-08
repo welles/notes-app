@@ -70,6 +70,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import dev.welles.notes.core.ui.MarkdownContent
@@ -422,6 +423,9 @@ private fun StickyWindowContent(
                 .onFocusChanged { if (it.isFocused) hadFocus = true else if (hadFocus) { hadFocus = false; editing = false } },
         )
         LaunchedEffect(editing) { if (editing) runCatching { focusRequester.requestFocus() } }
+        // The field keeps its focus when the window loses it: back to the rendered view with the window.
+        val windowFocused = LocalWindowInfo.current.isWindowFocused
+        LaunchedEffect(windowFocused) { if (!windowFocused) editing = false }
         Box(Modifier.fillMaxWidth().height(16.dp)) {
             Box(Modifier.align(Alignment.BottomEnd).size(16.dp).resizeWindow(window).pointerHoverIcon(PointerIcon(java.awt.Cursor(java.awt.Cursor.SE_RESIZE_CURSOR)))) {
                 if (hovered) ResizeGrip(Modifier.fillMaxSize().padding(3.dp))

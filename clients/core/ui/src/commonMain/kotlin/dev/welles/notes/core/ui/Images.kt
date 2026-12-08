@@ -14,6 +14,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -30,6 +31,7 @@ import dev.welles.notes.core.model.ImageRef
 import dev.welles.notes.core.model.Markdown
 import dev.welles.notes.core.sync.ImageLoader
 import dev.welles.notes.core.sync.ImageStore
+import dev.welles.notes.core.sync.SyncController
 import dev.welles.notes.core.sync.MAX_IMAGE_BYTES
 import dev.welles.notes.core.sync.sha256Hex
 import kotlinx.coroutines.Dispatchers
@@ -103,13 +105,17 @@ private sealed interface ImageState {
 @Composable
 fun NotesImage(url: String, alt: String, modifier: Modifier = Modifier, maxHeight: Dp = 320.dp, crop: Boolean = false) {
     val loader: ImageLoader? = getKoin().getOrNull()
+    // An image another device has not uploaded yet may be there after the next sync.
+    val sync: SyncController? = getKoin().getOrNull()
+    val synced = sync?.state?.collectAsState()?.value?.lastSync
     BoxWithConstraints(if (crop) modifier else modifier.fillMaxWidth()) {
         val width = with(LocalDensity.current) { maxWidth.roundToPx() }
         // Widths in steps, so a few pixels of layout change do not decode again.
         val bucket = ((width + 255) / 256 * 256).coerceIn(256, MAX_IMAGE_EDGE)
         val key = "$bucket|$url"
-        val state by produceState<ImageState>(ImageMemory.get(key)?.let { ImageState.Ready(it) } ?: ImageState.Loading, key, loader) {
+        val state by produceState<ImageState>(ImageMemory.get(key)?.let { ImageState.Ready(it) } ?: ImageState.Loading, key, loader, synced) {
             if (value is ImageState.Ready) return@produceState
+            ImageMemory.get(key)?.let { value = ImageState.Ready(it); return@produceState }
             val bytes = loader?.load(url)
             val image = bytes?.let { withContext(Dispatchers.IO) { runCatching { ImageCodec.decode(it, bucket) }.getOrNull() } }
             value = if (image == null) ImageState.Missing else ImageState.Ready(image).also { ImageMemory.put(key, image) }
