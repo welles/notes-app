@@ -245,7 +245,6 @@ kbd { border: 1px solid var(--mud-palette-lines-default); border-radius: 4px; pa
 .tasks-bar { display: flex; align-items: center; gap: 4px; margin-bottom: 12px; }
 .tasks-bar .notes-page-capture { flex: 1 1 auto; min-width: 0; }
 .tasks-bar .mud-input-control { margin: 0; }
-.tasks .notes-section { margin-top: 20px; }
 .tasks-list { display: block; }
 /* Priority groups without headings: the boxes' colours tell them apart, a gap separates them. */
 .tasks-group + .tasks-group { margin-top: 20px; }

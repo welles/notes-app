@@ -173,7 +173,7 @@ internal fun TaskRow(task: Task, lingering: Boolean, onToggle: () -> Unit, onOpe
             checked = lingering || task.completed,
             onCheckedChange = { onToggle() },
             colors = CheckboxDefaults.colors(checkedColor = color, uncheckedColor = color),
-            modifier = Modifier.semantics { contentDescription = "${task.title} erledigt" },
+            modifier = Modifier.semantics { contentDescription = "${task.title} erledigt" + (task.priority?.let { ", Priorität $it" } ?: "") },
         )
         Row(
             Modifier.weight(1f).heightIn(min = 48.dp).clickable(onClickLabel = "${task.title} bearbeiten", role = Role.Button, onClick = onOpen),

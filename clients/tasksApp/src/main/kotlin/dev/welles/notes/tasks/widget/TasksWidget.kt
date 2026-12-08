@@ -301,12 +301,12 @@ private fun TaskRow(
     val text = TextStyle(fontSize = 15.sp, color = if (lingering) inkVariant else ink, textDecoration = if (lingering) TextDecoration.LineThrough else null)
     Row(GlanceModifier.fillMaxWidth().height(ROW_HEIGHT), verticalAlignment = Alignment.CenterVertically) {
         Box(
-            GlanceModifier.size(ROW_HEIGHT + 8.dp, ROW_HEIGHT).clickable(actionRunCallback<CompleteTaskAction>(actionParametersOf(CompleteTaskAction.TaskId to task.id))),
+            GlanceModifier.size(48.dp, ROW_HEIGHT).clickable(actionRunCallback<CompleteTaskAction>(actionParametersOf(CompleteTaskAction.TaskId to task.id))),
             contentAlignment = Alignment.Center,
         ) {
             Image(
                 ImageProvider(if (lingering) R.drawable.ic_widget_box_checked else R.drawable.ic_widget_box),
-                if (lingering) "Zurücknehmen" else "Erledigt",
+                (if (lingering) "Zurücknehmen" else "Erledigt") + (task.priority?.let { ", Priorität $it" } ?: ""),
                 GlanceModifier.size(22.dp),
                 colorFilter = ColorFilter.tint(ColorProvider(PriorityColors.of(task.priority))),
             )
