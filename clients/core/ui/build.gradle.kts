@@ -10,8 +10,11 @@ kotlin {
             implementation(libs.cmp.ui.backhandler)
             implementation(libs.reorderable)
         }
+        findByName("androidMain")?.dependencies { implementation(libs.androidx.activity.compose) }
         getByName("desktopTest").dependencies {
             implementation(kotlin("test"))
+            // Skia's native library for the image codec tests.
+            implementation(compose.desktop.currentOs)
         }
     }
 }

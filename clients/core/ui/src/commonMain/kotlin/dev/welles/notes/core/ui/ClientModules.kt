@@ -1,6 +1,7 @@
 package dev.welles.notes.core.ui
 
 import dev.welles.notes.core.sync.ClientInfo
+import dev.welles.notes.core.sync.ImageLoader
 import dev.welles.notes.core.sync.KtorNotesApi
 import dev.welles.notes.core.sync.LiveSync
 import dev.welles.notes.core.sync.SyncController
@@ -50,12 +51,15 @@ val coreModule = coreModule(ContextKind.Core)
 /** Core of an app with its own [kind] of contexts. */
 fun coreModule(kind: ContextKind) = module { includes(storeModule, contextsModule(kind)) }
 
-/** Sync engine + controller, pulling every type. The platform provides [ClientInfo] and a [dev.welles.notes.core.sync.CredentialStore]. */
+/**
+ * Sync engine + controller, pulling every type. The platform provides [ClientInfo], a
+ * [dev.welles.notes.core.sync.CredentialStore] and a [dev.welles.notes.core.sync.ImageStore].
+ */
 val syncModule = syncModule(pullOwnTypesOnly = false)
 
 /** Sync engine + controller; with [pullOwnTypesOnly] only the app's own entity types are pulled. */
 fun syncModule(pullOwnTypesOnly: Boolean) = module {
-    single { SyncEngine(get(), get(), get(), get(), getAll(), pullOwnTypesOnly = pullOwnTypesOnly) }
+    single { SyncEngine(get(), get(), get(), get(), getAll(), pullOwnTypesOnly = pullOwnTypesOnly, images = getOrNull()) }
     single {
         val info = get<ClientInfo>()
         SyncController(
@@ -74,6 +78,10 @@ fun syncModule(pullOwnTypesOnly: Boolean) = module {
             get(), get(), { config -> KtorNotesApi(config, info) }, CoroutineScope(SupervisorJob() + Dispatchers.Default),
             types = if (pullOwnTypesOnly) get<LocalStore>().entityTypes else null,
         )
+    }
+    single {
+        val info = get<ClientInfo>()
+        ImageLoader(get(), get(), { config -> KtorNotesApi(config, info) })
     }
     single { StatusSlot(get()) } bind TopBarAction::class
     single { ConnectionSection(get()) } bind SettingsSection::class

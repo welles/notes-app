@@ -4,6 +4,7 @@ import android.appwidget.AppWidgetManager
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.graphics.Bitmap
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
@@ -27,6 +28,7 @@ import androidx.glance.appwidget.provideContent
 import androidx.glance.appwidget.updateAll
 import androidx.glance.background
 import androidx.glance.layout.Alignment
+import androidx.glance.layout.ContentScale
 import androidx.glance.layout.Box
 import androidx.glance.layout.Column
 import androidx.glance.layout.Row
@@ -147,7 +149,7 @@ class SingleStickyWidget : GlanceAppWidget(), KoinComponent {
         WidgetConfig.remove(settings, GlanceAppWidgetManager(context).getAppWidgetId(glanceId))
 
     sealed interface State {
-        data class Show(val sticky: Sticky) : State
+        data class Show(val sticky: Sticky, val image: Bitmap? = null) : State
         data object Deleted : State
         data class OtherContext(val sticky: Sticky) : State
         data object NotConfigured : State
@@ -160,11 +162,11 @@ class SingleStickyWidget : GlanceAppWidget(), KoinComponent {
         val states = combine(settings.observe(WidgetConfig.key(appWidgetId)), contexts.activeContextId) { sid, active -> sid to (active ?: contexts.defaultId) }
             .flatMapLatest { (stickyId, active) ->
                 if (stickyId == null) flowOf(State.NotConfigured)
-                else repository.observe(stickyId, Unit).map { sticky ->
+                else repository.observe(stickyId, Unit).flatMapLatest { sticky ->
                     when {
-                        sticky == null || sticky.deleted -> State.Deleted
-                        sticky.contextId != active -> State.OtherContext(sticky)
-                        else -> State.Show(sticky)
+                        sticky == null || sticky.deleted -> flowOf(State.Deleted)
+                        sticky.contextId != active -> flowOf(State.OtherContext(sticky))
+                        else -> WidgetImages.first(sticky.text, WidgetImages.SINGLE_EDGE_PX).map { State.Show(sticky, it) }
                     }
                 }
             }
@@ -183,7 +185,7 @@ class SingleStickyWidget : GlanceAppWidget(), KoinComponent {
                 val s = state.sticky
                 val open = actionStartActivity(appIntent(context) { putExtra(AppIntents.EXTRA_OPEN_STICKY, s.id) })
                 Column(GlanceModifier.fillMaxSize().cornerRadius(16.dp).background(NoteColors.background(s.color)).padding(12.dp).clickable(open)) {
-                    StickyText(s, NoteText)
+                    StickyText(s, NoteText, state.image)
                 }
             }
             State.Deleted -> Empty(context, "Gelöscht")
@@ -193,9 +195,13 @@ class SingleStickyWidget : GlanceAppWidget(), KoinComponent {
     }
 
     @Composable
-    private fun StickyText(s: Sticky, color: ColorProvider) {
-        val (heading, body) = s.preview()
+    private fun StickyText(s: Sticky, color: ColorProvider, image: Bitmap?) {
+        val (heading, body) = s.preview(dropImages = image != null)
         heading?.let { Text(it, style = TextStyle(fontWeight = FontWeight.Bold, fontSize = 15.sp, color = color), maxLines = 2) }
+        // The first image under the heading (a widget has room for one).
+        if (image != null) Image(
+            ImageProvider(image), null, GlanceModifier.fillMaxWidth().padding(vertical = 4.dp).cornerRadius(6.dp), contentScale = ContentScale.Fit,
+        )
         if (body.isNotEmpty()) Text(body, style = TextStyle(fontSize = 14.sp, color = color))
     }
 
@@ -235,14 +241,14 @@ class PinnedStickiesWidget : GlanceAppWidget(), KoinComponent {
             list.resolve(active)
         }.flatMapLatest { ctx ->
             if (ctx == null) flowOf(null to emptyList()) else repository.observePinned(ctx.id).map { ctx to it }
-        }
+        }.withThumbnails()
         val backgrounds = WidgetConfig.observeBackground(settings, appWidgetId)
         val initial = data.first()
         val initialBackground = backgrounds.first()
         provideContent {
-            val (ctx, pinned) = data.collectAsState(initial).value
+            val (ctx, pinned, thumbnails) = data.collectAsState(initial).value
             val background by backgrounds.collectAsState(initialBackground)
-            GlanceTheme { StickyListContent(context, ctx, pinned, background, R.drawable.ic_widget_pin, "Nichts angepinnt") }
+            GlanceTheme { StickyListContent(context, ctx, pinned, background, R.drawable.ic_widget_pin, "Nichts angepinnt", thumbnails = thumbnails) }
         }
     }
 }
@@ -260,6 +266,7 @@ internal fun StickyListContent(
     emptyIcon: Int,
     emptyLabel: String,
     showPins: Boolean = false,
+    thumbnails: Map<String, Bitmap> = emptyMap(),
     inContext: Intent.() -> Unit = {},
 ) {
     // No frame: header and "+" sit on the wallpaper, the stickies keep their paper.
@@ -297,12 +304,16 @@ internal fun StickyListContent(
                             GlanceModifier.fillMaxWidth().cornerRadius(12.dp).background(NoteColors.background(s.color)).padding(10.dp)
                                 .clickable(actionStartActivity(appIntent(context) { inContext(); putExtra(AppIntents.EXTRA_OPEN_STICKY, s.id) })),
                         ) {
-                            val (heading, body) = s.preview().let { (h, b) -> h?.take(80) to b.take(240) }
+                            val thumbnail = thumbnails[s.id]
+                            val (heading, body) = s.preview(dropImages = thumbnail != null).let { (h, b) -> h?.take(80) to b.take(240) }
                             Row(GlanceModifier.fillMaxWidth()) {
                                 Column(GlanceModifier.defaultWeight()) {
                                     heading?.let { Text(it, style = TextStyle(fontWeight = FontWeight.Bold, color = NoteText), maxLines = 1) }
                                     if (body.isNotEmpty()) Text(body, style = TextStyle(fontSize = 13.sp, color = NoteText), maxLines = 4)
                                 }
+                                if (thumbnail != null) Image(
+                                    ImageProvider(thumbnail), null, GlanceModifier.padding(start = 8.dp).size(48.dp).cornerRadius(6.dp), contentScale = ContentScale.Crop,
+                                )
                                 if (showPins && s.pinned) Image(ImageProvider(R.drawable.ic_widget_pin), "angepinnt",
                                     GlanceModifier.size(14.dp), colorFilter = ColorFilter.tint(ColorProvider(NoteColors.text.copy(alpha = .55f))))
                             }
@@ -352,3 +363,10 @@ class StickyWidgetUpdater(private val context: Context) : SyncObserver {
 
 internal suspend fun saveWidgetSticky(settings: LocalSettingsDao, appWidgetId: Int, stickyId: String) =
     settings.put(LocalSetting(WidgetConfig.key(appWidgetId), stickyId))
+
+/** A list widget's data: its context, the stickies and the previews of their first images. */
+internal data class StickyListData(val context: NotesContext?, val stickies: List<Sticky>, val thumbnails: Map<String, Bitmap> = emptyMap())
+
+@OptIn(ExperimentalCoroutinesApi::class)
+internal fun Flow<Pair<NotesContext?, List<Sticky>>>.withThumbnails(): Flow<StickyListData> =
+    flatMapLatest { (ctx, list) -> WidgetImages.thumbnails(list).map { StickyListData(ctx, list, it) } }

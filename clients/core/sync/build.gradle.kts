@@ -14,5 +14,6 @@ kotlin {
         findByName("androidMain")?.dependencies { implementation(libs.ktor.client.okhttp) }
         getByName("desktopMain").dependencies { implementation(libs.ktor.client.okhttp) }
         commonTest.dependencies { implementation(libs.ktor.client.mock) }
+        getByName("desktopTest").dependencies { implementation(kotlin("test")) }
     }
 }

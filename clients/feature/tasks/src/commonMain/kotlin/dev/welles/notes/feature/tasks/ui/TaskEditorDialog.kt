@@ -54,9 +54,15 @@ import dev.welles.notes.core.ui.MoveToContextDialog
 import dev.welles.notes.core.ui.SectionLabel
 import dev.welles.notes.core.ui.ToolButton
 import dev.welles.notes.core.ui.collectAsStateCompat
-import dev.welles.notes.core.ui.markdownAnnotated
+import dev.welles.notes.core.ui.ImageButton
+import dev.welles.notes.core.ui.ImageThumbnails
+import dev.welles.notes.core.ui.MarkdownContent
+import dev.welles.notes.core.ui.pasteImages
+import dev.welles.notes.core.ui.rememberImageInsertion
 import dev.welles.notes.feature.tasks.data.TaskEdit
 import kotlinx.coroutines.flow.flowOf
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.TextFieldValue
 import kotlinx.coroutines.launch
 import org.koin.compose.viewmodel.koinViewModel
 
@@ -79,7 +85,8 @@ fun TaskEditorDialog(id: String?, onClose: () -> Unit, initialTitle: String = ""
     var loaded by remember { mutableStateOf(id == null) }
     var title by remember { mutableStateOf(if (id == null) initialTitle.trim() else "") }
     var priority by remember { mutableStateOf<Int?>(null) }
-    var description by remember { mutableStateOf("") }
+    var descriptionField by remember { mutableStateOf(TextFieldValue("")) }
+    val description = descriptionField.text
     var preview by remember { mutableStateOf(false) }
     var contextId by remember { mutableStateOf<String?>(null) }
     // Deleted or moved: nothing more to save on closing.
@@ -89,14 +96,17 @@ fun TaskEditorDialog(id: String?, onClose: () -> Unit, initialTitle: String = ""
 
     LaunchedEffect(id) {
         if (id != null) vm.load(id)?.let { t ->
-            title = t.title; priority = t.priority; description = t.description.orEmpty(); contextId = t.contextId
-            preview = description.isNotBlank()
+            title = t.title; priority = t.priority; descriptionField = TextFieldValue(t.description.orEmpty()); contextId = t.contextId
+            preview = !t.description.isNullOrBlank()
         }
         loaded = true
         if (id == null) runCatching { focus.requestFocus() }
     }
 
-    fun edit() = TaskEdit(title, description, priority)
+    fun edit() = TaskEdit(title, descriptionField.text, priority)
+    val images = rememberImageInsertion(descriptionField, { descriptionField = it }) {
+        scope.launch { snackbar.showSnackbar("Bild konnte nicht eingefügt werden", duration = SnackbarDuration.Short) }
+    }
 
     // Reads the states at dispose time: a handler that sets `finished` and closes in the same event removes the
     // dialog before it recomposes.
@@ -133,21 +143,25 @@ fun TaskEditorDialog(id: String?, onClose: () -> Unit, initialTitle: String = ""
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     SectionLabel("Beschreibung", Modifier.weight(1f))
                     if (preview) ToolButton(Icons.Outlined.Edit, "Bearbeiten", { preview = false })
-                    else ToolButton(Icons.Outlined.Visibility, "Vorschau", { preview = true }, enabled = description.isNotBlank())
+                    else {
+                        ImageButton(images.picker)
+                        ToolButton(Icons.Outlined.Visibility, "Vorschau", { preview = true }, enabled = description.isNotBlank())
+                    }
                 }
-                if (preview) Text(
-                    markdownAnnotated(description),
+                if (preview) MarkdownContent(
+                    description,
                     style = MaterialTheme.typography.bodyLarge,
                     modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable { preview = false },
                 )
                 else OutlinedTextField(
-                    value = description,
-                    onValueChange = { description = it },
+                    value = descriptionField,
+                    onValueChange = { descriptionField = it },
                     visualTransformation = MarkdownHighlight,
                     minLines = 4,
                     keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
-                    modifier = Modifier.fillMaxWidth().heightIn(max = 360.dp),
+                    modifier = Modifier.fillMaxWidth().heightIn(max = 360.dp).pasteImages(images.paste),
                 )
+                if (!preview) ImageThumbnails(description, onClick = { image -> descriptionField = descriptionField.copy(selection = TextRange(image.end)) })
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     if (id != null) {
                         ToolButton(Icons.Outlined.Brush, "Icon neu zeichnen", { vm.redrawIcon(id) }, enabled = live?.icon != null)

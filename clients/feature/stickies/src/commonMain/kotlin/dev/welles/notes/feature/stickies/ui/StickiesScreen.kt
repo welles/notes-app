@@ -84,7 +84,7 @@ import dev.welles.notes.core.ui.NoteColors
 import dev.welles.notes.core.ui.SectionLabel
 import dev.welles.notes.core.ui.ToolButton
 import dev.welles.notes.core.ui.collectAsStateCompat
-import dev.welles.notes.core.ui.markdownAnnotated
+import dev.welles.notes.core.ui.MarkdownContent
 import dev.welles.notes.core.ui.touchFirst
 import dev.welles.notes.feature.stickies.StickyDesktopPlacement
 import dev.welles.notes.feature.stickies.data.STICKY_TYPE
@@ -315,10 +315,10 @@ private fun StickyCard(
             },
     ) {
         CompositionLocalProvider(LocalContentColor provides NoteColors.text) {
-            val text = remember(sticky.text) { markdownAnnotated(sticky.text) }
-            Column(Modifier.padding(start = 14.dp, top = 14.dp, end = 14.dp, bottom = 48.dp)) {
-                if (text.isNotEmpty()) Text(text, style = MaterialTheme.typography.bodyMedium, maxLines = 12, overflow = TextOverflow.Ellipsis)
-            }
+            MarkdownContent(
+                sticky.text, Modifier.padding(start = 14.dp, top = 14.dp, end = 14.dp, bottom = 48.dp),
+                style = MaterialTheme.typography.bodyMedium, maxLines = 12, maxParts = 5, imageMaxHeight = 220.dp,
+            )
             // Leaves the folded corner free.
             Row(Modifier.align(Alignment.BottomEnd).padding(end = 14.dp)) {
                 if (sticky.pinned || showActions) ToolButton(

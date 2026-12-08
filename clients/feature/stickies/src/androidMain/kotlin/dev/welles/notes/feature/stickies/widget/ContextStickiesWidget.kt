@@ -52,17 +52,17 @@ class ContextStickiesWidget : GlanceAppWidget(), KoinComponent {
         }.flatMapLatest { ctx ->
             if (ctx == null) flowOf<Pair<NotesContext?, List<Sticky>>>(null to emptyList())
             else repository.observe(ctx.id).map { ctx to it }
-        }
+        }.withThumbnails()
         val backgrounds = WidgetConfig.observeBackground(settings, appWidgetId)
         // Never stay on "loading": show an empty list rather than wait forever for the first data.
-        val initial = withTimeoutOrNull(5.seconds) { data.first() } ?: (null to emptyList())
+        val initial = withTimeoutOrNull(5.seconds) { data.first() } ?: StickyListData(null, emptyList())
         val initialBackground = withTimeoutOrNull(5.seconds) { backgrounds.first() } ?: WidgetBackground.TransparentLight
         provideContent {
-            val (ctx, stickies) = data.collectAsState(initial).value
+            val (ctx, stickies, thumbnails) = data.collectAsState(initial).value
             val background by backgrounds.collectAsState(initialBackground)
             GlanceTheme {
                 StickyListContent(
-                    context, ctx, stickies, background, R.drawable.ic_widget_note, "Keine Stickies", showPins = true,
+                    context, ctx, stickies, background, R.drawable.ic_widget_note, "Keine Stickies", showPins = true, thumbnails = thumbnails,
                     inContext = { ctx?.let { putExtra(AppIntents.EXTRA_CONTEXT, it.id) } },
                 )
             }

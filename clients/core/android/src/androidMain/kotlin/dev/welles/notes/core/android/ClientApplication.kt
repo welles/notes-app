@@ -7,6 +7,7 @@ import androidx.lifecycle.ProcessLifecycleOwner
 import dev.welles.notes.core.sync.AppUpdater
 import dev.welles.notes.core.sync.ClientInfo
 import dev.welles.notes.core.sync.CredentialStore
+import dev.welles.notes.core.sync.ImageStore
 import dev.welles.notes.core.sync.LiveSync
 import dev.welles.notes.core.sync.QrScanner
 import dev.welles.notes.core.sync.SyncController
@@ -77,6 +78,7 @@ abstract class ClientApplication : Application() {
         module {
             single<CredentialStore> { AndroidCredentialStore(get()) }
             single { ClientInfo(spec.clientPlatform, versionCode.toString()) }
+            single { ImageStore(java.io.File(filesDir, "images").path) }
             single<QrScanner> { GmsQrScanner(get()) }
         },
         if (debug) null else module {

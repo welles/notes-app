@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Photos for the editors: the camera app writes them here (core/ui ImageInput.android.kt). -->
+<paths>
+    <cache-path name="camera" path="camera/" />
+</paths>

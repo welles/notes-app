@@ -53,6 +53,7 @@ class ShoppingKoinGraphTest {
                 }
             }
             single { ClientInfo("android-shopping", "0") }
+            single { dev.welles.notes.core.sync.ImageStore(kotlin.io.path.createTempDirectory("notes-images").toString()) }
         }
         val koin = koinApplication {
             modules(platform, database, storeModule, syncModule(pullOwnTypesOnly = true), shoppingModule)
@@ -63,6 +64,7 @@ class ShoppingKoinGraphTest {
             assertNotNull(koin.get<dev.welles.notes.feature.shopping.ui.ProductsViewModel>())
             assertNotNull(koin.get<dev.welles.notes.feature.shopping.data.CheckOffs>())
             assertNotNull(koin.get<SyncController>())
+            assertNotNull(koin.get<dev.welles.notes.core.sync.ImageLoader>())
             assertNotNull(koin.get<LiveSync>())
             assertTrue(koin.getAll<SettingsSection>().isNotEmpty())
             assertTrue(koin.getAll<TopBarAction>().isNotEmpty())

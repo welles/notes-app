@@ -52,6 +52,8 @@ import androidx.compose.ui.input.key.isCtrlPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -63,6 +65,10 @@ import dev.welles.notes.core.ui.MarkdownHighlight
 import dev.welles.notes.core.ui.MoveToContextDialog
 import dev.welles.notes.core.ui.NoteColors
 import dev.welles.notes.core.ui.ToolButton
+import dev.welles.notes.core.ui.ImageButton
+import dev.welles.notes.core.ui.ImageThumbnails
+import dev.welles.notes.core.ui.pasteImages
+import dev.welles.notes.core.ui.rememberImageInsertion
 import dev.welles.notes.core.ui.collectAsStateCompat
 import dev.welles.notes.feature.stickies.StickyDesktopPlacement
 import kotlinx.coroutines.launch
@@ -83,7 +89,8 @@ fun StickyEditorDialog(id: String?, onClose: () -> Unit, initialText: String = "
     val scope = LocalAppScope.current ?: rememberCoroutineScope()
     val desktop: StickyDesktopPlacement? = getKoin().getOrNull()
     var loaded by remember { mutableStateOf(id == null) }
-    var text by remember { mutableStateOf(if (id == null) initialText else "") }
+    var field by remember { mutableStateOf(TextFieldValue(if (id == null) initialText else "", TextRange(if (id == null) initialText.length else 0))) }
+    val text = field.text
     var color by remember { mutableStateOf(NoteColorNames.DEFAULT) }
     var pinned by remember { mutableStateOf(false) }
     var contextId by remember { mutableStateOf<String?>(null) }
@@ -96,7 +103,7 @@ fun StickyEditorDialog(id: String?, onClose: () -> Unit, initialText: String = "
 
     LaunchedEffect(id) {
         if (id != null) vm.load(id)?.let { s ->
-            text = s.text; color = s.color; pinned = s.pinned; contextId = s.contextId
+            field = TextFieldValue(s.text, TextRange(s.text.length)); color = s.color; pinned = s.pinned; contextId = s.contextId
         }
         loaded = true
         runCatching { focus.requestFocus() }
@@ -105,7 +112,10 @@ fun StickyEditorDialog(id: String?, onClose: () -> Unit, initialText: String = "
     // Reads the states themselves at dispose time: a handler that sets `finished` and closes in the same event
     // removes the dialog before it recomposes, so a remembered snapshot would still say "not finished".
     DisposableEffect(id) {
-        onDispose { if (loaded && !finished) vm.save(id, text, color, pinned) }
+        onDispose { if (loaded && !finished) vm.save(id, field.text, color, pinned) }
+    }
+    val images = rememberImageInsertion(field, { field = it }) {
+        scope.launch { snackbar.showSnackbar("Bild konnte nicht eingefügt werden", duration = SnackbarDuration.Short) }
     }
 
     Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
@@ -128,15 +138,15 @@ fun StickyEditorDialog(id: String?, onClose: () -> Unit, initialText: String = "
             ) {
                 Column(Modifier.padding(start = 20.dp, top = 18.dp, end = 8.dp, bottom = 4.dp)) {
                     BasicTextField(
-                        value = text,
-                        onValueChange = { text = it },
+                        value = field,
+                        onValueChange = { field = it },
                         textStyle = MaterialTheme.typography.bodyLarge.copy(color = NoteColors.text),
                         cursorBrush = SolidColor(NoteColors.text),
                         visualTransformation = MarkdownHighlight,
                         minLines = 8,
                         // weight(fill = false): with the keyboard open the toolbar below stays visible.
                         modifier = Modifier.weight(1f, fill = false).fillMaxWidth().padding(end = 12.dp).heightIn(max = 520.dp)
-                            .verticalScroll(rememberScrollState()).focusRequester(focus),
+                            .verticalScroll(rememberScrollState()).focusRequester(focus).pasteImages(images.paste),
                         decorationBox = { inner ->
                             Box {
                                 if (text.isEmpty()) Text("Notiz …", style = MaterialTheme.typography.bodyLarge, color = NoteColors.text.copy(alpha = .55f))
@@ -144,7 +154,9 @@ fun StickyEditorDialog(id: String?, onClose: () -> Unit, initialText: String = "
                             }
                         },
                     )
-                    // [Farbe] [Pin] [Löschen] [⋮] … [✓] along the bottom edge, leaving the folded corner free.
+                    ImageThumbnails(text, onClick = { image -> field = field.copy(selection = TextRange(image.end)); runCatching { focus.requestFocus() } },
+                        modifier = Modifier.padding(top = 8.dp, end = 12.dp))
+                    // [Farbe] [Bild] [Pin] [Löschen] [⋮] … [✓] along the bottom edge, leaving the folded corner free.
                     Row(Modifier.fillMaxWidth().padding(top = 4.dp, end = 22.dp), verticalAlignment = Alignment.CenterVertically) {
                         Box {
                             ToolButton(Icons.Outlined.Palette, "Farbe", { colors = true }, tint = NoteColors.text)
@@ -152,6 +164,7 @@ fun StickyEditorDialog(id: String?, onClose: () -> Unit, initialText: String = "
                                 ColorRow(color, { color = it; colors = false }, modifier = Modifier.padding(horizontal = 8.dp).widthIn(max = 48.dp * 7))
                             }
                         }
+                        ImageButton(images.picker, NoteColors.text)
                         ToolButton(if (pinned) Icons.Filled.PushPin else Icons.Outlined.PushPin, if (pinned) "Lösen" else "Anpinnen", { pinned = !pinned }, tint = NoteColors.text)
                         if (id != null) ToolButton(Icons.Outlined.Delete, "Löschen", {
                             finished = true
