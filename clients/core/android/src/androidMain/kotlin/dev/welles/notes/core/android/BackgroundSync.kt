@@ -43,31 +43,30 @@ abstract class PeriodicSyncWorker(context: Context, params: WorkerParameters) : 
          * Appended to the chain, so a change made during a running sync is sent too.
          */
         fun syncSoon(context: Context, worker: Class<out PeriodicSyncWorker>, name: String) {
-            val request = OneTimeWorkRequest.Builder(worker)
-                .setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)
-                .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
-                .build()
-            WorkManager.getInstance(context).enqueueUniqueWork("$name-now", ExistingWorkPolicy.APPEND_OR_REPLACE, request)
+            WorkManager.getInstance(context).enqueueUniqueWork("$name-now", ExistingWorkPolicy.APPEND_OR_REPLACE, request(worker))
         }
 
         /**
-         * [syncSoon] for a live hint: skipped while one is still waiting to run (it pulls the hinted change too), so a
-         * burst of hints or a failing sync does not grow the chain beyond the running sync plus one.
+         * [syncSoon] for a live hint, in a chain of its own ("-live"), so it never cancels or waits behind a widget's
+         * sync: skipped while one is still waiting to run (it pulls the hinted change too), appended to a running one,
+         * and replacing one that sits in retry backoff (failed before; its next try may be hours away).
          */
         fun syncSoonOnce(context: Context, worker: Class<out PeriodicSyncWorker>, name: String) {
-            val infos = runCatching { WorkManager.getInstance(context).getWorkInfosForUniqueWork("$name-now").get() }.getOrDefault(emptyList())
-            val waiting = infos.filter { it.state == WorkInfo.State.ENQUEUED || it.state == WorkInfo.State.BLOCKED }
-            when {
-                waiting.isEmpty() -> syncSoon(context, worker, name)
-                // Only one in retry backoff (failed before, maybe much later): start afresh now.
-                infos.none { it.state == WorkInfo.State.RUNNING } && waiting.all { it.runAttemptCount > 0 } -> {
-                    val request = OneTimeWorkRequest.Builder(worker)
-                        .setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)
-                        .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
-                        .build()
-                    WorkManager.getInstance(context).enqueueUniqueWork("$name-now", ExistingWorkPolicy.REPLACE, request)
-                }
+            val manager = WorkManager.getInstance(context)
+            val infos = runCatching { manager.getWorkInfosForUniqueWork("$name-live").get() }.getOrDefault(emptyList())
+            val running = infos.any { it.state == WorkInfo.State.RUNNING }
+            val enqueued = infos.filter { it.state == WorkInfo.State.ENQUEUED }
+            val policy = when {
+                !running && enqueued.isNotEmpty() && enqueued.all { it.runAttemptCount > 0 } -> ExistingWorkPolicy.REPLACE
+                infos.any { it.state == WorkInfo.State.ENQUEUED || it.state == WorkInfo.State.BLOCKED } -> return
+                else -> ExistingWorkPolicy.APPEND_OR_REPLACE
             }
+            manager.enqueueUniqueWork("$name-live", policy, request(worker))
         }
+
+        private fun request(worker: Class<out PeriodicSyncWorker>) = OneTimeWorkRequest.Builder(worker)
+            .setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)
+            .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
+            .build()
     }
 }

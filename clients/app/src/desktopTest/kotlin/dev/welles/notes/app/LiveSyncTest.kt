@@ -107,6 +107,8 @@ class LiveSyncTest {
             b.controller.syncNow() // app too old: paused
             b.live.start()
             delay(300.milliseconds)
+            b.controller.syncNow() // another attempt, still paused
+            delay(300.milliseconds)
             assertEquals(0, server.connections)
         } finally {
             b.close()
