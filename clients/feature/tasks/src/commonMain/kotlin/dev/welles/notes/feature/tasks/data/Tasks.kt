@@ -19,6 +19,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.datetime.LocalDate
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.intOrNull
 
 const val TASK_TYPE = "tasks.task"
@@ -43,6 +44,10 @@ data class TaskEntity(
     val icon: String?,
     /** Planned day, `yyyy-MM-dd`; null = none. */
     @ColumnInfo(defaultValue = "NULL") val dueDate: String? = null,
+    /** What was typed into the quick entry ([dev.welles.notes.feature.tasks.TaskInput]); null = made otherwise. */
+    @ColumnInfo(defaultValue = "NULL") val input: String? = null,
+    /** [input] still waits for the server's AI (it may still change title, priority, day). */
+    @ColumnInfo(defaultValue = "0") val inputPending: Boolean = false,
     val createdAt: String,
     val modifiedAt: String,
     val deletedAt: String?,
@@ -103,11 +108,15 @@ data class Task(
     val createdAt: String,
     /** Planned day (a past one counts as today, see [TaskDates]); null = none. */
     val dueDate: LocalDate? = null,
+    /** As typed into the quick entry; null = made otherwise. */
+    val input: String? = null,
+    /** The server's AI has not looked at [input] yet. */
+    val inputPending: Boolean = false,
 ) {
     val completed: Boolean get() = completedAt != null
 }
 
-fun TaskEntity.toModel() = Task(id, contextId, title, description, priority, position, completedAt, icon, createdAt, TaskDates.parse(dueDate))
+fun TaskEntity.toModel() = Task(id, contextId, title, description, priority, position, completedAt, icon, createdAt, TaskDates.parse(dueDate), input, inputPending)
 
 /** Priorities a task can have; anything else reads as none. */
 val PRIORITIES = 1..3
@@ -134,6 +143,8 @@ class TaskHandler(private val dao: TaskDao) : LocalEntityHandler {
                 completedAt = d.str("completedAt"),
                 icon = d.str("icon"),
                 dueDate = TaskDates.parse(d.str("dueDate"))?.toString(),
+                input = d.str("input")?.takeIf { it.isNotBlank() },
+                inputPending = !d.str("input").isNullOrBlank() && (d["inputPending"] as? JsonPrimitive)?.takeIf { !it.isString }?.booleanOrNull == true,
                 createdAt = d.str("createdAt") ?: "",
                 modifiedAt = d.str("modifiedAt") ?: "",
                 deletedAt = if (record.deleted) d.str("deletedAt") ?: d.str("modifiedAt") ?: "" else null,

@@ -30,6 +30,51 @@ window.notes = {
       else if (e.key === "Escape") { window.notes.clearInput(input); input.blur(); }
     });
   },
+  /**
+   * Underlays what dotNetRef.MarkInput(text) returns ([start, end, kind] in the text) in a one-line input: a layer
+   * behind the transparent field with the same text, invisible except for the marks.
+   */
+  attachInputMarks(inputId, dotNetRef) {
+    const input = document.getElementById(inputId);
+    if (!input || input._notesMarks) return;
+    const layer = document.createElement("div");
+    layer.className = "notes-input-marks";
+    layer.setAttribute("aria-hidden", "true");
+    input.before(layer);
+    input.classList.add("notes-input-marked");
+    input._notesMarks = layer;
+    const place = () => {
+      const cs = getComputedStyle(input);
+      for (const p of ["font", "letterSpacing", "wordSpacing", "paddingLeft", "paddingRight", "paddingTop", "paddingBottom", "textIndent"]) layer.style[p] = cs[p];
+      Object.assign(layer.style, {
+        left: input.offsetLeft + "px", top: input.offsetTop + "px", width: input.offsetWidth + "px", height: input.offsetHeight + "px",
+        lineHeight: input.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom) + "px",
+      });
+      layer.scrollLeft = input.scrollLeft;
+    };
+    const esc = (t) => t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+    let seq = 0;
+    const update = async () => {
+      const text = input.value;
+      const mine = ++seq;
+      let marks = [];
+      if (text.trim()) {
+        try { marks = await dotNetRef.invokeMethodAsync("MarkInput", text); } catch { marks = []; }
+      }
+      if (mine !== seq) return; // typed on meanwhile
+      let html = "", at = 0;
+      for (const [start, end, kind] of marks) {
+        html += esc(text.slice(at, start)) + `<mark class="notes-mark-${kind}">${esc(text.slice(start, end))}</mark>`;
+        at = end;
+      }
+      layer.innerHTML = html + esc(text.slice(at));
+      place();
+    };
+    input.addEventListener("input", update);
+    for (const e of ["scroll", "keyup", "click", "select"]) input.addEventListener(e, () => { layer.scrollLeft = input.scrollLeft; });
+    new ResizeObserver(place).observe(input);
+    update();
+  },
   submitCapture(inputId) {
     const input = document.getElementById(inputId);
     if (!input || !input._notesRef) return;

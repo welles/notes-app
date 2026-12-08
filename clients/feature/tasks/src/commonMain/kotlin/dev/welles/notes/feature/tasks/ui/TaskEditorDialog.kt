@@ -104,6 +104,8 @@ fun TaskEditorDialog(id: String?, onClose: () -> Unit, initialTitle: String = ""
     // How the day was shown (a past day as today): only a real change is written (opening a task must not be an edit
     // that could win over a newer one from elsewhere).
     var shownDue by remember { mutableStateOf<LocalDate?>(null) }
+    var shownTitle by remember { mutableStateOf("") }
+    var shownPriority by remember { mutableStateOf<Int?>(null) }
     var picking by remember { mutableStateOf(false) }
     var descriptionField by remember { mutableStateOf(TextFieldValue("")) }
     val description = descriptionField.text
@@ -117,7 +119,7 @@ fun TaskEditorDialog(id: String?, onClose: () -> Unit, initialTitle: String = ""
     LaunchedEffect(id) {
         if (id == null) due = vm.newTaskDay()
         else vm.load(id)?.let { t ->
-            shownDue = dates.effective(t.dueDate)
+            shownDue = dates.effective(t.dueDate); shownTitle = t.title; shownPriority = t.priority
             title = t.title; priority = t.priority; due = shownDue; descriptionField = t.description.orEmpty().let { TextFieldValue(it, TextRange(it.length)) }; contextId = t.contextId
             preview = !t.description.isNullOrBlank()
         }
@@ -125,7 +127,22 @@ fun TaskEditorDialog(id: String?, onClose: () -> Unit, initialTitle: String = ""
         if (id == null) runCatching { focus.requestFocus() }
     }
 
-    fun edit() = TaskEdit(title, descriptionField.text, priority, due, dueDateChanged = id == null || due != shownDue)
+    // Changed elsewhere while open (the server's AI reading the quick entry): fields not touched here follow.
+    LaunchedEffect(live?.title, live?.priority, live?.dueDate) {
+        val t = live ?: return@LaunchedEffect
+        if (!loaded) return@LaunchedEffect
+        if (title.trim() == shownTitle) { title = t.title; shownTitle = t.title }
+        if (priority == shownPriority) { priority = t.priority; shownPriority = t.priority }
+        val day = dates.effective(t.dueDate)
+        if (due == shownDue) { due = day; shownDue = day }
+    }
+
+    fun edit() = TaskEdit(
+        title, descriptionField.text, priority, due,
+        dueDateChanged = id == null || due != shownDue,
+        titleChanged = id == null || title.trim() != shownTitle,
+        priorityChanged = id == null || priority != shownPriority,
+    )
     val images = rememberImageInsertion(descriptionField, { descriptionField = it }) {
         scope.launch { snackbar.showSnackbar("Bild konnte nicht eingefügt werden", duration = SnackbarDuration.Short) }
     }
@@ -202,6 +219,12 @@ fun TaskEditorDialog(id: String?, onClose: () -> Unit, initialTitle: String = ""
                     modifier = Modifier.fillMaxWidth().heightIn(max = 360.dp).pasteImages(images.paste),
                 )
                 if (!preview) ImageThumbnails(description, onClick = { image -> descriptionField = descriptionField.copy(selection = TextRange(image.end)) })
+                live?.input?.takeIf { it != live?.title }?.let { input ->
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text("Originaleingabe", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(input, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     if (id != null) {
                         ToolButton(Icons.Outlined.Brush, "Icon neu zeichnen", { vm.redrawIcon(id) }, enabled = live?.icon != null)

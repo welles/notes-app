@@ -41,8 +41,22 @@ public sealed class TasksService(IDbContextFactory<NotesDbContext> dbFactory, Sy
         return await db.Set<TaskItem>().AsNoTracking().FirstOrDefaultAsync(t => t.Id == id, ct);
     }
 
+    /// <summary>
+    /// A task from the quick entry (<see cref="TaskInput"/>): title, priority and day as recognised, the input kept for
+    /// the AI (<see cref="TaskInputReader"/>). Without a day in it, <paramref name="dueDate"/>.
+    /// </summary>
+    public Task<Guid> CaptureAsync(Guid contextId, string input, DateOnly? dueDate = null, CancellationToken ct = default)
+    {
+        var text = input.Trim();
+        if (text.Length > TaskItem.MaxInputLength) text = text[..TaskItem.MaxInputLength];
+        var parsed = TaskInput.Parse(text, calendar.Today);
+        var title = parsed.Title.Length > TaskItem.MaxTitleLength ? parsed.Title[..TaskItem.MaxTitleLength] : parsed.Title;
+        return CreateAsync(contextId, title, parsed.Priority, dueDate: parsed.DueDate ?? dueDate, input: text, ct: ct);
+    }
+
     /// <summary>A new open task at the end of the context's list.</summary>
-    public async Task<Guid> CreateAsync(Guid contextId, string title, int? priority = null, string? description = null, DateOnly? dueDate = null, CancellationToken ct = default)
+    public async Task<Guid> CreateAsync(Guid contextId, string title, int? priority = null, string? description = null, DateOnly? dueDate = null,
+        string? input = null, CancellationToken ct = default)
     {
         var clean = title.Trim();
         if (clean.Length == 0) throw new ArgumentException("Title is empty.", nameof(title));
@@ -62,6 +76,8 @@ public sealed class TasksService(IDbContextFactory<NotesDbContext> dbFactory, Sy
             ["completedAt"] = null,
             ["icon"] = null,
             ["dueDate"] = Day(dueDate),
+            ["input"] = input,
+            ["inputPending"] = input is not null,
         })], PushOrigin.Local, atomic: true, ct);
         return id;
     }
@@ -186,6 +202,8 @@ public sealed class TasksService(IDbContextFactory<NotesDbContext> dbFactory, Sy
     private async Task PushAsync(Guid id, JsonObject data, CancellationToken ct)
     {
         if (data.Count == 0 || await GetAsync(id, ct) is not { DeletedAt: null } task) return;
+        // The user decided these: the AI must not change them any more.
+        if (task.InputPending && (data.ContainsKey("title") || data.ContainsKey("priority") || data.ContainsKey("dueDate"))) data["inputPending"] = false;
         await sync.PushAsync([new PushEnvelope(TaskItem.TypeName, id, task.Version, SyncTime.Now(time), false, data)], PushOrigin.Local, ct: ct);
     }
 }

@@ -60,6 +60,13 @@
                          @onclick="EditDescription" @onkeydown="OnPreviewKeyDown">@((MarkupString)Markdown.ToHtml(_description))</div>
                 }
             </div>
+            @if (Item.Input is { } input && input != Item.Title)
+            {
+                <div class="tasks-input-original">
+                    <span class="tasks-input-original-label">Originaleingabe</span>
+                    <span>@input</span>
+                </div>
+            }
         </div>
     </DialogContent>
     <DialogActions>

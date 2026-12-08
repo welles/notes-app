@@ -24,7 +24,7 @@ public sealed class TaskItemSyncHandler : SyncHandler<TaskItem>
     /// <summary>A task deleted on an old copy must not come back because its icon was drawn meanwhile.</summary>
     public override bool StaleDeleteByLastWrite => true;
 
-    protected override IReadOnlyCollection<string> Fields { get; } = ["title", "description", "priority", "position", "completedAt", "icon", "dueDate"];
+    protected override IReadOnlyCollection<string> Fields { get; } = ["title", "description", "priority", "position", "completedAt", "icon", "dueDate", "input", "inputPending"];
 
     protected override string? Invalid(TaskItem e) =>
         e.IconRejected ? "'icon' must be an SVG icon (viewBox 0 0 64 64, basic shapes only, at most 8 KB)."
@@ -40,6 +40,11 @@ public sealed class TaskItemSyncHandler : SyncHandler<TaskItem>
         data["icon"] = e.Icon;
         // Only when set: tasks of earlier versions come back as they were (no new null field).
         if (e.DueDate is { } due) data["dueDate"] = due.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
+        if (e.Input is not null)
+        {
+            data["input"] = e.Input;
+            data["inputPending"] = e.InputPending;
+        }
     }
 
     protected override Action<TaskItem> Parse(JsonObject data) => Parse(data, stored: false);
@@ -66,6 +71,10 @@ public sealed class TaskItemSyncHandler : SyncHandler<TaskItem>
         var cleanIcon = icon is null || stored ? icon : IconSvg.Sanitize(icon);
         var hasDue = JsonFields.Has(data, "dueDate", out var dueNode);
         var due = hasDue ? DueDate(dueNode) : null;
+        var hasInput = JsonFields.Has(data, "input", out var inputNode);
+        var input = hasInput ? Input(inputNode) : null;
+        var hasPending = JsonFields.Has(data, "inputPending", out var pendingNode);
+        var pending = hasPending && pendingNode is not null && JsonFields.Bool(pendingNode, "inputPending");
         return e =>
         {
             var retitled = hasTitle && e.Title.Length > 0 && title != e.Title;
@@ -75,6 +84,9 @@ public sealed class TaskItemSyncHandler : SyncHandler<TaskItem>
             if (hasPosition) e.Position = position;
             if (hasCompleted) e.CompletedAt = completedAt;
             if (hasDue) e.DueDate = due;
+            if (hasInput) e.Input = input;
+            if (hasPending) e.InputPending = pending;
+            if (e.Input is null) e.InputPending = false;
             if (hasIcon && icon != e.Icon)
             {
                 if (icon is not null && cleanIcon is null) e.IconRejected = true;
@@ -96,9 +108,13 @@ public sealed class TaskItemSyncHandler : SyncHandler<TaskItem>
                 apply(e);
                 return;
             }
-            var (title, icon) = (e.Title, e.Icon);
+            var (title, icon, priority, due, input, pending) = (e.Title, e.Icon, e.Priority, e.DueDate, e.Input, e.InputPending);
             apply(e);
             e.IconRejected = false; // its icon is dropped anyway: one the allowlist no longer takes must not cost the rest
+            // A copy from before the AI read the input (still pending there; a user's change of these fields would have
+            // ended that): what the AI made of it stays.
+            if (input is not null && !pending && e.InputPending && e.Input == input)
+                (e.Title, e.Priority, e.DueDate, e.InputPending) = (title, priority, due, false);
             e.Icon = e.Title == title ? icon : null;
         };
     }
@@ -112,6 +128,13 @@ public sealed class TaskItemSyncHandler : SyncHandler<TaskItem>
         if (string.IsNullOrEmpty(title)) throw new SyncDataException("'title' must not be empty.");
         if (title.Length > TaskItem.MaxTitleLength) throw new SyncDataException($"'title' must be at most {TaskItem.MaxTitleLength} characters.");
         return title;
+    }
+
+    private static string? Input(JsonNode? node)
+    {
+        var input = JsonFields.String(node, "input");
+        if (input is { Length: > TaskItem.MaxInputLength }) throw new SyncDataException($"'input' must be at most {TaskItem.MaxInputLength} characters.");
+        return string.IsNullOrWhiteSpace(input) ? null : input;
     }
 
     /// <summary>Null or a day as <c>yyyy-MM-dd</c>; past days are taken (an app that was offline), they count as today.</summary>

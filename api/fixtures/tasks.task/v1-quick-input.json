@@ -1,0 +1,27 @@
+{
+  "description": "Task from the quick entry: the input as typed, still waiting for the server's AI (inputPending)",
+  "expect": "roundtrip",
+  "envelope": {
+    "entityType": "tasks.task",
+    "id": "019a9b00-0000-7000-8000-00000000e006",
+    "version": 36,
+    "deleted": false,
+    "data": {
+      "id": "019a9b00-0000-7000-8000-00000000e006",
+      "createdAt": "2026-12-08T08:00:00.000Z",
+      "modifiedAt": "2026-12-08T08:00:00.000Z",
+      "deletedAt": null,
+      "version": 36,
+      "contextId": "019a0000-0000-7000-8000-000000000101",
+      "title": "Email an Chef schreiben",
+      "description": null,
+      "priority": 1,
+      "position": 5,
+      "completedAt": null,
+      "icon": null,
+      "dueDate": "2099-12-08",
+      "input": "P1 Email an Chef schreiben am 8.12.2099",
+      "inputPending": true
+    }
+  }
+}

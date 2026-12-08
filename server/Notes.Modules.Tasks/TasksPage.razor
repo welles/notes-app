@@ -160,6 +160,7 @@
         if (!firstRender) return;
         _ref = DotNetObjectReference.Create(this);
         await JS.InvokeVoidAsync("notes.attachCapture", "tasks-input", _ref, "Neue Aufgabe");
+        await JS.InvokeVoidAsync("notes.attachInputMarks", "tasks-input", _ref);
         await LoadViewAsync();
     }
 
@@ -201,6 +202,14 @@
 
     private Task SubmitAsync() => JS.InvokeVoidAsync("notes.submitCapture", "tasks-input").AsTask();
 
+    /// <summary>What the quick entry recognises in <paramref name="text"/>, to underlay it: [start, end, kind].</summary>
+    [JSInvokable]
+    public object[][] MarkInput(string text)
+    {
+        var parsed = TaskInput.Parse(text, Calendar.Today);
+        return parsed.Spans.Select(s => new object[] { s.Start, s.End, s.Kind == TaskInput.Kind.Date ? "date" : $"p{parsed.Priority}" }).ToArray();
+    }
+
     /// <summary>Enter in the input (the field is already empty again).</summary>
     [JSInvokable]
     public Task CaptureAsync(string text) => InvokeAsync(() => AddAsync(text));
@@ -212,7 +221,7 @@
         try
         {
             // Seen under "Heute", a new task is for today (else it would vanish right away).
-            await Tasks.CreateAsync(_contextId, text, dueDate: _view.Today ? Calendar.Today : null);
+            await Tasks.CaptureAsync(_contextId, text, _view.Today ? Calendar.Today : null);
             await ReloadAsync();
         }
         catch (SyncRejectedException)

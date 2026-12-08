@@ -29,6 +29,8 @@ public sealed class TaskItem : ContextScopedEntity
 
     public const int MaxTitleLength = 500;
 
+    public const int MaxInputLength = 1000;
+
     /// <summary>Trimmed, never empty, at most <see cref="MaxTitleLength"/> characters.</summary>
     public string Title { get; set; } = "";
 
@@ -52,6 +54,15 @@ public sealed class TaskItem : ContextScopedEntity
 
     /// <summary>Drawn by the AI from the title (<see cref="TaskIconPainter"/>), sanitised SVG (<see cref="IconSvg"/>); null = none (yet).</summary>
     public string? Icon { get; set; }
+
+    /// <summary>What was typed into the quick entry (<see cref="TaskInput"/>), as typed; null = made otherwise.</summary>
+    public string? Input { get; set; }
+
+    /// <summary>
+    /// <see cref="Input"/> still waits for the AI (<see cref="TaskInputReader"/>); cleared by it, or by the user changing
+    /// title, priority or day first.
+    /// </summary>
+    public bool InputPending { get; set; }
 
     /// <summary>A write brought an icon that is not allowed (checked in <see cref="TaskItemSyncHandler"/>, not stored).</summary>
     [NotMapped]
@@ -84,6 +95,10 @@ public sealed class TaskCalendar(TimeProvider time, TimeZoneInfo zone)
         : this(time, TimeZoneInfo.FindSystemTimeZoneById(config?["Notes:TimeZone"] is { Length: > 0 } z ? z : DefaultZone)) { }
 
     public DateOnly Today => DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(time.GetUtcNow(), zone).DateTime);
+
+    /// <summary>The day a moment (UTC) falls on here.</summary>
+    public DateOnly DayOf(DateTime utc) =>
+        DateOnly.FromDateTime(TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(utc, DateTimeKind.Utc), zone));
 
     /// <summary>The time left until the next day starts.</summary>
     public TimeSpan UntilTomorrow
@@ -163,4 +178,6 @@ public sealed record TaskItemData(
     [property: Description("Ascending manual order within the context.")] double Position,
     [property: Description("When it was done, null = open.")] DateTime? CompletedAt,
     [property: Description("Icon as SVG, same rules as shopping.product icon. Drawn by the server from the title for open tasks; set it to null to have it drawn again. A write that changes the title clears the icon (it is drawn anew) unless it brings a different icon itself.")] string? Icon,
-    [property: Description("Planned day as yyyy-MM-dd (no time, no zone), null = none. Left out when none. A past day counts as today; the server moves open tasks of days before yesterday (in its time zone) to yesterday.")] string? DueDate = null) : SyncDataBase(Id, CreatedAt, ModifiedAt, DeletedAt, Version);
+    [property: Description("Planned day as yyyy-MM-dd (no time, no zone), null = none. Left out when none. A past day counts as today; the server moves open tasks of days before yesterday (in its time zone) to yesterday.")] string? DueDate = null,
+    [property: Description("What was typed into the quick entry, as typed (at most 1000 characters); title, priority and day were taken from it. Left out (or null) when the task was made otherwise.")] string? Input = null,
+    [property: Description("True while the server's AI has not yet looked at input (typos, day and priority words): it may then still change title, priority and dueDate. A client sets it with input; whoever changes title, priority or dueDate first sets it to false. Left out when there is no input.")] bool? InputPending = null) : SyncDataBase(Id, CreatedAt, ModifiedAt, DeletedAt, Version);

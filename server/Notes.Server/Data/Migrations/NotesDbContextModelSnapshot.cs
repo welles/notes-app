@@ -402,6 +402,12 @@ namespace Notes.Server.Data.Migrations
                     b.Property<string>("Icon")
                         .HasColumnType("TEXT");
 
+                    b.Property<string>("Input")
+                        .HasColumnType("TEXT");
+
+                    b.Property<bool>("InputPending")
+                        .HasColumnType("INTEGER");
+
                     b.Property<DateTime>("ModifiedAt")
                         .HasColumnType("TEXT");
 
