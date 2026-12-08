@@ -142,10 +142,15 @@ public sealed class TaskInputReaderTests
         await using var app = await TasksTests.CreateAsync(ai);
         var id = await app.Tasks.CaptureAsync(TaskContext.DefaultId, "Rätselhaft");
 
-        for (var i = 0; i < TaskInputReader.MaxAttempts; i++)
+        for (var i = 1; i <= TaskInputReader.MaxAttempts; i++)
         {
             Assert.Equal(0, await Reader(app).RunAsync());
-            app.Time.Now += TaskInputReader.RetryAfter;
+            Assert.Equal(i, ai.Asked.Count);
+            // Not again before its time.
+            app.Time.Now += TaskInputReader.RetryAfter(i) - TimeSpan.FromMinutes(1);
+            Assert.Equal(0, await Reader(app).RunAsync());
+            Assert.Equal(i, ai.Asked.Count);
+            app.Time.Now += TimeSpan.FromMinutes(1);
         }
         Assert.True((await app.Tasks.GetAsync(id))!.InputPending);
 
