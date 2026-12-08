@@ -22,13 +22,12 @@ enum class TaskSort(val stored: String, val label: String) {
 /** How a list shows its tasks (per context in the app, per widget on the home screen). */
 data class TaskView(val groupByPriority: Boolean = false, val sort: TaskSort = TaskSort.Manual)
 
-/** A run of tasks under a heading; [title] null = no heading (not grouped). */
+/** A run of tasks of one [priority] (null: none, or the whole list when not grouped). */
 data class TaskGroup(val priority: Int?, val tasks: List<Task>)
 
 object TaskList {
     /** Group order: highest priority first, tasks without one last. */
     private val GROUP_ORDER = listOf(1, 2, 3, null)
-
 
     fun sorted(tasks: List<Task>, sort: TaskSort): List<Task> = when (sort) {
         TaskSort.Manual -> tasks.sortedWith(compareBy<Task> { it.position }.thenBy { it.createdAt }.thenBy { it.id })
