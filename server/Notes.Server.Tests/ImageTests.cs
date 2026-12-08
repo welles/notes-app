@@ -71,6 +71,7 @@ public sealed class ImageTests : IDisposable
         var html = "<svg onload=alert(1)>"u8.ToArray();
         Assert.Equal(HttpStatusCode.NotFound, (await http.PutAsync($"/api/images/{NameOf(html, "svg")}", Body(html))).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await http.PutAsync("/api/images/..%2Fnotes.png", Body(png))).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await http.PutAsync($"/api/images/{NameOf(png)}%0A", Body(png))).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await http.GetAsync($"/api/images/{NameOf(png)}")).StatusCode);
         Assert.False(Directory.Exists(Path.Combine(_folder, NameOf(png)[..2])));
     }
@@ -94,7 +95,7 @@ public sealed class ImageTests : IDisposable
     }
 
     [Fact]
-    public async Task Cleanup_deletes_only_old_images_nothing_refers_to()
+    public async Task Cleanup_deletes_only_images_nothing_refers_to_even_deleted_ones()
     {
         await using var factory = Factory();
         var http = factory.CreateClient();
@@ -109,12 +110,59 @@ public sealed class ImageTests : IDisposable
 
         var cleanup = factory.Services.GetRequiredService<ImageCleanup>();
         Assert.Equal(0, await cleanup.RunAsync(ImageCleanup.MinAge)); // all fresh
-        Assert.Equal(2, await cleanup.RunAsync(TimeSpan.Zero));
+        Assert.Equal(1, await cleanup.RunAsync(TimeSpan.Zero));
 
         Assert.Equal(HttpStatusCode.OK, (await http.GetAsync($"/api/images/{NameOf(used)}")).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await http.GetAsync($"/api/images/{NameOf(unused)}")).StatusCode);
-        Assert.Equal(HttpStatusCode.NotFound, (await http.GetAsync($"/api/images/{NameOf(onDeleted)}")).StatusCode);
+        // A tombstone still refers to its images: an edit from another device can bring the sticky back.
+        Assert.Equal(HttpStatusCode.OK, (await http.GetAsync($"/api/images/{NameOf(onDeleted)}")).StatusCode);
     }
+
+    [Fact]
+    public async Task Images_in_use_stay_fresh_and_a_new_upload_saves_an_old_image()
+    {
+        await using var factory = Factory();
+        var http = factory.CreateClient();
+        var storage = factory.Services.GetRequiredService<ImageStorage>();
+        var used = Png(6);
+        var reuploaded = Png(7);
+        foreach (var png in new[] { used, reuploaded }) await http.PutAsync($"/api/images/{NameOf(png)}", Body(png));
+        await Push(http, Guid.CreateVersion7(), $"![](image:{NameOf(used)})");
+        var old = DateTime.UtcNow.AddDays(-30);
+        foreach (var png in new[] { used, reuploaded })
+            File.SetLastWriteTimeUtc(storage.PathOf(ImageRefOf(png)), old);
+
+        await http.PutAsync($"/api/images/{NameOf(reuploaded)}", Body(reuploaded)); // pasted again, text not pushed yet
+        Assert.Equal(0, await factory.Services.GetRequiredService<ImageCleanup>().RunAsync(ImageCleanup.MinAge));
+
+        // The run marked the used image fresh: cut out today, it still has 7 days.
+        Assert.True(DateTime.UtcNow - File.GetLastWriteTimeUtc(storage.PathOf(ImageRefOf(used))) < TimeSpan.FromMinutes(1));
+    }
+
+    [Fact]
+    public async Task Unknown_fields_and_the_legacy_title_keep_images()
+    {
+        await using var factory = Factory();
+        var http = factory.CreateClient();
+        var inTitle = Png(8);
+        var inExtra = Png(9);
+        foreach (var png in new[] { inTitle, inExtra }) await http.PutAsync($"/api/images/{NameOf(png)}", Body(png));
+        var change = new JsonObject
+        {
+            ["entityType"] = "stickies.sticky", ["id"] = Guid.CreateVersion7().ToString(), ["baseVersion"] = null,
+            ["modifiedAt"] = DateTime.UtcNow.ToString("O"), ["deleted"] = false,
+            ["data"] = new JsonObject
+            {
+                ["contextId"] = Context.DefaultId.ToString(), ["title"] = $"![](image:{NameOf(inTitle)})", ["content"] = "x",
+                ["color"] = "yellow", ["pinned"] = false, ["position"] = 1.0, ["attachments"] = new JsonArray($"image:{NameOf(inExtra)}"),
+            },
+        };
+        await http.PostAsJsonAsync("/api/sync/push", new JsonObject { ["changes"] = new JsonArray(change) });
+
+        Assert.Equal(0, await factory.Services.GetRequiredService<ImageCleanup>().RunAsync(TimeSpan.Zero));
+    }
+
+    private static ImageRef ImageRefOf(byte[] png) => ImageRef.TryParseFileName(NameOf(png), out var r) ? r : throw new InvalidOperationException();
 
     [Fact]
     public async Task Task_descriptions_keep_their_images()

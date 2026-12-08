@@ -1,45 +1,50 @@
+using System.Text.RegularExpressions;
 using Microsoft.EntityFrameworkCore;
 using Notes.Core.Data;
-using Notes.Core.Web;
 
 namespace Notes.Core.Images;
 
-/// <summary>Markdown of a module that may refer to uploaded images (e.g. sticky contents); only entities that are not deleted.</summary>
+/// <summary>
+/// Texts of a module that may refer to uploaded images (e.g. sticky contents), including tombstones and fields the
+/// server does not know: anything that looks like a reference keeps its image.
+/// </summary>
 public interface IImageReferences
 {
-    IQueryable<string?> Markdown(NotesDbContext db);
+    IQueryable<string?> Texts(NotesDbContext db);
 }
 
 /// <summary>
-/// Deletes uploaded images nothing refers to any more. Only images older than <c>minAge</c>: a device uploads an image
-/// before it pushes the text that uses it, and that push may follow a little later.
+/// Deletes uploaded images nothing has referred to for <c>minAge</c>. Every run marks the images still in use as fresh,
+/// so the time counts from the last run that saw a reference (an image cut out of one sticky may be pasted into another
+/// the next day), and a new upload also counts: a device uploads before it pushes the text that uses the image.
 /// </summary>
-public sealed class ImageCleanup(ImageStorage storage, IDbContextFactory<NotesDbContext> dbs, IEnumerable<IImageReferences> sources)
+public sealed partial class ImageCleanup(ImageStorage storage, IDbContextFactory<NotesDbContext> dbs, IEnumerable<IImageReferences> sources)
 {
     public static readonly TimeSpan MinAge = TimeSpan.FromDays(7);
+
+    // On the raw text rather than through the Markdown parser: keeping an image too long costs nothing.
+    [GeneratedRegex("image:([0-9a-f]{64}\\.(?:webp|jpg|png|gif))")] private static partial Regex ReferenceRx();
 
     public async Task<int> RunAsync(TimeSpan minAge, CancellationToken ct = default)
     {
         storage.DeleteStaleTempFiles(TimeSpan.FromDays(1));
-        var candidates = storage.All().Where(f => DateTime.UtcNow - f.WrittenUtc > minAge).Select(f => f.Image).ToList();
-        if (candidates.Count == 0) return 0;
         var used = new HashSet<string>(StringComparer.Ordinal);
         await using (var db = await dbs.CreateDbContextAsync(ct))
         {
             foreach (var source in sources)
             {
-                await foreach (var markdown in source.Markdown(db).AsAsyncEnumerable().WithCancellation(ct))
+                await foreach (var text in source.Texts(db).AsAsyncEnumerable().WithCancellation(ct))
                 {
-                    if (markdown is null || !markdown.Contains(ImageRef.Scheme, StringComparison.Ordinal)) continue;
-                    foreach (var image in ImageRef.In(markdown)) used.Add(image.FileName);
+                    if (text is null || !text.Contains("image:", StringComparison.Ordinal)) continue;
+                    foreach (Match m in ReferenceRx().Matches(text)) used.Add(m.Groups[1].Value);
                 }
             }
         }
         var deleted = 0;
-        foreach (var image in candidates.Where(c => !used.Contains(c.FileName)))
+        foreach (var (image, _) in storage.All().ToList())
         {
-            storage.Delete(image);
-            deleted++;
+            if (used.Contains(image.FileName)) storage.Touch(image);
+            else if (storage.DeleteIfOlder(image, minAge)) deleted++;
         }
         return deleted;
     }

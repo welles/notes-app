@@ -197,22 +197,26 @@
           "content": {
             "image/webp": {
               "schema": {
-                "$ref": "#/components/schemas/IFormFile"
+                "type": "string",
+                "format": "binary"
               }
             },
             "image/jpeg": {
               "schema": {
-                "$ref": "#/components/schemas/IFormFile"
+                "type": "string",
+                "format": "binary"
               }
             },
             "image/png": {
               "schema": {
-                "$ref": "#/components/schemas/IFormFile"
+                "type": "string",
+                "format": "binary"
               }
             },
             "image/gif": {
               "schema": {
-                "$ref": "#/components/schemas/IFormFile"
+                "type": "string",
+                "format": "binary"
               }
             }
           },
@@ -230,6 +234,9 @@
           },
           "413": {
             "description": "Payload Too Large"
+          },
+          "415": {
+            "description": "Unsupported Media Type"
           }
         }
       },
@@ -445,10 +452,6 @@
             "format": "uuid"
           }
         }
-      },
-      "IFormFile": {
-        "type": "string",
-        "format": "binary"
       },
       "JsonObject": {
         "type": "object"
@@ -964,6 +967,10 @@
           }
         },
         "description": "data of entity type stickies.sticky"
+      },
+      "Stream": {
+        "type": "string",
+        "format": "binary"
       },
       "SyncEnvelope": {
         "required": [
