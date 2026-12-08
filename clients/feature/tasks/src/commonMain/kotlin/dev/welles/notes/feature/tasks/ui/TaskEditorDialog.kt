@@ -49,7 +49,7 @@ import androidx.compose.ui.window.DialogProperties
 import dev.welles.notes.core.ui.ColorDot
 import dev.welles.notes.core.ui.LocalAppScope
 import dev.welles.notes.core.ui.LocalSnackbar
-import dev.welles.notes.core.ui.MarkdownHighlight
+import dev.welles.notes.core.ui.MarkdownHighlighter
 import dev.welles.notes.core.ui.MoveToContextDialog
 import dev.welles.notes.core.ui.SectionLabel
 import dev.welles.notes.core.ui.ToolButton
@@ -193,7 +193,8 @@ fun TaskEditorDialog(id: String?, onClose: () -> Unit, initialTitle: String = ""
                 else OutlinedTextField(
                     value = descriptionField,
                     onValueChange = { descriptionField = it },
-                    visualTransformation = MarkdownHighlight,
+                    // On the dialog's surface, not sticky paper: faded markup from the text colour there.
+                    visualTransformation = MarkdownHighlighter(MaterialTheme.colorScheme.onSurface),
                     minLines = 4,
                     keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
                     modifier = Modifier.fillMaxWidth().heightIn(max = 360.dp).pasteImages(images.paste),

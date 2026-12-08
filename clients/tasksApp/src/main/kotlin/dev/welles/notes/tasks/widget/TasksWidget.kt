@@ -191,6 +191,7 @@ class TasksWidget : GlanceAppWidget(), KoinComponent {
         val iconPx = (ICON_SIZE.value * context.resources.displayMetrics.density).roundToInt()
         // Placed before the app was ever opened: the default context must exist to be shown.
         runCatching { contexts.ensureDefaultContext() }
+        NewDayReceiver.schedule(context)
         // Collected inside the Glance session, so the widget follows changes while the session is alive.
         val states = combine(TasksWidgetConfig.observe(settings, appWidgetId, WidgetInk.night(context)), contexts.contexts, checkOffs.lingering) { config, list, lingering ->
             Triple(config, list.resolve(config.contextId), lingering)

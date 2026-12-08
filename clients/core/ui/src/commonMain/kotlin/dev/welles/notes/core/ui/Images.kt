@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.LocalContentColor
+import androidx.compose.ui.graphics.takeOrElse
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -210,12 +211,14 @@ fun MarkdownContent(
     imageMaxHeight: Dp = 320.dp,
 ) {
     val parts = remember(text) { markdownParts(text) }
+    val ink = style.color.takeOrElse { LocalContentColor.current }
+    val styles = remember(ink) { MarkdownStyles(ink) }
     Column(modifier) {
         parts.take(maxParts).forEachIndexed { i, part ->
             val gap = if (i == 0) Modifier else Modifier.padding(top = 6.dp)
             key(i, part) { when (part) {
                 is MarkdownPart.Text -> Text(
-                    remember(part.source) { markdownAnnotated(part.source) }, gap, style = style, maxLines = maxLines,
+                    remember(part.source, styles) { markdownAnnotated(part.source, styles) }, gap, style = style, maxLines = maxLines,
                     overflow = TextOverflow.Ellipsis,
                 )
                 is MarkdownPart.Image -> NotesImage(part.url, part.alt, gap, imageMaxHeight)

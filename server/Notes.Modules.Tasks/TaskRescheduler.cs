@@ -8,7 +8,8 @@ using Notes.Core.Sync;
 namespace Notes.Modules.Tasks;
 
 /// <summary>
-/// No task stays planned for a past day: open tasks of past days are moved to today, right after midnight and every
+/// No task stays planned for an old day: open tasks of days before yesterday are moved to yesterday, right after
+/// midnight and every
 /// hour (a day that came in from an app that was offline).
 /// </summary>
 public sealed class TaskRescheduler(IDbContextFactory<NotesDbContext> dbFactory, SyncService sync, TaskCalendar calendar)
@@ -16,14 +17,16 @@ public sealed class TaskRescheduler(IDbContextFactory<NotesDbContext> dbFactory,
     /// <summary>One pass. Returns how many tasks were moved.</summary>
     public async Task<int> RunAsync(CancellationToken ct = default)
     {
-        var today = calendar.Today;
+        // Yesterday, not today: a device whose zone is behind the server's may still be on that day, and would show
+        // today as "Morgen". Every surface shows a past day as today, so yesterday is today for all of them.
+        var yesterday = calendar.Today.AddDays(-1);
         var response = await sync.PushCurrentAsync(async token =>
         {
             await using var db = await dbFactory.CreateDbContextAsync(token);
             var past = await db.Set<TaskItem>().AsNoTracking()
-                .Where(t => t.DeletedAt == null && t.CompletedAt == null && t.DueDate != null && t.DueDate < today)
+                .Where(t => t.DeletedAt == null && t.CompletedAt == null && t.DueDate != null && t.DueDate < yesterday)
                 .ToListAsync(token);
-            var day = today.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
+            var day = yesterday.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
             // The task's own time: a real edit made after it (even offline) still wins.
             return past.Select(t => new PushEnvelope(TaskItem.TypeName, t.Id, t.Version, t.ModifiedAt, false, new JsonObject { ["dueDate"] = day })).ToList();
         }, ct);
@@ -40,7 +43,7 @@ internal sealed class TaskReschedulerService(TaskRescheduler rescheduler, TaskCa
         {
             try
             {
-                if (await rescheduler.RunAsync(ct) is > 0 and var moved) log.LogInformation("Moved {Count} tasks of past days to today", moved);
+                if (await rescheduler.RunAsync(ct) is > 0 and var moved) log.LogInformation("Moved {Count} tasks of old days to yesterday", moved);
             }
             catch (Exception ex) when (!ct.IsCancellationRequested)
             {

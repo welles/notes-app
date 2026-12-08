@@ -18,8 +18,11 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.em
 import dev.welles.notes.core.model.Markdown
 
-/** Styles of the basic Markdown of notes (see [Markdown]), relative to the surrounding text. */
-object MarkdownStyles {
+/**
+ * Styles of the basic Markdown of notes (see [Markdown]), relative to the surrounding text whose colour is [ink]
+ * (faded parts are made from it, so they show on paper and on dark surfaces alike).
+ */
+class MarkdownStyles(ink: Color) {
     fun heading(level: Int) = SpanStyle(
         fontWeight = FontWeight.Bold,
         fontSize = when (level) { 1 -> 1.25.em; 2 -> 1.1.em; else -> 1.em },
@@ -27,56 +30,66 @@ object MarkdownStyles {
     val strong = SpanStyle(fontWeight = FontWeight.Bold)
     val emphasis = SpanStyle(fontStyle = FontStyle.Italic)
     val strike = SpanStyle(textDecoration = TextDecoration.LineThrough)
-    val code = SpanStyle(fontFamily = FontFamily.Monospace, background = Color.Black.copy(alpha = .07f), fontSize = .92.em)
+    val code = SpanStyle(fontFamily = FontFamily.Monospace, background = ink.copy(alpha = .1f), fontSize = .92.em)
     val link = SpanStyle(textDecoration = TextDecoration.Underline)
-    val done = SpanStyle(textDecoration = TextDecoration.LineThrough, color = NoteColors.text.copy(alpha = .6f))
-    val marker = SpanStyle(color = NoteColors.text.copy(alpha = .7f))
+    val done = SpanStyle(textDecoration = TextDecoration.LineThrough, color = ink.copy(alpha = .6f))
+    val marker = SpanStyle(color = ink.copy(alpha = .7f))
 
     /** Markup characters in the editor: still visible, but faded. */
-    val syntax = SpanStyle(color = NoteColors.text.copy(alpha = .4f))
+    val syntax = SpanStyle(color = ink.copy(alpha = .45f))
 
     fun of(style: Markdown.Style) = when (style) {
         Markdown.Style.Strong -> strong
         Markdown.Style.Emphasis -> emphasis
         Markdown.Style.Strike -> strike
     }
+
+    companion object {
+        /** On sticky paper. */
+        val Paper = MarkdownStyles(NoteColors.text)
+    }
 }
 
 /** Rendered Markdown (markup removed, links clickable) for display, e.g. on sticky cards. */
-fun markdownAnnotated(text: String): AnnotatedString = buildAnnotatedString {
+fun markdownAnnotated(text: String, styles: MarkdownStyles = MarkdownStyles.Paper): AnnotatedString = buildAnnotatedString {
     Markdown.parse(text).forEachIndexed { i, block ->
         if (i > 0) append('\n')
         when (block) {
-            is Markdown.Heading -> withStyle(MarkdownStyles.heading(block.level)) { inlines(block.inlines) }
+            is Markdown.Heading -> withStyle(styles.heading(block.level)) { inlines(block.inlines, styles) }
             is Markdown.ListItem -> {
                 append("    ".repeat(block.indent))
-                withStyle(MarkdownStyles.marker) {
+                withStyle(styles.marker) {
                     append(when (block.checked) { null -> block.marker; true -> "☑"; false -> "☐" })
                 }
                 append(' ')
-                if (block.checked == true) withStyle(MarkdownStyles.done) { inlines(block.inlines) } else inlines(block.inlines)
+                if (block.checked == true) withStyle(styles.done) { inlines(block.inlines, styles) } else inlines(block.inlines, styles)
             }
-            is Markdown.Rule -> withStyle(MarkdownStyles.syntax) { append("────────────") }
-            is Markdown.Line -> inlines(block.inlines)
+            is Markdown.Rule -> withStyle(styles.syntax) { append("────────────") }
+            is Markdown.Line -> inlines(block.inlines, styles)
         }
     }
 }
 
-private fun AnnotatedString.Builder.inlines(nodes: List<Markdown.Inline>) {
+private fun AnnotatedString.Builder.inlines(nodes: List<Markdown.Inline>, styles: MarkdownStyles) {
     for (n in nodes) when (n) {
         is Markdown.Text -> append(n.text)
-        is Markdown.Code -> withStyle(MarkdownStyles.code) { append(n.text) }
-        is Markdown.Styled -> withStyle(MarkdownStyles.of(n.style)) { inlines(n.children) }
-        is Markdown.Link -> withLink(LinkAnnotation.Url(n.url, TextLinkStyles(MarkdownStyles.link))) { inlines(n.children) }
-        is Markdown.Image -> withStyle(MarkdownStyles.syntax) { append(n.alt.ifEmpty { "[Bild]" }) }
+        is Markdown.Code -> withStyle(styles.code) { append(n.text) }
+        is Markdown.Styled -> withStyle(styles.of(n.style)) { inlines(n.children, styles) }
+        is Markdown.Link -> withLink(LinkAnnotation.Url(n.url, TextLinkStyles(styles.link))) { inlines(n.children, styles) }
+        is Markdown.Image -> withStyle(styles.syntax) { append(n.alt.ifEmpty { "[Bild]" }) }
     }
 }
 
+/** [MarkdownHighlighter] on sticky paper. */
+val MarkdownHighlight = MarkdownHighlighter(NoteColors.text)
+
 /**
  * Styles Markdown in place while typing: the text stays exactly as typed (identity offsets),
- * headings get bigger, emphasis is applied and markup characters are faded.
+ * headings get bigger, emphasis is applied and markup characters are faded (from [ink], the text's colour).
  */
-object MarkdownHighlight : VisualTransformation {
+data class MarkdownHighlighter(val ink: Color) : VisualTransformation {
+    private val styles = MarkdownStyles(ink)
+
     override fun filter(text: AnnotatedString): TransformedText =
         TransformedText(highlight(text.text), OffsetMapping.Identity)
 
@@ -84,16 +97,16 @@ object MarkdownHighlight : VisualTransformation {
         append(source)
         for (block in Markdown.parse(source)) when (block) {
             is Markdown.Heading -> {
-                addStyle(MarkdownStyles.heading(block.level), block.start, block.end)
-                addStyle(MarkdownStyles.syntax, block.start, block.contentStart)
+                addStyle(styles.heading(block.level), block.start, block.end)
+                addStyle(styles.syntax, block.start, block.contentStart)
                 inlines(block.inlines)
             }
             is Markdown.ListItem -> {
-                addStyle(MarkdownStyles.marker, block.start, block.contentStart)
-                if (block.checked == true) addStyle(MarkdownStyles.done, block.contentStart, block.end)
+                addStyle(styles.marker, block.start, block.contentStart)
+                if (block.checked == true) addStyle(styles.done, block.contentStart, block.end)
                 inlines(block.inlines)
             }
-            is Markdown.Rule -> addStyle(MarkdownStyles.syntax, block.start, block.end)
+            is Markdown.Rule -> addStyle(styles.syntax, block.start, block.end)
             is Markdown.Line -> inlines(block.inlines)
         }
     }
@@ -102,25 +115,25 @@ object MarkdownHighlight : VisualTransformation {
         for (n in nodes) when (n) {
             is Markdown.Text -> Unit
             is Markdown.Code -> {
-                addStyle(MarkdownStyles.code, n.start, n.end)
-                addStyle(MarkdownStyles.syntax, n.start, n.start + 1)
-                addStyle(MarkdownStyles.syntax, n.end - 1, n.end)
+                addStyle(styles.code, n.start, n.end)
+                addStyle(styles.syntax, n.start, n.start + 1)
+                addStyle(styles.syntax, n.end - 1, n.end)
             }
             is Markdown.Styled -> {
-                addStyle(MarkdownStyles.of(n.style), n.contentStart, n.contentEnd)
-                addStyle(MarkdownStyles.syntax, n.start, n.contentStart)
-                addStyle(MarkdownStyles.syntax, n.contentEnd, n.end)
+                addStyle(styles.of(n.style), n.contentStart, n.contentEnd)
+                addStyle(styles.syntax, n.start, n.contentStart)
+                addStyle(styles.syntax, n.contentEnd, n.end)
                 inlines(n.children)
             }
             is Markdown.Link -> {
-                addStyle(MarkdownStyles.link, n.contentStart, n.contentEnd)
+                addStyle(styles.link, n.contentStart, n.contentEnd)
                 if (n.contentStart != n.start) {
-                    addStyle(MarkdownStyles.syntax, n.start, n.contentStart)
-                    addStyle(MarkdownStyles.syntax, n.contentEnd, n.end)
+                    addStyle(styles.syntax, n.start, n.contentStart)
+                    addStyle(styles.syntax, n.contentEnd, n.end)
                 }
                 inlines(n.children)
             }
-            is Markdown.Image -> addStyle(MarkdownStyles.syntax, n.start, n.end)
+            is Markdown.Image -> addStyle(styles.syntax, n.start, n.end)
         }
     }
 }
