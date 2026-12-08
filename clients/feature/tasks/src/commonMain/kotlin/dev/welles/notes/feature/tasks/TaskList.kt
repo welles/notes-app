@@ -23,13 +23,12 @@ enum class TaskSort(val stored: String, val label: String) {
 data class TaskView(val groupByPriority: Boolean = false, val sort: TaskSort = TaskSort.Manual)
 
 /** A run of tasks under a heading; [title] null = no heading (not grouped). */
-data class TaskGroup(val title: String?, val priority: Int?, val tasks: List<Task>)
+data class TaskGroup(val priority: Int?, val tasks: List<Task>)
 
 object TaskList {
     /** Group order: highest priority first, tasks without one last. */
     private val GROUP_ORDER = listOf(1, 2, 3, null)
 
-    fun groupTitle(priority: Int?) = if (priority == null) "Ohne Priorität" else "Priorität $priority"
 
     fun sorted(tasks: List<Task>, sort: TaskSort): List<Task> = when (sort) {
         TaskSort.Manual -> tasks.sortedWith(compareBy<Task> { it.position }.thenBy { it.createdAt }.thenBy { it.id })
@@ -41,9 +40,9 @@ object TaskList {
     /** The tasks as shown: sorted, and by priority if wanted (empty groups left out). */
     fun arrange(tasks: List<Task>, view: TaskView): List<TaskGroup> {
         val sorted = sorted(tasks, view.sort)
-        if (!view.groupByPriority) return if (sorted.isEmpty()) emptyList() else listOf(TaskGroup(null, null, sorted))
+        if (!view.groupByPriority) return if (sorted.isEmpty()) emptyList() else listOf(TaskGroup(null, sorted))
         val byPriority = sorted.groupBy { it.priority }
-        return GROUP_ORDER.mapNotNull { p -> byPriority[p]?.let { TaskGroup(groupTitle(p), p, it) } }
+        return GROUP_ORDER.mapNotNull { p -> byPriority[p]?.let { TaskGroup(p, it) } }
     }
 
     /**

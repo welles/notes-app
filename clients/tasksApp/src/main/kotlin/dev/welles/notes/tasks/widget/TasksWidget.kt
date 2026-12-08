@@ -92,6 +92,9 @@ private const val MAX_TASKS = 40
 /** Task icons next to 15 sp text. */
 private val ICON_SIZE = 20.dp
 
+/** Height of a task line: dense, the whole line is still easy to hit. */
+private val ROW_HEIGHT = 36.dp
+
 /** Per-widget settings: device-local (core_local_setting), never synchronized. */
 internal object TasksWidgetConfig {
     private const val PREFIX = "widget."
@@ -240,12 +243,12 @@ class TasksWidget : GlanceAppWidget(), KoinComponent {
                     Image(ImageProvider(R.drawable.ic_widget_done), "Keine Aufgaben", GlanceModifier.size(32.dp), colorFilter = ColorFilter.tint(inkVariant))
                 }
             } else {
-                // Bounded by tasks; a heading counts only with a task below it.
+                // Bounded by tasks; a gap between priority groups (their colours tell them apart).
                 val rows = buildList {
                     var count = 0
-                    for (group in state.groups) {
+                    for ((i, group) in state.groups.withIndex()) {
                         if (count >= MAX_TASKS) break
-                        group.title?.let { add(WidgetRow.Heading(it)) }
+                        if (i > 0) add(WidgetRow.Gap(group.priority))
                         for (task in group.tasks) {
                             if (count >= MAX_TASKS) break
                             add(WidgetRow.Item(task))
@@ -257,12 +260,7 @@ class TasksWidget : GlanceAppWidget(), KoinComponent {
                 LazyColumn {
                     items(rows, itemId = { it.key }) { row ->
                         when (row) {
-                            is WidgetRow.Heading -> Text(
-                                row.title,
-                                style = TextStyle(fontWeight = FontWeight.Medium, fontSize = 12.sp, color = inkVariant),
-                                maxLines = 1,
-                                modifier = GlanceModifier.fillMaxWidth().padding(start = 8.dp, top = 8.dp, bottom = 2.dp),
-                            )
+                            is WidgetRow.Gap -> Spacer(GlanceModifier.height(8.dp))
                             is WidgetRow.Item -> TaskRow(row.task, row.task.id in state.lingering, state.icons[row.task.id], openApp, ink, inkVariant)
                         }
                     }
@@ -277,12 +275,13 @@ class TasksWidget : GlanceAppWidget(), KoinComponent {
     }
 }
 
-/** One line of the widget's list. Ids from the task or heading (stable across updates). */
+/** One line of the widget's list. Ids from the task or group (stable across updates). */
 internal sealed class WidgetRow {
     abstract val key: Long
 
-    data class Heading(val title: String) : WidgetRow() {
-        override val key get() = "h-$title".hashCode().toLong()
+    /** Space before the group of [priority]. */
+    data class Gap(val priority: Int?) : WidgetRow() {
+        override val key get() = "gap-$priority".hashCode().toLong()
     }
 
     data class Item(val task: Task) : WidgetRow() {
@@ -300,9 +299,9 @@ private fun TaskRow(
     inkVariant: androidx.glance.unit.ColorProvider,
 ) {
     val text = TextStyle(fontSize = 15.sp, color = if (lingering) inkVariant else ink, textDecoration = if (lingering) TextDecoration.LineThrough else null)
-    Row(GlanceModifier.fillMaxWidth().height(48.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(GlanceModifier.fillMaxWidth().height(ROW_HEIGHT), verticalAlignment = Alignment.CenterVertically) {
         Box(
-            GlanceModifier.size(48.dp).clickable(actionRunCallback<CompleteTaskAction>(actionParametersOf(CompleteTaskAction.TaskId to task.id))),
+            GlanceModifier.size(ROW_HEIGHT + 8.dp, ROW_HEIGHT).clickable(actionRunCallback<CompleteTaskAction>(actionParametersOf(CompleteTaskAction.TaskId to task.id))),
             contentAlignment = Alignment.Center,
         ) {
             Image(
@@ -312,7 +311,7 @@ private fun TaskRow(
                 colorFilter = ColorFilter.tint(ColorProvider(PriorityColors.of(task.priority))),
             )
         }
-        Row(GlanceModifier.defaultWeight().height(48.dp).clickable(openApp), verticalAlignment = Alignment.CenterVertically) {
+        Row(GlanceModifier.defaultWeight().height(ROW_HEIGHT).clickable(openApp), verticalAlignment = Alignment.CenterVertically) {
             // The icon's place stays free without one, so titles line up.
             if (icon != null) Image(ImageProvider(icon), null, GlanceModifier.size(ICON_SIZE)) else Spacer(GlanceModifier.size(ICON_SIZE))
             Spacer(GlanceModifier.width(8.dp))

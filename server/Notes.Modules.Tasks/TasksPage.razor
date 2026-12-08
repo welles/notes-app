@@ -51,11 +51,7 @@
             <ChildContent>
                 @foreach (var group in Groups)
                 {
-                    @if (_view.Grouped)
-                    {
-                        <MudText Typo="Typo.overline" HtmlTag="h2" Class="notes-section">@TaskPriorities.Label(group.Key)</MudText>
-                    }
-                    <div class="notes-list tasks-list" role="list">
+                    <div class="notes-list tasks-list @(_view.Grouped ? "tasks-group" : "")" role="list" aria-label="@(_view.Grouped ? TaskPriorities.Label(group.Key) : null)">
                         <MudDropZone T="TaskItem" Identifier="@Zone(group.Key)" AllowReorder="true" Class="tasks-drop" />
                     </div>
                 }
@@ -69,11 +65,7 @@
     {
         @foreach (var group in Groups)
         {
-            @if (_view.Grouped)
-            {
-                <MudText Typo="Typo.overline" HtmlTag="h2" Class="notes-section">@TaskPriorities.Label(group.Key)</MudText>
-            }
-            <div class="notes-list tasks-list" role="list">
+            <div class="notes-list tasks-list @(_view.Grouped ? "tasks-group" : "")" role="list" aria-label="@(_view.Grouped ? TaskPriorities.Label(group.Key) : null)">
                 @foreach (var task in group)
                 {
                     @Row(task)

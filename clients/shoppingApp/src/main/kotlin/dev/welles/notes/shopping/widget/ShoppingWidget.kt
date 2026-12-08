@@ -82,6 +82,9 @@ private const val MAX_ITEMS = 40
 /** Product icons next to 15 sp text. */
 private val ICON_SIZE = 20.dp
 
+/** Height of an item line: dense, the whole line is still easy to hit. */
+private val ROW_HEIGHT = 36.dp
+
 /** Per-widget settings: device-local (core_local_setting), never synchronized. */
 internal object ShoppingWidgetConfig {
     private const val PREFIX = "widget."
@@ -269,7 +272,7 @@ internal sealed class WidgetRow {
 private fun ItemRow(item: ShoppingItem, lingering: Boolean, icon: Bitmap?, ink: ColorProvider, inkVariant: ColorProvider) {
     val text = TextStyle(fontSize = 15.sp, color = if (lingering) inkVariant else ink, textDecoration = if (lingering) TextDecoration.LineThrough else null)
     Row(
-        GlanceModifier.fillMaxWidth().height(48.dp).padding(horizontal = 6.dp)
+        GlanceModifier.fillMaxWidth().height(ROW_HEIGHT).padding(horizontal = 6.dp)
             .clickable(actionRunCallback<CheckItemAction>(actionParametersOf(CheckItemAction.ItemId to item.id))),
         verticalAlignment = Alignment.CenterVertically,
     ) {
