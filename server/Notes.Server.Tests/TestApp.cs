@@ -26,6 +26,7 @@ public sealed class TestApp : IAsyncDisposable
         _services = services;
     }
 
+    public IServiceProvider Services => _services;
     public ManualTimeProvider Time => (ManualTimeProvider)_services.GetRequiredService<TimeProvider>();
     public SyncService Sync => _services.GetRequiredService<SyncService>();
     public EntityActions Actions => _services.GetRequiredService<EntityActions>();

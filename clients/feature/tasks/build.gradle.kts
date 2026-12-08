@@ -12,6 +12,7 @@ kotlin {
             implementation(projects.core.data)
             implementation(projects.core.ui)
             implementation(libs.reorderable)
+            api(libs.kotlinx.datetime)
             implementation(libs.sqlite.bundled)
         }
         // Task icons (SVG from the server), drawn like the shopping app's product icons.

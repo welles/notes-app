@@ -1068,6 +1068,7 @@
           "position",
           "completedAt",
           "icon",
+          "dueDate",
           "id",
           "createdAt",
           "modifiedAt",
@@ -1119,6 +1120,13 @@
               "string"
             ],
             "description": "Icon as SVG, same rules as shopping.product icon. Drawn by the server from the title for open tasks; set it to null to have it drawn again. A write that changes the title clears the icon (it is drawn anew) unless it brings a different icon itself."
+          },
+          "dueDate": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "Planned day as yyyy-MM-dd (no time, no zone), null = none. Left out when none. A past day counts as today; the server moves open tasks of past days to today (in its time zone)."
           },
           "id": {
             "type": "string",

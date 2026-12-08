@@ -131,9 +131,9 @@ public sealed class TasksTests
         Assert.Equal("tasks-p0", TaskPriorities.CssClass(task.Priority));
 
         // Saving the dialog unchanged keeps it; picking one replaces it.
-        await app.Tasks.UpdateAsync(task, new TaskEdit("Steuern", null, null));
+        await app.Tasks.UpdateAsync(task, new TaskEdit("Steuern", null, null, null));
         Assert.Equal(4, (await app.Tasks.GetAsync(id))!.Priority);
-        await app.Tasks.UpdateAsync(task, new TaskEdit("Steuern", null, 1));
+        await app.Tasks.UpdateAsync(task, new TaskEdit("Steuern", null, 1, null));
         Assert.Equal(1, (await app.Tasks.GetAsync(id))!.Priority);
     }
 
@@ -156,12 +156,12 @@ public sealed class TasksTests
     {
         await using var app = await CreateAsync();
         var id = Guid.CreateVersion7();
-        await app.PushOneAsync(NewTask(id, "Steuern", extra: new() { ["dueDate"] = "2027-05-31" }));
+        await app.PushOneAsync(NewTask(id, "Steuern", extra: new() { ["labels"] = new JsonArray("finanzen") }));
 
-        await app.Tasks.UpdateAsync((await app.Tasks.GetAsync(id))!, new TaskEdit("Steuern", "Belege", 2));
+        await app.Tasks.UpdateAsync((await app.Tasks.GetAsync(id))!, new TaskEdit("Steuern", "Belege", 2, null));
 
         var data = await PulledAsync(app, id);
-        Assert.Equal("2027-05-31", data["dueDate"]!.GetValue<string>());
+        Assert.Equal("finanzen", data["labels"]![0]!.GetValue<string>());
         Assert.Equal("Belege", data["description"]!.GetValue<string>());
     }
 
@@ -288,9 +288,9 @@ public sealed class TasksTests
         Assert.Equal(Current, (await app.Tasks.GetAsync(id))!.Icon);
 
         // From the web: only what changed is sent.
-        await app.Tasks.UpdateAsync((await app.Tasks.GetAsync(id))!, new TaskEdit("Zahnarzt", "Beschreibung", 1));
+        await app.Tasks.UpdateAsync((await app.Tasks.GetAsync(id))!, new TaskEdit("Zahnarzt", "Beschreibung", 1, null));
         Assert.Equal(Current, (await app.Tasks.GetAsync(id))!.Icon);
-        await app.Tasks.UpdateAsync((await app.Tasks.GetAsync(id))!, new TaskEdit("Zahnarzt anrufen", "Beschreibung", 1));
+        await app.Tasks.UpdateAsync((await app.Tasks.GetAsync(id))!, new TaskEdit("Zahnarzt anrufen", "Beschreibung", 1, null));
         Assert.Null((await app.Tasks.GetAsync(id))!.Icon);
 
         // From an app: the whole task, with the old icon.
@@ -485,7 +485,7 @@ public sealed class TaskIconPainterTests
         ai.During = async () =>
         {
             ai.During = null;
-            await app.Tasks.UpdateAsync((await app.Tasks.GetAsync(id))!, new TaskEdit("Zahnarzt anrufen", null, null));
+            await app.Tasks.UpdateAsync((await app.Tasks.GetAsync(id))!, new TaskEdit("Zahnarzt anrufen", null, null, null));
         };
 
         Assert.Equal(0, await app.TaskPainter.RunAsync());

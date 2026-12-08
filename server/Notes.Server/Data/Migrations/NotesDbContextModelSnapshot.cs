@@ -393,6 +393,9 @@ namespace Notes.Server.Data.Migrations
                     b.Property<string>("Description")
                         .HasColumnType("TEXT");
 
+                    b.Property<DateOnly?>("DueDate")
+                        .HasColumnType("TEXT");
+
                     b.Property<string>("ExtraJson")
                         .HasColumnType("TEXT");
 

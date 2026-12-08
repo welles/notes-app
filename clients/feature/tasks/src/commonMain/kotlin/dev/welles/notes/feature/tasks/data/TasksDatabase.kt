@@ -1,9 +1,13 @@
 package dev.welles.notes.feature.tasks.data
 
+import androidx.room.AutoMigration
 import androidx.room.ConstructedBy
 import androidx.room.Database
 import androidx.room.RoomDatabase
 import androidx.room.RoomDatabaseConstructor
+import androidx.room.migration.AutoMigrationSpec
+import androidx.sqlite.SQLiteConnection
+import androidx.sqlite.execSQL
 import androidx.sqlite.driver.bundled.BundledSQLiteDriver
 import dev.welles.notes.core.data.ContextDao
 import dev.welles.notes.core.data.ContextEntity
@@ -26,9 +30,15 @@ import org.koin.dsl.module
     entities = [OutboxEntry::class, SyncStateEntry::class, LocalSetting::class, ContextEntity::class, TaskEntity::class],
     version = TasksDatabase.VERSION,
     exportSchema = true,
+    autoMigrations = [AutoMigration(from = 1, to = 2, spec = TasksDatabase.DueDateBackfill::class)], // tasks_task.dueDate
 )
 @ConstructedBy(TasksDatabaseConstructor::class)
 abstract class TasksDatabase : RoomDatabase() {
+    /** Days an older version already received (kept in the raw JSON). */
+    class DueDateBackfill : AutoMigrationSpec {
+        override fun onPostMigrate(connection: SQLiteConnection) = connection.execSQL(BACKFILL_DUE_DATES)
+    }
+
     abstract fun outboxDao(): OutboxDao
     abstract fun syncStateDao(): SyncStateDao
     abstract fun localSettingsDao(): LocalSettingsDao
@@ -36,10 +46,15 @@ abstract class TasksDatabase : RoomDatabase() {
     abstract fun taskDao(): TaskDao
 
     companion object {
-        const val VERSION = 1
+        const val VERSION = 2
         const val FILE_NAME = "tasks.db"
     }
 }
+
+/** Fills the new column from the kept JSON (a malformed day stays null, as the handler reads it). */
+internal const val BACKFILL_DUE_DATES =
+    "UPDATE tasks_task SET dueDate = json_extract(rawData, '$.dueDate') " +
+        "WHERE json_valid(rawData) AND json_type(rawData, '$.dueDate') = 'text' AND json_extract(rawData, '$.dueDate') GLOB '[0-9][0-9][0-9][0-9]-[0-1][0-9]-[0-3][0-9]'"
 
 @Suppress("NO_ACTUAL_FOR_EXPECT", "KotlinNoActualForExpect")
 expect object TasksDatabaseConstructor : RoomDatabaseConstructor<TasksDatabase> {

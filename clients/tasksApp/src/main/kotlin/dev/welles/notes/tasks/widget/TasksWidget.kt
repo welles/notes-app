@@ -60,6 +60,7 @@ import dev.welles.notes.core.ui.AppIntents
 import dev.welles.notes.core.android.WidgetInk
 import dev.welles.notes.core.ui.NoteColors
 import dev.welles.notes.feature.tasks.SvgIcons
+import dev.welles.notes.feature.tasks.TaskDates
 import dev.welles.notes.feature.tasks.TaskGroup
 import dev.welles.notes.feature.tasks.TaskList
 import dev.welles.notes.feature.tasks.TaskSort
@@ -102,19 +103,22 @@ internal object TasksWidgetConfig {
     fun groupKey(id: Int) = "${PREFIX}group.$id"
     fun sortKey(id: Int) = "${PREFIX}sort.$id"
     fun inkKey(id: Int) = "${PREFIX}ink.$id"
+    fun todayKey(id: Int) = "${PREFIX}today.$id"
     private const val ON = "on"
 
     /** [contextId] null: not configured yet (the default context is shown). */
     data class Settings(val contextId: String?, val view: TaskView, val ink: WidgetInk)
 
     fun observe(settings: LocalSettingsDao, id: Int, night: Boolean): Flow<Settings> =
-        combine(settings.observe(contextKey(id)), settings.observe(groupKey(id)), settings.observe(sortKey(id)), settings.observe(inkKey(id))) { context, group, sort, ink ->
-            Settings(context, TaskView(group == ON, TaskSort.of(sort)), WidgetInk.of(ink, night))
+        combine(
+            settings.observe(contextKey(id)), settings.observe(groupKey(id)), settings.observe(sortKey(id)), settings.observe(inkKey(id)), settings.observe(todayKey(id)),
+        ) { context, group, sort, ink, today ->
+            Settings(context, TaskView(group == ON, TaskSort.of(sort), today == ON), WidgetInk.of(ink, night))
         }.distinctUntilChanged()
 
     suspend fun get(settings: LocalSettingsDao, id: Int, night: Boolean) = Settings(
         settings.get(contextKey(id)),
-        TaskView(settings.get(groupKey(id)) == ON, TaskSort.of(settings.get(sortKey(id)))),
+        TaskView(settings.get(groupKey(id)) == ON, TaskSort.of(settings.get(sortKey(id))), settings.get(todayKey(id)) == ON),
         WidgetInk.of(settings.get(inkKey(id)), night),
     )
 
@@ -123,6 +127,7 @@ internal object TasksWidgetConfig {
         if (value.view.groupByPriority) settings.put(LocalSetting(groupKey(id), ON)) else settings.remove(groupKey(id))
         settings.put(LocalSetting(sortKey(id), value.view.sort.stored))
         settings.put(LocalSetting(inkKey(id), value.ink.stored))
+        if (value.view.todayOnly) settings.put(LocalSetting(todayKey(id), ON)) else settings.remove(todayKey(id))
     }
 
     suspend fun remove(settings: LocalSettingsDao, id: Int) {
@@ -130,6 +135,7 @@ internal object TasksWidgetConfig {
         settings.remove(groupKey(id))
         settings.remove(sortKey(id))
         settings.remove(inkKey(id))
+        settings.remove(todayKey(id))
     }
 
     /** Settings of widgets that no longer exist (missed deletions, restored backups of another device). */
@@ -172,6 +178,7 @@ class TasksWidget : GlanceAppWidget(), KoinComponent {
         val context: NotesContext?,
         val ink: WidgetInk,
         val groups: List<TaskGroup>,
+        val todayOnly: Boolean = false,
         val lingering: Set<String> = emptySet(),
         val icons: Map<String, Bitmap> = emptyMap(),
     ) {
@@ -189,12 +196,14 @@ class TasksWidget : GlanceAppWidget(), KoinComponent {
             Triple(config, list.resolve(config.contextId), lingering)
         }.distinctUntilChanged().flatMapLatest { (config, ctx, lingering) ->
             val tasks = if (ctx == null) kotlinx.coroutines.flow.flowOf(emptyList()) else repository.visible(ctx.id, lingering)
-            tasks.map { list ->
-                val groups = TaskList.arrange(list, config.view)
+            // Again when a new day starts: "Heute" shows the new day's tasks.
+            combine(tasks, TaskDates().todays) { list, today ->
+                val groups = TaskList.arrange(list, config.view, today)
                 val shown = groups.flatMap { it.tasks }.take(MAX_TASKS)
                 State(
                     context = ctx,
                     ink = config.ink,
+                    todayOnly = config.view.todayOnly,
                     groups = groups,
                     lingering = lingering,
                     icons = withContext(Dispatchers.Default) {
@@ -225,7 +234,7 @@ class TasksWidget : GlanceAppWidget(), KoinComponent {
                     Box(GlanceModifier.size(10.dp).cornerRadius(5.dp).background(ColorProvider(NoteColors.accent(state.context?.color)))) {}
                     Spacer(GlanceModifier.width(8.dp))
                     Text(
-                        state.context?.name ?: "Aufgaben",
+                        (state.context?.name ?: "Aufgaben") + if (state.todayOnly) " · Heute" else "",
                         style = TextStyle(fontWeight = FontWeight.Medium, fontSize = 15.sp, color = ink),
                         maxLines = 1,
                     )

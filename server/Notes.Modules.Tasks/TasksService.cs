@@ -6,7 +6,7 @@ using Notes.Core.Sync;
 namespace Notes.Modules.Tasks;
 
 /// <summary>What the task dialog saves.</summary>
-public sealed record TaskEdit(string Title, string? Description, int? Priority);
+public sealed record TaskEdit(string Title, string? Description, int? Priority, DateOnly? DueDate);
 
 /// <summary>
 /// Task operations for the web UI. Every write is a push through <see cref="SyncService"/> (same rules as the apps), on
@@ -42,7 +42,7 @@ public sealed class TasksService(IDbContextFactory<NotesDbContext> dbFactory, Sy
     }
 
     /// <summary>A new open task at the end of the context's list.</summary>
-    public async Task<Guid> CreateAsync(Guid contextId, string title, int? priority = null, string? description = null, CancellationToken ct = default)
+    public async Task<Guid> CreateAsync(Guid contextId, string title, int? priority = null, string? description = null, DateOnly? dueDate = null, CancellationToken ct = default)
     {
         var clean = title.Trim();
         if (clean.Length == 0) throw new ArgumentException("Title is empty.", nameof(title));
@@ -61,6 +61,7 @@ public sealed class TasksService(IDbContextFactory<NotesDbContext> dbFactory, Sy
             ["position"] = position,
             ["completedAt"] = null,
             ["icon"] = null,
+            ["dueDate"] = Day(dueDate),
         })], PushOrigin.Local, atomic: true, ct);
         return id;
     }
@@ -78,6 +79,7 @@ public sealed class TasksService(IDbContextFactory<NotesDbContext> dbFactory, Sy
         if (description != shown.Description) data["description"] = description;
         // An unknown priority (shown as none) stays unless another one was picked.
         if (edit.Priority != TaskPriorities.Known(shown.Priority)) data["priority"] = edit.Priority;
+        if (edit.DueDate != shown.DueDate) data["dueDate"] = Day(edit.DueDate);
         await PushAsync(shown.Id, data, ct);
     }
 
@@ -170,6 +172,8 @@ public sealed class TasksService(IDbContextFactory<NotesDbContext> dbFactory, Sy
         if (position == task.Position) return;
         await sync.PushAsync([new PushEnvelope(TaskItem.TypeName, id, task.Version, now, false, new JsonObject { ["position"] = position })], PushOrigin.Local, ct: ct);
     }
+
+    private static string? Day(DateOnly? day) => day?.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
 
     private static IQueryable<TaskItem> Open(NotesDbContext db, Guid contextId) =>
         db.Set<TaskItem>().Where(t => t.ContextId == contextId && t.DeletedAt == null && t.CompletedAt == null);

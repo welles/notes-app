@@ -264,6 +264,8 @@ kbd { border: 1px solid var(--mud-palette-lines-default); border-radius: 4px; pa
 .tasks-text { display: flex; flex-direction: column; min-width: 0; }
 .tasks-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tasks-preview { color: var(--mud-palette-text-secondary); font-size: .8125rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tasks-due { flex: none; margin-left: auto; padding-left: 8px; color: var(--mud-palette-text-secondary); font-size: .8125rem; }
+.tasks-due.today { color: var(--mud-palette-primary); font-weight: 600; }
 .tasks-row.done .tasks-title { text-decoration: line-through; opacity: .6; }
 .tasks-row.done .tasks-icon, .tasks-row.done .tasks-preview { opacity: .6; }
 .tasks-drop { min-height: 8px; }
@@ -274,6 +276,11 @@ kbd { border: 1px solid var(--mud-palette-lines-default); border-radius: 4px; pa
 .tasks-dialog-row { display: flex; gap: 8px; }
 .tasks-dialog-icon { display: block; width: 56px; height: 56px; flex: none; align-self: center; }
 .tasks-priorities { display: flex; flex-wrap: wrap; gap: 6px; }
+.tasks-dates { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; --tasks-priority: var(--mud-palette-primary); }
+.tasks-dates .tasks-chip:not(:has(svg)) { padding-left: 12px; }
+/* Only its calendar (a popover) is used; the field itself stays out of sight. */
+.tasks-date-picker { width: 0; height: 32px; margin-left: -6px; }
+.tasks-date-picker .mud-input-control { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .tasks-chip {
   display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 12px 0 8px; border-radius: 16px;
   border: 1px solid var(--mud-palette-lines-default); background: transparent; color: inherit; font: inherit; font-size: .875rem; cursor: pointer;

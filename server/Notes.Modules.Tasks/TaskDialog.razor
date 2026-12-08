@@ -3,6 +3,7 @@
 @inject IStructuredAi Ai
 @inject IJSRuntime JS
 @inject ISnackbar Snackbar
+@inject TaskCalendar Calendar
 @implements IDisposable
 
 <MudDialog>
@@ -26,6 +27,23 @@
                         @TaskPriorities.Short(p)
                     </button>
                 }
+            </div>
+            <div class="tasks-dates" role="radiogroup" aria-label="Datum">
+                @foreach (var (day, label) in QuickDays)
+                {
+                    var selected = _due == day;
+                    <button type="button" role="radio" aria-checked="@(selected ? "true" : "false")"
+                            class="tasks-chip @(selected ? "selected" : "")" @onclick="() => _due = day">@label</button>
+                }
+                @{ var picked = _due is { } d && !QuickDays.Any(q => q.Day == d); }
+                <button type="button" role="radio" aria-checked="@(picked ? "true" : "false")" class="tasks-chip @(picked ? "selected" : "")"
+                        @onclick="() => _picker!.OpenAsync()">
+                    <svg viewBox="0 0 24 24" aria-hidden="true">@((MarkupString)Icons.Material.Outlined.Event)</svg>
+                    @(picked ? Calendar.Label(_due!.Value) : "Datum")
+                </button>
+                <MudDatePicker @ref="_picker" Class="tasks-date-picker" PickerVariant="PickerVariant.Inline" AnchorOrigin="Origin.BottomLeft" TransformOrigin="Origin.TopLeft" MinDate="@Calendar.Today.ToDateTime(TimeOnly.MinValue)"
+                               Date="@(_due?.ToDateTime(TimeOnly.MinValue))" DateChanged="d => _due = d is { } v ? DateOnly.FromDateTime(v) : null"
+                               FirstDayOfWeek="DayOfWeek.Monday" Culture="@German" aria-hidden="true" />
             </div>
             <div class="tasks-description">
                 @if (_editing)
@@ -85,13 +103,23 @@
     private bool _focusEditor;
     private string? _icon;
 
-    private TaskEdit Edit => new(_title ?? "", _description, _priority);
+    private TaskEdit Edit => new(_title ?? "", _description, _priority, _due);
+
+    private static readonly System.Globalization.CultureInfo German = System.Globalization.CultureInfo.GetCultureInfo("de-DE");
+
+    private DateOnly? _due;
+    private MudDatePicker? _picker;
+
+    /// <summary>"Heute", "Morgen" and none; any other day through the picker (no past days).</summary>
+    private (DateOnly? Day, string Label)[] QuickDays => [(Calendar.Today, "Heute"), (Calendar.Today.AddDays(1), "Morgen"), (null, "Ohne")];
 
     protected override void OnInitialized()
     {
         _icon = Item.Icon;
         _title = Item.Title;
         _priority = TaskPriorities.Known(Item.Priority);
+        // A past day is shown (and saved) as today.
+        _due = Calendar.Effective(Item.DueDate);
         _description = Item.Description ?? "";
         // Nothing to preview: the editor right away (the title keeps the focus).
         if (_description.Length == 0) StartEditing(focus: false);

@@ -75,6 +75,7 @@ class TasksWidgetConfigActivity : ComponentActivity() {
                 var loaded by rememberSaveable { mutableStateOf(false) }
                 var chosen by rememberSaveable { mutableStateOf<String?>(null) }
                 var group by rememberSaveable { mutableStateOf(false) }
+                var today by rememberSaveable { mutableStateOf(false) }
                 var sort by rememberSaveable { mutableStateOf(TaskSort.Manual.stored) }
                 var ink by rememberSaveable { mutableStateOf(WidgetInk.Light.stored) }
                 var list by remember { mutableStateOf<List<NotesContext>?>(null) }
@@ -86,6 +87,7 @@ class TasksWidgetConfigActivity : ComponentActivity() {
                         val stored = TasksWidgetConfig.get(settings, appWidgetId, WidgetInk.night(this@TasksWidgetConfigActivity))
                         chosen = stored.contextId ?: contexts.activeIdOrDefault()
                         group = stored.view.groupByPriority
+                        today = stored.view.todayOnly
                         sort = stored.view.sort.stored
                         ink = stored.ink.stored
                         loaded = true
@@ -93,7 +95,7 @@ class TasksWidgetConfigActivity : ComponentActivity() {
                     list = contexts.contexts.first()
                 }
                 fun save() = scope.launch {
-                    TasksWidgetConfig.save(settings, appWidgetId, TasksWidgetConfig.Settings(chosen, TaskView(group, TaskSort.of(sort)), WidgetInk.of(ink, night = false)))
+                    TasksWidgetConfig.save(settings, appWidgetId, TasksWidgetConfig.Settings(chosen, TaskView(group, TaskSort.of(sort), today), WidgetInk.of(ink, night = false)))
                     // Settings are stored (a running widget session observes them); this refreshes one without a session.
                     runCatching { TasksWidget().update(this@TasksWidgetConfigActivity, GlanceAppWidgetManager(this@TasksWidgetConfigActivity).getGlanceIdBy(appWidgetId)) }
                     setWidgetResult(appWidgetId, ok = true)
@@ -115,6 +117,11 @@ class TasksWidgetConfigActivity : ComponentActivity() {
                                             WidgetInk.entries.forEach { option ->
                                                 FilterChip(selected = WidgetInk.of(ink, night = false) == option, onClick = { ink = option.stored }, label = { Text(option.label) })
                                             }
+                                        }
+                                        SectionLabel("Aufgaben")
+                                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            FilterChip(selected = !today, onClick = { today = false }, label = { Text("Alle") })
+                                            FilterChip(selected = today, onClick = { today = true }, label = { Text("Heute") })
                                         }
                                         SectionLabel("Nach Priorität")
                                         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

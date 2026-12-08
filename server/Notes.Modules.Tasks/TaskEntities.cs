@@ -44,6 +44,12 @@ public sealed class TaskItem : ContextScopedEntity
     /// <summary>When it was done; null = open.</summary>
     public DateTime? CompletedAt { get; set; }
 
+    /// <summary>
+    /// The day it is planned for, null = none. Never in the past for long: <see cref="TaskRescheduler"/> moves open tasks
+    /// of past days to today, and until then they count as today (<see cref="TaskCalendar.Effective"/>).
+    /// </summary>
+    public DateOnly? DueDate { get; set; }
+
     /// <summary>Drawn by the AI from the title (<see cref="TaskIconPainter"/>), sanitised SVG (<see cref="IconSvg"/>); null = none (yet).</summary>
     public string? Icon { get; set; }
 
@@ -67,6 +73,51 @@ public static class TaskPriorities
 
     /// <summary>CSS class carrying the priority colour (red, yellow, blue, grey).</summary>
     public static string CssClass(int? priority) => Known(priority) is { } p ? $"tasks-p{p}" : "tasks-p0";
+}
+
+/// <summary>Days as the user lives them: in the server's time zone (<c>Notes:TimeZone</c>, default Europe/Berlin).</summary>
+public sealed class TaskCalendar(TimeProvider time, TimeZoneInfo zone)
+{
+    public const string DefaultZone = "Europe/Berlin";
+
+    public TaskCalendar(TimeProvider time, Microsoft.Extensions.Configuration.IConfiguration? config = null)
+        : this(time, TimeZoneInfo.FindSystemTimeZoneById(config?["Notes:TimeZone"] is { Length: > 0 } z ? z : DefaultZone)) { }
+
+    public DateOnly Today => DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(time.GetUtcNow(), zone).DateTime);
+
+    /// <summary>The time left until the next day starts.</summary>
+    public TimeSpan UntilTomorrow
+    {
+        get
+        {
+            var now = TimeZoneInfo.ConvertTime(time.GetUtcNow(), zone);
+            var midnight = new DateTimeOffset(now.Date.AddDays(1), zone.GetUtcOffset(now.Date.AddDays(1)));
+            return midnight - now;
+        }
+    }
+
+    /// <summary>The day a task is shown for: a past day counts as today (until it is moved).</summary>
+    public DateOnly? Effective(DateOnly? due) => due is { } d && d < Today ? Today : due;
+
+    /// <summary>Planned for today (or a past day).</summary>
+    public bool IsDue(DateOnly? due) => due is { } d && d <= Today;
+
+    private static readonly string[] Weekdays = ["Sonntag", "Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag"];
+
+    /// <summary>"Heute", "Morgen", a weekday within the next week, else the date ("24.12.", another year "03.01.2028").</summary>
+    public string Label(DateOnly due)
+    {
+        var today = Today;
+        var day = due < today ? today : due;
+        var days = day.DayNumber - today.DayNumber;
+        return days switch
+        {
+            0 => "Heute",
+            1 => "Morgen",
+            < 7 => Weekdays[(int)day.DayOfWeek],
+            _ => day.Year == today.Year ? day.ToString("dd.MM.") : day.ToString("dd.MM.yyyy"),
+        };
+    }
 }
 
 internal sealed class TaskItemConfiguration : IEntityTypeConfiguration<TaskItem>
@@ -96,4 +147,5 @@ public sealed record TaskItemData(
     [property: Description("1 (highest), 2, 3 or null for none. Other whole numbers ≥ 1 must be preserved and shown as none.")] int? Priority,
     [property: Description("Ascending manual order within the context.")] double Position,
     [property: Description("When it was done, null = open.")] DateTime? CompletedAt,
-    [property: Description("Icon as SVG, same rules as shopping.product icon. Drawn by the server from the title for open tasks; set it to null to have it drawn again. A write that changes the title clears the icon (it is drawn anew) unless it brings a different icon itself.")] string? Icon) : SyncDataBase(Id, CreatedAt, ModifiedAt, DeletedAt, Version);
+    [property: Description("Icon as SVG, same rules as shopping.product icon. Drawn by the server from the title for open tasks; set it to null to have it drawn again. A write that changes the title clears the icon (it is drawn anew) unless it brings a different icon itself.")] string? Icon,
+    [property: Description("Planned day as yyyy-MM-dd (no time, no zone), null = none. Left out when none. A past day counts as today; the server moves open tasks of past days to today (in its time zone).")] string? DueDate) : SyncDataBase(Id, CreatedAt, ModifiedAt, DeletedAt, Version);

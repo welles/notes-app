@@ -61,6 +61,7 @@ val tasksModule = module {
     single { TaskCaptureTarget(get()) } bind CaptureTarget::class
     single { TaskCheckOffs(get()) }
     single { TaskViewSettings(get()) }
+    single { TaskDates() }
     single { TaskAssistant(get(), get()) }
     single<ClientFeature> { TasksFeature }
     viewModelOf(::TasksViewModel)
