@@ -5,6 +5,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.composed
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.isCtrlPressed
@@ -57,26 +58,34 @@ actual fun rememberImagePicker(onImages: (List<ByteArray>) -> Unit): ImagePicker
 private fun readImageFile(file: File): ByteArray? =
     if (!file.isFile || file.length() > MAX_INPUT_BYTES) null else runCatching { file.readBytes() }.getOrNull()
 
-actual fun Modifier.pasteImages(onImages: (List<ByteArray>) -> Unit): Modifier = onPreviewKeyEvent { e ->
-    val paste = e.type == KeyEventType.KeyDown && ((e.isCtrlPressed && e.key == Key.V) || (e.isShiftPressed && e.key == Key.Insert))
-    if (!paste) return@onPreviewKeyEvent false
-    val images = clipboardImages() ?: return@onPreviewKeyEvent false
-    onImages(images)
-    true
+actual fun Modifier.pasteImages(onImages: (List<ByteArray>) -> Unit): Modifier = composed {
+    val scope = rememberCoroutineScope()
+    onPreviewKeyEvent { e ->
+        val paste = e.type == KeyEventType.KeyDown && ((e.isCtrlPressed && e.key == Key.V) || (e.isShiftPressed && e.key == Key.Insert))
+        if (!paste) return@onPreviewKeyEvent false
+        // Only the cheap look at the clipboard here (on the UI thread); reading and converting happens in the background.
+        val read = clipboardImages() ?: return@onPreviewKeyEvent false
+        scope.launch { withContext(Dispatchers.IO) { runCatching { read() }.getOrNull() }?.takeIf { it.isNotEmpty() }?.let(onImages) }
+        true
+    }
 }
 
-/** Images on the clipboard (a copied image or image files), null when it holds none: then it is pasted as text. */
-internal fun clipboardImages(): List<ByteArray>? = runCatching {
+/**
+ * How to read the images on the clipboard (image files, or a copied image that is not also text), null when it holds
+ * none: then it is pasted as text.
+ */
+internal fun clipboardImages(): (() -> List<ByteArray>)? = runCatching {
     val clipboard = Toolkit.getDefaultToolkit().systemClipboard
     when {
         clipboard.isDataFlavorAvailable(DataFlavor.javaFileListFlavor) -> {
             @Suppress("UNCHECKED_CAST")
-            val files = clipboard.getData(DataFlavor.javaFileListFlavor) as List<File>
-            files.filter { IMAGE_FILES.matches(it.name) }.mapNotNull { readImageFile(it) }.takeIf { it.isNotEmpty() }
+            val files = (clipboard.getData(DataFlavor.javaFileListFlavor) as List<File>).filter { IMAGE_FILES.matches(it.name) }
+            if (files.isEmpty()) null else ({ files.mapNotNull { readImageFile(it) } })
         }
-        clipboard.isDataFlavorAvailable(DataFlavor.imageFlavor) -> {
+        // Office and browsers put a picture of copied text next to the text: then the text is meant.
+        clipboard.isDataFlavorAvailable(DataFlavor.imageFlavor) && !clipboard.isDataFlavorAvailable(DataFlavor.stringFlavor) -> {
             val image = clipboard.getData(DataFlavor.imageFlavor) as java.awt.Image
-            listOf(png(image))
+            ({ listOf(png(image)) })
         }
         else -> null
     }

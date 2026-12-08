@@ -420,12 +420,14 @@ private fun StickyWindowContent(
             modifier = Modifier.fillMaxWidth().weight(1f).padding(horizontal = 12.dp, vertical = 2.dp).focusRequester(focusRequester)
                 .pasteImages(images.paste)
                 // Back to the rendered view once the focus has left (not on the first, unfocused report).
-                .onFocusChanged { if (it.isFocused) hadFocus = true else if (hadFocus) { hadFocus = false; editing = false } },
+                .onFocusChanged { if (it.isFocused) { hadFocus = true; editing = true } else if (hadFocus) { hadFocus = false; editing = false } },
         )
         LaunchedEffect(editing) { if (editing) runCatching { focusRequester.requestFocus() } }
         // The field keeps its focus when the window loses it: back to the rendered view with the window.
         val windowFocused = LocalWindowInfo.current.isWindowFocused
-        LaunchedEffect(windowFocused) { if (!windowFocused) editing = false }
+        // Only once the window had the focus: a sticky opened for editing keeps its editor until then.
+        var windowHadFocus by remember { mutableStateOf(false) }
+        LaunchedEffect(windowFocused) { if (windowFocused) windowHadFocus = true else if (windowHadFocus) editing = false }
         Box(Modifier.fillMaxWidth().height(16.dp)) {
             Box(Modifier.align(Alignment.BottomEnd).size(16.dp).resizeWindow(window).pointerHoverIcon(PointerIcon(java.awt.Cursor(java.awt.Cursor.SE_RESIZE_CURSOR)))) {
                 if (hovered) ResizeGrip(Modifier.fillMaxSize().padding(3.dp))

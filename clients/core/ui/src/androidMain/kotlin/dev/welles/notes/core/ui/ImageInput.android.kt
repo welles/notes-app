@@ -34,6 +34,12 @@ private const val MAX_INPUT_BYTES = 64 * 1024 * 1024
 /** Photos of the camera wait here (cache, shared through the app's FileProvider) until they are encoded. */
 private fun cameraDir(context: Context) = File(context.cacheDir, "camera").apply { mkdirs() }
 
+/** Photos left behind (the app was ended while the camera was open): gone after an hour. */
+private fun clearOldPhotos(dir: File) {
+    val before = System.currentTimeMillis() - 60 * 60 * 1000
+    dir.listFiles()?.filter { it.lastModified() < before }?.forEach { it.delete() }
+}
+
 @Composable
 actual fun rememberImagePicker(onImages: (List<ByteArray>) -> Unit): ImagePicker {
     val context = LocalContext.current
@@ -60,7 +66,8 @@ actual fun rememberImagePicker(onImages: (List<ByteArray>) -> Unit): ImagePicker
             override val canTakePhoto = context.packageManager.hasSystemFeature(PackageManager.FEATURE_CAMERA_ANY)
             override fun pick() = gallery.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
             override fun takePhoto() {
-                val file = File(cameraDir(context), "photo-${System.currentTimeMillis()}.jpg")
+                val dir = cameraDir(context).also(::clearOldPhotos)
+                val file = File(dir, "photo-${System.currentTimeMillis()}.jpg")
                 photo = file.path
                 camera.launch(FileProvider.getUriForFile(context, "${context.packageName}.images", file))
             }
