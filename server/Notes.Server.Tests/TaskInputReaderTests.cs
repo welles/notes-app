@@ -146,6 +146,7 @@ public sealed class TaskInputReaderTests
         {
             Assert.Equal(0, await Reader(app).RunAsync());
             Assert.Equal(i, ai.Asked.Count);
+            if (i == TaskInputReader.MaxAttempts) break;
             // Not again before its time.
             app.Time.Now += TaskInputReader.RetryAfter(i) - TimeSpan.FromMinutes(1);
             Assert.Equal(0, await Reader(app).RunAsync());

@@ -84,11 +84,8 @@ public sealed class TaskInputReader(
             foreach (var task in pending)
             {
                 if (!ai.Enabled) readings[task.Id] = null; // nothing will ever read it: just no longer pending
-                else if (_asked.TryGetValue(task.Id, out var asked) && asked.Count >= MaxAttempts)
-                {
-                    // Given up, once the last answer had its time to come.
-                    if (SyncTime.Now(time) - asked.Last >= RetryAfter(asked.Count)) readings[task.Id] = null;
-                }
+                // Asked often enough without an answer (each question is awaited): given up.
+                else if (_asked.TryGetValue(task.Id, out var asked) && asked.Count >= MaxAttempts) readings[task.Id] = null;
                 else if (!ai.IsAvailable(AiOptions.Quick)) break;
                 else if (ShouldAsk(task.Id, SyncTime.Now(time)) && await AskAsync(task, ct) is { } reading) readings[task.Id] = reading;
             }

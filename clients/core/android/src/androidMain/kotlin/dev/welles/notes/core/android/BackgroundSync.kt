@@ -9,6 +9,7 @@ import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequest
 import androidx.work.OutOfQuotaPolicy
 import androidx.work.PeriodicWorkRequest
+import androidx.work.WorkInfo
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import dev.welles.notes.core.sync.SyncController
@@ -39,7 +40,7 @@ abstract class PeriodicSyncWorker(context: Context, params: WorkerParameters) : 
 
         /**
          * One sync as soon as there is network, also when the process ends meanwhile (e.g. after a widget tap).
-         * Appended to one that is running, so a change made during it is sent too; pending ones merge.
+         * Appended to the chain, so a change made during a running sync is sent too.
          */
         fun syncSoon(context: Context, worker: Class<out PeriodicSyncWorker>, name: String) {
             val request = OneTimeWorkRequest.Builder(worker)
@@ -47,6 +48,18 @@ abstract class PeriodicSyncWorker(context: Context, params: WorkerParameters) : 
                 .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
                 .build()
             WorkManager.getInstance(context).enqueueUniqueWork("$name-now", ExistingWorkPolicy.APPEND_OR_REPLACE, request)
+        }
+
+        /**
+         * [syncSoon] for a live hint: skipped while one is still waiting to run (it pulls the hinted change too), so a
+         * burst of hints or a failing sync does not grow the chain beyond the running sync plus one.
+         */
+        fun syncSoonOnce(context: Context, worker: Class<out PeriodicSyncWorker>, name: String) {
+            val waiting = runCatching {
+                WorkManager.getInstance(context).getWorkInfosForUniqueWork("$name-now").get()
+                    .any { it.state == WorkInfo.State.ENQUEUED || it.state == WorkInfo.State.BLOCKED }
+            }.getOrDefault(false)
+            if (!waiting) syncSoon(context, worker, name)
         }
     }
 }

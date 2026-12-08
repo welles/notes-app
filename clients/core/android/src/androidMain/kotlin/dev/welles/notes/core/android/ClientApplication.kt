@@ -71,7 +71,8 @@ abstract class ClientApplication : Application() {
         val lifecycle = ProcessLifecycleOwner.get().lifecycle
         // In the background a hint goes to WorkManager, which keeps the device awake until the sync is done.
         live.onBehind = {
-            if (lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) sync.requestSync() else syncSoon()
+            if (lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) sync.requestSync()
+            else PeriodicSyncWorker.syncSoonOnce(this, syncWorker, syncWorkName)
         }
         // The live connection stays open in the background too, held by LiveSyncService (started here, where Android
         // allows it; after a reboot or update by LiveSyncStarter; otherwise by the periodic sync).
@@ -84,9 +85,6 @@ abstract class ClientApplication : Application() {
             }
         })
     }
-
-    /** One sync through WorkManager, as soon as there is network. */
-    internal fun syncSoon() = PeriodicSyncWorker.syncSoon(this, syncWorker, syncWorkName)
 
     /** Without it Android may not restart the live connection from the background (e.g. after it ended it). */
     private fun askForBatteryExemptionOnce() {

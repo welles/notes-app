@@ -61,7 +61,9 @@ class LiveSync(
             // [capabilityWait] instead of waiting for the controller's retry (up to 10 min apart).
             var capabilities = controller.state.value.capabilities
             if (capabilities.isEmpty()) {
-                controller.requestSync()
+                // Not while sync is paused on purpose (credentials, app too old): that needs the user, not a retry.
+                val paused = controller.state.value.status.let { it is SyncStatus.UpdateRequired || (it is SyncStatus.Failed && it.credentials) }
+                if (!paused) controller.requestSync()
                 capabilities = withTimeoutOrNull(capabilityWait) { controller.state.first { it.capabilities.isNotEmpty() } }?.capabilities
                     ?: continue
             }
