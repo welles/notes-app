@@ -26,14 +26,16 @@ object TaskInput {
     private val datePattern = Regex(
         B + "(?:" +
             "(?<rel>übermorgen|morgen|heute)" +
-            "|(?:(?:am|nächsten|kommenden|diesen)\\s+)?(?<wd>${weekdays.joinToString("|")})" +
-            "|(?:nächste|nächster|kommende)\\s+woche" +
-            "|in\\s+(?<n>\\d{1,3}|einem|einer|zwei|drei)\\s+(?<unit>tagen|tag|wochen|woche)" +
-            "|(?:am\\s+)?(?<d>\\d{1,2})\\.(?<m>\\d{1,2})\\.(?<y>\\d{4}|\\d{2})?" +
+            "|(?:(?:am|nächsten|kommenden|diesen)[ \\t\\u00A0]+)?(?<wd>${weekdays.joinToString("|")})" +
+            "|(?:nächste|nächster|kommende)[ \\t\\u00A0]+woche" +
+            "|in[ \\t\\u00A0]+(?<n>[0-9]{1,3}|einem|einer|zwei|drei)[ \\t\\u00A0]+(?<unit>tagen|tag|wochen|woche)" +
+            "|(?:am[ \\t\\u00A0]+)?(?<d>[0-9]{1,2})\\.(?<m>[0-9]{1,2})\\.(?<y>[0-9]{4}|[0-9]{2})?" +
             ")" + "(?![\\p{L}\\p{N}])",
         RegexOption.IGNORE_CASE,
     )
     private val separators = " ,;:-–".toSet()
+    private val SPACES = Regex("[ \\t\\u00A0]+")
+    private val SPACE_BEFORE_SEPARATOR = Regex("[ \\t\\u00A0]+([,;:])")
 
     fun parse(input: String, today: LocalDate): Parsed {
         val spans = mutableListOf<Span>()
@@ -56,15 +58,15 @@ object TaskInput {
             for (s in spans) { append(input, at, s.start); append(' '); at = s.end }
             append(input, at, input.length)
         })
-        // Only a day or a priority: that is the title then.
-        if (spans.isEmpty() || title.isEmpty()) return Parsed(clean(input), null, null, emptyList())
+        // Nothing recognised, or only a day or a priority: the input is the title then, as typed.
+        if (spans.isEmpty() || title.isEmpty()) return Parsed(input.replace(SPACES, " ").trim(), null, null, emptyList())
         return Parsed(title, priority, due, spans)
     }
 
     private fun clean(text: String): String {
-        val words = text.split(Regex("\\s+")).filter { it.isNotEmpty() }
+        val words = text.split(SPACES).filter { it.isNotEmpty() }
         // A separator left behind by a removed word ("Rechnung zahlen, morgen").
-        return words.joinToString(" ").trim { it in separators }.replace(Regex("\\s+([,;:])"), "$1").trim { it in separators }
+        return words.joinToString(" ").trim { it in separators }.replace(SPACE_BEFORE_SEPARATOR, "$1").trim { it in separators }
     }
 
     private fun day(m: MatchResult, today: LocalDate): LocalDate? {
@@ -97,8 +99,10 @@ object TaskInput {
         }
         val d = g["d"]?.value?.toInt() ?: return null
         val mo = g["m"]!!.value.toInt()
-        val y = g["y"]?.value?.toInt()?.let { if (it < 100) 2000 + it else it }
+        // Two digits are this century's ("24.12.27"), four are the year itself.
+        val y = g["y"]?.value?.let { if (it.length == 2) 2000 + it.toInt() else it.toInt() }
         val year = y ?: today.year
+        if (year < 1) return null // as the server: no year 0
         val date = runCatching { LocalDate(year, mo, d) }.getOrNull() ?: return null
         return if (y == null && date < today) runCatching { LocalDate(year + 1, mo, d) }.getOrNull() else date
     }

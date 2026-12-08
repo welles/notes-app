@@ -121,4 +121,55 @@ public sealed class TaskInputReaderTests
         var result = await app.PushOneAsync(TasksTests.NewTask(Guid.CreateVersion7(), "A", extra: new() { ["input"] = new string('x', 1001) }));
         Assert.Equal(PushStatus.Rejected, result.Status);
     }
+
+    [Fact]
+    public async Task A_day_given_by_the_heute_view_stays_when_the_input_has_none()
+    {
+        var ai = new FakeAi(new() { ["Milch kaufen"] = ("Milch kaufen", "", "none") });
+        await using var app = await TasksTests.CreateAsync(ai);
+        var id = await app.Tasks.CaptureAsync(TaskContext.DefaultId, "Milch kaufen", new DateOnly(2026, 11, 20));
+
+        await Reader(app).RunAsync();
+
+        var task = (await app.Tasks.GetAsync(id))!;
+        Assert.Equal((new DateOnly(2026, 11, 20), false), (task.DueDate, task.InputPending));
+    }
+
+    [Fact]
+    public async Task Without_an_answer_the_input_stops_waiting_after_a_few_tries()
+    {
+        var ai = new FakeAi([]);
+        await using var app = await TasksTests.CreateAsync(ai);
+        var id = await app.Tasks.CaptureAsync(TaskContext.DefaultId, "Rätselhaft");
+
+        for (var i = 0; i < TaskInputReader.MaxAttempts; i++)
+        {
+            Assert.Equal(0, await Reader(app).RunAsync());
+            app.Time.Now += TaskInputReader.RetryAfter;
+        }
+        Assert.True((await app.Tasks.GetAsync(id))!.InputPending);
+
+        Assert.Equal(1, await Reader(app).RunAsync());
+        Assert.False((await app.Tasks.GetAsync(id))!.InputPending);
+        Assert.Equal(TaskInputReader.MaxAttempts, ai.Asked.Count);
+    }
+
+    [Fact]
+    public async Task A_rename_from_an_app_of_an_earlier_version_ends_the_wait()
+    {
+        var ai = new FakeAi(new() { ["morgen Stuer"] = ("Steuer", "2026-11-21", "none") });
+        await using var app = await TasksTests.CreateAsync(ai);
+        var id = await app.Tasks.CaptureAsync(TaskContext.DefaultId, "morgen Stuer");
+        var task = (await app.Tasks.GetAsync(id))!;
+
+        // The earlier app keeps inputPending as it got it and sends the whole task, renamed.
+        await app.PushOneAsync(TestApp.Edit(TaskItem.TypeName, id, task.Version, task.ModifiedAt.AddMinutes(1), new()
+        {
+            ["title"] = "Steuererklärung", ["input"] = "morgen Stuer", ["inputPending"] = true, ["dueDate"] = "2026-11-21",
+        }));
+
+        Assert.False((await app.Tasks.GetAsync(id))!.InputPending);
+        Assert.Equal(0, await Reader(app).RunAsync());
+        Assert.Equal("Steuererklärung", (await app.Tasks.GetAsync(id))!.Title);
+    }
 }

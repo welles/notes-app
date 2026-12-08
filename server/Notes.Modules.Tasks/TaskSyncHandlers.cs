@@ -47,7 +47,21 @@ public sealed class TaskItemSyncHandler : SyncHandler<TaskItem>
         }
     }
 
-    protected override Action<TaskItem> Parse(JsonObject data) => Parse(data, stored: false);
+    /// <summary>
+    /// A write on the stored version that changes title, priority or day ends the wait for the AI, also from an app of
+    /// an earlier version that keeps <c>inputPending</c> as it got it.
+    /// </summary>
+    protected override Action<TaskItem> Parse(JsonObject data)
+    {
+        var apply = Parse(data, stored: false);
+        return e =>
+        {
+            var existed = e.Title.Length > 0;
+            var (title, priority, due) = (e.Title, e.Priority, e.DueDate);
+            apply(e);
+            if (existed && e.InputPending && (e.Title != title || e.Priority != priority || e.DueDate != due)) e.InputPending = false;
+        };
+    }
 
     /// <summary>What is stored was checked when it came in: a later, stricter allowlist must not lock the task.</summary>
     protected override Action<TaskItem> ParseStored(JsonObject data) => Parse(data, stored: true);
@@ -100,7 +114,7 @@ public sealed class TaskItemSyncHandler : SyncHandler<TaskItem>
     /// <summary>A write not made on the stored version keeps the stored icon unless it renames the task.</summary>
     protected override Action<TaskItem> ParseStale(JsonObject data)
     {
-        var apply = Parse(data);
+        var apply = Parse(data, stored: false);
         return e =>
         {
             if (e.DeletedAt is not null)

@@ -23,14 +23,14 @@ public static partial class TaskInput
     [GeneratedRegex(@"(?<![\p{L}\p{N}])[pP]([1-3])(?![\p{L}\p{N}])")]
     private static partial Regex PriorityPattern();
 
-    [GeneratedRegex(@"(?<![\p{L}\p{N}])(?:(?<rel>übermorgen|morgen|heute)|(?:(?:am|nächsten|kommenden|diesen)\s+)?(?<wd>montag|dienstag|mittwoch|donnerstag|freitag|samstag|sonntag)|(?:nächste|nächster|kommende)\s+woche|in\s+(?<n>\d{1,3}|einem|einer|zwei|drei)\s+(?<unit>tagen|tag|wochen|woche)|(?:am\s+)?(?<d>\d{1,2})\.(?<m>\d{1,2})\.(?<y>\d{4}|\d{2})?)(?![\p{L}\p{N}])",
+    [GeneratedRegex(@"(?<![\p{L}\p{N}])(?:(?<rel>übermorgen|morgen|heute)|(?:(?:am|nächsten|kommenden|diesen)[ \t\u00A0]+)?(?<wd>montag|dienstag|mittwoch|donnerstag|freitag|samstag|sonntag)|(?:nächste|nächster|kommende)[ \t\u00A0]+woche|in[ \t\u00A0]+(?<n>[0-9]{1,3}|einem|einer|zwei|drei)[ \t\u00A0]+(?<unit>tagen|tag|wochen|woche)|(?:am[ \t\u00A0]+)?(?<d>[0-9]{1,2})\.(?<m>[0-9]{1,2})\.(?<y>[0-9]{4}|[0-9]{2})?)(?![\p{L}\p{N}])",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex DatePattern();
 
-    [GeneratedRegex(@"\s+")]
+    [GeneratedRegex(@"[ \t\u00A0]+")]
     private static partial Regex Spaces();
 
-    [GeneratedRegex(@"\s+([,;:])")]
+    [GeneratedRegex(@"[ \t\u00A0]+([,;:])")]
     private static partial Regex SpaceBeforeSeparator();
 
     private static readonly char[] Separators = [' ', ',', ';', ':', '-', '–'];
@@ -63,8 +63,8 @@ public static partial class TaskInput
         }
         rest.Append(input, at, input.Length - at);
         var title = Clean(rest.ToString());
-        // Only a day or a priority: that is the title then.
-        return spans.Count == 0 || title.Length == 0 ? new(Clean(input), null, null, []) : new(title, priority, due, spans);
+        // Nothing recognised, or only a day or a priority: the input is the title then, as typed.
+        return spans.Count == 0 || title.Length == 0 ? new(Spaces().Replace(input, " ").Trim(), null, null, []) : new(title, priority, due, spans);
     }
 
     private static string Clean(string text)
@@ -106,7 +106,8 @@ public static partial class TaskInput
         if (!m.Groups["d"].Success) return null;
         var d = int.Parse(m.Groups["d"].Value, CultureInfo.InvariantCulture);
         var mo = int.Parse(m.Groups["m"].Value, CultureInfo.InvariantCulture);
-        int? y = m.Groups["y"].Success ? int.Parse(m.Groups["y"].Value, CultureInfo.InvariantCulture) is var v2 && v2 < 100 ? 2000 + v2 : v2 : null;
+        // Two digits are this century's ("24.12.27"), four are the year itself.
+        int? y = m.Groups["y"] is { Success: true } yg ? int.Parse(yg.Value, CultureInfo.InvariantCulture) + (yg.Length == 2 ? 2000 : 0) : null;
         var year = y ?? today.Year;
         if (!Valid(year, mo, d)) return null;
         var date = new DateOnly(year, mo, d);

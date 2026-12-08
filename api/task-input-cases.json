@@ -254,6 +254,67 @@
       "priority": null,
       "dueDate": null,
       "spans": []
+    },
+    {
+      "input": "in 3 Tagen Reifen wechseln",
+      "title": "Reifen wechseln",
+      "priority": null,
+      "dueDate": "2026-12-11",
+      "spans": [
+        {
+          "start": 0,
+          "end": 10,
+          "kind": "date"
+        }
+      ]
+    },
+    {
+      "input": "Termin:",
+      "title": "Termin:",
+      "priority": null,
+      "dueDate": null,
+      "spans": []
+    },
+    {
+      "input": "-",
+      "title": "-",
+      "priority": null,
+      "dueDate": null,
+      "spans": []
+    },
+    {
+      "input": "-5 Grad  messen",
+      "title": "-5 Grad messen",
+      "priority": null,
+      "dueDate": null,
+      "spans": []
+    },
+    {
+      "input": "１２.３. Test",
+      "title": "１２.３. Test",
+      "priority": null,
+      "dueDate": null,
+      "spans": []
+    },
+    {
+      "input": "Feier 1.1.0000",
+      "title": "Feier 1.1.0000",
+      "priority": null,
+      "dueDate": null,
+      "spans": []
+    },
+    {
+      "input": "Steuer 31.5.27",
+      "title": "Steuer",
+      "priority": null,
+      "dueDate": "2027-05-31",
+      "spans": [
+        {
+          "start": 7,
+          "end": 14,
+          "kind": "date"
+        }
+      ]
     }
   ]
 }
