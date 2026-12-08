@@ -25,11 +25,13 @@ class ImageSyncTest {
     private val stored = mutableMapOf<ImageRef, ByteArray>()
     private var refuse: Int? = null
     private var offline = false
+    private val broken = mutableSetOf<ImageRef>()
 
     private val api = object : NotesApi by fake {
         override suspend fun putImage(ref: ImageRef, bytes: ByteArray) {
             if (offline) throw ApiException.Network(RuntimeException("offline"))
             refuse?.let { throw ApiException.Http(it, "") }
+            if (ref in broken) throw ApiException.Http(500, "")
             log += "image"
             stored[ref] = bytes
         }
@@ -120,5 +122,18 @@ class ImageSyncTest {
 
         assertEquals(listOf("push"), log)
         assertEquals(listOf(ref), images.pending())
+    }
+
+    @Test
+    fun an_image_the_server_fails_on_does_not_hold_up_the_others() = runTest {
+        val a = newImage("a")
+        val b = newImage("b")
+        val first = minOf(a, b, compareBy { it.fileName })
+        broken += first
+
+        engine().sync(api)
+
+        assertEquals(listOf(first), images.pending())
+        assertTrue((if (first == a) b else a) in stored)
     }
 }

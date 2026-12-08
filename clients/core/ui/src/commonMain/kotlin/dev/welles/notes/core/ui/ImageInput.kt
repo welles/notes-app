@@ -31,6 +31,7 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import dev.welles.notes.core.model.Markdown
 import dev.welles.notes.core.sync.ImageStore
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import org.koin.compose.getKoin
 
@@ -64,7 +65,13 @@ fun rememberImageInsertion(value: TextFieldValue, onValueChange: (TextFieldValue
     val failed = rememberUpdatedState(onFailed)
     val insert: (List<ByteArray>) -> Unit = { images ->
         scope.launch {
-            val markdown = store?.let { runCatching { it.addImages(images) }.getOrNull() }
+            val markdown = try {
+                store?.addImages(images)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                null
+            }
             if (markdown == null) failed.value() else change.value(current.value.withBlock(markdown))
         }
     }

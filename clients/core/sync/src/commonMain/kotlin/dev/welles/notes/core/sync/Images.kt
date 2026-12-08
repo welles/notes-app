@@ -80,8 +80,13 @@ class ImageStore(root: String) {
         val parent = path.parent ?: dir
         fs.createDirectories(parent)
         val temp = Path(parent, ".${path.name}.${kotlin.random.Random.nextLong().toULong()}.tmp")
-        fs.sink(temp).buffered().use { it.write(bytes) }
-        fs.atomicMove(temp, path)
+        try {
+            fs.sink(temp).buffered().use { it.write(bytes) }
+            fs.atomicMove(temp, path)
+        } catch (e: Exception) {
+            fs.delete(temp, mustExist = false)
+            throw e
+        }
     }
 
     private suspend fun <T> io(block: () -> T): T = withContext(Dispatchers.IO) { block() }

@@ -60,6 +60,8 @@ class SyncEngine(
 
         if (images != null && CAPABILITY_IMAGES in meta.capabilities) uploadImages(api, images)
         val pushed = push(api, meta.entityTypes.toSet())
+        // Images added while pushing: their texts are on the server now, they follow right away.
+        if (images != null && CAPABILITY_IMAGES in meta.capabilities) uploadImages(api, images)
         val types = if (pullOwnTypesOnly && CAPABILITY_TYPES in meta.capabilities) store.entityTypes else null
         val pull = pull(api, types)
         fullResync = fullResync || pull.second
@@ -72,9 +74,9 @@ class SyncEngine(
     }
 
     /**
-     * An image the server refuses for what it is (damaged, too large, wrong type) is not tried again. Anything else
-     * (server or network trouble, rate limits, access) leaves the rest for the next sync; the texts are pushed anyway
-     * and other devices show the image once it arrives.
+     * An image the server refuses for what it is (damaged, too large, wrong type) is not tried again; other HTTP errors
+     * leave that image for the next sync and go on with the rest. Without a connection the rest waits too; the texts
+     * are pushed anyway and other devices show the images once they arrive. A lost login fails the sync as a push would.
      */
     private suspend fun uploadImages(api: NotesApi, images: ImageStore) {
         for (ref in images.pending()) {
@@ -87,7 +89,7 @@ class SyncEngine(
                 api.putImage(ref, bytes)
                 images.uploaded(ref)
             } catch (e: ApiException.Http) {
-                if (e.status in REFUSED_IMAGE) images.uploaded(ref) else return
+                if (e.status in REFUSED_IMAGE) images.uploaded(ref)
             } catch (_: ApiException.Network) {
                 return
             }
