@@ -29,6 +29,7 @@ class KoinGraphTest {
         val platform = module {
             single<CredentialStore> { MemoryCredentials(null) }
             single { ClientInfo("desktop", "0") }
+            single { dev.welles.notes.core.sync.ImageStore(kotlin.io.path.createTempDirectory("notes-images").toString()) }
         }
         // The real database module, in memory: the sync controller's collectors keep running after the test.
         val database = databaseModule({ Room.inMemoryDatabaseBuilder<NotesDatabase>() }, Dispatchers.IO)
@@ -36,6 +37,7 @@ class KoinGraphTest {
         try {
             assertNotNull(koin.get<TransactionRunner>())
             assertNotNull(koin.get<SyncController>())
+            assertNotNull(koin.get<dev.welles.notes.core.sync.ImageLoader>())
             assertNotNull(koin.get<LiveSync>())
             assertNotNull(koin.get<EntityActions>())
             assertNotNull(koin.get<StickyRepository>())

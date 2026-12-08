@@ -45,6 +45,8 @@ class SyncEngine(
     private val maxPushSize: Int = 200,
     /** Pull only the types this app stores (e.g. the shopping app), where the server supports it. */
     private val pullOwnTypesOnly: Boolean = false,
+    /** Images of this device still to upload (capability `images`); they go before the texts that refer to them. */
+    private val images: ImageStore? = null,
 ) {
     suspend fun sync(api: NotesApi): SyncResult {
         val meta = api.meta()
@@ -56,6 +58,7 @@ class SyncEngine(
         var fullResync = known != null && !known.containsAll(store.entityTypes)
         if (fullResync) state.put(SyncStateEntry(KEY_CURSOR, "0"))
 
+        if (images != null && CAPABILITY_IMAGES in meta.capabilities) uploadImages(api, images)
         val pushed = push(api, meta.entityTypes.toSet())
         val types = if (pullOwnTypesOnly && CAPABILITY_TYPES in meta.capabilities) store.entityTypes else null
         val pull = pull(api, types)
@@ -66,6 +69,26 @@ class SyncEngine(
         val result = SyncResult(pushed, pull.first.size, pull.first, fullResync, waiting, meta)
         observers.forEach { runCatching { it.onSynced(result) } }
         return result
+    }
+
+    /**
+     * A refused image (4xx: damaged, too large) is not tried again; on a server error the rest waits for the next sync
+     * and the texts are pushed anyway (other devices show the image once it arrives).
+     */
+    private suspend fun uploadImages(api: NotesApi, images: ImageStore) {
+        for (ref in images.pending()) {
+            val bytes = images.read(ref)
+            if (bytes == null) {
+                images.uploaded(ref)
+                continue
+            }
+            try {
+                api.putImage(ref, bytes)
+                images.uploaded(ref)
+            } catch (e: ApiException.Http) {
+                if (e.status in 400..499) images.uploaded(ref) else return
+            }
+        }
     }
 
     private suspend fun push(api: NotesApi, serverTypes: Set<String>): Int {
@@ -153,5 +176,6 @@ class SyncEngine(
         const val KEY_META = "serverMeta"
         const val KEY_LAST_SYNC = "lastSyncAt"
         const val CAPABILITY_TYPES = "sync.types"
+        const val CAPABILITY_IMAGES = "images"
     }
 }

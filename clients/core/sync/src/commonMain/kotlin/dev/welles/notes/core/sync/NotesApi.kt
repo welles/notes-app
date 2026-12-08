@@ -1,5 +1,6 @@
 package dev.welles.notes.core.sync
 
+import dev.welles.notes.core.model.ImageRef
 import dev.welles.notes.core.model.MetaResponse
 import dev.welles.notes.core.model.NotesJson
 import dev.welles.notes.core.model.PROTOCOL_VERSION
@@ -22,8 +23,10 @@ import io.ktor.client.request.get
 import io.ktor.client.request.header
 import io.ktor.client.request.parameter
 import io.ktor.client.request.post
+import io.ktor.client.request.put
 import io.ktor.client.request.setBody
 import io.ktor.client.statement.HttpResponse
+import io.ktor.client.statement.bodyAsBytes
 import io.ktor.client.statement.bodyAsText
 import io.ktor.http.ContentType
 import io.ktor.http.contentType
@@ -51,6 +54,12 @@ interface NotesApi {
      * With [types] (capability `sync.types`) only changes of those types send a hint.
      */
     fun events(types: Set<String>? = null): Flow<Long> = emptyFlow()
+
+    /** Uploads an image (capability `images`); uploading one the server already has does no harm. */
+    suspend fun putImage(ref: ImageRef, bytes: ByteArray): Unit = throw UnsupportedOperationException("images")
+
+    /** An uploaded image; null when the server has none. */
+    suspend fun image(ref: ImageRef): ByteArray? = null
 }
 
 /** Ktor implementation. Redirects are not followed: Cloudflare's login redirect must surface as [ApiException.Unauthorized]. */
@@ -103,9 +112,39 @@ class KtorNotesApi(private val config: ServerConfig, private val client: ClientI
         }
     }
 
+    override suspend fun putImage(ref: ImageRef, bytes: ByteArray) {
+        send {
+            http.put("$base${ref.path}") {
+                contentType(ContentType.parse(ref.contentType))
+                setBody(bytes)
+                timeout { requestTimeoutMillis = 180_000 }
+            }
+        }
+    }
+
+    override suspend fun image(ref: ImageRef): ByteArray? {
+        val response = send(allow404 = true) { http.get("$base${ref.path}") }
+        if (response.status.value == 404) return null
+        if (!response.headers["Content-Type"].orEmpty().startsWith("image/")) throw ApiException.Unauthorized("Antwort ist kein Bild (Cloudflare-Login?)")
+        return try {
+            response.bodyAsBytes()
+        } catch (e: Exception) {
+            throw ApiException.Network(e)
+        }
+    }
+
     private fun HttpRequestBuilder.json() = contentType(ContentType.Application.Json)
 
     private suspend fun <T> call(serializer: KSerializer<T>, request: suspend () -> HttpResponse): T {
+        val response = send(request = request)
+        val body = response.bodyAsText()
+        val type = response.headers["Content-Type"].orEmpty()
+        if (!type.contains("json")) throw ApiException.Unauthorized("Antwort ist kein JSON (Cloudflare-Login?)")
+        return NotesJson.decodeFromString(serializer, body)
+    }
+
+    /** The response of [request] if it succeeded (or is a 404 and [allow404]); errors as [ApiException]. */
+    private suspend fun send(allow404: Boolean = false, request: suspend () -> HttpResponse): HttpResponse {
         val response = try {
             request()
         } catch (e: ApiException) {
@@ -114,15 +153,13 @@ class KtorNotesApi(private val config: ServerConfig, private val client: ClientI
             throw ApiException.Network(e)
         }
         val status = response.status.value
-        val body = response.bodyAsText()
         when {
             status == 426 -> throw ApiException.ProtocolUnsupported()
             status == 401 || status == 403 -> throw ApiException.Unauthorized("HTTP $status")
             status in 300..399 -> throw ApiException.Unauthorized("Weiterleitung zu ${response.headers["Location"] ?: "Login"}")
-            !response.status.isSuccess() -> throw ApiException.Http(status, body)
+            status == 404 && allow404 -> Unit
+            !response.status.isSuccess() -> throw ApiException.Http(status, response.bodyAsText())
         }
-        val type = response.headers["Content-Type"].orEmpty()
-        if (!type.contains("json")) throw ApiException.Unauthorized("Antwort ist kein JSON (Cloudflare-Login?)")
-        return NotesJson.decodeFromString(serializer, body)
+        return response
     }
 }

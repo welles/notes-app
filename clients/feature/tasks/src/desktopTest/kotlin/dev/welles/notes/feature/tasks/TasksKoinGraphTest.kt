@@ -50,6 +50,7 @@ class TasksKoinGraphTest {
                 }
             }
             single { ClientInfo("android-tasks", "0") }
+            single { dev.welles.notes.core.sync.ImageStore(kotlin.io.path.createTempDirectory("notes-images").toString()) }
         }
         val koin = koinApplication {
             modules(platform, database, coreModule(TasksContextKind), syncModule(pullOwnTypesOnly = true), tasksModule)
@@ -64,6 +65,7 @@ class TasksKoinGraphTest {
             assertNotNull(koin.get<ShellViewModel>())
             assertNotNull(koin.get<ContextsViewModel>())
             assertNotNull(koin.get<SyncController>())
+            assertNotNull(koin.get<dev.welles.notes.core.sync.ImageLoader>())
             assertNotNull(koin.get<LiveSync>())
             assertEquals(TasksContextKind, koin.get<ContextKind>())
             assertEquals(TasksContextKind.type, koin.get<ContextRepository>().kind.type)

@@ -1,0 +1,100 @@
+package dev.welles.notes.app
+
+import dev.welles.notes.core.model.Contexts
+import dev.welles.notes.core.model.ImageRef
+import dev.welles.notes.core.model.PushEnvelope
+import dev.welles.notes.core.sync.ApiException
+import dev.welles.notes.core.sync.ImageStore
+import dev.welles.notes.core.sync.NotesApi
+import dev.welles.notes.core.sync.SyncEngine
+import dev.welles.notes.core.sync.sha256Hex
+import kotlin.io.path.createTempDirectory
+import kotlin.test.AfterTest
+import kotlin.test.Test
+import kotlin.test.assertContentEquals
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+import kotlinx.coroutines.test.runTest
+
+class ImageSyncTest {
+    private val t = TestDb()
+    private val dir = createTempDirectory("notes-images").toFile()
+    private val images = ImageStore(dir.path)
+    private val fake = FakeServer().apply { capabilities = capabilities + "images" }
+    private val log = mutableListOf<String>()
+    private val stored = mutableMapOf<ImageRef, ByteArray>()
+    private var refuse: Int? = null
+
+    private val api = object : NotesApi by fake {
+        override suspend fun putImage(ref: ImageRef, bytes: ByteArray) {
+            refuse?.let { throw ApiException.Http(it, "") }
+            log += "image"
+            stored[ref] = bytes
+        }
+
+        override suspend fun push(changes: List<PushEnvelope>) = fake.push(changes).also { log += "push" }
+    }
+
+    private fun engine() = SyncEngine(t.store, t.db.outboxDao(), t.db.syncStateDao(), t.tx, images = images)
+
+    private suspend fun newImage(content: String): ImageRef {
+        val bytes = content.encodeToByteArray()
+        return ImageRef(sha256Hex(bytes), "webp").also { images.add(it, bytes) }
+    }
+
+    @AfterTest
+    fun close() {
+        t.close()
+        dir.deleteRecursively()
+    }
+
+    @Test
+    fun images_are_uploaded_before_the_text_that_refers_to_them() = runTest {
+        val ref = newImage("bild")
+        t.stickies.create(Contexts.DEFAULT_ID, "![]($ref)")
+
+        engine().sync(api)
+
+        assertEquals(listOf("image", "push"), log)
+        assertContentEquals("bild".encodeToByteArray(), stored[ref])
+        assertTrue(images.pending().isEmpty())
+        assertContentEquals("bild".encodeToByteArray(), images.read(ref))
+    }
+
+    @Test
+    fun an_older_server_gets_no_images_and_they_wait() = runTest {
+        fake.capabilities = listOf("sync.v1")
+        val ref = newImage("später")
+        t.stickies.create(Contexts.DEFAULT_ID, "![]($ref)")
+
+        engine().sync(api)
+
+        assertEquals(listOf("push"), log)
+        assertEquals(listOf(ref), images.pending())
+    }
+
+    @Test
+    fun a_server_error_leaves_the_image_for_later_but_pushes_the_text() = runTest {
+        val ref = newImage("kaputt")
+        t.stickies.create(Contexts.DEFAULT_ID, "![]($ref)")
+        refuse = 503
+
+        engine().sync(api)
+
+        assertEquals(listOf("push"), log)
+        assertEquals(listOf(ref), images.pending())
+    }
+
+    @Test
+    fun a_refused_image_is_not_tried_again() = runTest {
+        val ref = newImage("zu groß")
+        refuse = 413
+
+        engine().sync(api)
+        refuse = null
+        engine().sync(api)
+
+        assertTrue(images.pending().isEmpty())
+        assertTrue(ref !in stored)
+    }
+}

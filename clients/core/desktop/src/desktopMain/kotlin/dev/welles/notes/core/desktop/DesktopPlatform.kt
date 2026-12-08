@@ -18,6 +18,7 @@ import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.rememberWindowState
 import dev.welles.notes.core.sync.ClientInfo
 import dev.welles.notes.core.sync.CredentialStore
+import dev.welles.notes.core.sync.ImageStore
 import dev.welles.notes.core.sync.LiveSync
 import dev.welles.notes.core.sync.SyncController
 import dev.welles.notes.core.ui.ROUTE_SETTINGS
@@ -37,6 +38,7 @@ import org.koin.dsl.module
 fun desktopPlatformModule(spec: DesktopAppSpec, dirs: DesktopDirs = spec.dirs, version: String = DESKTOP_VERSION, quit: () -> Unit) = module {
     single<CredentialStore> { DesktopCredentialStore(dirs.config, spec.secretAttributes, spec::secretLabel) }
     single { ClientInfo(spec.clientPlatform, version) }
+    single { ImageStore(java.io.File(dirs.data, "images").path) }
     single { DesktopAppSection(spec.name, version) } bind SettingsSection::class
     single { QuitSection(quit) } bind SettingsSection::class
 }

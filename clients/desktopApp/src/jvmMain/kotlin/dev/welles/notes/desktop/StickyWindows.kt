@@ -63,6 +63,18 @@ import dev.welles.notes.core.ui.ColorRow
 import dev.welles.notes.core.ui.NoteColors
 import dev.welles.notes.core.ui.MarkdownHighlight
 import dev.welles.notes.core.model.Markdown
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.TextFieldValue
+import dev.welles.notes.core.ui.MarkdownContent
+import dev.welles.notes.core.ui.pasteImages
+import dev.welles.notes.core.ui.rememberImageInsertion
 import dev.welles.notes.feature.stickies.ui.StickyPaper
 import dev.welles.notes.core.ui.NotesTheme
 import dev.welles.notes.feature.stickies.StickyDesktopPlacement
@@ -311,6 +323,13 @@ private fun StickyWindowContent(
     val scope = rememberCoroutineScope()
     var layer by remember { mutableStateOf(initialLayer) }
     val focusRequester = remember { FocusRequester() }
+    // The field's cursor and composition; replaced by the end of the text when the text changes elsewhere.
+    var editorValue by remember { mutableStateOf(TextFieldValue()) }
+    val value = if (editorValue.text == text) editorValue else TextFieldValue(text, TextRange(text.length))
+    val images = rememberImageInsertion(value, { editorValue = it; text = it.text }) { java.awt.Toolkit.getDefaultToolkit().beep() }
+    var editing by remember { mutableStateOf(focus) }
+    var hadFocus by remember { mutableStateOf(false) }
+    val hasImages = remember(text) { Markdown.images(text).isNotEmpty() }
 
     // Initial load + live updates from sync (unless the user is typing the same text).
     LaunchedEffect(Unit) {
@@ -382,14 +401,27 @@ private fun StickyWindowContent(
                 }
             }
         }
-        BasicTextField(
-            text, { text = it },
-            textStyle = TextStyle(color = NoteColors.text, fontSize = 14.sp),
+        val style = TextStyle(color = NoteColors.text, fontSize = 14.sp)
+        if (hasImages && !editing) {
+            // With images: shown rendered until clicked, then the Markdown source as everywhere else.
+            Box(
+                Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState())
+                    .clickable(remember { MutableInteractionSource() }, indication = null, onClickLabel = "Bearbeiten") { editing = true }
+                    .padding(horizontal = 12.dp, vertical = 2.dp),
+            ) {
+                CompositionLocalProvider(LocalContentColor provides NoteColors.text) { MarkdownContent(text, style = style, imageMaxHeight = 600.dp) }
+            }
+        } else BasicTextField(
+            value, { editorValue = it; text = it.text },
+            textStyle = style,
             cursorBrush = SolidColor(NoteColors.text),
             visualTransformation = MarkdownHighlight,
-            modifier = Modifier.fillMaxWidth().weight(1f).padding(horizontal = 12.dp, vertical = 2.dp).focusRequester(focusRequester),
+            modifier = Modifier.fillMaxWidth().weight(1f).padding(horizontal = 12.dp, vertical = 2.dp).focusRequester(focusRequester)
+                .pasteImages(images.paste)
+                // Back to the rendered view once the focus has left (not on the first, unfocused report).
+                .onFocusChanged { if (it.isFocused) hadFocus = true else if (hadFocus) { hadFocus = false; editing = false } },
         )
-        if (focus) LaunchedEffect(Unit) { runCatching { focusRequester.requestFocus() } }
+        LaunchedEffect(editing) { if (editing) runCatching { focusRequester.requestFocus() } }
         Box(Modifier.fillMaxWidth().height(16.dp)) {
             Box(Modifier.align(Alignment.BottomEnd).size(16.dp).resizeWindow(window).pointerHoverIcon(PointerIcon(java.awt.Cursor(java.awt.Cursor.SE_RESIZE_CURSOR)))) {
                 if (hovered) ResizeGrip(Modifier.fillMaxSize().padding(3.dp))
