@@ -6,11 +6,7 @@ import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.content.MediaType
 import androidx.compose.foundation.content.consume
-import androidx.compose.foundation.content.contentReceiver
-import androidx.compose.foundation.content.hasMediaType
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -20,7 +16,6 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.composed
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.FileProvider
 import java.io.File
@@ -80,24 +75,9 @@ private fun readUri(context: Context, uri: Uri): ByteArray? = runCatching {
     stream?.use { it.readNBytes(MAX_INPUT_BYTES + 1) }?.takeIf { it.size <= MAX_INPUT_BYTES }
 }.getOrNull()
 
-@OptIn(ExperimentalFoundationApi::class)
-actual fun Modifier.pasteImages(onImages: (List<ByteArray>) -> Unit): Modifier = composed {
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    val callback = rememberUpdatedState(onImages)
-    contentReceiver { content ->
-        if (!content.hasMediaType(MediaType.Image)) return@contentReceiver content
-        val uris = mutableListOf<Uri>()
-        val rest = content.consume { item ->
-            val uri = item.uri
-            val image = uri != null && context.contentResolver.getType(uri)?.startsWith("image/") == true
-            if (image) uris += uri
-            image
-        }
-        if (uris.isNotEmpty()) scope.launch {
-            val images = withContext(Dispatchers.IO) { uris.mapNotNull { readUri(context, it) } }
-            if (images.isNotEmpty()) callback.value(images)
-        }
-        rest
-    }
-}
+/**
+ * Nothing on Android: only the state-based text field takes images from the clipboard or keyboard
+ * (`contentReceiver`), and the editors need the value-based one for their Markdown highlighting. Images come
+ * through the gallery and the camera there.
+ */
+actual fun Modifier.pasteImages(onImages: (List<ByteArray>) -> Unit): Modifier = this
