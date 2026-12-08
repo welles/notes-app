@@ -79,9 +79,14 @@ window.notes = {
         e.preventDefault();
         window.notes.insertImages(input, images);
       };
-      // Only a picture alone: spreadsheet cells and documents bring a rendered image along with their text.
+      // Spreadsheet cells and documents bring a rendered image along with their text (in HTML or RTF): then the text.
+      // A copied picture may carry its URL or file name as plain text, or HTML with nothing but the <img>: the picture.
       input.addEventListener("paste", (e) => {
-        if (e.clipboardData && !e.clipboardData.types.includes("text/plain")) take(e, e.clipboardData.files);
+        const cd = e.clipboardData;
+        if (!cd) return;
+        const html = cd.types.includes("text/html") ? cd.getData("text/html") : "";
+        const htmlText = html.replace(/<img\b[^>]*>/gi, "").replace(/<[^>]*>/g, "").replace(/&nbsp;|\s/g, "");
+        if (!cd.types.includes("text/rtf") && !htmlText) take(e, cd.files);
       });
       input.addEventListener("dragover", (e) => { if ([...e.dataTransfer.items].some((i) => i.type.startsWith("image/"))) e.preventDefault(); });
       input.addEventListener("drop", (e) => take(e, e.dataTransfer && e.dataTransfer.files));
@@ -123,6 +128,7 @@ window.notes = {
       const before = start > 0 && value[start - 1] !== "\n" ? "\n" : "";
       const after = end < value.length && value[end] !== "\n" ? "\n" : "";
       const text = `${before}![](${ref})${after}`;
+      input.focus({ preventScroll: true });
       if (document.activeElement === input && document.execCommand("insertText", false, text)) continue; // undoable
       input.setRangeText(text, start, end, "end");
       input.dispatchEvent(new Event("input", { bubbles: true }));
@@ -140,13 +146,20 @@ window.notes = {
       const bitmap = await createImageBitmap(file, { imageOrientation: "from-image" });
       const scale = Math.min(1, 2000 / Math.max(bitmap.width, bitmap.height));
       const canvas = document.createElement("canvas");
-      canvas.width = Math.round(bitmap.width * scale);
-      canvas.height = Math.round(bitmap.height * scale);
-      canvas.getContext("2d").drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+      canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+      canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+      const ctx = canvas.getContext("2d");
+      ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
       bitmap.close();
       const encode = (type, quality) => new Promise((resolve) => canvas.toBlob(resolve, type, quality));
       blob = await encode("image/webp", 0.8);
-      if (!blob || blob.type !== "image/webp") blob = await encode("image/jpeg", 0.85); // Safari: PNG instead of WebP
+      if (!blob || blob.type !== "image/webp") {
+        // Safari writes PNG instead of WebP: JPEG, on white where the picture is transparent.
+        ctx.globalCompositeOperation = "destination-over";
+        ctx.fillStyle = "#fff";
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        blob = await encode("image/jpeg", 0.85);
+      }
     }
     const ext = blob && types[blob.type];
     if (!ext) throw new Error(`unsupported image type ${blob && blob.type}`);
@@ -181,7 +194,8 @@ window.notes = {
       .replace(/(\*\*)([^*]+)(\*\*)/g, '<span class="md-syn">$1</span><b>$2</b><span class="md-syn">$3</span>')
       .replace(/(~~)([^~]+)(~~)/g, '<span class="md-syn">$1</span><s>$2</s><span class="md-syn">$3</span>')
       .replace(/!\[[^\]]*\]\((?:image:[0-9a-f]{64}\.(?:webp|jpg|png|gif)|https:\/\/[^)\s]+)\)/g, '<span class="md-syn">$&</span>')
-      .replace(/(^|[^!])(\[)([^\]]+)(\]\()([^)]+)(\))/g, '$1<span class="md-syn">$2</span><u>$3</u><span class="md-syn">$4$5$6</span>');
+      .replace(/(!?)(\[)([^\]]+)(\]\()([^)]+)(\))/g, (m, bang, a, label, b, url, c) =>
+        bang ? m : `<span class="md-syn">${a}</span><u>${label}</u><span class="md-syn">${b}${url}${c}</span>`);
     return text.split("\n").map((line) => {
       let m;
       if ((m = /^(#{1,3} )(.*)$/.exec(line))) return `<span class="md-syn">${esc(m[1])}</span><b>${inline(m[2])}</b>`;
