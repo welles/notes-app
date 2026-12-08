@@ -241,6 +241,12 @@ class TaskRepositoryTest {
         assertEquals(kotlinx.datetime.LocalDate(2026, 12, 24), repo.get(id)!!.dueDate)
         assertEquals(JsonPrimitive("2026-12-24"), pushed(id)["dueDate"])
 
+        // Left as it is: nothing written, even if the editor saw another day.
+        db.outboxDao().delete(TASK_TYPE, id)
+        repo.update(id, TaskEdit("Steuer", null, null, kotlinx.datetime.LocalDate(2026, 12, 25), dueDateChanged = false))
+        assertEquals(kotlinx.datetime.LocalDate(2026, 12, 24), repo.get(id)!!.dueDate)
+        assertNull(db.outboxDao().get(TASK_TYPE, id))
+
         repo.update(id, TaskEdit("Steuer", null, null, null))
         assertNull(repo.get(id)!!.dueDate)
         assertEquals(JsonNull, pushed(id)["dueDate"])
