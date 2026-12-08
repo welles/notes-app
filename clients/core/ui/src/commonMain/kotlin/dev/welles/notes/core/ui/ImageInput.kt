@@ -19,6 +19,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.rememberCoroutineScope
@@ -63,7 +64,7 @@ fun rememberImageInsertion(value: TextFieldValue, onValueChange: (TextFieldValue
     val failed = rememberUpdatedState(onFailed)
     val insert: (List<ByteArray>) -> Unit = { images ->
         scope.launch {
-            val markdown = store?.addImages(images)
+            val markdown = store?.let { runCatching { it.addImages(images) }.getOrNull() }
             if (markdown == null) failed.value() else change.value(current.value.withBlock(markdown))
         }
     }
@@ -100,10 +101,14 @@ fun ImageThumbnails(text: String, onClick: (Markdown.Image) -> Unit, modifier: M
     val images = remember(text) { Markdown.images(text) }
     if (images.isEmpty()) return
     Row(modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        for (image in images) NotesImage(
-            image.url, image.alt,
-            Modifier.size(56.dp).clickable(onClickLabel = "Zum Bild") { onClick(image) },
-            crop = true,
-        )
+        images.forEachIndexed { i, image ->
+            key(i, image.url) {
+                NotesImage(
+                    image.url, image.alt,
+                    Modifier.size(56.dp).clickable(onClickLabel = "Zum Bild") { onClick(image) },
+                    crop = true,
+                )
+            }
+        }
     }
 }

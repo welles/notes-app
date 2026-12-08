@@ -5,12 +5,16 @@ import io.ktor.client.HttpClient
 import io.ktor.client.plugins.HttpTimeout
 import io.ktor.client.request.prepareGet
 import io.ktor.client.statement.bodyAsChannel
+import io.ktor.http.URLBuilder
 import io.ktor.http.isSuccess
+import io.ktor.http.takeFrom
 import io.ktor.utils.io.readRemaining
-import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.IO
-import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -59,7 +63,9 @@ class ImageStore(root: String) {
     suspend fun putExternal(key: String, bytes: ByteArray) = io {
         if (fs.exists(externalDir)) {
             val files = fs.list(externalDir)
-            if (files.sumOf { fs.metadataOrNull(it)?.size ?: 0 } + bytes.size > MAX_EXTERNAL_CACHE) files.forEach { fs.delete(it, mustExist = false) }
+            // Files still being written (`.…tmp`) belong to other downloads.
+            if (files.sumOf { fs.metadataOrNull(it)?.size ?: 0 } + bytes.size > MAX_EXTERNAL_CACHE)
+                files.filterNot { it.name.startsWith(".") }.forEach { fs.delete(it, mustExist = false) }
         }
         write(Path(externalDir, key), bytes)
     }
@@ -73,7 +79,7 @@ class ImageStore(root: String) {
     private fun write(path: Path, bytes: ByteArray) {
         val parent = path.parent ?: dir
         fs.createDirectories(parent)
-        val temp = Path(parent, ".${path.name}.tmp")
+        val temp = Path(parent, ".${path.name}.${kotlin.random.Random.nextLong().toULong()}.tmp")
         fs.sink(temp).buffered().use { it.write(bytes) }
         fs.atomicMove(temp, path)
     }
@@ -101,8 +107,12 @@ class ImageLoader(
         expectSuccess = false
         install(HttpTimeout) { requestTimeoutMillis = 60_000; connectTimeoutMillis = 15_000 }
     }
+    // Downloads run in the loader's own scope: a caller that goes away (a card scrolled out) does not cancel
+    // the download others wait for.
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val lock = Mutex()
-    private val running = mutableMapOf<String, CompletableDeferred<ByteArray?>>()
+    private val running = mutableMapOf<String, Deferred<ByteArray?>>()
+    private var api: Pair<ServerConfig, NotesApi>? = null
 
     /** The image at [url] if this device already has it (no network). */
     suspend fun cached(url: String): ByteArray? {
@@ -112,36 +122,35 @@ class ImageLoader(
 
     /** The image at [url] (as in `![](url)`), null if there is none or it cannot be loaded now. */
     suspend fun load(url: String): ByteArray? {
-        ImageRef.parse(url)?.let { ref -> store.read(ref)?.let { return it } }
-        val (deferred, owner) = lock.withLock {
-            running[url]?.let { it to false } ?: CompletableDeferred<ByteArray?>().also { running[url] = it }.let { it to true }
-        }
-        if (!owner) return deferred.await()
-        var result: ByteArray? = null
-        try {
-            result = try {
-                fetch(url)
-            } catch (e: kotlinx.coroutines.CancellationException) {
-                throw e
-            } catch (_: Exception) {
-                null
+        cached(url)?.let { return it }
+        val download = lock.withLock {
+            running.getOrPut(url) {
+                scope.async {
+                    try {
+                        runCatching { fetch(url) }.getOrNull()
+                    } finally {
+                        lock.withLock { running.remove(url) }
+                    }
+                }
             }
-            return result
-        } finally {
-            withContext(NonCancellable) { lock.withLock { running.remove(url) } }
-            deferred.complete(result)
         }
+        return download.await()
+    }
+
+    /** One client per connection, not one per image. */
+    private suspend fun api(config: ServerConfig): NotesApi = lock.withLock {
+        api?.takeIf { it.first == config }?.second ?: apiFactory(config).also { api = config to it }
     }
 
     private suspend fun fetch(url: String): ByteArray? {
         val ref = ImageRef.parse(url)
         if (ref != null) {
             val config = credentials.load() ?: return null
-            return apiFactory(config).image(ref)?.also { store.put(ref, it) }
+            // Stored under its name only if it is what the name says.
+            return api(config).image(ref)?.takeIf { sha256Hex(it) == ref.sha256 }?.also { store.put(ref, it) }
         }
         if (!url.startsWith("https://")) return null
         val key = sha256Hex(url.encodeToByteArray())
-        store.readExternal(key)?.let { return it }
         return download(url)?.also { store.putExternal(key, it) }
     }
 
@@ -175,12 +184,7 @@ class ImageLoader(
     companion object {
         private const val MAX_REDIRECTS = 5
 
-        /** [location] of a redirect from [from]: absolute, or a path on the same host. */
-        internal fun resolve(from: String, location: String): String = when {
-            location.startsWith("https://") || location.startsWith("http://") -> location
-            location.startsWith("//") -> "https:$location"
-            location.startsWith("/") -> from.substringBefore("://") + "://" + from.substringAfter("://").substringBefore('/') + location
-            else -> from.substringBeforeLast('/') + "/" + location
-        }
+        /** [location] of a redirect from [from], absolute or relative. */
+        internal fun resolve(from: String, location: String): String = URLBuilder(from).takeFrom(location).buildString()
     }
 }

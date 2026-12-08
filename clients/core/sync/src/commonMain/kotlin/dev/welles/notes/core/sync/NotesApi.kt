@@ -126,6 +126,7 @@ class KtorNotesApi(private val config: ServerConfig, private val client: ClientI
         val response = send(allow404 = true) { http.get("$base${ref.path}") }
         if (response.status.value == 404) return null
         if (!response.headers["Content-Type"].orEmpty().startsWith("image/")) throw ApiException.Unauthorized("Antwort ist kein Bild (Cloudflare-Login?)")
+        if ((response.headers["Content-Length"]?.toLongOrNull() ?: 0) > MAX_IMAGE_BYTES) return null
         return try {
             response.bodyAsBytes()
         } catch (e: Exception) {

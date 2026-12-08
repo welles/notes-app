@@ -24,9 +24,11 @@ class ImageSyncTest {
     private val log = mutableListOf<String>()
     private val stored = mutableMapOf<ImageRef, ByteArray>()
     private var refuse: Int? = null
+    private var offline = false
 
     private val api = object : NotesApi by fake {
         override suspend fun putImage(ref: ImageRef, bytes: ByteArray) {
+            if (offline) throw ApiException.Network(RuntimeException("offline"))
             refuse?.let { throw ApiException.Http(it, "") }
             log += "image"
             stored[ref] = bytes
@@ -96,5 +98,27 @@ class ImageSyncTest {
 
         assertTrue(images.pending().isEmpty())
         assertTrue(ref !in stored)
+    }
+
+    @Test
+    fun rate_limits_and_access_trouble_keep_the_image() = runTest {
+        val ref = newImage("gleich")
+        for (status in listOf(401, 403, 408, 429)) {
+            refuse = status
+            engine().sync(api)
+            assertEquals(listOf(ref), images.pending(), "HTTP $status")
+        }
+    }
+
+    @Test
+    fun a_lost_connection_during_the_upload_still_pushes_the_text() = runTest {
+        val ref = newImage("funkloch")
+        t.stickies.create(Contexts.DEFAULT_ID, "![]($ref)")
+        offline = true
+
+        engine().sync(api)
+
+        assertEquals(listOf("push"), log)
+        assertEquals(listOf(ref), images.pending())
     }
 }

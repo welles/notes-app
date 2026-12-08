@@ -72,8 +72,9 @@ class SyncEngine(
     }
 
     /**
-     * A refused image (4xx: damaged, too large) is not tried again; on a server error the rest waits for the next sync
-     * and the texts are pushed anyway (other devices show the image once it arrives).
+     * An image the server refuses for what it is (damaged, too large, wrong type) is not tried again. Anything else
+     * (server or network trouble, rate limits, access) leaves the rest for the next sync; the texts are pushed anyway
+     * and other devices show the image once it arrives.
      */
     private suspend fun uploadImages(api: NotesApi, images: ImageStore) {
         for (ref in images.pending()) {
@@ -86,7 +87,9 @@ class SyncEngine(
                 api.putImage(ref, bytes)
                 images.uploaded(ref)
             } catch (e: ApiException.Http) {
-                if (e.status in 400..499) images.uploaded(ref) else return
+                if (e.status in REFUSED_IMAGE) images.uploaded(ref) else return
+            } catch (_: ApiException.Network) {
+                return
             }
         }
     }
@@ -177,5 +180,6 @@ class SyncEngine(
         const val KEY_LAST_SYNC = "lastSyncAt"
         const val CAPABILITY_TYPES = "sync.types"
         const val CAPABILITY_IMAGES = "images"
+        private val REFUSED_IMAGE = setOf(400, 413, 415, 422)
     }
 }

@@ -99,4 +99,13 @@ class ImageLoaderTest {
         assertNull(loader.load("https://example.org/page"))
         assertNull(loader.load("https://example.org/huge.png"))
     }
+
+    @Test
+    fun a_server_image_that_is_not_what_its_name_says_is_not_kept() = runTest {
+        val ref = ImageRef(sha256Hex("echt".encodeToByteArray()), "png")
+        val loader = ImageLoader(store, credentials, { KtorNotesApi(it, ClientInfo("test", "1"), HttpClient(engine { image("falsch".encodeToByteArray()) })) })
+
+        assertNull(loader.load(ref.toString()))
+        assertNull(store.read(ref))
+    }
 }
