@@ -30,7 +30,7 @@ object StickyText {
  * (shown bold), the rest as plain text without markup.
  */
 fun Sticky.preview(dropImages: Boolean = false): Pair<String?, String> {
-    val text = if (dropImages) withoutImages(this.text) else this.text
+    val text = if (dropImages) Markdown.withoutImages(this.text) else this.text
     val blocks = Markdown.parse(text)
     val first = blocks.indexOfFirst { !(it is Markdown.Line && it.inlines.isEmpty()) }
     val heading = blocks.getOrNull(first) as? Markdown.Heading ?: return null to Markdown.toPlainText(text).trim('\n')
@@ -38,16 +38,3 @@ fun Sticky.preview(dropImages: Boolean = false): Pair<String?, String> {
     return Markdown.plain(heading.inlines) to Markdown.toPlainText(rest).trim('\n')
 }
 
-/** [text] without its images (where they are shown on their own, e.g. in widgets). */
-fun withoutImages(text: String): String {
-    val images = Markdown.images(text)
-    if (images.isEmpty()) return text
-    val result = StringBuilder()
-    var from = 0
-    for (image in images) {
-        result.append(text, from, image.start)
-        from = image.end
-    }
-    result.append(text, from, text.length)
-    return result.toString().replace(Regex("\n{3,}"), "\n\n")
-}

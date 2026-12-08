@@ -46,4 +46,11 @@ class MarkdownTest {
         val items = Markdown.parse("- [ ] a\n- [x] b").map { it as Markdown.ListItem }
         assertEquals(listOf(false, true), items.map { it.checked })
     }
+
+    @Test
+    fun images_can_be_left_out() {
+        val a = "image:" + "a".repeat(64) + ".webp"
+        assertEquals("Titel\n\nText", Markdown.withoutImages("Titel\n![x]($a)\n\n\nText"))
+        assertEquals("`![]($a)` bleibt", Markdown.withoutImages("`![]($a)` bleibt"))
+    }
 }

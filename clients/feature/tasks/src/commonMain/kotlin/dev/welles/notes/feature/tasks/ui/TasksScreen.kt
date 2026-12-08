@@ -53,6 +53,7 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import dev.welles.notes.core.model.Markdown
 import dev.welles.notes.core.ui.EmptyState
 import dev.welles.notes.core.ui.Navigator
 import dev.welles.notes.core.ui.SectionLabel
@@ -204,7 +205,7 @@ internal fun TaskRow(task: Task, lingering: Boolean, onToggle: () -> Unit, onOpe
 
 /** The first line of the rendered description (markup removed). */
 internal fun descriptionPreview(description: String?): String? =
-    description?.let { markdownAnnotated(it).text.lineSequence().map { l -> l.trim() }.firstOrNull { l -> l.isNotEmpty() } }
+    description?.let { markdownAnnotated(Markdown.withoutImages(it)).text.lineSequence().map { l -> l.trim() }.firstOrNull { l -> l.isNotEmpty() } }
 
 /** Top bar of the list: sorting and grouping, and the completed tasks. */
 @Composable
