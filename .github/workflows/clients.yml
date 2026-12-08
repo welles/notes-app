@@ -43,3 +43,23 @@ jobs:
       - uses: cachix/install-nix-action@v31
       - name: Build desktop packages from source
         run: nix build .#notes-desktop .#tasks-desktop -L
+
+  # The desktop apps come into the NixOS hosts as the flake input `notes` of welles/nixos-config: after a green
+  # run on main, that repository moves the input to this commit (and builds the hosts that use it).
+  update-nixos-config:
+    needs: [test, nix-desktop]
+    if: ${{ !cancelled() && needs.test.result == 'success' && needs.nix-desktop.result == 'success' && github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-latest
+    permissions: {}
+    env:
+      DISPATCH_TOKEN: ${{ secrets.NIXOS_CONFIG_DISPATCH_TOKEN }}
+    steps:
+      - name: Start the input update in welles/nixos-config
+        if: env.DISPATCH_TOKEN != ''
+        env:
+          GH_TOKEN: ${{ env.DISPATCH_TOKEN }}
+          REV: ${{ github.sha }}
+        run: gh workflow run update-notes-input.yml --repo welles/nixos-config --ref main -f rev="$REV"
+      - name: Skipped (no token)
+        if: env.DISPATCH_TOKEN == ''
+        run: echo "::notice::NIXOS_CONFIG_DISPATCH_TOKEN is not set; welles/nixos-config is not asked to update."
