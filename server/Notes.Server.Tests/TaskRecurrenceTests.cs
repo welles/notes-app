@@ -224,6 +224,26 @@ public sealed class TaskRecurrenceTests
     }
 
     [Fact]
+    public async Task An_older_app_sending_its_ticked_copy_once_more_does_not_finish_it()
+    {
+        var (app, id) = await WithTaskAsync(Weekly());
+        await using var _ = app;
+        var data = await PulledAsync(app, id);
+        data["completedAt"] = "2026-11-20T09:00:00.000Z";
+        await app.PushOneAsync(TestApp.Edit(TaskItem.TypeName, id, data["version"]!.GetValue<long>(), app.Time.UtcNow, data.DeepClone().AsObject()));
+
+        // Again, before it pulled the move: as a stale copy and on the current version.
+        data["description"] = "Gelbe Tonne";
+        await app.PushOneAsync(TestApp.Edit(TaskItem.TypeName, id, data["version"]!.GetValue<long>(), app.Time.UtcNow.AddMinutes(1), data.DeepClone().AsObject()));
+        var current = (await app.Tasks.GetAsync(id))!;
+        await app.PushOneAsync(TestApp.Edit(TaskItem.TypeName, id, current.Version, app.Time.UtcNow.AddMinutes(2), data.DeepClone().AsObject()));
+
+        var task = (await app.Tasks.GetAsync(id))!;
+        Assert.Equal((null, new DateOnly(2026, 11, 23), "Gelbe Tonne"), (task.CompletedAt, task.DueDate, task.Description));
+        Assert.Equal(new DateTime(2026, 11, 20, 9, 0, 0, DateTimeKind.Utc), task.LastDoneAt);
+    }
+
+    [Fact]
     public async Task An_older_app_ticking_off_an_old_copy_moves_it_on_too()
     {
         var (app, id) = await WithTaskAsync(Weekly());

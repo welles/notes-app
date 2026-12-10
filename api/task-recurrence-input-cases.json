@@ -52,6 +52,7 @@
     { "input": "Zahlen jeden 31.12.2027", "title": "Zahlen jeden", "priority": null, "dueDate": "2027-12-31", "recurrence": null },
     { "input": "Stempeln montags bis freitags", "title": "Stempeln", "priority": null, "dueDate": "2026-12-10", "recurrence": {"text": "montags bis freitags", "rule": "FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR", "from": "due", "start": "2026-12-10"} },
     { "input": "Mails checken Mo–Fr", "title": "Mails checken", "priority": null, "dueDate": "2026-12-10", "recurrence": {"text": "Mo–Fr", "rule": "FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR", "from": "due", "start": "2026-12-10"} },
-    { "input": "Blumen gießen regelmäßig alle 3 Tage", "title": "Blumen gießen regelmäßig", "priority": null, "dueDate": "2026-12-10", "recurrence": {"text": "alle 3 Tage", "rule": "FREQ=DAILY;INTERVAL=3", "from": "done", "start": "2026-12-10"} }
+    { "input": "Blumen gießen regelmäßig alle 3 Tage", "title": "Blumen gießen regelmäßig", "priority": null, "dueDate": "2026-12-10", "recurrence": {"text": "alle 3 Tage", "rule": "FREQ=DAILY;INTERVAL=3", "from": "done", "start": "2026-12-10"} },
+    { "input": "Übermorgen Vitamine täglich bis morgen", "title": "Vitamine", "priority": null, "dueDate": "2026-12-10", "recurrence": {"text": "täglich bis morgen", "rule": "FREQ=DAILY;UNTIL=20261211", "from": "done", "start": "2026-12-10"} }
   ]
 }

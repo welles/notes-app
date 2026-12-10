@@ -56,13 +56,14 @@ public sealed class TaskItemSyncHandler(TaskCalendar calendar) : SyncHandler<Tas
     protected override Action<TaskItem> Parse(JsonObject data)
     {
         var apply = Parse(data, stored: false);
+        var bringsLastDone = data.ContainsKey("lastDoneAt");
         return e =>
         {
             var existed = e.Title.Length > 0;
-            var (title, priority, due, completed, recurrence) = (e.Title, e.Priority, e.DueDate, e.CompletedAt, e.RecurrenceJson);
+            var (title, priority, due, completed, recurrence, lastDone) = (e.Title, e.Priority, e.DueDate, e.CompletedAt, e.RecurrenceJson, e.LastDoneAt);
             apply(e);
             if (existed && e.InputPending && (e.Title != title || e.Priority != priority || e.DueDate != due || !TaskRecurrence.SameJson(e.RecurrenceJson, recurrence))) e.InputPending = false;
-            if (existed) TickedOffByOldApp(e, completed);
+            if (existed) TickedOffByOldApp(e, (completed, lastDone, due, recurrence), bringsLastDone);
         };
     }
 
@@ -124,6 +125,7 @@ public sealed class TaskItemSyncHandler(TaskCalendar calendar) : SyncHandler<Tas
     protected override Action<TaskItem> ParseStale(JsonObject data)
     {
         var apply = Parse(data, stored: false);
+        var bringsLastDone = data.ContainsKey("lastDoneAt");
         return e =>
         {
             if (e.DeletedAt is not null)
@@ -132,6 +134,7 @@ public sealed class TaskItemSyncHandler(TaskCalendar calendar) : SyncHandler<Tas
                 return;
             }
             var (title, icon, priority, due, input, pending, completed, recurrence) = (e.Title, e.Icon, e.Priority, e.DueDate, e.Input, e.InputPending, e.CompletedAt, e.RecurrenceJson);
+            var lastDone = e.LastDoneAt;
             apply(e);
             e.IconRejected = false; // its icon is dropped anyway: one the allowlist no longer takes must not cost the rest
             // A copy from before the AI read the input (still pending there; a user's change of these fields would have
@@ -139,7 +142,7 @@ public sealed class TaskItemSyncHandler(TaskCalendar calendar) : SyncHandler<Tas
             if (input is not null && !pending && e.InputPending && e.Input == input)
                 (e.Title, e.Priority, e.DueDate, e.RecurrenceJson, e.InputPending) = (title, priority, due, recurrence, false);
             // After that: an old copy ticked off moves on from what the AI read.
-            TickedOffByOldApp(e, completed);
+            TickedOffByOldApp(e, (completed, lastDone, due, recurrence), bringsLastDone);
             e.Icon = e.Title == title ? icon : null;
         };
     }
@@ -149,10 +152,18 @@ public sealed class TaskItemSyncHandler(TaskCalendar calendar) : SyncHandler<Tas
     /// and <c>lastDoneAt</c> as it got them): it moves to its next day instead. Finishing for good sets <c>lastDoneAt</c> to
     /// <c>completedAt</c>; a rule that ends or is not understood is finished anyway.
     /// </summary>
-    private void TickedOffByOldApp(TaskItem e, DateTime? completedBefore)
+    private void TickedOffByOldApp(TaskItem e, (DateTime? Completed, DateTime? LastDone, DateOnly? Due, string? Recurrence) before, bool bringsLastDone)
     {
-        if (completedBefore is not null || e.CompletedAt is not { } done || e.LastDoneAt == done || e.Recurrence is not { } recurrence
-            || recurrence.Next(e.DueDate, calendar.DayOf(done)) is not { } next) return;
+        if (before.Completed is not null || e.CompletedAt is not { } done || e.Recurrence is null) return;
+        // Finished for good: the write itself brings lastDoneAt equal to completedAt.
+        if (bringsLastDone && e.LastDoneAt == done) return;
+        // The same tick once more (an older app sends its copy again before it pulled the move): already moved on.
+        if (before.LastDone == done)
+        {
+            (e.CompletedAt, e.LastDoneAt, e.DueDate, e.RecurrenceJson) = (null, done, before.Due, before.Recurrence);
+            return;
+        }
+        if (e.Recurrence is not { } recurrence || recurrence.Next(e.DueDate, calendar.DayOf(done)) is not { } next) return;
         e.CompletedAt = null;
         e.DueDate = next;
         e.LastDoneAt = done;
