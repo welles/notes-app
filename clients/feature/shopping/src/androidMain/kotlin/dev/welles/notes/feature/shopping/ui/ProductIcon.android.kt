@@ -19,7 +19,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 @Composable
-actual fun ProductSymbol(icon: String?, size: Dp, modifier: Modifier) {
+internal actual fun ProductIcon(icon: String?, size: Dp, modifier: Modifier) {
     val px = with(LocalDensity.current) { size.roundToPx() }
     // Per icon and size (a cleared icon must not leave the old picture behind); rendered off the main thread and
     // cached, so a list scrolls without drawing SVG again.

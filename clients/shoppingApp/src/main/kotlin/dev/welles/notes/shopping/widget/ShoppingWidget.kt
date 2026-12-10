@@ -71,6 +71,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.get
 import kotlinx.coroutines.withContext
@@ -138,6 +139,7 @@ internal fun appIntent(context: Context, add: Boolean = false): Intent =
 class ShoppingWidget : GlanceAppWidget(), KoinComponent {
     private val repository: ShoppingRepository by inject()
     private val settings: LocalSettingsDao by inject()
+    private val sync: SyncController by inject()
     private val checkOffs: CheckOffs by inject()
 
     // One layout for all sizes (the list is fluid).
@@ -148,7 +150,8 @@ class ShoppingWidget : GlanceAppWidget(), KoinComponent {
 
     /**
      * [groups]: the items by category as in the app (one group without heading when headings are off); [lingering]:
-     * checked here a moment ago, still shown struck through; [icons]: product icons as bitmaps, by item id.
+     * checked here a moment ago, still shown struck through; [icons]: product icons as bitmaps, by item id; [drawing]: items
+     * whose product icon the server is still drawing (it has AI, there is none yet).
      */
     internal data class State(
         val ink: WidgetInk,
@@ -156,6 +159,7 @@ class ShoppingWidget : GlanceAppWidget(), KoinComponent {
         val groups: List<Pair<String?, List<ShoppingItem>>>,
         val lingering: Set<String> = emptySet(),
         val icons: Map<String, Bitmap> = emptyMap(),
+        val drawing: Set<String> = emptySet(),
     ) {
         val items: List<ShoppingItem> get() = groups.flatMap { it.second }
     }
@@ -164,14 +168,17 @@ class ShoppingWidget : GlanceAppWidget(), KoinComponent {
         val appWidgetId = GlanceAppWidgetManager(context).getAppWidgetId(id)
         // Collected inside the Glance session, so the widget follows changes while the session is alive.
         val iconPx = (ICON_SIZE.value * context.resources.displayMetrics.density).roundToInt()
+        // Whether the server draws icons with AI (capability `ai`; not known yet: assumed, as in the app).
+        val productsAndAi = combine(repository.products, sync.state.map { it.capabilities.isEmpty() || "ai" in it.capabilities }.distinctUntilChanged()) { products, ai -> products to ai }
         val states = combine(
-            repository.items, repository.stores, repository.products, ShoppingWidgetConfig.observe(settings, appWidgetId, WidgetInk.night(context)),
+            repository.items, repository.stores, productsAndAi, ShoppingWidgetConfig.observe(settings, appWidgetId, WidgetInk.night(context)),
             checkOffs.lingering,
-        ) { items, stores, products, config, lingering ->
+        ) { items, stores, (products, ai), config, lingering ->
             val store = ShoppingList.selected(config.store, stores)
             val grouped = ShoppingList.groups(ShoppingList.visible(items, stores, store), lingering)
             val groups = if (config.categories) grouped else listOf(null to grouped.flatMap { it.second })
-            val shown = groups.flatMap { it.second }
+            val shown = groups.flatMap { it.second }.take(MAX_ITEMS)
+            val svgs = ShoppingList.icons(shown, products)
             State(
                 ink = config.ink,
                 store = stores.firstOrNull { it.id == store },
@@ -180,9 +187,9 @@ class ShoppingWidget : GlanceAppWidget(), KoinComponent {
                 icons = withContext(Dispatchers.Default) {
                     // Shared memory: the launcher gets a handle instead of the pixels, so 40 icons do not overflow the
                     // binder transaction that carries the whole list (about 1 MB).
-                    ShoppingList.icons(shown.take(MAX_ITEMS), products)
-                        .mapNotNull { (id, svg) -> SvgIcons.render(svg, iconPx)?.asShared()?.let { id to it } }.toMap()
+                    svgs.mapNotNull { (id, svg) -> SvgIcons.render(svg, iconPx)?.asShared()?.let { id to it } }.toMap()
                 },
+                drawing = if (ai) shown.mapTo(HashSet()) { it.id } - svgs.keys else emptySet(),
             )
         }
         val initial = states.first()
@@ -241,7 +248,7 @@ class ShoppingWidget : GlanceAppWidget(), KoinComponent {
                                 maxLines = 1,
                                 modifier = GlanceModifier.fillMaxWidth().padding(start = 6.dp, top = 8.dp, bottom = 2.dp),
                             )
-                            is WidgetRow.Item -> ItemRow(row.item, row.item.id in state.lingering, state.icons[row.item.id], ink, inkVariant)
+                            is WidgetRow.Item -> ItemRow(row.item, row.item.id in state.lingering, state.icons[row.item.id], row.item.id in state.drawing, ink, inkVariant)
                         }
                     }
                     if (more > 0) item {
@@ -269,7 +276,7 @@ internal sealed class WidgetRow {
 }
 
 @Composable
-private fun ItemRow(item: ShoppingItem, lingering: Boolean, icon: Bitmap?, ink: ColorProvider, inkVariant: ColorProvider) {
+private fun ItemRow(item: ShoppingItem, lingering: Boolean, icon: Bitmap?, drawing: Boolean, ink: ColorProvider, inkVariant: ColorProvider) {
     val text = TextStyle(fontSize = 15.sp, color = if (lingering) inkVariant else ink, textDecoration = if (lingering) TextDecoration.LineThrough else null)
     Row(
         GlanceModifier.fillMaxWidth().height(ROW_HEIGHT).padding(horizontal = 6.dp)
@@ -283,8 +290,13 @@ private fun ItemRow(item: ShoppingItem, lingering: Boolean, icon: Bitmap?, ink: 
             colorFilter = ColorFilter.tint(inkVariant),
         )
         Spacer(GlanceModifier.width(10.dp))
-        // The icon's place stays free without one, so names line up.
-        if (icon != null) Image(ImageProvider(icon), null, GlanceModifier.size(ICON_SIZE)) else Spacer(GlanceModifier.size(ICON_SIZE))
+        // The icon's place stays free without one, so names line up; while it is being drawn, a quiet placeholder (a
+        // widget cannot breathe).
+        when {
+            icon != null -> Image(ImageProvider(icon), null, GlanceModifier.size(ICON_SIZE))
+            drawing -> Image(ImageProvider(R.drawable.ic_widget_icon_pending), null, GlanceModifier.size(ICON_SIZE), colorFilter = ColorFilter.tint(inkVariant))
+            else -> Spacer(GlanceModifier.size(ICON_SIZE))
+        }
         Spacer(GlanceModifier.width(6.dp))
         Text(item.name, style = text, maxLines = 1, modifier = GlanceModifier.defaultWeight())
         item.quantity?.let {
