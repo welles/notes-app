@@ -163,7 +163,6 @@ private fun ProductDialog(
     onDelete: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    var shownIcon by remember(icon) { mutableStateOf(icon) }
     var name by remember { mutableStateOf(product.name) }
     // null = "Keine"; see ItemDialog.
     var category by remember { mutableStateOf(product.category?.takeIf { it != ShoppingCategories.NONE }) }
@@ -184,12 +183,7 @@ private fun ProductDialog(
         },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                shownIcon?.let { svg ->
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        ProductSymbol(svg, 56.dp)
-                        TextButton(onClick = { shownIcon = null; onRedrawIcon() }) { Text("Icon neu zeichnen") }
-                    }
-                }
+                DialogIcon(icon, onRedrawIcon)
                 OutlinedTextField(
                     name, { name = it.take(120) }, Modifier.fillMaxWidth(), label = { Text("Name") }, singleLine = true,
                     keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),

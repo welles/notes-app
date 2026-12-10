@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Delete
@@ -13,6 +14,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenuAnchorType
 import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -26,6 +28,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import dev.welles.notes.core.ui.ToolButton
+import dev.welles.notes.core.ui.serverHasAi
 import dev.welles.notes.feature.shopping.ShoppingCategories
 import dev.welles.notes.feature.shopping.data.ItemEdit
 import dev.welles.notes.feature.shopping.data.ShoppingItem
@@ -42,8 +45,6 @@ fun ItemDialog(
     onDelete: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    // Gone right away when a new one is asked for; the new icon replaces it once it arrives (also while open).
-    var shownIcon by remember(icon) { mutableStateOf(icon) }
     var name by remember { mutableStateOf(item.name) }
     var quantity by remember { mutableStateOf(item.quantity.orEmpty()) }
     // null = "Keine". An unknown category from a newer version stays selected (and saved) unless another is picked.
@@ -70,12 +71,7 @@ fun ItemDialog(
         },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                shownIcon?.let { svg ->
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        ProductSymbol(svg, 56.dp)
-                        TextButton(onClick = { shownIcon = null; onRedrawIcon() }) { Text("Icon neu zeichnen") }
-                    }
-                }
+                DialogIcon(icon, onRedrawIcon)
                 OutlinedTextField(
                     name, { name = it.take(120) }, Modifier.fillMaxWidth(), label = { Text("Name") }, singleLine = true,
                     keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
@@ -121,5 +117,21 @@ private fun Picker(label: String, selected: String?, options: List<Pair<String?,
         ExposedDropdownMenu(expanded = open, onDismissRequest = { open = false }) {
             for ((key, text) in options) DropdownMenuItem(text = { Text(text) }, onClick = { onSelect(key); open = false })
         }
+    }
+}
+
+/**
+ * The product's icon at the top of its dialog, with "Icon neu zeichnen". Asked for a new one, it gives way to a
+ * placeholder right away, which the new icon replaces once it arrives (also while the dialog is open). Without an icon
+ * and without AI on the server, nothing.
+ */
+@Composable
+internal fun DialogIcon(icon: String?, onRedraw: () -> Unit) {
+    var shown by remember(icon) { mutableStateOf(icon) }
+    if (shown == null && !serverHasAi()) return
+    Row(Modifier.heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        ProductSymbol(shown, 56.dp)
+        if (shown != null) TextButton(onClick = { shown = null; onRedraw() }) { Text("Icon neu zeichnen") }
+        else Text("Wird gezeichnet …", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }

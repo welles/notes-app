@@ -8,4 +8,4 @@ import androidx.compose.ui.unit.Dp
 
 /** The desktop has no shopping app (only tests): the space only. */
 @Composable
-actual fun ProductSymbol(icon: String?, size: Dp, modifier: Modifier) = Spacer(modifier.size(size))
+internal actual fun ProductIcon(icon: String?, size: Dp, modifier: Modifier) = Spacer(modifier.size(size))
