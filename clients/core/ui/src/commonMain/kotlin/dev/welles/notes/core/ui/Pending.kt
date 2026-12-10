@@ -10,7 +10,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import dev.welles.notes.core.sync.SyncController
-import dev.welles.notes.core.sync.aiAssumed
+import dev.welles.notes.core.sync.assumes
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import org.koin.compose.getKoin
@@ -28,13 +28,17 @@ fun Modifier.pending(active: Boolean): Modifier {
     return this.graphicsLayer { this.alpha = alpha }
 }
 
+/** Whether the server fills in with AI what is left open: see [serverHas]. */
+@Composable
+fun serverHasAi(): Boolean = serverHas("ai")
+
 /**
- * Whether the server fills in with AI what is left open: see [aiAssumed]. Starts from the current state, so nothing
- * that depends on it flickers for a frame.
+ * Whether the server does [capability]: see [assumes]. Starts from the current state, so nothing that depends on it
+ * flickers for a frame.
  */
 @Composable
-fun serverHasAi(): Boolean {
+fun serverHas(capability: String): Boolean {
     val sync: SyncController? = getKoin().getOrNull()
-    val flow = remember(sync) { sync?.state?.map { it.aiAssumed } ?: flowOf(true) }
-    return flow.collectAsState(sync?.state?.value?.aiAssumed ?: true).value
+    val flow = remember(sync, capability) { sync?.state?.map { it.assumes(capability) } ?: flowOf(true) }
+    return flow.collectAsState(sync?.state?.value?.assumes(capability) ?: true).value
 }

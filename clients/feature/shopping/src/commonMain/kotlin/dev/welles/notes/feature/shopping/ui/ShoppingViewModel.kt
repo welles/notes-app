@@ -26,6 +26,8 @@ data class ShoppingUiState(
     val suggestions: List<ShoppingProduct> = emptyList(),
     /** Icon of each item's product, by item id (items without one are missing). */
     val icons: Map<String, String> = emptyMap(),
+    /** Ids of all entries on the list (any shop, also those not shown). */
+    val listed: Set<String> = emptySet(),
 ) {
     fun iconOf(item: ShoppingItem): String? = icons[item.id]
 
@@ -49,6 +51,7 @@ class ShoppingViewModel(private val repository: ShoppingRepository, private val 
             groups = ShoppingList.groups(visible, lingering),
             suggestions = ShoppingRepository.suggestions(q, items, products),
             icons = ShoppingList.icons(items, products),
+            listed = items.mapTo(HashSet()) { it.id },
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ShoppingUiState())
 

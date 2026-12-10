@@ -24,6 +24,8 @@ public sealed class ApiCompatibilityTests
         Assert.Contains("tasks", caps);
         Assert.Contains("sync.types", caps);
         Assert.DoesNotContain("convert", caps);
+        Assert.DoesNotContain("ai", caps);
+        Assert.DoesNotContain("shopping.icons", caps);
         Assert.Equal("120", meta["minClientVersion"]!["android"]!.GetValue<string>());
         Assert.Equal("dev", meta["serverVersion"]!.GetValue<string>());
         Assert.False(string.IsNullOrEmpty(meta["serverVersion"]!.GetValue<string>()));
@@ -98,5 +100,21 @@ public sealed class ExportTests
         var stickies = doc["entities"]!["stickies.sticky"]!.AsArray();
         Assert.Equal(["bleibt"], stickies.Select(s => s!["content"]!.GetValue<string>()));
         Assert.Single(doc["entities"]!["core.context"]!.AsArray());
+    }
+
+    [Theory]
+    [InlineData(null, true)]
+    [InlineData("3", true)]
+    [InlineData("0", false)]
+    public async Task Meta_says_whether_shopping_icons_are_drawn(string? perDay, bool drawn)
+    {
+        var settings = perDay is null ? null : new Dictionary<string, string> { ["Notes:Ai:IconsPerDay"] = perDay };
+        await using var factory = new NotesWebFactory(settings: settings, ai: new SilentAi());
+
+        var meta = (await factory.CreateClient().GetFromJsonAsync<JsonObject>("/api/meta"))!;
+
+        var caps = meta["capabilities"]!.AsArray().Select(t => t!.GetValue<string>()).ToList();
+        Assert.Contains("ai", caps);
+        Assert.Equal(drawn, caps.Contains("shopping.icons"));
     }
 }

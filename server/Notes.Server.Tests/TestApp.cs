@@ -169,3 +169,12 @@ public sealed class NoAi : Notes.Core.Ai.IStructuredAi
     public Task<System.Text.Json.Nodes.JsonObject?> AskAsync(string instructions, string input, System.Text.Json.Nodes.JsonObject schema, Notes.Core.Ai.AiOptions options, CancellationToken ct = default) =>
         Task.FromResult<System.Text.Json.Nodes.JsonObject?>(null);
 }
+
+/// <summary>A key is configured, but the model never answers: for what depends on AI being switched on only.</summary>
+public sealed class SilentAi : Notes.Core.Ai.IStructuredAi
+{
+    public bool Enabled => true;
+    public bool IsAvailable(Notes.Core.Ai.AiOptions options) => false;
+    public Task<System.Text.Json.Nodes.JsonObject?> AskAsync(string instructions, string input, System.Text.Json.Nodes.JsonObject schema, Notes.Core.Ai.AiOptions options, CancellationToken ct = default) =>
+        Task.FromResult<System.Text.Json.Nodes.JsonObject?>(null);
+}
