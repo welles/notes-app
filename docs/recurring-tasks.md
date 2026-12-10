@@ -60,7 +60,7 @@ Wie beim Markdown und bei `TaskInput` gibt es **eine eigene, kleine Implementier
 | `BYDAY` | `MO`…`SU`, bei MONTHLY/YEARLY auch mit Ordnungszahl (`1TH`, `-1FR`, `-2FR`) |
 | `BYMONTHDAY` | 1…31, −1…−31 (vom Monatsende) |
 | `BYMONTH` | 1–12 |
-| `BYSETPOS` | ±1…±5 (für „erster/letzter Werktag“) |
+| `BYSETPOS` | ±1…±31 (für „erster/letzter Werktag“, auch „10. Werktag“) |
 | `UNTIL` | Tag (`yyyyMMdd`) |
 
 Bewusst **abweichend von RFC 5545**: Ein Tag im Monat, den es nicht gibt, wird auf den letzten Tag **gekürzt** statt übersprungen (wie Todoist). „Jeden 31.“ fällt im Februar auf den 28./29., „jährlich am 29.2.“ auf den 28.2. Doppelte Treffer werden zusammengefasst. `WKST` ist immer Montag.

@@ -246,11 +246,12 @@
             _lingering.Remove(task.Id);
             _tickOf.Remove(task.Id);
             // The tick's own write may still be on its way: undo it only once it is stored.
-            if (_completing.GetValueOrDefault(task.Id) is { } pending
-                && (await pending).FirstOrDefault(t => t.Id == task.Id) is { Next: not null } moved)
+            var pending = _completing.GetValueOrDefault(task.Id);
+            if (pending is not null && (await pending).FirstOrDefault(t => t.Id == task.Id) is { Next: not null } moved)
                 await Tasks.UndoTickAsync(moved); // a recurring task was moved on, not completed
             else await Tasks.UncompleteAsync(task.Id);
-            _completing.Remove(task.Id);
+            // Only this tick's: one ticked again meanwhile keeps its own.
+            if (pending is not null && _completing.GetValueOrDefault(task.Id) == pending) _completing.Remove(task.Id);
             await ReloadAsync();
             return;
         }
