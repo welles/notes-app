@@ -311,6 +311,7 @@ kbd { border: 1px solid var(--mud-palette-lines-default); border-radius: 4px; pa
 .notes-input-marks mark.notes-mark-p1 { background: color-mix(in srgb, var(--tasks-p1) 26%, transparent); }
 .notes-input-marks mark.notes-mark-p2 { background: color-mix(in srgb, var(--tasks-p2) 30%, transparent); }
 .notes-input-marks mark.notes-mark-p3 { background: color-mix(in srgb, var(--tasks-p3) 26%, transparent); }
+.notes-input-marks mark.notes-mark-recurrence { text-decoration: underline dotted var(--mud-palette-primary); text-underline-offset: 3px; }
 input.notes-input-marked { position: relative; z-index: 1; background: transparent; }
 
 /* Still waiting for the AI (task quick entry, shopping category): the box breathes. */

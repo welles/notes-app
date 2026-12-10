@@ -54,12 +54,12 @@ public sealed class TasksService(IDbContextFactory<NotesDbContext> dbFactory, Sy
         if (text.Length > TaskItem.MaxInputLength) text = text[..TaskItem.MaxInputLength];
         var parsed = TaskInput.Parse(text, calendar.Today);
         var title = parsed.Title.Length > TaskItem.MaxTitleLength ? parsed.Title[..TaskItem.MaxTitleLength] : parsed.Title;
-        return CreateAsync(contextId, title, parsed.Priority, dueDate: parsed.DueDate ?? dueDate, input: text, ct: ct);
+        return CreateAsync(contextId, title, parsed.Priority, dueDate: parsed.DueDate ?? dueDate, input: text, recurrence: parsed.Recurrence, ct: ct);
     }
 
     /// <summary>A new open task at the end of the context's list.</summary>
     public async Task<Guid> CreateAsync(Guid contextId, string title, int? priority = null, string? description = null, DateOnly? dueDate = null,
-        string? input = null, CancellationToken ct = default)
+        string? input = null, TaskRecurrence? recurrence = null, CancellationToken ct = default)
     {
         var clean = title.Trim();
         if (clean.Length == 0) throw new ArgumentException("Title is empty.", nameof(title));
@@ -81,6 +81,7 @@ public sealed class TasksService(IDbContextFactory<NotesDbContext> dbFactory, Sy
             ["dueDate"] = Day(dueDate),
             ["input"] = input,
             ["inputPending"] = input is not null,
+            ["recurrence"] = recurrence?.ToJson(),
         })], PushOrigin.Local, atomic: true, ct);
         return id;
     }
@@ -273,7 +274,7 @@ public sealed class TasksService(IDbContextFactory<NotesDbContext> dbFactory, Sy
     {
         if (data.Count == 0 || await GetAsync(id, ct) is not { DeletedAt: null } task) return;
         // The user decided these: the AI must not change them any more.
-        if (task.InputPending && (data.ContainsKey("title") || data.ContainsKey("priority") || data.ContainsKey("dueDate"))) data["inputPending"] = false;
+        if (task.InputPending && (data.ContainsKey("title") || data.ContainsKey("priority") || data.ContainsKey("dueDate") || data.ContainsKey("recurrence"))) data["inputPending"] = false;
         await sync.PushAsync([new PushEnvelope(TaskItem.TypeName, id, task.Version, SyncTime.Now(time), false, data)], PushOrigin.Local, ct: ct);
     }
 }

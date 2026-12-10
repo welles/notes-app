@@ -1,6 +1,6 @@
 # Wiederkehrende Aufgaben – Entwurf
 
-Stand: 2026-12-10. Umgesetzt: Schritt 1 (Server-Kern). Entscheidungen im Kurzformat: `docs/decisions.md`, „Wiederkehrende Aufgaben“.
+Stand: 2026-12-10. Umgesetzt: Schritt 1 (Server-Kern) und 2 (Schnelleingabe und KI, Server). Entscheidungen im Kurzformat: `docs/decisions.md`, „Wiederkehrende Aufgaben“.
 
 ## Verhalten in einem Satz
 
@@ -135,8 +135,8 @@ Legende: **S** = statischer Parser, **K** = nur KI. Die KI kann natürlich auch 
 | jeden 15., am 15. jedes Monats, monatlich am 15. | `FREQ=MONTHLY;BYMONTHDAY=15` | due | S |
 | jeden 1. und 15. | `FREQ=MONTHLY;BYMONTHDAY=1,15` | due | S |
 | jeden 31. | `FREQ=MONTHLY;BYMONTHDAY=31` (gekürzt) | due | S |
-| Monatsanfang, am Monatsersten | `FREQ=MONTHLY;BYMONTHDAY=1` | due | S |
-| Monatsende, jeden letzten Tag im Monat, zum Ultimo | `FREQ=MONTHLY;BYMONTHDAY=-1` | due | S |
+| jeden Monatsanfang, jeden Monatsersten | `FREQ=MONTHLY;BYMONTHDAY=1` | due | S |
+| jedes Monatsende, jeden Monatsletzten, jeden letzten Tag im Monat, zu jedem Ultimo | `FREQ=MONTHLY;BYMONTHDAY=-1` | due | S |
 | jeden ersten Donnerstag (im Monat) | `FREQ=MONTHLY;BYDAY=1TH` | due | S |
 | jeden letzten Freitag | `FREQ=MONTHLY;BYDAY=-1FR` | due | S |
 | jeden vorletzten Freitag | `FREQ=MONTHLY;BYDAY=-2FR` | due | S |
