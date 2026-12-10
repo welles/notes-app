@@ -130,7 +130,6 @@ fun ShoppingScreen(vm: ShoppingViewModel = koinViewModel(), focusInput: Boolean 
                 )
             }
             if (state.suggestions.isNotEmpty()) item(key = "suggestions") {
-                val ai = serverHasAi()
                 LazyRow(
                     Modifier.fillMaxWidth().semantics { contentDescription = "Vorschläge" },
                     contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp),
@@ -140,10 +139,7 @@ fun ShoppingScreen(vm: ShoppingViewModel = koinViewModel(), focusInput: Boolean 
                         AssistChip(
                             onClick = { text = ""; vm.onQuery(""); add(p.name, split = false) },
                             label = { Text(p.name) },
-                            // An icon still being drawn keeps its place, so the chip does not grow when it arrives.
-                            leadingIcon = if (p.icon != null || ai) {
-                                { ProductSymbol(p.icon, AssistChipDefaults.IconSize) }
-                            } else null,
+                            leadingIcon = p.icon?.let { icon -> { ProductSymbol(icon, AssistChipDefaults.IconSize) } },
                         )
                     }
                 }
@@ -205,7 +201,7 @@ private fun ItemRow(item: ShoppingItem, state: ShoppingUiState, onToggle: () -> 
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            ProductSymbol(state.iconOf(item), 24.dp)
+            ProductSymbol(state.iconOf(item), 24.dp, drawing = true)
             Text(
                 item.name,
                 style = MaterialTheme.typography.bodyLarge,

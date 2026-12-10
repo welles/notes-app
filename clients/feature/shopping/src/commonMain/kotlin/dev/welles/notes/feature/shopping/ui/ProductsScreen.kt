@@ -55,13 +55,19 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import org.koin.compose.viewmodel.koinViewModel
 
-data class ProductsUiState(val loading: Boolean = true, val query: String = "", val products: List<ShoppingProduct> = emptyList())
+/** [onList]: ids of the products with an entry on the list; only theirs does the server draw icons for. */
+data class ProductsUiState(
+    val loading: Boolean = true,
+    val query: String = "",
+    val products: List<ShoppingProduct> = emptyList(),
+    val onList: Set<String> = emptySet(),
+)
 
 class ProductsViewModel(private val repository: ShoppingRepository) : ViewModel() {
     private val query = MutableStateFlow("")
 
     /** All products by name; with a query those whose name contains it. */
-    val state: StateFlow<ProductsUiState> = combine(repository.products, query) { products, q ->
+    val state: StateFlow<ProductsUiState> = combine(repository.products, repository.items, query) { products, items, q ->
         val wanted = ShoppingText.normalize(q)
         ProductsUiState(
             loading = false,
@@ -73,6 +79,7 @@ class ProductsViewModel(private val repository: ShoppingRepository) : ViewModel(
                 .sortedBy { it.second }
                 .map { it.first }
                 .toList(),
+            onList = items.mapTo(HashSet()) { ShoppingText.productId(it.name) },
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ProductsUiState())
 
@@ -117,7 +124,7 @@ fun ProductsScreen(vm: ProductsViewModel = koinViewModel()) {
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    ProductSymbol(p.icon, 24.dp)
+                    ProductSymbol(p.icon, 24.dp, drawing = p.id in state.onList)
                     Column(Modifier.weight(1f)) {
                         Text(p.name, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         ShoppingCategories.known(p.category)?.let {
@@ -137,6 +144,7 @@ fun ProductsScreen(vm: ProductsViewModel = koinViewModel()) {
             // What the user changes is judged against the state the dialog opened with; only the icon is live.
             product = product,
             icon = current.icon,
+            drawing = current.id in state.onList,
             onRedrawIcon = { vm.redrawIcon(current) },
             onSave = { name, category -> editing = null; vm.update(product, name, category) },
             onDelete = {
@@ -158,6 +166,7 @@ fun ProductsScreen(vm: ProductsViewModel = koinViewModel()) {
 private fun ProductDialog(
     product: ShoppingProduct,
     icon: String?,
+    drawing: Boolean,
     onRedrawIcon: () -> Unit,
     onSave: (name: String, category: String?) -> Unit,
     onDelete: () -> Unit,
@@ -183,7 +192,7 @@ private fun ProductDialog(
         },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                DialogIcon(icon, onRedrawIcon)
+                DialogIcon(icon, drawing, onRedrawIcon)
                 OutlinedTextField(
                     name, { name = it.take(120) }, Modifier.fillMaxWidth(), label = { Text("Name") }, singleLine = true,
                     keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),

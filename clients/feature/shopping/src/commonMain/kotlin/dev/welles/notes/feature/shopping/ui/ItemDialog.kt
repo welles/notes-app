@@ -71,7 +71,8 @@ fun ItemDialog(
         },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                DialogIcon(icon, onRedrawIcon)
+                // The item is on the list: its product's icon is drawn.
+                DialogIcon(icon, drawing = true, onRedrawIcon)
                 OutlinedTextField(
                     name, { name = it.take(120) }, Modifier.fillMaxWidth(), label = { Text("Name") }, singleLine = true,
                     keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
@@ -123,14 +124,14 @@ private fun Picker(label: String, selected: String?, options: List<Pair<String?,
 /**
  * The product's icon at the top of its dialog, with "Icon neu zeichnen". Asked for a new one, it gives way to a
  * placeholder right away, which the new icon replaces once it arrives (also while the dialog is open). Without an icon
- * and without AI on the server, nothing.
+ * and none being drawn ([drawing]: see [ProductSymbol]), nothing.
  */
 @Composable
-internal fun DialogIcon(icon: String?, onRedraw: () -> Unit) {
+internal fun DialogIcon(icon: String?, drawing: Boolean, onRedraw: () -> Unit) {
     var shown by remember(icon) { mutableStateOf(icon) }
-    if (shown == null && !serverHasAi()) return
+    if (shown == null && !(drawing && serverHasAi())) return
     Row(Modifier.heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        ProductSymbol(shown, 56.dp)
+        ProductSymbol(shown, 56.dp, drawing)
         if (shown != null) TextButton(onClick = { shown = null; onRedraw() }) { Text("Icon neu zeichnen") }
         else Text("Wird gezeichnet …", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }

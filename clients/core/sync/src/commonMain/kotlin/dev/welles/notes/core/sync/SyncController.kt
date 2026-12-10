@@ -49,6 +49,13 @@ data class SyncUiState(
 )
 
 /**
+ * Whether the server fills in with AI what is left open (capability `ai`). Not known yet (no sync since the start):
+ * assumed, so what waits for it is marked until the server says otherwise; no server set up: not.
+ */
+val SyncUiState.aiAssumed: Boolean
+    get() = status != SyncStatus.NotConfigured && (capabilities.isEmpty() || "ai" in capabilities)
+
+/**
  * Runs syncs one at a time, throttles triggers after local changes, retries failures with backoff
  * and exposes a status for the UI. Platform schedulers (WorkManager, desktop timer) just call [syncNow]/[requestSync].
  */
