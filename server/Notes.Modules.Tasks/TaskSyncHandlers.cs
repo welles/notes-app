@@ -155,6 +155,7 @@ public sealed class TaskItemSyncHandler(TaskCalendar calendar) : SyncHandler<Tas
         e.CompletedAt = null;
         e.DueDate = next;
         e.LastDoneAt = done;
+        e.InputPending = false; // the AI must not move it back to the day just done
         if (recurrence.Remaining is { } n) e.RecurrenceJson = (recurrence with { Remaining = n - 1 }).ToJson(JsonNode.Parse(e.RecurrenceJson!)!.AsObject()).ToJsonString();
     }
 
@@ -194,6 +195,8 @@ public sealed class TaskItemSyncHandler(TaskCalendar calendar) : SyncHandler<Tas
         if (o["input"] is { } input && JsonFields.String(input, "recurrence.input") is { Length: > TaskRecurrence.MaxInputLength })
             throw new SyncDataException($"'recurrence.input' must be at most {TaskRecurrence.MaxInputLength} characters.");
         var copy = o.DeepClone().AsObject();
+        // As a plain whole number (5.0 or 1e1 pass the check above but would not read back as one).
+        if (o["remaining"] is { } left) copy["remaining"] = (int)JsonFields.Double(left, "recurrence.remaining");
         if (!stored && RecurrenceRule.Parse(rule) is { } understood) copy["rule"] = understood.ToString();
         return copy.ToJsonString();
     }

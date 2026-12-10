@@ -1142,7 +1142,45 @@
             "description": "True while the server's AI has not yet looked at input (typos, day and priority words): it may then still change title, priority and dueDate. A client sets it with input; whoever changes title, priority or dueDate first sets it to false. Left out when there is no input."
           },
           "recurrence": {
-            "type": "object"
+            "required": [
+              "rule",
+              "from",
+              "start"
+            ],
+            "type": [
+              "null",
+              "object"
+            ],
+            "properties": {
+              "rule": {
+                "type": "string",
+                "description": "iCalendar RRULE without DTSTART: FREQ=DAILY|WEEKLY|MONTHLY|YEARLY, INTERVAL, BYDAY (with a place 1..5/-1..-5 for monthly and yearly), BYMONTHDAY (also negative), BYMONTH, BYSETPOS, UNTIL (yyyyMMdd). A day of the month that a month lacks is its last day. Any other KEY=VALUE;… is accepted and must be preserved (ticking off then finishes the task); the server normalises a rule it understands."
+              },
+              "from": {
+                "type": "string",
+                "description": "\"due\": fixed rhythm (the first day of the rule after both the planned day and the day it was ticked off); \"done\": the interval counted from the day it was ticked off (only for a plain interval, else as due). Other values must be preserved."
+              },
+              "start": {
+                "type": "string",
+                "description": "yyyy-MM-dd the rhythm is anchored on (its first day)."
+              },
+              "remaining": {
+                "type": [
+                  "null",
+                  "integer"
+                ],
+                "description": "Times left, whole number ≥ 1, one less with each tick; ticking off at 1 finishes the task. Left out = no limit.",
+                "format": "int32"
+              },
+              "input": {
+                "type": [
+                  "null",
+                  "string"
+                ],
+                "description": "The words it was recognised from (at most 200 characters). Left out when none."
+              }
+            },
+            "description": "Repeats (TaskRecurrenceData), null = not. Ticking off a recurring task sets dueDate to the next day and lastDoneAt, not completedAt; completedAt with lastDoneAt equal to it finishes it for good (completedAt alone, as from an app that does not know recurrences, moves it on). Unknown fields must be preserved. Left out when none."
           },
           "lastDoneAt": {
             "type": [

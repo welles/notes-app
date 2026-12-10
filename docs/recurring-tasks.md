@@ -84,7 +84,7 @@ Beim Abhaken schreibt die App `dueDate = Next(…)`, `lastDoneAt = jetzt` und ge
 
 ### Ältere Apps
 
-Apps ohne diese Funktion kennen `recurrence` nicht, behalten es aber (unbekannte Felder bleiben erhalten). Haken sie ab, setzen sie `completedAt`. Der Server erkennt solche Apps am `Notes-Client`-Header (Version unter der ersten Version mit Wiederholungen). Setzt so eine App `completedAt` an einer Aufgabe mit Wiederholung, schreibt der Server stattdessen den nächsten Termin. Neue Apps setzen `completedAt` nur beim endgültigen Erledigen.
+Apps ohne diese Funktion kennen `recurrence` nicht, behalten es aber (unbekannte Felder bleiben erhalten). Haken sie ab, setzen sie nur `completedAt`. **Vertrag:** Wer endgültig erledigt, setzt `completedAt` und `lastDoneAt` auf denselben Zeitpunkt. Setzt ein Schreiben `completedAt` an einer offenen Aufgabe mit Wiederholung, ohne dass `lastDoneAt` gleich ist, schiebt der Server sie stattdessen auf den nächsten Termin (mit `lastDoneAt` = `completedAt`; eine laufende KI-Lesung der Eingabe endet). Endet die Regel oder versteht der Server sie nicht, bleibt sie erledigt. So braucht es keine Mindestversion und keinen Blick auf den `Notes-Client`-Header.
 
 ## Erkennung
 

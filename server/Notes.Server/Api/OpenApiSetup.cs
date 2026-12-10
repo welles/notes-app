@@ -26,6 +26,21 @@ public static class OpenApiSetup
                 };
                 return Task.CompletedTask;
             });
+            // A nested object of a data record (recurrence of tasks.task) is inlined without its property's description and
+            // without null: both belong to the client contract.
+            o.AddSchemaTransformer((schema, ctx, _) =>
+            {
+                if (schema is OpenApiSchema s && s.Type == JsonSchemaType.Object
+                    && ctx.JsonPropertyInfo?.AttributeProvider is System.Reflection.PropertyInfo property
+                    && DataSchemas.Any(x => x.Type == property.DeclaringType))
+                {
+                    if (property.GetCustomAttributes(typeof(System.ComponentModel.DescriptionAttribute), true) is [System.ComponentModel.DescriptionAttribute d, ..])
+                        s.Description = d.Description;
+                    if (new System.Reflection.NullabilityInfoContext().Create(property).ReadState == System.Reflection.NullabilityState.Nullable)
+                        s.Type = JsonSchemaType.Object | JsonSchemaType.Null;
+                }
+                return Task.CompletedTask;
+            });
             o.AddDocumentTransformer(async (doc, ctx, ct) =>
             {
                 // Registry lookup is not possible at build-time generation without the full host, so list the data records explicitly.

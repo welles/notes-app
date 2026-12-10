@@ -181,6 +181,15 @@ public sealed record TaskContextData(
     [property: Description("Optional accent colour. Unknown values must be preserved.")] string? Color,
     double Position) : SyncDataBase(Id, CreatedAt, ModifiedAt, DeletedAt, Version);
 
+/// <summary><c>recurrence</c> of <c>tasks.task</c> (API documentation; <see cref="TaskRecurrence"/>).</summary>
+[Description("recurrence of a tasks.task")]
+public sealed record TaskRecurrenceData(
+    [property: Description("iCalendar RRULE without DTSTART: FREQ=DAILY|WEEKLY|MONTHLY|YEARLY, INTERVAL, BYDAY (with a place 1..5/-1..-5 for monthly and yearly), BYMONTHDAY (also negative), BYMONTH, BYSETPOS, UNTIL (yyyyMMdd). A day of the month that a month lacks is its last day. Any other KEY=VALUE;… is accepted and must be preserved (ticking off then finishes the task); the server normalises a rule it understands.")] string Rule,
+    [property: Description("\"due\": fixed rhythm (the first day of the rule after both the planned day and the day it was ticked off); \"done\": the interval counted from the day it was ticked off (only for a plain interval, else as due). Other values must be preserved.")] string From,
+    [property: Description("yyyy-MM-dd the rhythm is anchored on (its first day).")] string Start,
+    [property: Description("Times left, whole number ≥ 1, one less with each tick; ticking off at 1 finishes the task. Left out = no limit.")] int? Remaining = null,
+    [property: Description("The words it was recognised from (at most 200 characters). Left out when none.")] string? Input = null);
+
 /// <summary><c>data</c> of <c>tasks.task</c> (API documentation).</summary>
 [Description("data of entity type tasks.task")]
 public sealed record TaskItemData(
@@ -195,5 +204,5 @@ public sealed record TaskItemData(
     [property: Description("Planned day as yyyy-MM-dd (no time, no zone), null = none. Left out when none. A past day counts as today; the server moves open tasks of days before yesterday (in its time zone) to yesterday.")] string? DueDate = null,
     [property: Description("What was typed into the quick entry, as typed (at most 1000 characters); title, priority and day were taken from it. Left out (or null) when the task was made otherwise.")] string? Input = null,
     [property: Description("True while the server's AI has not yet looked at input (typos, day and priority words): it may then still change title, priority and dueDate. A client sets it with input; whoever changes title, priority or dueDate first sets it to false. Left out when there is no input.")] bool? InputPending = null,
-    [property: Description("Repeats: { rule, from, start, remaining?, input? }. rule: an iCalendar RRULE without DTSTART (FREQ=DAILY|WEEKLY|MONTHLY|YEARLY, INTERVAL, BYDAY, BYMONTHDAY, BYMONTH, BYSETPOS, UNTIL; a day of the month that a month lacks is its last day). from: \"due\" (fixed rhythm) or \"done\" (counted from the day it was ticked off; only for a plain interval). start: yyyy-MM-dd the rhythm is anchored on. remaining: times left, left out = no limit. input: the words it was recognised from. Ticking off a recurring task sets dueDate to the next day and lastDoneAt, not completedAt; completedAt (with lastDoneAt equal to it) finishes it for good. A rule or from this version does not understand must be preserved (ticking off then finishes it), as must unknown fields. Left out when none.")] JsonObject? Recurrence = null,
+    [property: Description("Repeats (TaskRecurrenceData), null = not. Ticking off a recurring task sets dueDate to the next day and lastDoneAt, not completedAt; completedAt with lastDoneAt equal to it finishes it for good (completedAt alone, as from an app that does not know recurrences, moves it on). Unknown fields must be preserved. Left out when none.")] TaskRecurrenceData? Recurrence = null,
     [property: Description("When a recurring task was last ticked off (or finished), null = never. Left out when none.")] DateTime? LastDoneAt = null) : SyncDataBase(Id, CreatedAt, ModifiedAt, DeletedAt, Version);
