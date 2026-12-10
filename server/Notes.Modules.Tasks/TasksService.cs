@@ -8,6 +8,9 @@ namespace Notes.Modules.Tasks;
 /// <summary>What the task dialog saves.</summary>
 public sealed record TaskEdit(string Title, string? Description, int? Priority, DateOnly? DueDate);
 
+/// <summary>A task ticked off (<see cref="TasksService.CompleteAsync"/>): the day a recurring one moved to (null = done), and what it was before, for undo.</summary>
+public sealed record TaskTick(Guid Id, DateOnly? Next, DateOnly? PreviousDue, DateTime? PreviousLastDone, string? PreviousRecurrence);
+
 /// <summary>
 /// Task operations for the web UI. Every write is a push through <see cref="SyncService"/> (same rules as the apps), on
 /// the stored version: last write wins, and what the user did not change is not sent.
@@ -97,22 +100,89 @@ public sealed class TasksService(IDbContextFactory<NotesDbContext> dbFactory, Sy
         if (edit.Priority != TaskPriorities.Known(shown.Priority)) data["priority"] = edit.Priority;
         // The dialog shows a past day as today: saving it unchanged keeps the stored day (another device may still be on it).
         if (edit.DueDate != calendar.Effective(shown.DueDate)) data["dueDate"] = Day(edit.DueDate);
+        // A recurrence needs a day: without one it goes too.
+        if (edit.DueDate is null && shown.RecurrenceJson is not null) data["recurrence"] = null;
         await PushAsync(shown.Id, data, ct);
     }
 
     public Task SetPriorityAsync(Guid id, int? priority, CancellationToken ct = default) =>
         PushAsync(id, new JsonObject { ["priority"] = priority }, ct);
 
-    /// <summary>Ticks off open tasks (completed ones keep their time), in one push.</summary>
-    public async Task CompleteAsync(IReadOnlyCollection<Guid> ids, CancellationToken ct = default)
+    /// <summary>
+    /// Ticks off open tasks (completed ones keep their time), in one push. A recurring one moves to its next day instead
+    /// (<see cref="TaskRecurrence.Next"/>); one whose recurrence ends (or is not understood) is finished for good.
+    /// </summary>
+    public async Task<IReadOnlyList<TaskTick>> CompleteAsync(IReadOnlyCollection<Guid> ids, CancellationToken ct = default)
     {
         await using var db = await dbFactory.CreateDbContextAsync(ct);
         var open = await db.Set<TaskItem>().AsNoTracking().Where(t => ids.Contains(t.Id) && t.DeletedAt == null && t.CompletedAt == null).ToListAsync(ct);
-        if (open.Count == 0) return;
+        if (open.Count == 0) return [];
         var now = SyncTime.Now(time);
-        await sync.PushAsync(open.Select(t => new PushEnvelope(TaskItem.TypeName, t.Id, t.Version, now, false,
-            new JsonObject { ["completedAt"] = JsonFields.Value(now) })).ToList(), PushOrigin.Local, ct: ct);
+        var today = calendar.Today;
+        var ticks = new List<TaskTick>();
+        var entries = new List<PushEnvelope>();
+        foreach (var t in open)
+        {
+            var data = new JsonObject();
+            DateOnly? next = null;
+            if (t.Recurrence is { } recurrence && recurrence.Next(t.DueDate, today) is { } day)
+            {
+                next = day;
+                data["dueDate"] = Day(day);
+                if (recurrence.Remaining is { } n) data["recurrence"] = (recurrence with { Remaining = n - 1 }).ToJson(Object(t.RecurrenceJson));
+            }
+            else data["completedAt"] = JsonFields.Value(now);
+            // Finishing for good is told apart from an older app's tick by this (TaskItemSyncHandler).
+            if (t.RecurrenceJson is not null) data["lastDoneAt"] = JsonFields.Value(now);
+            if (t.InputPending && data.ContainsKey("dueDate")) data["inputPending"] = false;
+            entries.Add(new PushEnvelope(TaskItem.TypeName, t.Id, t.Version, now, false, data));
+            ticks.Add(new TaskTick(t.Id, next, t.DueDate, t.LastDoneAt, t.RecurrenceJson));
+        }
+        await sync.PushAsync(entries, PushOrigin.Local, ct: ct);
+        return ticks;
     }
+
+    /// <summary>Undoes moving a recurring task on (<see cref="CompleteAsync"/>): its day, last done and times left as they were.</summary>
+    public async Task UndoTickAsync(TaskTick tick, CancellationToken ct = default)
+    {
+        if (tick.Next is null || await GetAsync(tick.Id, ct) is not { DeletedAt: null, CompletedAt: null } task) return;
+        var data = new JsonObject { ["dueDate"] = Day(tick.PreviousDue), ["lastDoneAt"] = JsonFields.Value(tick.PreviousLastDone) };
+        if (task.RecurrenceJson != tick.PreviousRecurrence) data["recurrence"] = Object(tick.PreviousRecurrence);
+        await PushAsync(tick.Id, data, ct);
+    }
+
+    /// <summary>"Endgültig erledigen": a recurring task is done for good and goes to the done list.</summary>
+    public async Task FinishAsync(Guid id, CancellationToken ct = default)
+    {
+        if (await GetAsync(id, ct) is not { DeletedAt: null, CompletedAt: null } task) return;
+        var now = SyncTime.Now(time);
+        var data = new JsonObject { ["completedAt"] = JsonFields.Value(now) };
+        if (task.RecurrenceJson is not null) data["lastDoneAt"] = JsonFields.Value(now);
+        await PushAsync(id, data, ct);
+    }
+
+    /// <summary>"Diesen Termin überspringen": to the next day without counting as done. False when there is none.</summary>
+    public async Task<bool> SkipAsync(Guid id, CancellationToken ct = default)
+    {
+        if (await GetAsync(id, ct) is not { DeletedAt: null, CompletedAt: null, Recurrence: { } recurrence } task
+            || recurrence.Next(task.DueDate, calendar.Today) is not { } next) return false;
+        await PushAsync(id, new JsonObject { ["dueDate"] = Day(next) }, ct);
+        return true;
+    }
+
+    /// <summary>
+    /// Sets or removes (null) the recurrence. A task without a day gets the rule's first one; unknown fields of the
+    /// recurrence it had stay.
+    /// </summary>
+    public async Task SetRecurrenceAsync(Guid id, TaskRecurrence? recurrence, CancellationToken ct = default)
+    {
+        if (await GetAsync(id, ct) is not { DeletedAt: null } task) return;
+        var data = new JsonObject { ["recurrence"] = recurrence?.ToJson(Object(task.RecurrenceJson)) };
+        if (recurrence is not null && task.DueDate is null && recurrence.First() is { } first) data["dueDate"] = Day(first);
+        await PushAsync(id, data, ct);
+    }
+
+    private static JsonObject? Object(string? json) => json is null ? null : JsonNode.Parse(json)!.AsObject();
 
     /// <summary>Open again, at its old place in the list.</summary>
     public async Task UncompleteAsync(Guid id, CancellationToken ct = default)

@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using System.ComponentModel.DataAnnotations.Schema;
+using System.Text.Json.Nodes;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 using Notes.Core.Ai;
@@ -63,6 +64,19 @@ public sealed class TaskItem : ContextScopedEntity
     /// title, priority or day first.
     /// </summary>
     public bool InputPending { get; set; }
+
+    /// <summary>
+    /// <c>recurrence</c> as JSON (<see cref="TaskRecurrence"/>, unknown fields of newer versions included); null = none. Ticking
+    /// off moves the task to its next day; only finishing it for good sets <see cref="CompletedAt"/>.
+    /// </summary>
+    public string? RecurrenceJson { get; set; }
+
+    /// <summary>The recurrence, if it has one of a shape this version reads.</summary>
+    [NotMapped]
+    public TaskRecurrence? Recurrence => TaskRecurrence.FromJson(RecurrenceJson);
+
+    /// <summary>When a recurring task was last ticked off (also when it was finished for good); null = never.</summary>
+    public DateTime? LastDoneAt { get; set; }
 
     /// <summary>A write brought an icon that is not allowed (checked in <see cref="TaskItemSyncHandler"/>, not stored).</summary>
     [NotMapped]
@@ -180,4 +194,6 @@ public sealed record TaskItemData(
     [property: Description("Icon as SVG, same rules as shopping.product icon. Drawn by the server from the title for open tasks; set it to null to have it drawn again. A write that changes the title clears the icon (it is drawn anew) unless it brings a different icon itself.")] string? Icon,
     [property: Description("Planned day as yyyy-MM-dd (no time, no zone), null = none. Left out when none. A past day counts as today; the server moves open tasks of days before yesterday (in its time zone) to yesterday.")] string? DueDate = null,
     [property: Description("What was typed into the quick entry, as typed (at most 1000 characters); title, priority and day were taken from it. Left out (or null) when the task was made otherwise.")] string? Input = null,
-    [property: Description("True while the server's AI has not yet looked at input (typos, day and priority words): it may then still change title, priority and dueDate. A client sets it with input; whoever changes title, priority or dueDate first sets it to false. Left out when there is no input.")] bool? InputPending = null) : SyncDataBase(Id, CreatedAt, ModifiedAt, DeletedAt, Version);
+    [property: Description("True while the server's AI has not yet looked at input (typos, day and priority words): it may then still change title, priority and dueDate. A client sets it with input; whoever changes title, priority or dueDate first sets it to false. Left out when there is no input.")] bool? InputPending = null,
+    [property: Description("Repeats: { rule, from, start, remaining?, input? }. rule: an iCalendar RRULE without DTSTART (FREQ=DAILY|WEEKLY|MONTHLY|YEARLY, INTERVAL, BYDAY, BYMONTHDAY, BYMONTH, BYSETPOS, UNTIL; a day of the month that a month lacks is its last day). from: \"due\" (fixed rhythm) or \"done\" (counted from the day it was ticked off; only for a plain interval). start: yyyy-MM-dd the rhythm is anchored on. remaining: times left, left out = no limit. input: the words it was recognised from. Ticking off a recurring task sets dueDate to the next day and lastDoneAt, not completedAt; completedAt (with lastDoneAt equal to it) finishes it for good. A rule or from this version does not understand must be preserved (ticking off then finishes it), as must unknown fields. Left out when none.")] JsonObject? Recurrence = null,
+    [property: Description("When a recurring task was last ticked off (or finished), null = never. Left out when none.")] DateTime? LastDoneAt = null) : SyncDataBase(Id, CreatedAt, ModifiedAt, DeletedAt, Version);

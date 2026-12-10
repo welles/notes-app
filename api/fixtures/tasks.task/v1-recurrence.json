@@ -1,0 +1,32 @@
+{
+  "description": "Recurring task (recurrence: RRULE, fixed rhythm, anchored on start; lastDoneAt)",
+  "expect": "roundtrip",
+  "envelope": {
+    "entityType": "tasks.task",
+    "id": "019a9b00-0000-7000-8000-00000000e007",
+    "version": 37,
+    "deleted": false,
+    "data": {
+      "id": "019a9b00-0000-7000-8000-00000000e007",
+      "createdAt": "2026-12-03T08:00:00.000Z",
+      "modifiedAt": "2026-12-03T18:00:00.000Z",
+      "deletedAt": null,
+      "version": 37,
+      "contextId": "019a0000-0000-7000-8000-000000000101",
+      "title": "Altpapier rausstellen",
+      "description": null,
+      "priority": null,
+      "position": 6,
+      "completedAt": null,
+      "icon": null,
+      "dueDate": "2099-01-01",
+      "recurrence": {
+        "rule": "FREQ=MONTHLY;BYDAY=1TH",
+        "from": "due",
+        "start": "2026-12-03",
+        "input": "jeden ersten Donnerstag"
+      },
+      "lastDoneAt": "2026-12-03T18:00:00.000Z"
+    }
+  }
+}

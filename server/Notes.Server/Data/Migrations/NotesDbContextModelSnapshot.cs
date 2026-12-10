@@ -15,7 +15,7 @@ namespace Notes.Server.Data.Migrations
         protected override void BuildModel(ModelBuilder modelBuilder)
         {
 #pragma warning disable 612, 618
-            modelBuilder.HasAnnotation("ProductVersion", "10.0.15");
+            modelBuilder.HasAnnotation("ProductVersion", "10.0.16");
 
             modelBuilder.Entity("Notes.Core.Contexts.Context", b =>
                 {
@@ -408,6 +408,9 @@ namespace Notes.Server.Data.Migrations
                     b.Property<bool>("InputPending")
                         .HasColumnType("INTEGER");
 
+                    b.Property<DateTime?>("LastDoneAt")
+                        .HasColumnType("TEXT");
+
                     b.Property<DateTime>("ModifiedAt")
                         .HasColumnType("TEXT");
 
@@ -416,6 +419,9 @@ namespace Notes.Server.Data.Migrations
 
                     b.Property<int?>("Priority")
                         .HasColumnType("INTEGER");
+
+                    b.Property<string>("RecurrenceJson")
+                        .HasColumnType("TEXT");
 
                     b.Property<string>("Title")
                         .IsRequired()

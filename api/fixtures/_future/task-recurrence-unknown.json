@@ -1,0 +1,31 @@
+{
+  "description": "Recurrence of a later version: a rule part, a from and a field this version does not know must survive",
+  "expect": "roundtrip",
+  "envelope": {
+    "entityType": "tasks.task",
+    "id": "019a9b00-0000-7000-8000-00000000e009",
+    "version": 39,
+    "deleted": false,
+    "data": {
+      "id": "019a9b00-0000-7000-8000-00000000e009",
+      "createdAt": "2026-12-01T08:00:00.000Z",
+      "modifiedAt": "2026-12-01T08:00:00.000Z",
+      "deletedAt": null,
+      "version": 39,
+      "contextId": "019a0000-0000-7000-8000-000000000101",
+      "title": "Blumen gießen",
+      "description": null,
+      "priority": null,
+      "position": 8,
+      "completedAt": null,
+      "icon": null,
+      "dueDate": "2099-01-01",
+      "recurrence": {
+        "rule": "FREQ=DAILY;BYHOLIDAY=SKIP",
+        "from": "dueOrDone",
+        "start": "2026-12-01",
+        "skipHolidays": "DE-BY"
+      }
+    }
+  }
+}

@@ -16,6 +16,7 @@
     <None Include="..\..\api\fixtures\**\*.json" LinkBase="fixtures" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\..\api\markdown-cases.json" Link="markdown-cases.json" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\..\api\task-input-cases.json" Link="task-input-cases.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\api\recurrence-cases.json" Link="recurrence-cases.json" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\..\api\shopping-product-ids.json" Link="shopping-product-ids.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
   <ItemGroup>
