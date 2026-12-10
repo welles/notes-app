@@ -128,9 +128,11 @@ fun NotesShell(
     val captureFeature = remember { features.firstOrNull { it.key == shell.targets.default.key } }
     // An editor already open stays the only one (e.g. Strg+N while editing).
     LaunchedEffect(Unit) { captureRequests.collect { if (creatingIn == null && !capturing) startNew(captureFeature) } }
-    // An editor opened from outside replaces one opened that way before (a second widget tap) instead of stacking.
+    // A module's start screen from outside (widget) starts over there; an editor opened from outside replaces one opened
+    // that way before (a second widget tap) instead of stacking.
     LaunchedEffect(Unit) {
         navigationRequests.collect {
+            if (features.any { f -> f.route == it }) { nav.resetTo(it); return@collect }
             if (it == nav.current) return@collect
             if (nav.canGoBack && routePath(it) == routePath(nav.current)) nav.back()
             nav.navigate(it)

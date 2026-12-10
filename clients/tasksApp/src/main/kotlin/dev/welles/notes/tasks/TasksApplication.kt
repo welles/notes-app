@@ -24,7 +24,8 @@ import dev.welles.notes.feature.tasks.data.TasksContextKind
 import dev.welles.notes.feature.tasks.data.TasksDatabase
 import dev.welles.notes.feature.tasks.data.tasksDatabaseModule
 import dev.welles.notes.feature.tasks.tasksModule
-import dev.welles.notes.feature.tasks.ui.editTaskRoute
+import dev.welles.notes.feature.tasks.TaskOpenRequests
+import dev.welles.notes.feature.tasks.ui.ROUTE_TASKS
 import dev.welles.notes.tasks.widget.tasksWidgetModule
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -113,8 +114,11 @@ class MainActivity : ComponentActivity() {
             } catch (_: Exception) {
             }
             if (add) app.captureRequests.trySend(Unit)
-            // A task tapped in the widget: its editor over the list.
-            open?.let { app.navigationRequests.trySend(editTaskRoute(it)) }
+            // A task tapped in the widget: the list (starting over there), its editor over it. Koin may be missing.
+            if (open != null) runCatching { GlobalContext.get().get<TaskOpenRequests>() }.getOrNull()?.let {
+                app.navigationRequests.trySend(ROUTE_TASKS)
+                it.open(open)
+            }
         }
     }
 

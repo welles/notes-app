@@ -73,7 +73,9 @@ import androidx.compose.material.icons.outlined.Today
 import androidx.compose.ui.text.font.FontWeight
 import dev.welles.notes.feature.tasks.TaskDates
 import kotlinx.datetime.LocalDate
+import org.koin.compose.koinInject
 import org.koin.compose.viewmodel.koinViewModel
+import dev.welles.notes.feature.tasks.TaskOpenRequests
 import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.rememberReorderableLazyListState
 import androidx.compose.ui.graphics.Color
@@ -89,22 +91,19 @@ import dev.welles.notes.feature.tasks.TaskInput
 const val ROUTE_TASKS = "tasks"
 const val ROUTE_DONE = "tasks/done"
 
-/** `tasks/edit?id=…`: the list with that task's editor open (a tap on the task in the widget). */
-const val ROUTE_EDIT_TASK = "tasks/edit"
-
-fun editTaskRoute(id: String) = "$ROUTE_EDIT_TASK?id=$id"
-
 /**
  * The open tasks of the active context: the input on top, then the tasks (by priority if wanted). Ticking a task
  * strikes it through for a second (tap again to take it back), then it leaves the list. In manual order the grip
- * moves a task (within its priority when grouped). [routeEdit]: a task opened via route (widget); closing its editor
- * calls [onRouteEditClosed].
+ * moves a task (within its priority when grouped). Tasks requested from outside ([TaskOpenRequests]) open in the
+ * editor over the list.
  */
 @Composable
-fun TasksScreen(routeEdit: String? = null, onRouteEditClosed: () -> Unit = {}, vm: TasksViewModel = koinViewModel()) {
+fun TasksScreen(vm: TasksViewModel = koinViewModel(), openRequests: TaskOpenRequests = koinInject()) {
     val state by vm.state.collectAsStateCompat()
     var text by remember { mutableStateOf("") }
     var editing by remember { mutableStateOf<String?>(null) }
+    // A newer request replaces the open editor (it saves on leaving).
+    LaunchedEffect(openRequests) { openRequests.requests.collect { editing = it } }
     val manual = state.view.sort == TaskSort.Manual
 
     // Local order while dragging; stored on drop.
@@ -187,8 +186,7 @@ fun TasksScreen(routeEdit: String? = null, onRouteEditClosed: () -> Unit = {}, v
     }
 
     // Keyed: the editor's fields belong to one task.
-    if (routeEdit != null) key(routeEdit) { TaskEditorDialog(routeEdit, onClose = onRouteEditClosed) }
-    else editing?.let { id -> key(id) { TaskEditorDialog(id, onClose = { editing = null }) } }
+    editing?.let { id -> key(id) { TaskEditorDialog(id, onClose = { editing = null }) } }
 }
 
 /** Box (priority colour), icon, title, first line of the description, the planned day; the grip in manual order. */
