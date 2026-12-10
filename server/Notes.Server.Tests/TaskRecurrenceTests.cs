@@ -261,6 +261,26 @@ public sealed class TaskRecurrenceTests
     }
 
     [Fact]
+    public async Task The_dialog_saves_a_recurrence_only_when_it_was_edited()
+    {
+        var (app, id) = await WithTaskAsync(Weekly());
+        await using var _ = app;
+        var shown = (await app.Tasks.GetAsync(id))!;
+
+        // Unedited: stays, even if the dialog passes none.
+        await app.Tasks.UpdateAsync(shown, new TaskEdit("Müll rausbringen", null, null, shown.DueDate));
+        Assert.NotNull((await app.Tasks.GetAsync(id))!.Recurrence);
+
+        var werktags = new TaskRecurrence("FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR", "due", Friday, null, "werktags");
+        await app.Tasks.UpdateAsync(shown, new TaskEdit("Müll rausbringen", null, null, Friday, werktags, RecurrenceEdited: true));
+        var task = (await app.Tasks.GetAsync(id))!;
+        Assert.Equal(werktags, task.Recurrence); // the day stays: the past one is shown (and saved) as today
+
+        await app.Tasks.UpdateAsync(task, new TaskEdit("Müll rausbringen", null, null, Friday, null, RecurrenceEdited: true));
+        Assert.Null((await app.Tasks.GetAsync(id))!.RecurrenceJson);
+    }
+
+    [Fact]
     public async Task Setting_a_recurrence_on_a_task_without_a_day_gives_it_the_first_one_and_removing_the_day_removes_it()
     {
         var (app, id) = await WithTaskAsync(null, due: null);
