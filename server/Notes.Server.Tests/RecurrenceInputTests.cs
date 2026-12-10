@@ -42,3 +42,35 @@ public sealed class RecurrenceInputTests
             DateOnly.Parse(r["start"]!.GetValue<string>(), CultureInfo.InvariantCulture), r["remaining"]?.GetValue<int>(), text), parsed.Recurrence);
     }
 }
+
+public sealed class RecurrenceInputRobustnessTests
+{
+    /// <summary>Odd inputs never throw: impossible days and numbers are just not a recurrence.</summary>
+    [Theory]
+    [InlineData("jeden 31.2.")]
+    [InlineData("jeden 0.")]
+    [InlineData("jeden 99.")]
+    [InlineData("alle 0 Tage putzen")]
+    [InlineData("alle 999 Jahre feiern")]
+    [InlineData("jeden Tag 0 mal")]
+    [InlineData("jeden Tag 999 mal")]
+    [InlineData("jeden Montag ab 31.2.")]
+    [InlineData("jeden Montag bis gestern")]
+    [InlineData("täglich bis 1.1.2020")]
+    [InlineData("jeden 5. Montag im Februar")]
+    [InlineData("jedes Jahr am 30.2.")]
+    [InlineData("jeden 29. Februar Schaltjahr")]
+    [InlineData("jeden jeden jeden Montag")]
+    [InlineData("fest fest alle 2 Wochen")]
+    [InlineData("alle zwölf Monate für 999 Jahre")]
+    [InlineData("jeden Mo und und Fr")]
+    [InlineData("montags, dienstags, und mittwochs")]
+    [InlineData("")]
+    [InlineData("   ")]
+    public void Odd_inputs_do_not_throw(string input)
+    {
+        var parsed = TaskInput.Parse(input, new DateOnly(2026, 12, 10));
+
+        if (parsed.Recurrence is { } r) Assert.NotNull(r.First());
+    }
+}
