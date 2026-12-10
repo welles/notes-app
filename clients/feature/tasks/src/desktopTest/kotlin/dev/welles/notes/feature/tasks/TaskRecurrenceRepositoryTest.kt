@@ -114,6 +114,13 @@ class TaskRecurrenceRepositoryTest {
     }
 
     @Test
+    fun a_new_task_keeps_the_day_picked_after_its_recurrence() = runTest {
+        val id = repo.create(home, "Gießen", dueDate = LocalDate(2026, 12, 8), recurrence = TaskRecurrence("FREQ=DAILY", "done", monday))!!
+
+        assertEquals(LocalDate(2026, 12, 8), repo.get(id)!!.dueDate)
+    }
+
+    @Test
     fun a_rule_this_version_does_not_understand_is_finished_by_ticking_and_kept() = runTest {
         val id = repo.create(home, "Gießen", dueDate = monday, recurrence = TaskRecurrence("FREQ=DAILY;BYHOLIDAY=SKIP", "due", monday))!!
 

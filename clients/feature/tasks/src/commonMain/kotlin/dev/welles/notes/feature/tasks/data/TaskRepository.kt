@@ -87,7 +87,8 @@ class TaskRepository(private val dao: TaskDao, private val store: LocalStore, pr
             "position" to (dao.minOpenPosition(contextId) ?: 1.0) - 1,
             "completedAt" to null,
             "icon" to null,
-            "dueDate" to (recurrence?.start ?: dueDate)?.toString(),
+            // A day picked (in the editor, after the recurrence) wins over the recurrence's first one.
+            "dueDate" to (dueDate ?: recurrence?.start)?.toString(),
         ).let { data -> if (recurrence == null) data else JsonObject(data + ("recurrence" to recurrence.toJson())) }.let { data ->
             val typed = input?.takeIf { it.isNotBlank() } ?: return@let data
             JsonObject(data + ("input" to JsonPrimitive(typed)) + ("inputPending" to JsonPrimitive(true)))
@@ -179,7 +180,11 @@ class TaskRepository(private val dao: TaskDao, private val store: LocalStore, pr
         val task = current.toModel()
         val next = task.recurrence?.nextSkipping(task.dueDate, today) ?: return null
         val raw = raw(current)
-        store.change(TASK_TYPE, id, mapOf("dueDate" to JsonPrimitive(next.toString())))
+        store.change(TASK_TYPE, id, buildMap {
+            put("dueDate", JsonPrimitive(next.toString()))
+            // As any change of the day: the AI must not move it back.
+            if (current.inputPending) put("inputPending", JsonPrimitive(false))
+        })
         return TaskTick(id, next, current.dueDate, raw["lastDoneAt"] ?: JsonNull, raw["recurrence"])
     }
 
