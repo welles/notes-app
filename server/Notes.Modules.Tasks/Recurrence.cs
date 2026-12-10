@@ -306,6 +306,13 @@ public sealed record TaskRecurrence(string Rule, string From, DateOnly Start, in
         return rule.After(Start, due is { } d && d > today ? d : today);
     }
 
+    /// <summary>The next day when skipping this one: as <see cref="Next"/>, but it costs none of the times left.</summary>
+    public DateOnly? NextSkipping(DateOnly? due, DateOnly today) => (this with { Remaining = null }).Next(due, today);
+
+    /// <summary>Two <c>recurrence</c> JSONs mean the same (key order aside).</summary>
+    public static bool SameJson(string? a, string? b) =>
+        a == b || a is not null && b is not null && JsonNode.DeepEquals(JsonNode.Parse(a), JsonNode.Parse(b));
+
     /// <summary>The first day: <see cref="Start"/> for a plain interval counted from done, else the rule's first day from it on.</summary>
     public DateOnly? First() => AfterDone ? (Understood!.Until is { } u && Start > u ? null : Start) : Understood?.FirstFrom(Start);
 

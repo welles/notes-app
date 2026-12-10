@@ -61,7 +61,7 @@ public sealed class TaskItemSyncHandler(TaskCalendar calendar) : SyncHandler<Tas
             var existed = e.Title.Length > 0;
             var (title, priority, due, completed, recurrence) = (e.Title, e.Priority, e.DueDate, e.CompletedAt, e.RecurrenceJson);
             apply(e);
-            if (existed && e.InputPending && (e.Title != title || e.Priority != priority || e.DueDate != due || e.RecurrenceJson != recurrence)) e.InputPending = false;
+            if (existed && e.InputPending && (e.Title != title || e.Priority != priority || e.DueDate != due || !TaskRecurrence.SameJson(e.RecurrenceJson, recurrence))) e.InputPending = false;
             if (existed) TickedOffByOldApp(e, completed);
         };
     }

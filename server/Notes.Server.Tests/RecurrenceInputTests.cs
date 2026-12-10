@@ -65,6 +65,7 @@ public sealed class RecurrenceInputRobustnessTests
     [InlineData("alle zwölf Monate für 999 Jahre")]
     [InlineData("jeden Mo und und Fr")]
     [InlineData("montags, dienstags, und mittwochs")]
+    [InlineData("Test täglich ab 1.6.9999 für 3 Jahre")]
     [InlineData("")]
     [InlineData("   ")]
     public void Odd_inputs_do_not_throw(string input)

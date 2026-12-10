@@ -112,7 +112,11 @@ public static class RecurrenceInput
         }
 
         var startDay = from ?? today;
-        if (span is { } sp) until = RecurrenceRule.Add(startDay, sp.Unit switch { "tag" or "tage" => RecurrenceFrequency.Daily, "woche" or "wochen" => RecurrenceFrequency.Weekly, "monat" or "monate" => RecurrenceFrequency.Monthly, _ => RecurrenceFrequency.Yearly }, sp.N).AddDays(-1);
+        if (span is { } sp)
+        {
+            try { until = RecurrenceRule.Add(startDay, sp.Unit switch { "tag" or "tage" => RecurrenceFrequency.Daily, "woche" or "wochen" => RecurrenceFrequency.Weekly, "monat" or "monate" => RecurrenceFrequency.Monthly, _ => RecurrenceFrequency.Yearly }, sp.N).AddDays(-1); }
+            catch (ArgumentOutOfRangeException) { return null; } // beyond the year 9999
+        }
         if (until is { } u) rule += ";UNTIL=" + u.ToString("yyyyMMdd", CultureInfo.InvariantCulture);
         if (RecurrenceRule.Parse(rule) is not { } parsed) return null;
         // A plain interval counts from the day it was done, unless it has its own start or is said to be fixed.

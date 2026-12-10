@@ -122,7 +122,7 @@ public sealed class TaskInputReader(
                         if (reading.Priority != task.Priority) data["priority"] = reading.Priority;
                         if (reading.DueDate != task.DueDate)
                             data["dueDate"] = reading.DueDate?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
-                        if (!reading.KeepsRecurrence && !SameRecurrence(reading.Recurrence, task.RecurrenceJson))
+                        if (!reading.KeepsRecurrence && !TaskRecurrence.SameJson(reading.Recurrence, task.RecurrenceJson))
                             data["recurrence"] = reading.Recurrence is { } r ? JsonNode.Parse(r) : null;
                     }
                     // The task's own time: a real edit made after it (even offline) still wins.
@@ -208,9 +208,6 @@ public sealed class TaskInputReader(
         due = recurrence.Start;
         return (recurrence.ToJson(task.RecurrenceJson is { } old ? JsonNode.Parse(old)!.AsObject() : null).ToJsonString(), false);
     }
-
-    private static bool SameRecurrence(string? a, string? b) =>
-        a == b || a is not null && b is not null && JsonNode.DeepEquals(JsonNode.Parse(a), JsonNode.Parse(b));
 
     private static string? Text(JsonObject answer, string name) =>
         answer[name]?.GetValueKind() == JsonValueKind.String ? answer[name]!.GetValue<string>() : null;

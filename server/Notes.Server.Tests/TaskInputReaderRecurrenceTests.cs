@@ -109,6 +109,22 @@ public sealed class TaskInputReaderRecurrenceTests
     }
 
     [Fact]
+    public async Task The_same_recurrence_in_another_key_order_does_not_end_the_wait()
+    {
+        await using var app = await TasksTests.CreateAsync(new FakeAi([]));
+        var id = await app.Tasks.CaptureAsync(TaskContext.DefaultId, "Gießen jeden Montag");
+        var data = (await app.PullAllAsync()).Last(e => e.Id == id).Data!;
+        var r = data["recurrence"]!.AsObject();
+        data["recurrence"] = new JsonObject { ["input"] = r["input"]!.DeepClone(), ["start"] = r["start"]!.DeepClone(), ["from"] = r["from"]!.DeepClone(), ["rule"] = r["rule"]!.DeepClone() };
+        data["description"] = "Gießkanne im Keller";
+        app.Time.Advance(TimeSpan.FromMinutes(1));
+
+        await app.PushOneAsync(TestApp.Edit(TaskItem.TypeName, id, data["version"]!.GetValue<long>(), app.Time.UtcNow, data));
+
+        Assert.True((await app.Tasks.GetAsync(id))!.InputPending);
+    }
+
+    [Fact]
     public async Task Changing_the_recurrence_first_ends_the_wait()
     {
         await using var app = await TasksTests.CreateAsync(new FakeAi([]));
