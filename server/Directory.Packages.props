@@ -1,14 +1,24 @@
 <Project>
+  <PropertyGroup>
+    <!-- The pins below also apply to packages that come in only transitively. -->
+    <CentralPackageTransitivePinningEnabled>true</CentralPackageTransitivePinningEnabled>
+  </PropertyGroup>
   <ItemGroup>
-    <PackageVersion Include="Microsoft.EntityFrameworkCore.Sqlite" Version="10.0.15" />
-    <PackageVersion Include="Microsoft.EntityFrameworkCore.Design" Version="10.0.15" />
+    <PackageVersion Include="Microsoft.EntityFrameworkCore.Sqlite" Version="10.0.16" />
+    <PackageVersion Include="Microsoft.EntityFrameworkCore.Design" Version="10.0.16" />
     <PackageVersion Include="xunit.v3" Version="4.0.3" />
-    <PackageVersion Include="Microsoft.AspNetCore.OpenApi" Version="10.0.15" />
-    <PackageVersion Include="Microsoft.Extensions.ApiDescription.Server" Version="10.0.15" />
+    <PackageVersion Include="Microsoft.AspNetCore.OpenApi" Version="10.0.16" />
+    <PackageVersion Include="Microsoft.Extensions.ApiDescription.Server" Version="10.0.16" />
     <PackageVersion Include="Microsoft.IdentityModel.JsonWebTokens" Version="8.23.0" />
-    <PackageVersion Include="Microsoft.AspNetCore.Mvc.Testing" Version="10.0.15" />
+    <PackageVersion Include="Microsoft.AspNetCore.Mvc.Testing" Version="10.0.16" />
     <PackageVersion Include="MudBlazor" Version="9.14.0" />
     <PackageVersion Include="Anthropic" Version="13.17.0" />
     <PackageVersion Include="QRCoder" Version="1.9.0" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- Transitive only, pinned past GHSA-jhxf-6qff-p2jg (via Microsoft.IdentityModel.Tokens) and GHSA-rqwp-67g9-2w53
+         (via MudBlazor → Microsoft.AspNetCore.Components.Forms), both fixed in 10.0.16. -->
+    <PackageVersion Include="Microsoft.Bcl.Cryptography" Version="10.0.16" />
+    <PackageVersion Include="Microsoft.Extensions.Validation" Version="10.0.16" />
   </ItemGroup>
 </Project>
