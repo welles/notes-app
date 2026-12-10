@@ -264,6 +264,21 @@
         _completing[task.Id] = completing;
         try { await completing; }
         catch { if (_completing.GetValueOrDefault(task.Id) == completing) _completing.Remove(task.Id); throw; }
+        // A recurring task moved on: where to, and a way back after it has left its place.
+        if (completing.Result.FirstOrDefault(t => t.Id == task.Id) is { Next: { } nextDay } ticked)
+            Snackbar.Add($"Erledigt, nächstes Mal: {Calendar.Label(nextDay)}", Severity.Normal, o =>
+            {
+                o.Action = "Rückgängig";
+                o.ActionColor = Color.Primary;
+                o.VisibleStateDuration = 5000;
+                o.OnClick = async _ =>
+                {
+                    _lingering.Remove(task.Id);
+                    _tickOf.Remove(task.Id);
+                    await Tasks.UndoTickAsync(ticked);
+                    await InvokeAsync(ReloadAsync);
+                };
+            });
         _ = InvokeAsync(async () =>
         {
             await Task.Delay(TasksService.CompletedLinger);
@@ -287,6 +302,33 @@
                 break;
             case TaskDialog.DeleteRequest:
                 await DeleteAsync(task);
+                break;
+            case TaskDialog.FinishRequest finish:
+                await Tasks.UpdateAsync(task, finish.Edit);
+                await Tasks.FinishAsync(task.Id);
+                Snackbar.Add($"{task.Title} endgültig erledigt", Severity.Normal, o =>
+                {
+                    o.Action = "Rückgängig";
+                    o.ActionColor = Color.Primary;
+                    o.VisibleStateDuration = 5000;
+                    o.OnClick = async _ => { await Tasks.UncompleteAsync(task.Id); await InvokeAsync(ReloadAsync); };
+                });
+                break;
+            case TaskDialog.SkipRequest skip:
+                await Tasks.UpdateAsync(task, skip.Edit);
+                var before = await Tasks.GetAsync(task.Id);
+                if (await Tasks.SkipAsync(task.Id) && await Tasks.GetAsync(task.Id) is { DueDate: { } next })
+                    Snackbar.Add($"Übersprungen, nächster Termin: {Calendar.Label(next)}", Severity.Normal, o =>
+                    {
+                        o.Action = "Rückgängig";
+                        o.ActionColor = Color.Primary;
+                        o.VisibleStateDuration = 5000;
+                        o.OnClick = async _ =>
+                        {
+                            await Tasks.UndoTickAsync(new TaskTick(task.Id, next, before?.DueDate, before?.LastDoneAt, before?.RecurrenceJson));
+                            await InvokeAsync(ReloadAsync);
+                        };
+                    });
                 break;
         }
         await ReloadAsync();

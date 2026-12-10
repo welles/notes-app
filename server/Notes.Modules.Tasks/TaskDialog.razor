@@ -45,6 +45,52 @@
                                Date="@(_due?.ToDateTime(TimeOnly.MinValue))" DateChanged="d => _due = d is { } v ? DateOnly.FromDateTime(v) : null"
                                FirstDayOfWeek="DayOfWeek.Monday" Culture="@German" aria-hidden="true" />
             </div>
+            <div class="tasks-repeat" role="group" aria-label="Wiederholen">
+                <div class="tasks-repeat-chips">
+                    @foreach (var (words, label) in RepeatPresets)
+                    {
+                        var selected = words is null ? _recurrence is null : _recurrence?.Input == words;
+                        <button type="button" aria-pressed="@(selected ? "true" : "false")" class="tasks-chip @(selected ? "selected" : "")"
+                                @onclick="() => SetRepeat(words)">
+                            @if (words is not null)
+                            {
+                                <svg viewBox="0 0 24 24" aria-hidden="true">@((MarkupString)Icons.Material.Outlined.Repeat)</svg>
+                            }
+                            @label
+                        </button>
+                    }
+                    <MudTextField T="string" @bind-Value="_repeatText" Placeholder="z. B. jeden ersten Donnerstag" aria-label="Eigene Wiederholung"
+                                  Variant="Variant.Outlined" Margin="Margin.Dense" Immediate="true" OnKeyDown="OnRepeatKeyDown"
+                                  Adornment="Adornment.End" AdornmentIcon="@Icons.Material.Filled.Check" AdornmentAriaLabel="Übernehmen" OnAdornmentClick="() => SetRepeat(_repeatText)"
+                                  Error="_repeatError" ErrorText="Nicht erkannt" Class="tasks-repeat-text" />
+                </div>
+                @if (_recurrence is { } r)
+                {
+                    <div class="tasks-repeat-info">
+                        <strong>@r.Label()</strong>
+                        @if (r.Understood is { IsPlainInterval: true })
+                        {
+                            <MudSwitch T="bool" Value="r.AfterDone" ValueChanged="SetAfterDone" Color="Color.Primary" Label="ab Erledigung" />
+                        }
+                        @if (_due is { } due && r.Preview(due, 3) is { Count: > 0 } next)
+                        {
+                            <span>Danach: @string.Join(", ", next.Select(Calendar.Label))@(r.AfterDone ? " (wenn am Tag erledigt)" : "")</span>
+                        }
+                        @if (_due is null)
+                        {
+                            <span>Ohne Datum entfällt die Wiederholung.</span>
+                        }
+                    </div>
+                }
+                else if (Item.RecurrenceJson is not null && !_recurrenceEdited)
+                {
+                    <div class="tasks-repeat-info"><strong>@RecurrenceLabel.Unknown</strong></div>
+                }
+                @if (Item.LastDoneAt is { } last)
+                {
+                    <div class="tasks-repeat-info">Zuletzt erledigt am @Calendar.DayOf(last).ToString("dd.MM.yyyy", German)</div>
+                }
+            </div>
             <div class="tasks-description">
                 @if (_editing)
                 {
@@ -77,6 +123,14 @@
         }
         <MudMenu Icon="@Icons.Material.Filled.MoreVert" AriaLabel="Mehr" title="Mehr" Dense="true">
             <MudMenuItem Icon="@Icons.Material.Outlined.DriveFileMove" OnClick="() => Dialog.Close(DialogResult.Ok(new MoveRequest(Edit)))">In Kontext verschieben …</MudMenuItem>
+            @if (Item is { CompletedAt: null, RecurrenceJson: not null })
+            {
+                <MudMenuItem Icon="@Icons.Material.Outlined.DoneAll" OnClick="() => Dialog.Close(DialogResult.Ok(new FinishRequest(Edit)))">Endgültig erledigen</MudMenuItem>
+                @if (Item.Recurrence is not null)
+                {
+                    <MudMenuItem Icon="@Icons.Material.Outlined.SkipNext" OnClick="() => Dialog.Close(DialogResult.Ok(new SkipRequest(Edit)))">Diesen Termin überspringen</MudMenuItem>
+                }
+            }
             @if (_icon is not null && Ai.Enabled)
             {
                 <MudMenuItem Icon="@Icons.Material.Outlined.Brush" OnClick="RedrawAsync">Icon neu zeichnen</MudMenuItem>
@@ -94,6 +148,61 @@
     /// <summary>"In Kontext verschieben …": saves <c>Edit</c> first.</summary>
     public sealed record MoveRequest(TaskEdit Edit);
 
+    /// <summary>"Endgültig erledigen" of a recurring task: saves <c>Edit</c> first.</summary>
+    public sealed record FinishRequest(TaskEdit Edit);
+
+    /// <summary>"Diesen Termin überspringen": saves <c>Edit</c> first.</summary>
+    public sealed record SkipRequest(TaskEdit Edit);
+
+    private TaskRecurrence? _recurrence;
+    private bool _recurrenceEdited;
+    private string? _repeatText;
+    private bool _repeatError;
+
+    /// <summary>Quick choices, as words the quick entry knows (null = none); a weekly one on the task's weekday.</summary>
+    private (string? Words, string Label)[] RepeatPresets
+    {
+        get
+        {
+            var weekday = German.DateTimeFormat.GetDayName((_due ?? Calendar.Today).DayOfWeek);
+            return [(null, "Nie"), ("jeden Tag", "Täglich"), ("werktags", "Werktags"), ($"jeden {weekday}", $"Jeden {weekday}"),
+                ("jeden Monat", "Monatlich"), ("jedes Jahr", "Jährlich")];
+        }
+    }
+
+    /// <summary>A recurrence from words (as in the quick entry), from the task's day on; it becomes its first day.</summary>
+    private void SetRepeat(string? words)
+    {
+        _repeatError = false;
+        if (string.IsNullOrWhiteSpace(words))
+        {
+            if (words is not null) return; // an empty text field: nothing to take
+            (_recurrence, _recurrenceEdited) = (null, true);
+            return;
+        }
+        var start = _due is { } d && d > Calendar.Today ? d : Calendar.Today;
+        if (RecurrenceInput.Find(words.Trim(), start) is not { } found || found.Start != 0 || found.End < words.Trim().Length)
+        {
+            _repeatError = true;
+            return;
+        }
+        (_recurrence, _recurrenceEdited, _repeatText) = (found.Recurrence, true, null);
+        _due = found.Recurrence.Start;
+    }
+
+    private void OnRepeatKeyDown(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter") SetRepeat(_repeatText ?? "");
+    }
+
+    private void SetAfterDone(bool afterDone)
+    {
+        if (_recurrence is not { } r) return;
+        var start = _due ?? Calendar.Today;
+        _recurrence = (r with { From = afterDone ? TaskRecurrence.FromDone : TaskRecurrence.FromDue, Start = start }).Anchored();
+        _recurrenceEdited = true;
+    }
+
     private static readonly int?[] Priorities = [1, 2, 3, null];
 
     [CascadingParameter] public IMudDialogInstance Dialog { get; set; } = null!;
@@ -110,7 +219,7 @@
     private bool _focusEditor;
     private string? _icon;
 
-    private TaskEdit Edit => new(_title ?? "", _description, _priority, _due);
+    private TaskEdit Edit => new(_title ?? "", _description, _priority, _due, _recurrence, _recurrenceEdited);
 
     private static readonly System.Globalization.CultureInfo German = System.Globalization.CultureInfo.GetCultureInfo("de-DE");
 
@@ -127,6 +236,7 @@
         _priority = TaskPriorities.Known(Item.Priority);
         // A past day is shown (and saved) as today.
         _due = Calendar.Effective(Item.DueDate);
+        _recurrence = Item.Recurrence;
         _description = Item.Description ?? "";
         // Nothing to preview: the editor right away (the title keeps the focus).
         if (_description.Length == 0) StartEditing(focus: false);

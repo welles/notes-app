@@ -266,6 +266,11 @@ kbd { border: 1px solid var(--mud-palette-lines-default); border-radius: 4px; pa
 .tasks-preview { color: var(--mud-palette-text-secondary); font-size: .8125rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tasks-due { flex: none; margin-left: auto; padding-left: 8px; color: var(--mud-palette-text-secondary); font-size: .8125rem; }
 .tasks-due.today { color: var(--mud-palette-primary); font-weight: 600; }
+.tasks-repeat-icon { flex: none; width: 14px; height: 14px; margin-left: 4px; fill: var(--mud-palette-text-secondary); }
+.tasks-repeat { display: flex; flex-direction: column; gap: 6px; }
+.tasks-repeat-chips { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.tasks-repeat-info { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: center; color: var(--mud-palette-text-secondary); font-size: .8125rem; }
+.tasks-repeat-info strong { color: var(--mud-palette-text-primary); font-weight: 500; }
 .tasks-row.done .tasks-title { text-decoration: line-through; opacity: .6; }
 .tasks-row.done .tasks-icon, .tasks-row.done .tasks-preview { opacity: .6; }
 .tasks-drop { min-height: 8px; }

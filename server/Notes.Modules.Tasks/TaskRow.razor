@@ -49,6 +49,11 @@
         @if (Item is { CompletedAt: null, DueDate: { } due })
         {
             <span class="tasks-due @(Calendar.IsDue(due) ? "today" : "")">@Calendar.Label(due)</span>
+            @if (Item.RecurrenceJson is not null)
+            {
+                var label = Item.Recurrence?.Label() ?? RecurrenceLabel.Unknown;
+                <svg class="tasks-repeat-icon" viewBox="0 0 24 24" role="img" aria-label="@label"><title>@label</title>@((MarkupString)Icons.Material.Outlined.Repeat)</svg>
+            }
         }
     };
 

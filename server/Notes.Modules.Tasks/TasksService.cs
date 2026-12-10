@@ -5,8 +5,10 @@ using Notes.Core.Sync;
 
 namespace Notes.Modules.Tasks;
 
-/// <summary>What the task dialog saves.</summary>
-public sealed record TaskEdit(string Title, string? Description, int? Priority, DateOnly? DueDate);
+/// <summary>
+/// What the task dialog saves. The recurrence only when <paramref name="RecurrenceEdited"/> (null = none); it needs a day.
+/// </summary>
+public sealed record TaskEdit(string Title, string? Description, int? Priority, DateOnly? DueDate, TaskRecurrence? Recurrence = null, bool RecurrenceEdited = false);
 
 /// <summary>A task ticked off (<see cref="TasksService.CompleteAsync"/>): the day a recurring one moved to (null = done), and what it was before, for undo.</summary>
 public sealed record TaskTick(Guid Id, DateOnly? Next, DateOnly? PreviousDue, DateTime? PreviousLastDone, string? PreviousRecurrence);
@@ -103,6 +105,8 @@ public sealed class TasksService(IDbContextFactory<NotesDbContext> dbFactory, Sy
         if (edit.DueDate != calendar.Effective(shown.DueDate)) data["dueDate"] = Day(edit.DueDate);
         // A recurrence needs a day: without one it goes too.
         if (edit.DueDate is null && shown.RecurrenceJson is not null) data["recurrence"] = null;
+        else if (edit.RecurrenceEdited && edit.DueDate is not null && edit.Recurrence != shown.Recurrence)
+            data["recurrence"] = edit.Recurrence?.ToJson(Object(shown.RecurrenceJson));
         await PushAsync(shown.Id, data, ct);
     }
 
