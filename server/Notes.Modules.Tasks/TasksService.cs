@@ -177,7 +177,7 @@ public sealed class TasksService(IDbContextFactory<NotesDbContext> dbFactory, Sy
     public async Task<bool> SkipAsync(Guid id, CancellationToken ct = default)
     {
         if (await GetAsync(id, ct) is not { DeletedAt: null, CompletedAt: null, Recurrence: { } recurrence } task
-            || recurrence.Next(task.DueDate, calendar.Today) is not { } next) return false;
+            || recurrence.NextSkipping(task.DueDate, calendar.Today) is not { } next) return false;
         await PushAsync(id, new JsonObject { ["dueDate"] = Day(next) }, ct);
         return true;
     }

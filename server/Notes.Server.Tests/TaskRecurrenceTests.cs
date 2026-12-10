@@ -266,6 +266,18 @@ public sealed class TaskRecurrenceTests
     }
 
     [Fact]
+    public async Task Skipping_the_last_time_moves_it_on_and_keeps_it()
+    {
+        var (app, id) = await WithTaskAsync(Weekly(remaining: 1));
+        await using var _ = app;
+
+        Assert.True(await app.Tasks.SkipAsync(id));
+
+        var task = (await app.Tasks.GetAsync(id))!;
+        Assert.Equal((new DateOnly(2026, 11, 23), 1), (task.DueDate, task.Recurrence!.Remaining));
+    }
+
+    [Fact]
     public async Task Counted_from_done_it_moves_on_from_today()
     {
         var (app, id) = await WithTaskAsync(Weekly(rule: "FREQ=DAILY;INTERVAL=30", from: "done"), due: "2026-12-01");

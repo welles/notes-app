@@ -126,7 +126,7 @@
             @if (Item is { CompletedAt: null, RecurrenceJson: not null })
             {
                 <MudMenuItem Icon="@Icons.Material.Outlined.DoneAll" OnClick="() => Dialog.Close(DialogResult.Ok(new FinishRequest(Edit)))">Endgültig erledigen</MudMenuItem>
-                @if (Item.Recurrence is not null)
+                @if (Item.Recurrence?.NextSkipping(Item.DueDate, Calendar.Today) is not null)
                 {
                     <MudMenuItem Icon="@Icons.Material.Outlined.SkipNext" OnClick="() => Dialog.Close(DialogResult.Ok(new SkipRequest(Edit)))">Diesen Termin überspringen</MudMenuItem>
                 }
