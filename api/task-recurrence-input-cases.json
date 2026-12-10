@@ -53,6 +53,11 @@
     { "input": "Stempeln montags bis freitags", "title": "Stempeln", "priority": null, "dueDate": "2026-12-10", "recurrence": {"text": "montags bis freitags", "rule": "FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR", "from": "due", "start": "2026-12-10"} },
     { "input": "Mails checken Mo–Fr", "title": "Mails checken", "priority": null, "dueDate": "2026-12-10", "recurrence": {"text": "Mo–Fr", "rule": "FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR", "from": "due", "start": "2026-12-10"} },
     { "input": "Blumen gießen regelmäßig alle 3 Tage", "title": "Blumen gießen regelmäßig", "priority": null, "dueDate": "2026-12-10", "recurrence": {"text": "alle 3 Tage", "rule": "FREQ=DAILY;INTERVAL=3", "from": "done", "start": "2026-12-10"} },
-    { "input": "Übermorgen Vitamine täglich bis morgen", "title": "Vitamine", "priority": null, "dueDate": "2026-12-10", "recurrence": {"text": "täglich bis morgen", "rule": "FREQ=DAILY;UNTIL=20261211", "from": "done", "start": "2026-12-10"} }
+    { "input": "Übermorgen Vitamine täglich bis morgen", "title": "Vitamine", "priority": null, "dueDate": "2026-12-10", "recurrence": {"text": "täglich bis morgen", "rule": "FREQ=DAILY;UNTIL=20261211", "from": "done", "start": "2026-12-10"} },
+    { "input": "Morgen Tee täglich für 3 Tage", "title": "Tee", "priority": null, "dueDate": "2026-12-11", "recurrence": {"text": "täglich für 3 Tage", "rule": "FREQ=DAILY;UNTIL=20261213", "from": "done", "start": "2026-12-11"} },
+    { "input": "nächste Woche Tee täglich für 3 Tage", "title": "Tee", "priority": null, "dueDate": "2026-12-14", "recurrence": {"text": "täglich für 3 Tage", "rule": "FREQ=DAILY;UNTIL=20261216", "from": "done", "start": "2026-12-14"} },
+    { "input": "Sport jeden Montag und so weiter", "title": "Sport und so weiter", "priority": null, "dueDate": "2026-12-14", "recurrence": {"text": "jeden Montag", "rule": "FREQ=WEEKLY;BYDAY=MO", "from": "due", "start": "2026-12-14"} },
+    { "input": "Anrufen jeden Montag, so gegen 8", "title": "Anrufen, so gegen 8", "priority": null, "dueDate": "2026-12-14", "recurrence": {"text": "jeden Montag", "rule": "FREQ=WEEKLY;BYDAY=MO", "from": "due", "start": "2026-12-14"} },
+    { "input": "Lauftreff jeden Di und Do", "title": "Lauftreff", "priority": null, "dueDate": "2026-12-10", "recurrence": {"text": "jeden Di und Do", "rule": "FREQ=WEEKLY;BYDAY=TU,TH", "from": "due", "start": "2026-12-10"} }
   ]
 }
