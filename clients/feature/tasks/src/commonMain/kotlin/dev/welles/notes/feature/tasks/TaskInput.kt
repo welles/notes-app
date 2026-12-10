@@ -12,12 +12,22 @@ import kotlinx.datetime.plus
  * cases as the server's `TaskInput` (`api/task-input-cases.json`).
  */
 object TaskInput {
-    enum class Kind { Priority, Date }
+    enum class Kind { Priority, Date, Recurrence }
 
     /** [start, end) in the input. */
     data class Span(val start: Int, val end: Int, val kind: Kind)
 
-    data class Parsed(val title: String, val priority: Int?, val dueDate: LocalDate?, val spans: List<Span>)
+    /** What the input says; [recurrence] anchored on its first day, which is then [dueDate]. */
+    data class Parsed(val title: String, val priority: Int?, val dueDate: LocalDate?, val spans: List<Span>, val recurrence: TaskRecurrence? = null)
+
+    /** A day expression ("4.1.", "Montag", "morgen") starting right at an index, and where it ends. */
+    data class DayMatch(val day: LocalDate, val end: Int)
+
+    fun dayAt(input: String, index: Int, today: LocalDate): DayMatch? {
+        if (index > input.length) return null
+        val m = datePattern.matchAt(input, index) ?: return null
+        return day(m, today)?.let { DayMatch(it, m.range.last + 1) }
+    }
 
     private const val B = "(?<![\\p{L}\\p{N}])"
     private const val E = "(?![\\p{L}\\p{N}])"
@@ -44,6 +54,9 @@ object TaskInput {
             priority = it.groupValues[1].toInt()
             spans += Span(it.range.first, it.range.last + 1, Kind.Priority)
         }
+        // A recurrence ("jeden Montag") before a single day, whose words it may contain.
+        val found = RecurrenceInput.find(input, today, spans.map { it.start until it.end })
+        if (found != null) spans += Span(found.start, found.end, Kind.Recurrence)
         var due: LocalDate? = null
         for (m in datePattern.findAll(input)) {
             if (spans.any { s -> m.range.first < s.end && s.start <= m.range.last }) continue
@@ -51,6 +64,13 @@ object TaskInput {
             due = day
             spans += Span(m.range.first, m.range.last + 1, Kind.Date)
             break
+        }
+        var recurrence = found?.recurrence
+        if (recurrence != null) {
+            // A day of its own ("morgen jeden Montag") is where it starts, unless it says so itself ("ab …"), and only if it
+            // still has a day from there ("übermorgen … täglich bis morgen" keeps its own).
+            due?.let { d -> found!!.startingOn(d)?.let { recurrence = it } }
+            due = recurrence!!.start
         }
         spans.sortBy { it.start }
         val title = clean(buildString {
@@ -60,7 +80,7 @@ object TaskInput {
         })
         // Nothing recognised, or only a day or a priority: the input is the title then, as typed.
         if (spans.isEmpty() || title.isEmpty()) return Parsed(input.replace(SPACES, " ").trim(), null, null, emptyList())
-        return Parsed(title, priority, due, spans)
+        return Parsed(title, priority, due, spans, recurrence)
     }
 
     private fun clean(text: String): String {
