@@ -134,6 +134,16 @@ class TaskRecurrenceRepositoryTest {
     }
 
     @Test
+    fun nie_in_the_editor_removes_a_rule_this_version_cannot_read() = runTest {
+        val id = repo.create(home, "Gießen", dueDate = monday, recurrence = TaskRecurrence("FREQ=DAILY;BYHOLIDAY=SKIP", "due", monday))!!
+        assertTrue(repo.get(id)!!.repeats)
+
+        repo.update(id, TaskEdit("Gießen", null, null, monday, dueDateChanged = false, recurrence = null, recurrenceChanged = true))
+
+        assertEquals(false, repo.get(id)!!.repeats)
+    }
+
+    @Test
     fun the_editor_sets_and_removes_a_recurrence_and_a_day_without_one_takes_it_along() = runTest {
         val id = repo.create(home, "Müll", dueDate = monday)!!
         val werktags = TaskRecurrence("FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR", "due", monday, null, "werktags")

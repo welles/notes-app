@@ -114,7 +114,9 @@ class TaskRepository(private val dao: TaskDao, private val store: LocalStore, pr
             val raw = raw(current)
             val hasRecurrence = raw["recurrence"].let { it != null && it != JsonNull }
             if (edit.dueDateChanged && due == null && hasRecurrence) put("recurrence", JsonNull)
-            else if (edit.recurrenceChanged && (if (edit.dueDateChanged) due else current.dueDate) != null && edit.recurrence != current.toModel().recurrence)
+            // Compared with what is stored, also a rule this version cannot read ("Nie" removes it too).
+            else if (edit.recurrenceChanged && (if (edit.dueDateChanged) due else current.dueDate) != null &&
+                (if (edit.recurrence == null) hasRecurrence else edit.recurrence != TaskRecurrence.fromJson(raw["recurrence"])))
                 put("recurrence", edit.recurrence?.toJson(raw["recurrence"] as? JsonObject) ?: JsonNull)
             // The user decided these: the AI must not change them any more.
             if (current.inputPending && isNotEmpty() && keys.any { it in DECIDED }) put("inputPending", JsonPrimitive(false))
