@@ -209,7 +209,7 @@ class TasksWidget : GlanceAppWidget(), KoinComponent {
             val tasks = if (ctx == null) kotlinx.coroutines.flow.flowOf(emptyList()) else repository.visible(ctx.id, lingering)
             // Again when a new day starts: "Heute" shows the new day's tasks.
             combine(tasks, TaskDates().todays) { list, today ->
-                val groups = TaskList.arrange(list, config.view, today)
+                val groups = TaskList.arrange(list, config.view, today, lingering)
                 val shown = groups.flatMap { it.tasks }.take(MAX_TASKS)
                 State(
                     context = ctx,

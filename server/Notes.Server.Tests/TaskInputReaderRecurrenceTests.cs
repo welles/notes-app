@@ -81,6 +81,17 @@ public sealed class TaskInputReaderRecurrenceTests
     }
 
     [Fact]
+    public async Task The_ai_leaving_out_the_end_the_rules_found_keeps_it()
+    {
+        var task = await ReadAsync("Training dienstags für 3 Wochen", Answer("Training", "FREQ=WEEKLY;BYDAY=TU"));
+
+        Assert.Equal(("FREQ=WEEKLY;BYDAY=TU;UNTIL=20261210", "dienstags für 3 Wochen"), (task.Recurrence!.Rule, task.Recurrence.Input));
+
+        var counted = await ReadAsync("Tabletten jeden Tag 5 mal", Answer("Tabletten", "FREQ=DAILY", from: "done"));
+        Assert.Equal(5, counted.Recurrence!.Remaining);
+    }
+
+    [Fact]
     public async Task A_rule_this_version_does_not_understand_keeps_the_offline_one()
     {
         var task = await ReadAsync("Tabletten jeden Tag", Answer("Tabletten", "FREQ=HOURLY;INTERVAL=8", due: "2026-11-25"));
