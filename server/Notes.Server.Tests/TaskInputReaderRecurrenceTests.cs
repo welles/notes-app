@@ -125,6 +125,14 @@ public sealed class TaskInputReaderRecurrenceTests
     }
 
     [Fact]
+    public async Task A_count_the_sync_would_refuse_keeps_the_offline_recurrence()
+    {
+        var task = await ReadAsync("Vokabeln jeden Tag", Answer("Vokabeln", "FREQ=DAILY;COUNT=10000"));
+
+        Assert.Equal(("FREQ=DAILY", null, false), (task.Recurrence!.Rule, task.Recurrence.Remaining, task.InputPending));
+    }
+
+    [Fact]
     public async Task Changing_the_recurrence_first_ends_the_wait()
     {
         await using var app = await TasksTests.CreateAsync(new FakeAi([]));
