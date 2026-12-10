@@ -1,0 +1,32 @@
+{
+  "description": "Recurring task finished for good (completedAt with lastDoneAt equal to it), counted from the day it was done, with times left",
+  "expect": "roundtrip",
+  "envelope": {
+    "entityType": "tasks.task",
+    "id": "019a9b00-0000-7000-8000-00000000e008",
+    "version": 38,
+    "deleted": false,
+    "data": {
+      "id": "019a9b00-0000-7000-8000-00000000e008",
+      "createdAt": "2026-12-01T08:00:00.000Z",
+      "modifiedAt": "2026-12-10T09:00:00.000Z",
+      "deletedAt": null,
+      "version": 38,
+      "contextId": "019a0000-0000-7000-8000-000000000101",
+      "title": "Wasserfilter wechseln",
+      "description": null,
+      "priority": null,
+      "position": 7,
+      "completedAt": "2026-12-10T09:00:00.000Z",
+      "icon": null,
+      "dueDate": "2026-12-10",
+      "recurrence": {
+        "rule": "FREQ=DAILY;INTERVAL=30",
+        "from": "done",
+        "start": "2026-12-01",
+        "remaining": 4
+      },
+      "lastDoneAt": "2026-12-10T09:00:00.000Z"
+    }
+  }
+}

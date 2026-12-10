@@ -15,7 +15,7 @@ public sealed class TaskContextSyncHandler() : ContextSyncHandler<TaskContext>(T
 /// Last-write-wins (a lost edit of a task is not worth a conflict copy). Icons come from the server: a write on an old
 /// copy can neither clear one nor bring back one that was cleared for redrawing, and a new title clears the icon.
 /// </summary>
-public sealed class TaskItemSyncHandler : SyncHandler<TaskItem>
+public sealed class TaskItemSyncHandler(TaskCalendar calendar) : SyncHandler<TaskItem>
 {
     public override Type DataSchema => typeof(TaskItemData);
 
@@ -24,7 +24,7 @@ public sealed class TaskItemSyncHandler : SyncHandler<TaskItem>
     /// <summary>A task deleted on an old copy must not come back because its icon was drawn meanwhile.</summary>
     public override bool StaleDeleteByLastWrite => true;
 
-    protected override IReadOnlyCollection<string> Fields { get; } = ["title", "description", "priority", "position", "completedAt", "icon", "dueDate", "input", "inputPending"];
+    protected override IReadOnlyCollection<string> Fields { get; } = ["title", "description", "priority", "position", "completedAt", "icon", "dueDate", "input", "inputPending", "recurrence", "lastDoneAt"];
 
     protected override string? Invalid(TaskItem e) =>
         e.IconRejected ? "'icon' must be an SVG icon (viewBox 0 0 64 64, basic shapes only, at most 8 KB)."
@@ -45,6 +45,8 @@ public sealed class TaskItemSyncHandler : SyncHandler<TaskItem>
             data["input"] = e.Input;
             data["inputPending"] = e.InputPending;
         }
+        if (e.RecurrenceJson is { } recurrence) data["recurrence"] = JsonNode.Parse(recurrence);
+        if (e.LastDoneAt is { } done) data["lastDoneAt"] = JsonFields.Value(done);
     }
 
     /// <summary>
@@ -57,9 +59,10 @@ public sealed class TaskItemSyncHandler : SyncHandler<TaskItem>
         return e =>
         {
             var existed = e.Title.Length > 0;
-            var (title, priority, due) = (e.Title, e.Priority, e.DueDate);
+            var (title, priority, due, completed) = (e.Title, e.Priority, e.DueDate, e.CompletedAt);
             apply(e);
             if (existed && e.InputPending && (e.Title != title || e.Priority != priority || e.DueDate != due)) e.InputPending = false;
+            if (existed) TickedOffByOldApp(e, completed);
         };
     }
 
@@ -89,6 +92,10 @@ public sealed class TaskItemSyncHandler : SyncHandler<TaskItem>
         var input = hasInput ? Input(inputNode) : null;
         var hasPending = JsonFields.Has(data, "inputPending", out var pendingNode);
         var pending = hasPending && pendingNode is not null && JsonFields.Bool(pendingNode, "inputPending");
+        var hasRecurrence = JsonFields.Has(data, "recurrence", out var recurrenceNode);
+        var recurrence = hasRecurrence ? Recurrence(recurrenceNode, stored) : null;
+        var hasLastDone = JsonFields.Has(data, "lastDoneAt", out var lastDoneNode);
+        var lastDone = hasLastDone ? JsonFields.DateTime(lastDoneNode, "lastDoneAt") : null;
         return e =>
         {
             var retitled = hasTitle && e.Title.Length > 0 && title != e.Title;
@@ -100,6 +107,8 @@ public sealed class TaskItemSyncHandler : SyncHandler<TaskItem>
             if (hasDue) e.DueDate = due;
             if (hasInput) e.Input = input;
             if (hasPending) e.InputPending = pending;
+            if (hasRecurrence) e.RecurrenceJson = recurrence;
+            if (hasLastDone) e.LastDoneAt = lastDone;
             if (e.Input is null) e.InputPending = false;
             if (hasIcon && icon != e.Icon)
             {
@@ -122,8 +131,9 @@ public sealed class TaskItemSyncHandler : SyncHandler<TaskItem>
                 apply(e);
                 return;
             }
-            var (title, icon, priority, due, input, pending) = (e.Title, e.Icon, e.Priority, e.DueDate, e.Input, e.InputPending);
+            var (title, icon, priority, due, input, pending, completed) = (e.Title, e.Icon, e.Priority, e.DueDate, e.Input, e.InputPending, e.CompletedAt);
             apply(e);
+            TickedOffByOldApp(e, completed);
             e.IconRejected = false; // its icon is dropped anyway: one the allowlist no longer takes must not cost the rest
             // A copy from before the AI read the input (still pending there; a user's change of these fields would have
             // ended that): what the AI made of it stays.
@@ -131,6 +141,21 @@ public sealed class TaskItemSyncHandler : SyncHandler<TaskItem>
                 (e.Title, e.Priority, e.DueDate, e.InputPending) = (title, priority, due, false);
             e.Icon = e.Title == title ? icon : null;
         };
+    }
+
+    /// <summary>
+    /// An app that does not know recurrences ticks a recurring task off by setting <c>completedAt</c> (keeping <c>recurrence</c>
+    /// and <c>lastDoneAt</c> as it got them): it moves to its next day instead. Finishing for good sets <c>lastDoneAt</c> to
+    /// <c>completedAt</c>; a rule that ends or is not understood is finished anyway.
+    /// </summary>
+    private void TickedOffByOldApp(TaskItem e, DateTime? completedBefore)
+    {
+        if (completedBefore is not null || e.CompletedAt is not { } done || e.LastDoneAt == done || e.Recurrence is not { } recurrence
+            || recurrence.Next(e.DueDate, calendar.DayOf(done)) is not { } next) return;
+        e.CompletedAt = null;
+        e.DueDate = next;
+        e.LastDoneAt = done;
+        if (recurrence.Remaining is { } n) e.RecurrenceJson = (recurrence with { Remaining = n - 1 }).ToJson(JsonNode.Parse(e.RecurrenceJson!)!.AsObject()).ToJsonString();
     }
 
     /// <summary>"Umwandeln in …" from a task: the title becomes the heading, the description the text.</summary>
@@ -149,6 +174,28 @@ public sealed class TaskItemSyncHandler : SyncHandler<TaskItem>
         var input = JsonFields.String(node, "input");
         if (input is { Length: > TaskItem.MaxInputLength }) throw new SyncDataException($"'input' must be at most {TaskItem.MaxInputLength} characters.");
         return string.IsNullOrWhiteSpace(input) ? null : input;
+    }
+
+    /// <summary>
+    /// Null or <c>{ rule, from, start, remaining?, input? }</c> (<see cref="TaskRecurrence"/>), as JSON with unknown fields. A
+    /// rule of another version is kept as it is if it is <c>KEY=VALUE;…</c>; one this version understands is normalised.
+    /// </summary>
+    private static string? Recurrence(JsonNode? node, bool stored)
+    {
+        if (node is null) return null;
+        if (node is not JsonObject o) throw new SyncDataException("'recurrence' must be null or an object.");
+        var rule = JsonFields.String(o["rule"], "recurrence.rule");
+        if (!RecurrenceRule.IsWellFormed(rule)) throw new SyncDataException("'recurrence.rule' must be an RRULE (KEY=VALUE;…, at most 500 characters).");
+        if (JsonFields.String(o["from"], "recurrence.from") is not { Length: > 0 and <= 20 }) throw new SyncDataException("'recurrence.from' must be \"due\" or \"done\".");
+        if (!DateOnly.TryParseExact(JsonFields.String(o["start"], "recurrence.start"), "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out _))
+            throw new SyncDataException("'recurrence.start' must be a day as yyyy-MM-dd.");
+        if (o["remaining"] is { } remaining && JsonFields.Double(remaining, "recurrence.remaining") is var n && (n < 1 || n > 9999 || n != Math.Floor(n)))
+            throw new SyncDataException("'recurrence.remaining' must be left out or a whole number from 1 to 9999.");
+        if (o["input"] is { } input && JsonFields.String(input, "recurrence.input") is { Length: > TaskRecurrence.MaxInputLength })
+            throw new SyncDataException($"'recurrence.input' must be at most {TaskRecurrence.MaxInputLength} characters.");
+        var copy = o.DeepClone().AsObject();
+        if (!stored && RecurrenceRule.Parse(rule) is { } understood) copy["rule"] = understood.ToString();
+        return copy.ToJsonString();
     }
 
     /// <summary>Null or a day as <c>yyyy-MM-dd</c>; past days are taken (an app that was offline), they count as today.</summary>

@@ -1,0 +1,249 @@
+using System.Text.Json.Nodes;
+using Notes.Core.Sync;
+using Notes.Modules.Tasks;
+
+namespace Notes.Server.Tests;
+
+/// <summary>Recurring tasks in the sync and the service. Today is Friday 2026-11-20 (Berlin); the Mondays around it: 16th, 23rd, 30th.</summary>
+public sealed class TaskRecurrenceTests
+{
+    private static readonly DateOnly Friday = new(2026, 11, 20);
+
+    private static JsonObject Weekly(string rule = "FREQ=WEEKLY;BYDAY=MO", string from = "due", string start = "2026-11-16", int? remaining = null)
+    {
+        var o = new JsonObject { ["rule"] = rule, ["from"] = from, ["start"] = start };
+        if (remaining is { } n) o["remaining"] = n;
+        return o;
+    }
+
+    private static async Task<(TestApp App, Guid Id)> WithTaskAsync(JsonObject? recurrence, string? due = "2026-11-16")
+    {
+        var app = await TasksTests.CreateAsync();
+        var id = Guid.CreateVersion7();
+        var extra = new JsonObject { ["recurrence"] = recurrence };
+        if (due is not null) extra["dueDate"] = due;
+        Assert.Equal(PushStatus.Accepted, (await app.PushOneAsync(TasksTests.NewTask(id, "Müll rausbringen", extra: extra))).Status);
+        return (app, id);
+    }
+
+    private static async Task<JsonObject> PulledAsync(TestApp app, Guid id) => (await app.PullAllAsync()).Last(e => e.Id == id).Data!;
+
+    [Fact]
+    public async Task A_recurrence_round_trips_with_its_rule_normalised_and_unknown_fields_kept()
+    {
+        var (app, id) = await WithTaskAsync(new JsonObject
+        {
+            ["rule"] = "freq=weekly;byday=th,mo", ["from"] = "due", ["start"] = "2026-11-16", ["input"] = "montags und donnerstags", ["later"] = 1,
+        });
+        await using var _ = app;
+
+        var data = await PulledAsync(app, id);
+
+        Assert.Equal("""{"rule":"FREQ=WEEKLY;BYDAY=MO,TH","from":"due","start":"2026-11-16","input":"montags und donnerstags","later":1}""",
+            data["recurrence"]!.ToJsonString());
+        Assert.False(data.ContainsKey("lastDoneAt"));
+        Assert.Equal("Jeden Mo und Do", (await app.Tasks.GetAsync(id))!.Recurrence!.Label());
+    }
+
+    [Fact]
+    public async Task A_task_without_recurrence_is_written_as_before()
+    {
+        var (app, id) = await WithTaskAsync(null);
+        await using var _ = app;
+
+        var data = await PulledAsync(app, id);
+
+        Assert.False(data.ContainsKey("recurrence"));
+        Assert.False(data.ContainsKey("lastDoneAt"));
+    }
+
+    public static TheoryData<string> InvalidRecurrences => new()
+    {
+        """ "FREQ=DAILY" """,
+        """{"from":"due","start":"2026-11-16"}""",
+        """{"rule":"jeden Tag","from":"due","start":"2026-11-16"}""",
+        """{"rule":"FREQ=DAILY","start":"2026-11-16"}""",
+        """{"rule":"FREQ=DAILY","from":"","start":"2026-11-16"}""",
+        """{"rule":"FREQ=DAILY","from":"due","start":"16.11.2026"}""",
+        """{"rule":"FREQ=DAILY","from":"due","start":"2026-11-16","remaining":0}""",
+        """{"rule":"FREQ=DAILY","from":"due","start":"2026-11-16","remaining":1.5}""",
+        """{"rule":"FREQ=DAILY","from":"due","start":"2026-11-16","input":7}""",
+    };
+
+    [Theory]
+    [MemberData(nameof(InvalidRecurrences))]
+    public async Task Invalid_recurrences_are_rejected(string json)
+    {
+        await using var app = await TasksTests.CreateAsync();
+
+        var result = await app.PushOneAsync(TasksTests.NewTask(Guid.CreateVersion7(), "A", extra: new() { ["recurrence"] = JsonNode.Parse(json) }));
+
+        Assert.Equal(PushStatus.Rejected, result.Status);
+        Assert.StartsWith(RejectReasons.InvalidData, result.Reason);
+    }
+
+    [Fact]
+    public async Task Ticking_off_moves_a_recurring_task_to_its_next_day_and_keeps_it_open()
+    {
+        var (app, id) = await WithTaskAsync(Weekly());
+        await using var _ = app;
+
+        var tick = Assert.Single(await app.Tasks.CompleteAsync([id]));
+
+        var task = (await app.Tasks.GetAsync(id))!;
+        Assert.Equal(new DateOnly(2026, 11, 23), tick.Next);
+        Assert.Equal((null, new DateOnly(2026, 11, 23), app.Time.UtcNow), (task.CompletedAt, task.DueDate, task.LastDoneAt));
+        Assert.Contains(await app.Tasks.ListOpenAsync(TaskContext.DefaultId), t => t.Id == id);
+        Assert.Empty(await app.Tasks.ListCompletedAsync(TaskContext.DefaultId));
+    }
+
+    [Fact]
+    public async Task Undoing_a_tick_brings_back_day_and_last_done()
+    {
+        var (app, id) = await WithTaskAsync(Weekly(remaining: 3));
+        await using var _ = app;
+        var tick = Assert.Single(await app.Tasks.CompleteAsync([id]));
+        Assert.Equal(2, (await app.Tasks.GetAsync(id))!.Recurrence!.Remaining);
+
+        await app.Tasks.UndoTickAsync(tick);
+
+        var task = (await app.Tasks.GetAsync(id))!;
+        Assert.Equal((new DateOnly(2026, 11, 16), null, 3), (task.DueDate, task.LastDoneAt, task.Recurrence!.Remaining));
+    }
+
+    [Fact]
+    public async Task The_last_time_finishes_it()
+    {
+        var (app, id) = await WithTaskAsync(Weekly(remaining: 2));
+        await using var _ = app;
+
+        await app.Tasks.CompleteAsync([id]);
+        Assert.Null((await app.Tasks.GetAsync(id))!.CompletedAt);
+        var last = Assert.Single(await app.Tasks.CompleteAsync([id]));
+
+        var task = (await app.Tasks.GetAsync(id))!;
+        Assert.Null(last.Next);
+        Assert.Equal(app.Time.UtcNow, task.CompletedAt);
+        Assert.Equal(task.CompletedAt, task.LastDoneAt);
+        Assert.Equal(1, task.Recurrence!.Remaining);
+    }
+
+    [Fact]
+    public async Task A_rule_this_version_does_not_understand_is_finished_by_ticking_off()
+    {
+        var (app, id) = await WithTaskAsync(Weekly(rule: "FREQ=WEEKLY;BYHOLIDAY=SKIP"));
+        await using var _ = app;
+
+        await app.Tasks.CompleteAsync([id]);
+
+        var task = (await app.Tasks.GetAsync(id))!;
+        Assert.NotNull(task.CompletedAt);
+        Assert.Equal("FREQ=WEEKLY;BYHOLIDAY=SKIP", task.Recurrence!.Rule);
+        Assert.Equal(RecurrenceLabel.Unknown, task.Recurrence.Label());
+    }
+
+    [Fact]
+    public async Task Finishing_for_good_puts_it_on_the_done_list_and_reopening_keeps_the_recurrence()
+    {
+        var (app, id) = await WithTaskAsync(Weekly());
+        await using var _ = app;
+
+        await app.Tasks.FinishAsync(id);
+
+        var done = Assert.Single(await app.Tasks.ListCompletedAsync(TaskContext.DefaultId));
+        Assert.Equal((app.Time.UtcNow, app.Time.UtcNow, new DateOnly(2026, 11, 16)), (done.CompletedAt, done.LastDoneAt, done.DueDate));
+
+        await app.Tasks.UncompleteAsync(id);
+        var task = (await app.Tasks.GetAsync(id))!;
+        Assert.Null(task.CompletedAt);
+        Assert.NotNull(task.Recurrence);
+    }
+
+    [Fact]
+    public async Task An_older_app_ticking_off_moves_it_on_too()
+    {
+        var (app, id) = await WithTaskAsync(Weekly(remaining: 5));
+        await using var _ = app;
+        var stored = (await app.Tasks.GetAsync(id))!;
+        // An older app sends the whole task with completedAt, and recurrence as it got it.
+        var data = await PulledAsync(app, id);
+        data["completedAt"] = "2026-11-20T09:00:00.000Z";
+
+        Assert.Equal(PushStatus.Accepted, (await app.PushOneAsync(TestApp.Edit(TaskItem.TypeName, id, stored.Version, app.Time.UtcNow, data))).Status);
+
+        var task = (await app.Tasks.GetAsync(id))!;
+        Assert.Equal((null, new DateOnly(2026, 11, 23)), (task.CompletedAt, task.DueDate));
+        Assert.Equal(new DateTime(2026, 11, 20, 9, 0, 0, DateTimeKind.Utc), task.LastDoneAt);
+        Assert.Equal(4, task.Recurrence!.Remaining);
+    }
+
+    [Fact]
+    public async Task An_older_app_ticking_off_an_old_copy_moves_it_on_too()
+    {
+        var (app, id) = await WithTaskAsync(Weekly());
+        await using var _ = app;
+        var old = await PulledAsync(app, id);
+        await app.Tasks.SetPriorityAsync(id, 1);
+        old["completedAt"] = "2026-11-20T13:00:00.000Z";
+
+        await app.PushOneAsync(TestApp.Edit(TaskItem.TypeName, id, old["version"]!.GetValue<long>(), app.Time.UtcNow.AddHours(1), old));
+
+        var task = (await app.Tasks.GetAsync(id))!;
+        Assert.Equal((null, new DateOnly(2026, 11, 23)), (task.CompletedAt, task.DueDate));
+    }
+
+    [Fact]
+    public async Task An_app_that_knows_recurrences_finishes_it_with_last_done_equal_to_completed()
+    {
+        var (app, id) = await WithTaskAsync(Weekly());
+        await using var _ = app;
+        var stored = (await app.Tasks.GetAsync(id))!;
+
+        await app.PushOneAsync(TestApp.Edit(TaskItem.TypeName, id, stored.Version, app.Time.UtcNow, new JsonObject
+        {
+            ["completedAt"] = "2026-11-20T09:00:00.000Z", ["lastDoneAt"] = "2026-11-20T09:00:00.000Z",
+        }));
+
+        Assert.NotNull((await app.Tasks.GetAsync(id))!.CompletedAt);
+    }
+
+    [Fact]
+    public async Task Skipping_moves_it_on_without_counting_as_done()
+    {
+        var (app, id) = await WithTaskAsync(Weekly());
+        await using var _ = app;
+
+        Assert.True(await app.Tasks.SkipAsync(id));
+
+        var task = (await app.Tasks.GetAsync(id))!;
+        Assert.Equal((new DateOnly(2026, 11, 23), null, null), (task.DueDate, task.LastDoneAt, task.CompletedAt));
+    }
+
+    [Fact]
+    public async Task Counted_from_done_it_moves_on_from_today()
+    {
+        var (app, id) = await WithTaskAsync(Weekly(rule: "FREQ=DAILY;INTERVAL=30", from: "done"), due: "2026-12-01");
+        await using var _ = app;
+
+        await app.Tasks.CompleteAsync([id]);
+
+        Assert.Equal(Friday.AddDays(30), (await app.Tasks.GetAsync(id))!.DueDate);
+    }
+
+    [Fact]
+    public async Task Setting_a_recurrence_on_a_task_without_a_day_gives_it_the_first_one_and_removing_the_day_removes_it()
+    {
+        var (app, id) = await WithTaskAsync(null, due: null);
+        await using var _ = app;
+
+        await app.Tasks.SetRecurrenceAsync(id, new TaskRecurrence("FREQ=WEEKLY;BYDAY=MO", TaskRecurrence.FromDue, Friday).Anchored());
+
+        var task = (await app.Tasks.GetAsync(id))!;
+        Assert.Equal(new DateOnly(2026, 11, 23), task.DueDate);
+        Assert.Equal(new DateOnly(2026, 11, 23), task.Recurrence!.Start);
+
+        await app.Tasks.UpdateAsync(task, new TaskEdit(task.Title, null, null, null));
+        task = (await app.Tasks.GetAsync(id))!;
+        Assert.Equal((null, null), (task.DueDate, task.RecurrenceJson));
+    }
+}
