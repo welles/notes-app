@@ -194,7 +194,7 @@ public sealed class TaskInputReader(
         var parts = text.Split(';', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries).ToList();
         if (parts.FirstOrDefault(p => p.StartsWith("COUNT=", StringComparison.OrdinalIgnoreCase)) is { } count)
         {
-            if (!int.TryParse(count[6..], CultureInfo.InvariantCulture, out var n) || n < 1) return Keep(ref due);
+            if (!int.TryParse(count[6..], CultureInfo.InvariantCulture, out var n) || n is < 1 or > 9999) return Keep(ref due); // as the sync takes it
             remaining = n;
             parts.Remove(count);
         }

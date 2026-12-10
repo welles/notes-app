@@ -150,7 +150,8 @@ public sealed class TasksService(IDbContextFactory<NotesDbContext> dbFactory, Sy
     /// <summary>Undoes moving a recurring task on (<see cref="CompleteAsync"/>): its day, last done and times left as they were.</summary>
     public async Task UndoTickAsync(TaskTick tick, CancellationToken ct = default)
     {
-        if (tick.Next is null || await GetAsync(tick.Id, ct) is not { DeletedAt: null, CompletedAt: null } task) return;
+        // Only while it is still where this tick put it: a later tick (or edit) is not undone with it.
+        if (tick.Next is null || await GetAsync(tick.Id, ct) is not { DeletedAt: null, CompletedAt: null } task || task.DueDate != tick.Next) return;
         var data = new JsonObject { ["dueDate"] = Day(tick.PreviousDue), ["lastDoneAt"] = JsonFields.Value(tick.PreviousLastDone) };
         if (task.RecurrenceJson != tick.PreviousRecurrence) data["recurrence"] = Object(tick.PreviousRecurrence);
         await PushAsync(tick.Id, data, ct);

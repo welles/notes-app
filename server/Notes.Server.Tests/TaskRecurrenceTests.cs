@@ -112,6 +112,20 @@ public sealed class TaskRecurrenceTests
     }
 
     [Fact]
+    public async Task Undoing_an_earlier_tick_does_not_undo_a_later_one()
+    {
+        var (app, id) = await WithTaskAsync(Weekly(remaining: 3));
+        await using var _ = app;
+        var first = Assert.Single(await app.Tasks.CompleteAsync([id]));
+        await app.Tasks.CompleteAsync([id]);
+
+        await app.Tasks.UndoTickAsync(first);
+
+        var task = (await app.Tasks.GetAsync(id))!;
+        Assert.Equal((new DateOnly(2026, 11, 30), 1), (task.DueDate, task.Recurrence!.Remaining));
+    }
+
+    [Fact]
     public async Task The_last_time_finishes_it()
     {
         var (app, id) = await WithTaskAsync(Weekly(remaining: 2));
