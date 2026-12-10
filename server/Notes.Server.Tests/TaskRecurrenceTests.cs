@@ -160,6 +160,22 @@ public sealed class TaskRecurrenceTests
     }
 
     [Fact]
+    public async Task Undoing_finishing_brings_back_the_last_done_before()
+    {
+        var (app, id) = await WithTaskAsync(Weekly());
+        await using var _ = app;
+        await app.Tasks.CompleteAsync([id]);
+        var before = (await app.Tasks.GetAsync(id))!.LastDoneAt;
+        app.Time.Advance(TimeSpan.FromMinutes(5));
+
+        await app.Tasks.FinishAsync(id);
+        await app.Tasks.UndoFinishAsync(id, before);
+
+        var task = (await app.Tasks.GetAsync(id))!;
+        Assert.Equal((null, before), (task.CompletedAt, task.LastDoneAt));
+    }
+
+    [Fact]
     public async Task An_older_app_ticking_off_moves_it_on_too()
     {
         var (app, id) = await WithTaskAsync(Weekly(remaining: 5));

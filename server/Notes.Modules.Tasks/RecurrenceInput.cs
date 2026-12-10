@@ -43,7 +43,7 @@ public static class RecurrenceInput
     private static readonly (Shape Shape, Regex Pattern)[] Patterns =
     [
         (Shape.Daily, R(@"täglich|jeden" + S + "tag|alle" + S + "(?<n>" + Num + ")" + S + "tage|jeden" + S + "(?<o>" + Every + ")" + S + "tag")),
-        (Shape.Workdays, R(@"werktags|(?:jeden|an" + S + "jedem)" + S + "werktag|an" + S + "werktagen")),
+        (Shape.Workdays, R(@"werktags|(?:jeden|an" + S + "jedem)" + S + "werktag|an" + S + "werktagen|montags" + S + "bis" + S + "freitags|(?:jeden" + S + ")?mo[ \t\u00A0]*[-–][ \t\u00A0]*fr")),
         (Shape.Weekend, R(@"(?:jedes|an" + S + "jedem)" + S + "wochenende")),
         (Shape.Weekly, R(@"(?:wöchentlich|jede" + S + "woche|alle" + S + "(?<n>" + Num + ")" + S + "wochen|jede" + S + "(?<o>zweite|dritte|vierte|andere)" + S + "woche|(?<w>zwei|drei|vier)wöchentlich|(?:14|vierzehn)-?tägig)"
             + "(?:" + S + "(?:am" + S + "(?<days>" + Days + ")|(?<adv>" + Adverbs + ")))?")),

@@ -247,8 +247,9 @@
             _tickOf.Remove(task.Id);
             // The tick's own write may still be on its way: undo it only once it is stored.
             var pending = _completing.GetValueOrDefault(task.Id);
-            if (pending is not null && (await pending).FirstOrDefault(t => t.Id == task.Id) is { Next: not null } moved)
-                await Tasks.UndoTickAsync(moved); // a recurring task was moved on, not completed
+            var mine = pending is null ? null : (await pending).FirstOrDefault(t => t.Id == task.Id);
+            if (mine is { Next: not null }) await Tasks.UndoTickAsync(mine); // a recurring task was moved on, not completed
+            else if (mine is { PreviousRecurrence: not null }) await Tasks.UndoFinishAsync(task.Id, mine.PreviousLastDone); // its last time
             else await Tasks.UncompleteAsync(task.Id);
             // Only this tick's: one ticked again meanwhile keeps its own.
             if (pending is not null && _completing.GetValueOrDefault(task.Id) == pending) _completing.Remove(task.Id);
@@ -311,7 +312,7 @@
                     o.Action = "Rückgängig";
                     o.ActionColor = Color.Primary;
                     o.VisibleStateDuration = 5000;
-                    o.OnClick = async _ => { await Tasks.UncompleteAsync(task.Id); await InvokeAsync(ReloadAsync); };
+                    o.OnClick = async _ => { await Tasks.UndoFinishAsync(task.Id, task.LastDoneAt); await InvokeAsync(ReloadAsync); };
                 });
                 break;
             case TaskDialog.SkipRequest skip:

@@ -109,8 +109,10 @@ Legende: **S** = statischer Parser, **K** = nur KI. Die KI kann natürlich auch 
 | täglich, jeden Tag | `FREQ=DAILY` | done | S |
 | alle 2 Tage, jeden zweiten Tag, jeden 2. Tag, jeden anderen Tag | `FREQ=DAILY;INTERVAL=2` | done | S |
 | alle 30 Tage | `FREQ=DAILY;INTERVAL=30` | done | S |
-| werktags, jeden Werktag, an Werktagen, Mo–Fr | `FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR` | due | S |
-| jedes Wochenende, am Wochenende (wiederkehrend) | `FREQ=WEEKLY;BYDAY=SA` | due | S |
+| werktags, jeden Werktag, an Werktagen | `FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR` | due | S |
+| Mo–Fr, jeden Mo-Fr, montags bis freitags | `FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR` | due | S |
+| jedes Wochenende, an jedem Wochenende | `FREQ=WEEKLY;BYDAY=SA` | due | S |
+| am Wochenende (gemeint wiederkehrend) | `FREQ=WEEKLY;BYDAY=SA` | due | K |
 | alle 3–4 Tage, alle paar Tage | `FREQ=DAILY;INTERVAL=3` | done | K |
 
 ### Wöchentlich
@@ -169,7 +171,8 @@ Legende: **S** = statischer Parser, **K** = nur KI. Die KI kann natürlich auch 
 | bis 31.3., bis Ende März | `UNTIL` | S / K |
 | 5 mal, 5×, für 3 Wochen | `remaining = 5` bzw. `UNTIL` = Start + 3 Wochen | S |
 | nach Erledigung, nach dem Abhaken, seit dem letzten Mal | `from = done` (nur bei reinem Intervall) | S |
-| fest, regelmäßig, immer (bei reinem Intervall) | `from = due`, Anker = erster Termin | S |
+| fest (direkt davor, bei reinem Intervall) | `from = due`, Anker = erster Termin | S |
+| regelmäßig, immer (bei reinem Intervall) | `from = due` | K |
 
 ### Falsch-positive Treffer, die der Parser meiden muss
 

@@ -166,6 +166,13 @@ public sealed class TasksService(IDbContextFactory<NotesDbContext> dbFactory, Sy
         await PushAsync(id, data, ct);
     }
 
+    /// <summary>Undoes finishing a recurring task (or its last tick): open again, last done as it was before.</summary>
+    public async Task UndoFinishAsync(Guid id, DateTime? previousLastDone, CancellationToken ct = default)
+    {
+        if (await GetAsync(id, ct) is not { DeletedAt: null, CompletedAt: not null }) return;
+        await PushAsync(id, new JsonObject { ["completedAt"] = null, ["lastDoneAt"] = JsonFields.Value(previousLastDone) }, ct);
+    }
+
     /// <summary>"Diesen Termin überspringen": to the next day without counting as done. False when there is none.</summary>
     public async Task<bool> SkipAsync(Guid id, CancellationToken ct = default)
     {
