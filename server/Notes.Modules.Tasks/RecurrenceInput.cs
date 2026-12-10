@@ -14,7 +14,16 @@ public static class RecurrenceInput
     /// What was found: [<see cref="Start"/>, <see cref="End"/>) in the input; the recurrence anchored on its first day
     /// (<see cref="TaskRecurrence.Start"/>); whether it had its own start ("ab …", then a day elsewhere in the input is not its start).
     /// </summary>
-    public sealed record Found(int Start, int End, TaskRecurrence Recurrence, bool OwnStart);
+    public sealed record Found(int Start, int End, TaskRecurrence Recurrence, bool OwnStart)
+    {
+        internal Func<DateOnly, TaskRecurrence?> Rebuild { get; init; } = _ => null;
+
+        /// <summary>
+        /// The same recurrence beginning on <paramref name="day"/> (a day of its own elsewhere in the input, the task's day in
+        /// the dialog): "für 3 Wochen" counts from there. Null if it has no day from there; also null with its own start ("ab …").
+        /// </summary>
+        public TaskRecurrence? StartingOn(DateOnly day) => OwnStart ? null : Rebuild(day);
+    }
 
     private const string S = @"[ \t ]+";
     private const string Before = @"(?<![\p{L}\p{N}])";
@@ -23,8 +32,12 @@ public static class RecurrenceInput
 
     private const string Num = @"(?:[0-9]{1,3}|zwei|drei|vier|fünf|sechs|sieben|acht|neun|zehn|elf|zwölf)";
     private const string Every = @"(?:zweiten|dritten|vierten|fünften|anderen|[0-9]{1,2}\.)";
-    private const string Day = @"(?:montag|dienstag|mittwoch|donnerstag|freitag|samstag|sonntag|mo|di|mi|do|fr|sa|so)";
-    private const string Days = Day + "(?:" + And + Day + ")*";
+    /// <summary>A weekday; short forms only capitalised ("Mo", not the word "so").</summary>
+    private const string Long = @"(?:montag|dienstag|mittwoch|donnerstag|freitag|samstag|sonntag)";
+    private const string Short = @"(?-i:Mo|Di|Mi|Do|Fr|Sa|So)";
+    private const string Day = "(?:" + Long + "|" + Short + ")";
+    /// <summary>A list of all long or all short weekdays: "Montag und Donnerstag", "Mo, Mi und Fr" (not "Montag und so").</summary>
+    private const string Days = "(?:" + Long + "(?:" + And + Long + ")*|" + Short + "(?:" + And + Short + ")*)";
     private const string Adverb = @"(?:montags|dienstags|mittwochs|donnerstags|freitags|samstags|sonntags)";
     private const string Adverbs = Adverb + "(?:" + And + Adverb + ")*";
     private const string Place = @"(?:ersten|zweiten|dritten|vierten|fünften|letzten|vorletzten|[1-5]\.)";
@@ -111,19 +124,24 @@ public static class RecurrenceInput
             }
         }
 
-        var startDay = from ?? today;
-        if (span is { } sp)
+        var text = input[start..end].Trim();
+        TaskRecurrence? Build(DateOnly startDay)
         {
-            try { until = RecurrenceRule.Add(startDay, sp.Unit switch { "tag" or "tage" => RecurrenceFrequency.Daily, "woche" or "wochen" => RecurrenceFrequency.Weekly, "monat" or "monate" => RecurrenceFrequency.Monthly, _ => RecurrenceFrequency.Yearly }, sp.N).AddDays(-1); }
-            catch (ArgumentOutOfRangeException) { return null; } // beyond the year 9999
+            var full = rule;
+            var last = until;
+            if (span is { } sp)
+            {
+                try { last = RecurrenceRule.Add(startDay, sp.Unit switch { "tag" or "tage" => RecurrenceFrequency.Daily, "woche" or "wochen" => RecurrenceFrequency.Weekly, "monat" or "monate" => RecurrenceFrequency.Monthly, _ => RecurrenceFrequency.Yearly }, sp.N).AddDays(-1); }
+                catch (ArgumentOutOfRangeException) { return null; } // beyond the year 9999
+            }
+            if (last is { } u) full += ";UNTIL=" + u.ToString("yyyyMMdd", CultureInfo.InvariantCulture);
+            if (RecurrenceRule.Parse(full) is not { } parsed) return null;
+            // A plain interval counts from the day it was done, unless it has its own start or is said to be fixed.
+            var afterDone = parsed.IsPlainInterval && (done ?? from is null);
+            var recurrence = new TaskRecurrence(parsed.ToString(), afterDone ? TaskRecurrence.FromDone : TaskRecurrence.FromDue, startDay, times, text).Anchored();
+            return recurrence.First() is null ? null : recurrence;
         }
-        if (until is { } u) rule += ";UNTIL=" + u.ToString("yyyyMMdd", CultureInfo.InvariantCulture);
-        if (RecurrenceRule.Parse(rule) is not { } parsed) return null;
-        // A plain interval counts from the day it was done, unless it has its own start or is said to be fixed.
-        var afterDone = parsed.IsPlainInterval && (done ?? from is null);
-        var recurrence = new TaskRecurrence(parsed.ToString(), afterDone ? TaskRecurrence.FromDone : TaskRecurrence.FromDue, startDay, times,
-            input[start..end].Trim()).Anchored();
-        return recurrence.First() is null ? null : new Found(start, end, recurrence, from is not null);
+        return Build(from ?? today) is { } found ? new Found(start, end, found, from is not null) { Rebuild = Build } : null;
     }
 
     private static int Number(string text) => text.ToLowerInvariant() switch

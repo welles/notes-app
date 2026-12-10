@@ -187,8 +187,7 @@
             return;
         }
         var recurrence = found.Recurrence;
-        if (!found.OwnStart && _due is { } d && d > Calendar.Today && (recurrence with { Start = d }).Anchored() is { } fromDay && fromDay.First() is not null)
-            recurrence = fromDay;
+        if (_due is { } d && d > Calendar.Today && found.StartingOn(d) is { } fromDay) recurrence = fromDay;
         (_recurrence, _recurrenceEdited, _repeatText) = (recurrence, true, null);
         _due = recurrence.Start;
     }

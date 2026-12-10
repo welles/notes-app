@@ -68,7 +68,7 @@ public static partial class TaskInput
         if (recurrence is not null)
         {
             // Only if it still has a first day from there ("übermorgen … täglich bis morgen" keeps its own).
-            if (due is { } d && !found!.OwnStart && (recurrence with { Start = d }).Anchored() is { } fromDay && fromDay.First() is not null) recurrence = fromDay;
+            if (due is { } d && found!.StartingOn(d) is { } fromDay) recurrence = fromDay;
             due = recurrence.Start;
         }
         spans.Sort((a, b) => a.Start.CompareTo(b.Start));
