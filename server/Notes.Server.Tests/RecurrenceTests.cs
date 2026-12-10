@@ -68,6 +68,23 @@ public sealed class RecurrenceTests
     }
 
     [Fact]
+    public void Rules_are_written_the_same_in_every_culture()
+    {
+        var culture = CultureInfo.CurrentCulture;
+        try
+        {
+            // Swedish writes a minus as U+2212 (with ICU).
+            CultureInfo.CurrentCulture = new CultureInfo("sv-SE");
+            Assert.Equal("FREQ=MONTHLY;BYMONTHDAY=-1", RecurrenceRule.Parse("FREQ=MONTHLY;BYMONTHDAY=-1")!.ToString());
+            Assert.Equal("FREQ=MONTHLY;BYDAY=-1FR", RecurrenceRule.Parse("FREQ=MONTHLY;BYDAY=-1FR")!.ToString());
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = culture;
+        }
+    }
+
+    [Fact]
     public void Preview_lists_the_next_days_as_if_done_on_each()
     {
         var r = new TaskRecurrence("FREQ=MONTHLY;BYDAY=1TH", TaskRecurrence.FromDue, new DateOnly(2026, 12, 3), Remaining: 3);

@@ -178,6 +178,36 @@ public sealed class TaskRecurrenceTests
     }
 
     [Fact]
+    public async Task A_remaining_written_as_a_decimal_is_stored_as_a_whole_number()
+    {
+        var recurrence = Weekly();
+        recurrence["remaining"] = JsonNode.Parse("5.0");
+        var (app, id) = await WithTaskAsync(recurrence);
+        await using var _ = app;
+
+        Assert.Equal("5", (await PulledAsync(app, id))["recurrence"]!["remaining"]!.ToJsonString());
+        Assert.Equal(new DateOnly(2026, 11, 23), Assert.Single(await app.Tasks.CompleteAsync([id])).Next);
+    }
+
+    [Fact]
+    public async Task An_older_app_ticking_off_a_task_still_waiting_for_the_AI_ends_the_wait()
+    {
+        var (app, id) = await WithTaskAsync(Weekly());
+        await using var _ = app;
+        var data = await PulledAsync(app, id);
+        (data["input"], data["inputPending"]) = ("Müll rausbringen jeden Montag", true);
+        await app.PushOneAsync(TestApp.Edit(TaskItem.TypeName, id, data["version"]!.GetValue<long>(), app.Time.UtcNow, data.DeepClone().AsObject()));
+        data = await PulledAsync(app, id);
+        data["completedAt"] = "2026-11-20T09:00:00.000Z";
+
+        app.Time.Advance(TimeSpan.FromMinutes(1));
+        await app.PushOneAsync(TestApp.Edit(TaskItem.TypeName, id, data["version"]!.GetValue<long>(), app.Time.UtcNow, data));
+
+        var task = (await app.Tasks.GetAsync(id))!;
+        Assert.Equal((null, new DateOnly(2026, 11, 23), false), (task.CompletedAt, task.DueDate, task.InputPending));
+    }
+
+    [Fact]
     public async Task An_older_app_ticking_off_an_old_copy_moves_it_on_too()
     {
         var (app, id) = await WithTaskAsync(Weekly());

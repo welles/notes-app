@@ -159,15 +159,17 @@ public sealed partial class RecurrenceRule
         return true;
     }
 
+    private static string Invariant(int n) => n.ToString(CultureInfo.InvariantCulture);
+
     /// <summary>Normalised: fixed order of the parts, upper case, INTERVAL only when not 1, no WKST.</summary>
     public override string ToString()
     {
         var s = new StringBuilder("FREQ=").Append(Frequency.ToString().ToUpperInvariant());
         if (Interval != 1) s.Append(";INTERVAL=").Append(Interval.ToString(CultureInfo.InvariantCulture));
-        if (ByMonth.Count > 0) s.Append(";BYMONTH=").AppendJoin(',', ByMonth);
-        if (ByMonthDay.Count > 0) s.Append(";BYMONTHDAY=").AppendJoin(',', ByMonthDay);
-        if (ByDay.Count > 0) s.Append(";BYDAY=").AppendJoin(',', ByDay.Select(d => $"{d.Ordinal}{Codes[(int)d.Day]}"));
-        if (BySetPos.Count > 0) s.Append(";BYSETPOS=").AppendJoin(',', BySetPos);
+        if (ByMonth.Count > 0) s.Append(";BYMONTH=").AppendJoin(',', ByMonth.Select(Invariant));
+        if (ByMonthDay.Count > 0) s.Append(";BYMONTHDAY=").AppendJoin(',', ByMonthDay.Select(Invariant));
+        if (ByDay.Count > 0) s.Append(";BYDAY=").AppendJoin(',', ByDay.Select(d => (d.Ordinal is { } o ? Invariant(o) : "") + Codes[(int)d.Day]));
+        if (BySetPos.Count > 0) s.Append(";BYSETPOS=").AppendJoin(',', BySetPos.Select(Invariant));
         if (Until is { } u) s.Append(";UNTIL=").Append(u.ToString("yyyyMMdd", CultureInfo.InvariantCulture));
         return s.ToString();
     }

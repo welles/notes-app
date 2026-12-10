@@ -70,7 +70,7 @@
             o.Action = "Rückgängig";
             o.ActionColor = Color.Primary;
             o.VisibleStateDuration = 5000;
-            o.OnClick = async _ => await Tasks.CompleteAsync([task.Id]);
+            o.OnClick = async _ => await Tasks.FinishAsync(task.Id); // back to done, also a recurring one
         });
     }
 

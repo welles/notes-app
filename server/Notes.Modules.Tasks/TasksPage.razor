@@ -112,7 +112,7 @@
     /// <summary>Ticked here a moment ago: still shown, struck through, until <see cref="TasksService.CompletedLinger"/> is over.</summary>
     private readonly Dictionary<Guid, TaskItem> _lingering = [];
     private readonly Dictionary<Guid, int> _tickOf = [];
-    private readonly Dictionary<Guid, Task> _completing = [];
+    private readonly Dictionary<Guid, Task<IReadOnlyList<TaskTick>>> _completing = [];
     private int _ticks;
 
     /// <summary>Open tasks plus those lingering after a tick (completed elsewhere: gone right away), in the chosen order.</summary>
@@ -246,8 +246,11 @@
             _lingering.Remove(task.Id);
             _tickOf.Remove(task.Id);
             // The tick's own write may still be on its way: undo it only once it is stored.
-            if (_completing.GetValueOrDefault(task.Id) is { } pending) await pending;
-            await Tasks.UncompleteAsync(task.Id);
+            if (_completing.GetValueOrDefault(task.Id) is { } pending
+                && (await pending).FirstOrDefault(t => t.Id == task.Id) is { Next: not null } moved)
+                await Tasks.UndoTickAsync(moved); // a recurring task was moved on, not completed
+            else await Tasks.UncompleteAsync(task.Id);
+            _completing.Remove(task.Id);
             await ReloadAsync();
             return;
         }
@@ -256,14 +259,16 @@
         _lingering[task.Id] = task;
         _tickOf[task.Id] = tick;
         var completing = Tasks.CompleteAsync([task.Id]);
+        // Kept until the tick is over: unticking a recurring task needs what it was before (TaskTick).
         _completing[task.Id] = completing;
         try { await completing; }
-        finally { if (_completing.GetValueOrDefault(task.Id) == completing) _completing.Remove(task.Id); }
+        catch { if (_completing.GetValueOrDefault(task.Id) == completing) _completing.Remove(task.Id); throw; }
         _ = InvokeAsync(async () =>
         {
             await Task.Delay(TasksService.CompletedLinger);
             if (_tickOf.GetValueOrDefault(task.Id) != tick || !_lingering.Remove(task.Id)) return;
             _tickOf.Remove(task.Id);
+            if (_completing.GetValueOrDefault(task.Id) == completing) _completing.Remove(task.Id);
             await ReloadAsync();
         });
     }
