@@ -39,8 +39,9 @@ object TaskList {
     }
 
     /** The tasks as shown: only today's if wanted, sorted, and by priority if wanted (empty groups left out). */
-    fun arrange(tasks: List<Task>, view: TaskView, today: LocalDate = TaskDates().today): List<TaskGroup> {
-        val shown = if (view.todayOnly) tasks.filter { t -> t.dueDate != null && t.dueDate <= today } else tasks
+    fun arrange(tasks: List<Task>, view: TaskView, today: LocalDate = TaskDates().today, lingering: Set<String> = emptySet()): List<TaskGroup> {
+        // Ticked a moment ago stays for its second, also a recurring one that moved to a later day.
+        val shown = if (view.todayOnly) tasks.filter { t -> t.id in lingering || t.dueDate != null && t.dueDate <= today } else tasks
         val sorted = sorted(shown, view.sort)
         if (!view.groupByPriority) return if (sorted.isEmpty()) emptyList() else listOf(TaskGroup(null, sorted))
         val byPriority = sorted.groupBy { it.priority }

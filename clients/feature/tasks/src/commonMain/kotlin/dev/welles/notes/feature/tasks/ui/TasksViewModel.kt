@@ -55,7 +55,7 @@ class TasksViewModel(
                 repository.visible(ctx.id, lingering).map { it to lingering }
             }
             combine(tasks, viewSettings.observe(ctx.id), dates.todays) { (list, lingering), view, today ->
-                TasksUiState(false, ctx.id, view, TaskList.arrange(list, view, today), lingering, today)
+                TasksUiState(false, ctx.id, view, TaskList.arrange(list, view, today, lingering), lingering, today)
             }
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), TasksUiState())
@@ -101,7 +101,8 @@ class TaskEditorViewModel(
 
     /** Saves on leaving the editor. New tasks are only created with a title. */
     fun save(id: String?, edit: TaskEdit) = viewModelScope.launch {
-        if (id == null) repository.create(contexts.activeIdOrDefault(), edit.title, edit.priority, edit.description, edit.dueDate)
+        if (id == null) repository.create(contexts.activeIdOrDefault(), edit.title, edit.priority, edit.description, edit.dueDate,
+            recurrence = edit.recurrence.takeIf { edit.recurrenceChanged && edit.dueDate != null })
         else repository.update(id, edit)
     }
 

@@ -57,7 +57,8 @@ public sealed class TaskInputReader(
           FREQ (DAILY, WEEKLY, MONTHLY, YEARLY), INTERVAL, BYDAY (bei MONTHLY/YEARLY auch mit Platz: 1TH, -1FR), BYMONTHDAY
           (-1 = letzter Tag), BYMONTH, BYSETPOS, UNTIL (yyyyMMdd) und COUNT (wie oft insgesamt). Werktags =
           FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR, jedes Wochenende = FREQ=WEEKLY;BYDAY=SA, jeden zweiten Montag =
-          FREQ=WEEKLY;INTERVAL=2;BYDAY=MO, jeden zweiten Montag im Monat = FREQ=MONTHLY;BYDAY=2MO. Uhrzeiten, Feiertage und
+          FREQ=WEEKLY;INTERVAL=2;BYDAY=MO, jeden zweiten Montag im Monat = FREQ=MONTHLY;BYDAY=2MO. "bis 31.3." und "für 3 Wochen" = UNTIL
+          (der letzte Tag), "5 mal" = COUNT=5. Uhrzeiten, Feiertage und
           mehrmals am Tag gibt es nicht. Ohne Wiederholung leer. Ihre Wörter gehören nicht in den Titel.
         - recurrenceFrom: "done", wenn nur ein Abstand genannt ist ("jede Woche", "alle 30 Tage", "monatlich", "alle paar
           Wochen"): dann zählt er ab dem Abhaken. "due" bei einem festen Tag (Wochentag, Tag im Monat, Datum), bei "ab …" oder
@@ -201,9 +202,14 @@ public sealed class TaskInputReader(
         if (RecurrenceRule.Parse(string.Join(';', parts)) is not { } rule) return Keep(ref due);
         DateOnly? start = DateOnly.TryParseExact(Text(answer, "recurrenceStart"), "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var s) && s >= typed ? s : null;
         var from = Text(answer, "recurrenceFrom") == TaskRecurrence.FromDone && rule.IsPlainInterval && start is null ? TaskRecurrence.FromDone : TaskRecurrence.FromDue;
-        // The words it was recognised from are not known: those of the offline one if it found the same.
         var offline = task.Recurrence;
-        var recurrence = new TaskRecurrence(rule.ToString(), from, start ?? (due is { } d && d >= typed ? d : typed), remaining, offline?.Rule == rule.ToString() ? offline.Input : null).Anchored();
+        var ruleText = rule.ToString();
+        // The same rule without the end the offline one found ("bis …", "für 3 Wochen", "5 mal"): that end stays.
+        if (offline?.Understood is { } known && rule.Until is null && remaining is null
+            && System.Text.RegularExpressions.Regex.Replace(known.ToString(), ";UNTIL=[0-9]{8}", "") == ruleText)
+            (ruleText, remaining) = (known.ToString(), offline.Remaining);
+        // The words it was recognised from are not known: those of the offline one if it found the same.
+        var recurrence = new TaskRecurrence(ruleText, from, start ?? (due is { } d && d >= typed ? d : typed), remaining, offline?.Rule == ruleText ? offline.Input : null).Anchored();
         if (recurrence.First() is null) return Keep(ref due);
         due = recurrence.Start;
         return (recurrence.ToJson(task.RecurrenceJson is { } old ? JsonNode.Parse(old)!.AsObject() : null).ToJsonString(), false);

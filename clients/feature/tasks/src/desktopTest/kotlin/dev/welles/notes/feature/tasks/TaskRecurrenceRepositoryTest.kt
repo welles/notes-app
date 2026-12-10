@@ -166,3 +166,15 @@ class TaskRecurrenceRepositoryTest {
         }
     }
 }
+
+class TaskListLingeringTest {
+    @Test
+    fun under_today_a_task_ticked_a_moment_ago_stays_also_when_it_moved_to_a_later_day() {
+        val today = LocalDate(2026, 12, 7)
+        val moved = dev.welles.notes.feature.tasks.data.Task("a", "ctx", "Müll", null, null, 0.0, null, null, "2026-12-01T00:00:00Z", LocalDate(2026, 12, 14))
+        val view = TaskView(todayOnly = true)
+
+        assertEquals(emptyList(), TaskList.arrange(listOf(moved), view, today))
+        assertEquals(listOf("a"), TaskList.arrange(listOf(moved), view, today, lingering = setOf("a")).flatMap { it.tasks }.map { it.id })
+    }
+}
