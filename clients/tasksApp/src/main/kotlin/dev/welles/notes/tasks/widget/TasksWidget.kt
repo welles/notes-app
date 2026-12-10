@@ -146,20 +146,30 @@ internal object TasksWidgetConfig {
     }
 }
 
-/** Opens the app in [contextId]; with [add] the editor for a new task there. */
-internal fun appIntent(context: Context, contextId: String?, add: Boolean = false): Intent =
+/** Opens the app in [contextId]; with [add] the editor for a new task there, with [task] that task's editor. */
+internal fun appIntent(context: Context, contextId: String?, add: Boolean = false, task: String? = null): Intent =
     Intent(context, MainActivity::class.java)
         .setFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-        // Distinct per context and purpose: otherwise the launcher reuses one PendingIntent for all widgets.
-        .setData(android.net.Uri.parse("tasks://widget/${contextId ?: "default"}${if (add) "/add" else ""}"))
+        // Distinct per context and purpose: otherwise the launcher reuses one PendingIntent for all widgets (and tasks).
+        .setData(
+            android.net.Uri.parse(
+                "tasks://widget/${contextId ?: "default"}" + when {
+                    task != null -> "/task/${android.net.Uri.encode(task)}"
+                    add -> "/add"
+                    else -> ""
+                },
+            ),
+        )
         .apply {
             contextId?.let { putExtra(AppIntents.EXTRA_CONTEXT, it) }
             if (add) putExtra(MainActivity.EXTRA_ADD, true)
+            task?.let { putExtra(MainActivity.EXTRA_OPEN_TASK, it) }
         }
 
 /**
  * The open tasks of one context on the home screen, sorted and grouped as chosen for this widget. Tapping a box ticks
- * the task; tapping it again while it is still shown struck through takes that back. The rest opens the app there.
+ * the task; tapping it again while it is still shown struck through takes that back. Tapping a task opens it in the
+ * app, the rest opens the app there.
  */
 class TasksWidget : GlanceAppWidget(), KoinComponent {
     private val repository: TaskRepository by inject()
@@ -271,7 +281,10 @@ class TasksWidget : GlanceAppWidget(), KoinComponent {
                     items(rows, itemId = { it.key }) { row ->
                         when (row) {
                             is WidgetRow.Gap -> Spacer(GlanceModifier.height(8.dp))
-                            is WidgetRow.Item -> TaskRow(row.task, row.task.id in state.lingering, state.icons[row.task.id], openApp, ink, inkVariant)
+                            is WidgetRow.Item -> TaskRow(
+                                row.task, row.task.id in state.lingering, state.icons[row.task.id],
+                                actionStartActivity(appIntent(context, contextId, task = row.task.id)), ink, inkVariant,
+                            )
                         }
                     }
                     if (more > 0) item {
@@ -304,7 +317,7 @@ private fun TaskRow(
     task: Task,
     lingering: Boolean,
     icon: Bitmap?,
-    openApp: androidx.glance.action.Action,
+    openTask: androidx.glance.action.Action,
     ink: androidx.glance.unit.ColorProvider,
     inkVariant: androidx.glance.unit.ColorProvider,
 ) {
@@ -321,7 +334,7 @@ private fun TaskRow(
                 colorFilter = ColorFilter.tint(ColorProvider(PriorityColors.of(task.priority))),
             )
         }
-        Row(GlanceModifier.defaultWeight().height(ROW_HEIGHT).clickable(openApp), verticalAlignment = Alignment.CenterVertically) {
+        Row(GlanceModifier.defaultWeight().height(ROW_HEIGHT).clickable(openTask), verticalAlignment = Alignment.CenterVertically) {
             // The icon's place stays free without one, so titles line up.
             if (icon != null) Image(ImageProvider(icon), null, GlanceModifier.size(ICON_SIZE)) else Spacer(GlanceModifier.size(ICON_SIZE))
             Spacer(GlanceModifier.width(8.dp))
