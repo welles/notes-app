@@ -11,12 +11,19 @@ namespace Notes.Modules.Tasks;
 /// </summary>
 public static partial class TaskInput
 {
-    public enum Kind { Priority, Date }
+    public enum Kind { Priority, Date, Recurrence }
 
     /// <summary>[Start, End) in the input.</summary>
     public sealed record Span(int Start, int End, Kind Kind);
 
-    public sealed record Parsed(string Title, int? Priority, DateOnly? DueDate, IReadOnlyList<Span> Spans);
+    /// <summary>What the input says; <see cref="Recurrence"/> anchored on its first day, which is then <see cref="DueDate"/>.</summary>
+    public sealed record Parsed(string Title, int? Priority, DateOnly? DueDate, IReadOnlyList<Span> Spans, TaskRecurrence? Recurrence = null);
+
+    /// <summary>A day expression ("4.1.", "Montag", "morgen") starting right at <paramref name="index"/>, and where it ends.</summary>
+    public sealed record DayMatch(DateOnly Day, int End);
+
+    public static DayMatch? DayAt(string input, int index, DateOnly today) =>
+        DatePattern().Match(input, index) is { Success: true } m && m.Index == index && Day(m, today) is { } day ? new(day, m.Index + m.Length) : null;
 
     private static readonly string[] Weekdays = ["montag", "dienstag", "mittwoch", "donnerstag", "freitag", "samstag", "sonntag"];
 
@@ -44,6 +51,9 @@ public static partial class TaskInput
             priority = p.Groups[1].Value[0] - '0';
             spans.Add(new(p.Index, p.Index + p.Length, Kind.Priority));
         }
+        // A recurrence ("jeden Montag") before a single day, whose words it may contain.
+        var found = RecurrenceInput.Find(input, today, [.. spans.Select(s => (s.Start, s.End))]);
+        if (found is not null) spans.Add(new(found.Start, found.End, Kind.Recurrence));
         DateOnly? due = null;
         foreach (Match m in DatePattern().Matches(input))
         {
@@ -52,6 +62,13 @@ public static partial class TaskInput
             due = day;
             spans.Add(new(m.Index, m.Index + m.Length, Kind.Date));
             break;
+        }
+        var recurrence = found?.Recurrence;
+        // A day of its own ("morgen jeden Montag") is where the recurrence starts, unless it says so itself ("ab …").
+        if (recurrence is not null)
+        {
+            if (due is { } d && !found!.OwnStart) recurrence = (recurrence with { Start = d }).Anchored();
+            due = recurrence.Start;
         }
         spans.Sort((a, b) => a.Start.CompareTo(b.Start));
         var rest = new System.Text.StringBuilder();
@@ -64,7 +81,7 @@ public static partial class TaskInput
         rest.Append(input, at, input.Length - at);
         var title = Clean(rest.ToString());
         // Nothing recognised, or only a day or a priority: the input is the title then, as typed.
-        return spans.Count == 0 || title.Length == 0 ? new(Spaces().Replace(input, " ").Trim(), null, null, []) : new(title, priority, due, spans);
+        return spans.Count == 0 || title.Length == 0 ? new(Spaces().Replace(input, " ").Trim(), null, null, []) : new(title, priority, due, spans, recurrence);
     }
 
     private static string Clean(string text)

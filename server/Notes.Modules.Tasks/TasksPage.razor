@@ -207,7 +207,7 @@
     public object[][] MarkInput(string text)
     {
         var parsed = TaskInput.Parse(text, Calendar.Today);
-        return parsed.Spans.Select(s => new object[] { s.Start, s.End, s.Kind == TaskInput.Kind.Date ? "date" : $"p{parsed.Priority}" }).ToArray();
+        return parsed.Spans.Select(s => new object[] { s.Start, s.End, s.Kind switch { TaskInput.Kind.Date => "date", TaskInput.Kind.Recurrence => "recurrence", _ => $"p{parsed.Priority}" } }).ToArray();
     }
 
     /// <summary>Enter in the input (the field is already empty again).</summary>

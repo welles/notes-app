@@ -1,0 +1,225 @@
+using System.Globalization;
+using System.Text.RegularExpressions;
+
+namespace Notes.Modules.Tasks;
+
+/// <summary>
+/// Recognises a recurrence in the quick entry ("jeden ersten Donnerstag", "alle 2 Wochen montags ab 4.1.", "werktags
+/// bis 31.3."), see the rule list in <c>docs/recurring-tasks.md</c>. Used by <see cref="TaskInput"/>; same patterns as the
+/// apps' (cases in <c>api/task-recurrence-input-cases.json</c>). Only ASCII digits and spaces (also no-break ones).
+/// </summary>
+public static class RecurrenceInput
+{
+    /// <summary>
+    /// What was found: [<see cref="Start"/>, <see cref="End"/>) in the input; the recurrence anchored on its first day
+    /// (<see cref="TaskRecurrence.Start"/>); whether it had its own start ("ab …", then a day elsewhere in the input is not its start).
+    /// </summary>
+    public sealed record Found(int Start, int End, TaskRecurrence Recurrence, bool OwnStart);
+
+    private const string S = @"[ \t ]+";
+    private const string Before = @"(?<![\p{L}\p{N}])";
+    private const string After = @"(?![\p{L}\p{N}])";
+    private const string And = @"(?:[ \t ]*,[ \t ]*|[ \t ]+und[ \t ]+)";
+
+    private const string Num = @"(?:[0-9]{1,3}|zwei|drei|vier|fünf|sechs|sieben|acht|neun|zehn|elf|zwölf)";
+    private const string Every = @"(?:zweiten|dritten|vierten|fünften|anderen|[0-9]{1,2}\.)";
+    private const string Day = @"(?:montag|dienstag|mittwoch|donnerstag|freitag|samstag|sonntag|mo|di|mi|do|fr|sa|so)";
+    private const string Days = Day + "(?:" + And + Day + ")*";
+    private const string Adverb = @"(?:montags|dienstags|mittwochs|donnerstags|freitags|samstags|sonntags)";
+    private const string Adverbs = Adverb + "(?:" + And + Adverb + ")*";
+    private const string Place = @"(?:ersten|zweiten|dritten|vierten|fünften|letzten|vorletzten|[1-5]\.)";
+    private const string Month = @"(?:januar|februar|märz|april|mai|juni|juli|august|september|oktober|november|dezember)";
+    /// <summary>Days of the month: "15.", "1. und 15." (not a date "24.12.", not "2. Montag").</summary>
+    private const string MonthDays = @"[0-9]{1,2}\.(?![0-9])(?:" + And + @"[0-9]{1,2}\.(?![0-9]))*(?!" + S + "(?:" + Day + "|werktag|" + Month + @")" + After + ")";
+    private const string Date = @"[0-9]{1,2}\.(?:[0-9]{1,2}\.(?![0-9])|" + S + Month + After + ")";
+    private const string OfMonth = "(?:" + S + "(?:im|des|jeden|jedes|eines)" + S + "monats?)";
+    private const string InMonth = "(?:" + S + "im" + S + "(?<mon>" + Month + "))";
+
+    private enum Shape { Daily, Workdays, Weekend, Weekly, Weekdays, Monthly, MonthDays, MonthEdge, PlaceDays, PlaceWorkday, Yearly, YearDate, Quarter }
+
+    private static Regex R(string pattern) => new(Before + "(?:" + pattern + ")" + After, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
+    /// <summary>In this order: of two found at the same place, the longer wins, then the earlier here.</summary>
+    private static readonly (Shape Shape, Regex Pattern)[] Patterns =
+    [
+        (Shape.Daily, R(@"täglich|jeden" + S + "tag|alle" + S + "(?<n>" + Num + ")" + S + "tage|jeden" + S + "(?<o>" + Every + ")" + S + "tag")),
+        (Shape.Workdays, R(@"werktags|(?:jeden|an" + S + "jedem)" + S + "werktag|an" + S + "werktagen")),
+        (Shape.Weekend, R(@"(?:jedes|an" + S + "jedem)" + S + "wochenende")),
+        (Shape.Weekly, R(@"(?:wöchentlich|jede" + S + "woche|alle" + S + "(?<n>" + Num + ")" + S + "wochen|jede" + S + "(?<o>zweite|dritte|vierte|andere)" + S + "woche|(?<w>zwei|drei|vier)wöchentlich|(?:14|vierzehn)-?tägig)"
+            + "(?:" + S + "(?:am" + S + "(?<days>" + Days + ")|(?<adv>" + Adverbs + ")))?")),
+        (Shape.Weekdays, R(@"jeden" + S + "(?:(?<o>zweiten|dritten|vierten|anderen)" + S + ")?(?<days>" + Days + ")|(?:immer" + S + ")?(?<adv>" + Adverbs + ")")),
+        (Shape.Monthly, R(@"(?:monatlich|jeden" + S + "monat|alle" + S + "(?<n>" + Num + ")" + S + "monate|jeden" + S + "(?<o>zweiten|dritten|anderen)" + S + "monat|(?<w>zwei|drei)monatlich|(?<q>vierteljährlich|quartalsweise)|(?<h>halbjährlich))"
+            + "(?:" + S + "am" + S + "(?:(?<md>" + MonthDays + ")|(?<last>letzten(?:" + S + "tag)?|monatsende|monatsletzten)|(?<places>" + Place + "(?:" + And + Place + ")*" + S + Day + ")))?")),
+        (Shape.MonthDays, R(@"jeden" + S + "(?<md>" + MonthDays + ")" + OfMonth + "?|am" + S + "(?<md2>" + MonthDays + ")" + OfMonth)),
+        (Shape.MonthEdge, R(@"(?:jeden|jedes|zu" + S + "jedem|an" + S + "jedem)" + S + "(?:(?<first>monatsanfang|monatsersten|monatsbeginn)|(?<last>monatsende|monatsletzten|ultimo))|jeden" + S + "(?<edge>letzten|vorletzten)" + S + "tag(?:" + S + "im" + S + "monat|" + S + "des" + S + "monats)?")),
+        (Shape.PlaceDays, R(@"jeden" + S + "(?<places>" + Place + "(?:" + And + Place + ")*" + S + Day + "(?:" + And + Place + S + Day + ")*)(?:" + InMonth + "|" + OfMonth + ")?")),
+        (Shape.PlaceWorkday, R(@"jeden" + S + "(?<place>" + Place + ")" + S + "werktag(?:" + InMonth + "|" + OfMonth + ")?")),
+        (Shape.Yearly, R(@"(?:jährlich|jedes" + S + "jahr|alle" + S + "(?<n>" + Num + ")" + S + "jahre|jedes" + S + "(?<o>zweite|dritte|andere)" + S + "jahr)(?:" + S + "am" + S + "(?<date>" + Date + "))?")),
+        (Shape.YearDate, R(@"jeden" + S + "(?<date>" + Date + ")")),
+        (Shape.Quarter, R(@"(?:jeden|jedes|zu" + S + "jedem|an" + S + "jedem)" + S + "(?:(?<first>quartalsanfang|quartalsbeginn)|(?<last>quartalsende))")),
+    ];
+
+    private static readonly Regex Fixed = new(Before + "fest" + S + @"\z", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+    private static readonly Regex FromDone = new(@"\G[ \t ]*,?[ \t ]*(?:nach" + S + "(?:der" + S + ")?erledigung|nach" + S + "dem" + S + "(?:abhaken|erledigen)|ab" + S + "erledigung|seit" + S + "dem" + S + "letzten" + S + "mal)" + After, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+    private static readonly Regex FromOrUntil = new(@"\G[ \t ]*,?[ \t ]*(?<word>ab|bis)" + S, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+    private static readonly Regex Times = new(@"\G[ \t ]*,?[ \t ]*(?<n>[0-9]{1,3})[ \t ]*(?:mal|×|x)" + After, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+    private static readonly Regex For = new(@"\G[ \t ]*,?[ \t ]*für" + S + "(?:(?<n>" + Num + ")" + S + "(?<unit>tage|wochen|monate|jahre)|(?:einen|eine)" + S + "(?<unit>tag|woche|monat|jahr))" + After, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
+    private static readonly string[] Codes = ["mo", "di", "mi", "do", "fr", "sa", "so"];
+    private static readonly string[] Months = ["januar", "februar", "märz", "april", "mai", "juni", "juli", "august", "september", "oktober", "november", "dezember"];
+    private const string Workdays = "MO,TU,WE,TH,FR";
+    private static readonly string[] Rfc = ["MO", "TU", "WE", "TH", "FR", "SA", "SU"];
+
+    /// <summary>The first recurrence in <paramref name="input"/> that does not overlap <paramref name="taken"/>, or null.</summary>
+    public static Found? Find(string input, DateOnly today, IReadOnlyList<(int Start, int End)>? taken = null)
+    {
+        Match? best = null;
+        Shape shape = default;
+        foreach (var (s, pattern) in Patterns)
+        {
+            foreach (Match m in pattern.Matches(input))
+            {
+                if (taken?.Any(t => m.Index < t.End && t.Start < m.Index + m.Length) == true) continue;
+                if (best is null || m.Index < best.Index || m.Index == best.Index && m.Length > best.Length) (best, shape) = (m, s);
+                break;
+            }
+        }
+        if (best is null || Rule(shape, best) is not { } rule) return null;
+
+        var start = best.Index;
+        var end = best.Index + best.Length;
+        bool? done = null;
+        if (Fixed.Match(input[..start]) is { Success: true } f) (done, start) = (false, f.Index);
+        DateOnly? from = null, until = null;
+        int? times = null;
+        (string Unit, int N)? span = null;
+        for (var more = true; more;)
+        {
+            more = false;
+            if (FromDone.Match(input, end) is { Success: true } d) (done, end, more) = (true, end + d.Length, true);
+            else if (Times.Match(input, end) is { Success: true } t && times is null && int.Parse(t.Groups["n"].Value, CultureInfo.InvariantCulture) is > 0 and var n)
+                (times, end, more) = (n, end + t.Length, true);
+            else if (For.Match(input, end) is { Success: true } fo && span is null && until is null)
+                (span, end, more) = ((fo.Groups["unit"].Value.ToLowerInvariant(), fo.Groups["n"].Success ? Number(fo.Groups["n"].Value) : 1), end + fo.Length, true);
+            else if (FromOrUntil.Match(input, end) is { Success: true } w && TaskInput.DayAt(input, end + w.Length, today) is { } day)
+            {
+                var isFrom = w.Groups["word"].Value.Equals("ab", StringComparison.OrdinalIgnoreCase);
+                if (isFrom && from is null) from = day.Day;
+                else if (!isFrom && until is null && span is null) until = day.Day;
+                else break;
+                (end, more) = (day.End, true);
+            }
+        }
+
+        var startDay = from ?? today;
+        if (span is { } sp) until = RecurrenceRule.Add(startDay, sp.Unit switch { "tag" or "tage" => RecurrenceFrequency.Daily, "woche" or "wochen" => RecurrenceFrequency.Weekly, "monat" or "monate" => RecurrenceFrequency.Monthly, _ => RecurrenceFrequency.Yearly }, sp.N).AddDays(-1);
+        if (until is { } u) rule += ";UNTIL=" + u.ToString("yyyyMMdd", CultureInfo.InvariantCulture);
+        if (RecurrenceRule.Parse(rule) is not { } parsed) return null;
+        // A plain interval counts from the day it was done, unless it has its own start or is said to be fixed.
+        var afterDone = parsed.IsPlainInterval && (done ?? from is null);
+        var recurrence = new TaskRecurrence(parsed.ToString(), afterDone ? TaskRecurrence.FromDone : TaskRecurrence.FromDue, startDay, times,
+            input[start..end].Trim()).Anchored();
+        return recurrence.First() is null ? null : new Found(start, end, recurrence, from is not null);
+    }
+
+    private static int Number(string text) => text.ToLowerInvariant() switch
+    {
+        "zwei" or "zweite" or "zweiten" or "andere" or "anderen" => 2,
+        "drei" or "dritte" or "dritten" => 3,
+        "vier" or "vierte" or "vierten" => 4,
+        "fünf" or "fünfte" or "fünften" => 5,
+        "sechs" => 6, "sieben" => 7, "acht" => 8, "neun" => 9, "zehn" => 10, "elf" => 11, "zwölf" => 12,
+        var t => int.Parse(t.TrimEnd('.'), CultureInfo.InvariantCulture),
+    };
+
+    private static string Interval(Match m)
+    {
+        var n = m.Groups["n"].Success ? Number(m.Groups["n"].Value) : m.Groups["o"].Success ? Number(m.Groups["o"].Value) : m.Groups["w"].Success ? Number(m.Groups["w"].Value) : 1;
+        return n == 1 ? "" : ";INTERVAL=" + n.ToString(CultureInfo.InvariantCulture);
+    }
+
+    private static string Code(string word)
+    {
+        var w = word.ToLowerInvariant();
+        var i = Array.FindIndex(Codes, c => w.StartsWith(c, StringComparison.Ordinal));
+        // "so" is Sonntag, "sa" Samstag; "mi" Mittwoch, "mo" Montag; "do" Donnerstag, "di" Dienstag.
+        return Rfc[i];
+    }
+
+    private static IEnumerable<string> Words(string list) =>
+        Regex.Split(list, And, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant).Select(w => w.Trim()).Where(w => w.Length > 0);
+
+    private static int PlaceNumber(string word) => word.ToLowerInvariant() switch
+    {
+        "ersten" => 1, "zweiten" => 2, "dritten" => 3, "vierten" => 4, "fünften" => 5, "letzten" => -1, "vorletzten" => -2,
+        var t => int.Parse(t.TrimEnd('.'), CultureInfo.InvariantCulture),
+    };
+
+    /// <summary>"2. und 4. Dienstag" (one weekday for all places) or "1. Mo und 3. Fr" (each its own): 2TU,4TU / 1MO,3FR.</summary>
+    private static string Places(string text)
+    {
+        var tokens = Regex.Split(text.Trim(), And + "|" + S, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant).Where(t => t.Length > 0).ToList();
+        var result = new List<string>();
+        var open = new List<int>();
+        foreach (var t in tokens)
+        {
+            if (Regex.IsMatch(t, "^" + Place + "$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)) open.Add(PlaceNumber(t));
+            else
+            {
+                result.AddRange(open.Select(p => p.ToString(CultureInfo.InvariantCulture) + Code(t)));
+                open.Clear();
+            }
+        }
+        return string.Join(',', result);
+    }
+
+    private static (int Day, int Month)? DateOf(string text)
+    {
+        var parts = Regex.Split(text.Trim(), @"[ \t .]+").Where(p => p.Length > 0).ToArray();
+        var day = int.Parse(parts[0], CultureInfo.InvariantCulture);
+        var month = int.TryParse(parts[1], CultureInfo.InvariantCulture, out var mo) ? mo : Array.IndexOf(Months, parts[1].ToLowerInvariant()) + 1;
+        return month is >= 1 and <= 12 && day >= 1 && day <= DateTime.DaysInMonth(2028, month) ? (day, month) : null;
+    }
+
+    private static string? Rule(Shape shape, Match m)
+    {
+        string MonthPart() => m.Groups["mon"].Success ? ";BYMONTH=" + (Array.IndexOf(Months, m.Groups["mon"].Value.ToLowerInvariant()) + 1).ToString(CultureInfo.InvariantCulture) : "";
+        string Frequency() => m.Groups["mon"].Success ? "YEARLY" : "MONTHLY";
+        switch (shape)
+        {
+            case Shape.Daily:
+                return "FREQ=DAILY" + Interval(m);
+            case Shape.Workdays:
+                return "FREQ=WEEKLY;BYDAY=" + Workdays;
+            case Shape.Weekend:
+                return "FREQ=WEEKLY;BYDAY=SA";
+            case Shape.Weekly:
+            case Shape.Weekdays:
+                var interval = m.Groups["o"].Success || m.Groups["n"].Success || m.Groups["w"].Success ? Interval(m)
+                    : m.Value.Contains("14", StringComparison.Ordinal) || m.Value.Contains("vierzehn", StringComparison.OrdinalIgnoreCase) ? ";INTERVAL=2" : "";
+                var list = m.Groups["days"].Success ? m.Groups["days"].Value : m.Groups["adv"].Success ? m.Groups["adv"].Value : null;
+                return "FREQ=WEEKLY" + interval + (list is null ? "" : ";BYDAY=" + string.Join(',', Words(list).Select(Code)));
+            case Shape.Monthly:
+                var every = m.Groups["q"].Success ? ";INTERVAL=3" : m.Groups["h"].Success ? ";INTERVAL=6" : Interval(m);
+                if (m.Groups["md"].Success) return "FREQ=MONTHLY" + every + ";BYMONTHDAY=" + string.Join(',', Words(m.Groups["md"].Value).Select(w => w.TrimEnd('.')));
+                if (m.Groups["last"].Success) return "FREQ=MONTHLY" + every + ";BYMONTHDAY=-1";
+                if (m.Groups["places"].Success) return "FREQ=MONTHLY" + every + ";BYDAY=" + Places(m.Groups["places"].Value);
+                return "FREQ=MONTHLY" + every;
+            case Shape.MonthDays:
+                return "FREQ=MONTHLY;BYMONTHDAY=" + string.Join(',', Words((m.Groups["md"].Success ? m.Groups["md"] : m.Groups["md2"]).Value).Select(w => w.TrimEnd('.')));
+            case Shape.MonthEdge:
+                return "FREQ=MONTHLY;BYMONTHDAY=" + (m.Groups["first"].Success ? "1" : m.Groups["edge"].Value.Equals("vorletzten", StringComparison.OrdinalIgnoreCase) ? "-2" : "-1");
+            case Shape.PlaceDays:
+                return "FREQ=" + Frequency() + MonthPart() + ";BYDAY=" + Places(m.Groups["places"].Value);
+            case Shape.PlaceWorkday:
+                return "FREQ=" + Frequency() + MonthPart() + ";BYDAY=" + Workdays + ";BYSETPOS=" + PlaceNumber(m.Groups["place"].Value).ToString(CultureInfo.InvariantCulture);
+            case Shape.Yearly:
+                if (!m.Groups["date"].Success) return "FREQ=YEARLY" + Interval(m);
+                return DateOf(m.Groups["date"].Value) is { } yd ? $"FREQ=YEARLY{Interval(m)};BYMONTH={yd.Month};BYMONTHDAY={yd.Day}" : null;
+            case Shape.YearDate:
+                return DateOf(m.Groups["date"].Value) is { } d ? $"FREQ=YEARLY;BYMONTH={d.Month};BYMONTHDAY={d.Day}" : null;
+            default:
+                return m.Groups["first"].Success ? "FREQ=YEARLY;BYMONTH=1,4,7,10;BYMONTHDAY=1" : "FREQ=YEARLY;BYMONTH=3,6,9,12;BYMONTHDAY=-1";
+        }
+    }
+}

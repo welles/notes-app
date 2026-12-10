@@ -59,9 +59,9 @@ public sealed class TaskItemSyncHandler(TaskCalendar calendar) : SyncHandler<Tas
         return e =>
         {
             var existed = e.Title.Length > 0;
-            var (title, priority, due, completed) = (e.Title, e.Priority, e.DueDate, e.CompletedAt);
+            var (title, priority, due, completed, recurrence) = (e.Title, e.Priority, e.DueDate, e.CompletedAt, e.RecurrenceJson);
             apply(e);
-            if (existed && e.InputPending && (e.Title != title || e.Priority != priority || e.DueDate != due)) e.InputPending = false;
+            if (existed && e.InputPending && (e.Title != title || e.Priority != priority || e.DueDate != due || e.RecurrenceJson != recurrence)) e.InputPending = false;
             if (existed) TickedOffByOldApp(e, completed);
         };
     }
@@ -131,14 +131,14 @@ public sealed class TaskItemSyncHandler(TaskCalendar calendar) : SyncHandler<Tas
                 apply(e);
                 return;
             }
-            var (title, icon, priority, due, input, pending, completed) = (e.Title, e.Icon, e.Priority, e.DueDate, e.Input, e.InputPending, e.CompletedAt);
+            var (title, icon, priority, due, input, pending, completed, recurrence) = (e.Title, e.Icon, e.Priority, e.DueDate, e.Input, e.InputPending, e.CompletedAt, e.RecurrenceJson);
             apply(e);
             TickedOffByOldApp(e, completed);
             e.IconRejected = false; // its icon is dropped anyway: one the allowlist no longer takes must not cost the rest
             // A copy from before the AI read the input (still pending there; a user's change of these fields would have
             // ended that): what the AI made of it stays.
             if (input is not null && !pending && e.InputPending && e.Input == input)
-                (e.Title, e.Priority, e.DueDate, e.InputPending) = (title, priority, due, false);
+                (e.Title, e.Priority, e.DueDate, e.RecurrenceJson, e.InputPending) = (title, priority, due, recurrence, false);
             e.Icon = e.Title == title ? icon : null;
         };
     }

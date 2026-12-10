@@ -52,6 +52,18 @@ public sealed class TaskInputReader(
           "Morgen" in "Guten Morgen sagen" oder "Heute-Show" sind kein Tag.
         - priority: "1", "2" oder "3", nur wenn die Eingabe eine nennt (P1–P3, "Priorität 1", "dringend" = "1",
           "wichtig" = "2"); sonst "none".
+        - recurrenceRule: nur wenn die Eingabe ausdrücklich eine Wiederholung nennt ("jeden Montag", "alle 2 Wochen",
+          "monatlich am 15.", "jeden letzten Werktag", "jedes Jahr am 3. März", …): eine iCalendar-RRULE ohne DTSTART, nur mit
+          FREQ (DAILY, WEEKLY, MONTHLY, YEARLY), INTERVAL, BYDAY (bei MONTHLY/YEARLY auch mit Platz: 1TH, -1FR), BYMONTHDAY
+          (-1 = letzter Tag), BYMONTH, BYSETPOS, UNTIL (yyyyMMdd) und COUNT (wie oft insgesamt). Werktags =
+          FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR, jedes Wochenende = FREQ=WEEKLY;BYDAY=SA, jeden zweiten Montag =
+          FREQ=WEEKLY;INTERVAL=2;BYDAY=MO, jeden zweiten Montag im Monat = FREQ=MONTHLY;BYDAY=2MO. Uhrzeiten, Feiertage und
+          mehrmals am Tag gibt es nicht. Ohne Wiederholung leer. Ihre Wörter gehören nicht in den Titel.
+        - recurrenceFrom: "done", wenn nur ein Abstand genannt ist ("jede Woche", "alle 30 Tage", "monatlich", "alle paar
+          Wochen"): dann zählt er ab dem Abhaken. "due" bei einem festen Tag (Wochentag, Tag im Monat, Datum), bei "ab …" oder
+          "fest". "nach Erledigung" heißt "done". Ohne Wiederholung "due".
+        - recurrenceStart: der Tag, ab dem die Wiederholung gilt, als yyyy-MM-dd, nur wenn die Eingabe ihn nennt ("ab 4.1.");
+          sonst leer.
         """;
 
     internal static readonly JsonObject Schema = new()
@@ -62,12 +74,16 @@ public sealed class TaskInputReader(
             ["title"] = new JsonObject { ["type"] = "string" },
             ["dueDate"] = new JsonObject { ["type"] = "string" },
             ["priority"] = new JsonObject { ["type"] = "string", ["enum"] = new JsonArray("1", "2", "3", "none") },
+            ["recurrenceRule"] = new JsonObject { ["type"] = "string" },
+            ["recurrenceFrom"] = new JsonObject { ["type"] = "string", ["enum"] = new JsonArray("due", "done") },
+            ["recurrenceStart"] = new JsonObject { ["type"] = "string" },
         },
-        ["required"] = new JsonArray("title", "dueDate", "priority"),
+        ["required"] = new JsonArray("title", "dueDate", "priority", "recurrenceRule", "recurrenceFrom", "recurrenceStart"),
         ["additionalProperties"] = false,
     };
 
-    private sealed record Reading(string Title, int? Priority, DateOnly? DueDate);
+    /// <summary>What the AI made of the input; <see cref="Recurrence"/> as JSON (null = none), unless <see cref="KeepsRecurrence"/>.</summary>
+    private sealed record Reading(string Title, int? Priority, DateOnly? DueDate, string? Recurrence = null, bool KeepsRecurrence = true);
 
     /// <summary>One pass over all pending inputs. Returns how many tasks were finished.</summary>
     public async Task<int> RunAsync(CancellationToken ct = default)
@@ -106,6 +122,8 @@ public sealed class TaskInputReader(
                         if (reading.Priority != task.Priority) data["priority"] = reading.Priority;
                         if (reading.DueDate != task.DueDate)
                             data["dueDate"] = reading.DueDate?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+                        if (!reading.KeepsRecurrence && !SameRecurrence(reading.Recurrence, task.RecurrenceJson))
+                            data["recurrence"] = reading.Recurrence is { } r ? JsonNode.Parse(r) : null;
                     }
                     // The task's own time: a real edit made after it (even offline) still wins.
                     entries.Add(new(TaskItem.TypeName, id, task.Version, task.ModifiedAt, false, data));
@@ -152,9 +170,47 @@ public sealed class TaskInputReader(
         if (due < typed) due = task.DueDate;
         // No day in the input, but the task has one (seen under "Heute" when typed): it stays, else it would vanish.
         if (due is null && TaskInput.Parse(task.Input!, typed).DueDate is null) due = task.DueDate;
+        var (recurrence, keeps) = RecurrenceOf(answer, task, typed, ref due);
         log.LogInformation("AI read a task input: priority {Priority}, day {Day}", priority?.ToString(CultureInfo.InvariantCulture) ?? "-", due?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) ?? "-");
-        return new Reading(title.Length > 0 ? title : task.Title, priority, due);
+        return new Reading(title.Length > 0 ? title : task.Title, priority, due, recurrence, keeps);
     }
+
+    /// <summary>
+    /// The recurrence the AI read (as stored JSON), anchored on its first day, which becomes the day. A rule this version does
+    /// not understand, or no answer about it, keeps the one recognised offline; an empty rule removes it. COUNT becomes
+    /// <c>remaining</c>; a rule with a day it is anchored to is fixed.
+    /// </summary>
+    private static (string? Json, bool Keeps) RecurrenceOf(JsonObject answer, TaskItem task, DateOnly typed, ref DateOnly? due)
+    {
+        // Keeping the offline one keeps its day too.
+        (string?, bool) Keep(ref DateOnly? day)
+        {
+            if (task.RecurrenceJson is not null) day = task.DueDate;
+            return (null, true);
+        }
+        if (Text(answer, "recurrenceRule")?.Trim() is not { } text) return Keep(ref due);
+        if (text.Length == 0) return (null, false);
+        int? remaining = null;
+        var parts = text.Split(';', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries).ToList();
+        if (parts.FirstOrDefault(p => p.StartsWith("COUNT=", StringComparison.OrdinalIgnoreCase)) is { } count)
+        {
+            if (!int.TryParse(count[6..], CultureInfo.InvariantCulture, out var n) || n < 1) return Keep(ref due);
+            remaining = n;
+            parts.Remove(count);
+        }
+        if (RecurrenceRule.Parse(string.Join(';', parts)) is not { } rule) return Keep(ref due);
+        DateOnly? start = DateOnly.TryParseExact(Text(answer, "recurrenceStart"), "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var s) && s >= typed ? s : null;
+        var from = Text(answer, "recurrenceFrom") == TaskRecurrence.FromDone && rule.IsPlainInterval && start is null ? TaskRecurrence.FromDone : TaskRecurrence.FromDue;
+        // The words it was recognised from are not known: those of the offline one if it found the same.
+        var offline = task.Recurrence;
+        var recurrence = new TaskRecurrence(rule.ToString(), from, start ?? (due is { } d && d >= typed ? d : typed), remaining, offline?.Rule == rule.ToString() ? offline.Input : null).Anchored();
+        if (recurrence.First() is null) return Keep(ref due);
+        due = recurrence.Start;
+        return (recurrence.ToJson(task.RecurrenceJson is { } old ? JsonNode.Parse(old)!.AsObject() : null).ToJsonString(), false);
+    }
+
+    private static bool SameRecurrence(string? a, string? b) =>
+        a == b || a is not null && b is not null && JsonNode.DeepEquals(JsonNode.Parse(a), JsonNode.Parse(b));
 
     private static string? Text(JsonObject answer, string name) =>
         answer[name]?.GetValueKind() == JsonValueKind.String ? answer[name]!.GetValue<string>() : null;
