@@ -67,7 +67,8 @@ public static partial class TaskInput
         // A day of its own ("morgen jeden Montag") is where the recurrence starts, unless it says so itself ("ab …").
         if (recurrence is not null)
         {
-            if (due is { } d && !found!.OwnStart) recurrence = (recurrence with { Start = d }).Anchored();
+            // Only if it still has a first day from there ("übermorgen … täglich bis morgen" keeps its own).
+            if (due is { } d && !found!.OwnStart && (recurrence with { Start = d }).Anchored() is { } fromDay && fromDay.First() is not null) recurrence = fromDay;
             due = recurrence.Start;
         }
         spans.Sort((a, b) => a.Start.CompareTo(b.Start));
