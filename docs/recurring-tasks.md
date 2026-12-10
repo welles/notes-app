@@ -1,6 +1,6 @@
 # Wiederkehrende Aufgaben – Entwurf
 
-Stand: 2026-12-10. Umgesetzt: Schritt 1 (Server-Kern), 2 (Schnelleingabe und KI, Server) und 3 (Web). Entscheidungen im Kurzformat: `docs/decisions.md`, „Wiederkehrende Aufgaben“.
+Stand: 2026-12-10. Umgesetzt: Schritt 1 (Server-Kern), 2 (Schnelleingabe und KI, Server), 3 (Web) und 4 (Apps). Entscheidungen im Kurzformat: `docs/decisions.md`, „Wiederkehrende Aufgaben“.
 
 ## Verhalten in einem Satz
 

@@ -120,7 +120,7 @@ class TaskRepositoryTest {
     fun ticking_lingers_a_second_and_can_be_taken_back() = runTest {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         try {
-            val checkOffs = TaskCheckOffs(repo, 300.milliseconds, scope)
+            val checkOffs = TaskCheckOffs(repo, TaskDates(clock), 300.milliseconds, scope)
             var settled = 0
             checkOffs.onSettled = { settled++ }
             val milk = repo.create(home, "Milch")!!

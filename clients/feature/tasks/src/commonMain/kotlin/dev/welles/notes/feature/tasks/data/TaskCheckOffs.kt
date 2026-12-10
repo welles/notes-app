@@ -1,5 +1,6 @@
 package dev.welles.notes.feature.tasks.data
 
+import dev.welles.notes.feature.tasks.TaskDates
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CoroutineScope
@@ -7,7 +8,10 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
@@ -22,6 +26,7 @@ import kotlinx.coroutines.sync.withLock
  */
 class TaskCheckOffs(
     private val repository: TaskRepository,
+    private val dates: TaskDates = TaskDates(),
     private val linger: Duration = 1.seconds,
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
 ) {
@@ -31,6 +36,12 @@ class TaskCheckOffs(
     val lingering: StateFlow<Set<String>> = _lingering.asStateFlow()
 
     private val timers = mutableMapOf<String, Job>()
+    private val ticks = mutableMapOf<String, TaskTick>()
+
+    private val _moved = MutableSharedFlow<Pair<Task, TaskTick>>(extraBufferCapacity = 8)
+
+    /** A recurring task ticked here moved on (to [TaskTick.next]): for "Erledigt, nächstes Mal: …" with undo. */
+    val moved: SharedFlow<Pair<Task, TaskTick>> = _moved.asSharedFlow()
     private val lock = Mutex()
 
     /** Called when a ticked task left the list (e.g. to refresh widgets and send it right away). */
@@ -39,11 +50,16 @@ class TaskCheckOffs(
     suspend fun complete(id: String) = lock.withLock {
         if (id in _lingering.value) return@withLock
         // Gone or already completed (a tap on a row that left meanwhile): nothing to do.
-        if (repository.get(id)?.completed != false) return@withLock
+        val task = repository.get(id)
+        if (task?.completed != false) return@withLock
         // Lingering first, so the list never sees it completed but not lingering (it would blink out).
         _lingering.update { it + id }
         try {
-            repository.setCompleted(id, true)
+            // A recurring one moves on instead (it stays open, struck through for a moment like any other).
+            repository.tick(id, dates.today)?.let { tick ->
+                ticks[id] = tick
+                if (tick.next != null) _moved.tryEmit(task to tick)
+            }
         } catch (e: Throwable) {
             _lingering.update { it - id }
             throw e
@@ -52,6 +68,7 @@ class TaskCheckOffs(
             delay(linger)
             val done = lock.withLock {
                 timers.remove(id)
+                ticks.remove(id)
                 if (id !in _lingering.value) return@withLock false
                 _lingering.update { it - id }
                 true
@@ -64,8 +81,8 @@ class TaskCheckOffs(
     suspend fun undo(id: String): Boolean = lock.withLock {
         if (id !in _lingering.value) return@withLock false
         timers.remove(id)?.cancel()
-        // Reopened first, so the list never sees it completed but not lingering.
-        runCatching { repository.setCompleted(id, false) }
+        // Reopened (or moved back) first, so the list never sees it completed but not lingering.
+        runCatching { ticks.remove(id)?.let { repository.undoTick(it) } ?: repository.setCompleted(id, false) }
         _lingering.update { it - id }
         true
     }

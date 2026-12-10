@@ -15,9 +15,11 @@ import dev.welles.notes.core.model.CaptureContent
 import dev.welles.notes.core.model.ContextKind
 import dev.welles.notes.core.model.NotesJson
 import dev.welles.notes.feature.tasks.TaskDates
+import dev.welles.notes.feature.tasks.TaskRecurrence
 import kotlinx.coroutines.flow.Flow
 import kotlinx.datetime.LocalDate
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.intOrNull
@@ -112,11 +114,25 @@ data class Task(
     val input: String? = null,
     /** The server's AI has not looked at [input] yet. */
     val inputPending: Boolean = false,
+    /** Has a `recurrence` (also one this version does not understand: then [recurrence] is null). */
+    val repeats: Boolean = false,
+    /** The recurrence, if of a shape this version reads. */
+    val recurrence: TaskRecurrence? = null,
+    /** When it was last ticked off (or finished), ISO; null = never. */
+    val lastDoneAt: String? = null,
 ) {
     val completed: Boolean get() = completedAt != null
 }
 
-fun TaskEntity.toModel() = Task(id, contextId, title, description, priority, position, completedAt, icon, createdAt, TaskDates.parse(dueDate), input, inputPending)
+fun TaskEntity.toModel(): Task {
+    // Recurrence and last done live in the raw JSON only (no columns of their own).
+    val raw = runCatching { NotesJson.parseToJsonElement(rawData) as? JsonObject }.getOrNull()
+    val recurrence = raw?.get("recurrence")?.takeIf { it != JsonNull }
+    return Task(
+        id, contextId, title, description, priority, position, completedAt, icon, createdAt, TaskDates.parse(dueDate), input, inputPending,
+        repeats = recurrence != null, recurrence = TaskRecurrence.fromJson(recurrence), lastDoneAt = raw?.str("lastDoneAt"),
+    )
+}
 
 /** Priorities a task can have; anything else reads as none. */
 val PRIORITIES = 1..3

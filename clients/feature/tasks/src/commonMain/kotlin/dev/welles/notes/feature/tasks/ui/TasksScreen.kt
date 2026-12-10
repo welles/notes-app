@@ -25,6 +25,14 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.outlined.DoneAll
 import androidx.compose.material.icons.outlined.DragIndicator
+import androidx.compose.material.icons.outlined.Repeat
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarResult
+import dev.welles.notes.core.ui.LocalAppScope
+import dev.welles.notes.core.ui.LocalSnackbar
+import dev.welles.notes.feature.tasks.RecurrenceLabel
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
 import androidx.compose.material.icons.outlined.TaskAlt
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
@@ -104,6 +112,19 @@ fun TasksScreen(vm: TasksViewModel = koinViewModel(), openRequests: TaskOpenRequ
     var editing by remember { mutableStateOf<String?>(null) }
     // A newer request replaces the open editor (it saves on leaving).
     LaunchedEffect(openRequests) { openRequests.requests.collect { editing = it } }
+    // A recurring task ticked off here moved on: where to, with a way back after it has left its place.
+    val snackbar = LocalSnackbar.current
+    val appScope = LocalAppScope.current ?: rememberCoroutineScope()
+    LaunchedEffect(vm) {
+        vm.moved.collect { (task, tick) ->
+            val next = tick.next ?: return@collect
+            appScope.launch {
+                snackbar.currentSnackbarData?.dismiss()
+                val r = snackbar.showSnackbar("${task.title}: nächstes Mal ${TaskDates().label(next)}", "Rückgängig", duration = SnackbarDuration.Short)
+                if (r == SnackbarResult.ActionPerformed) vm.undoTick(tick)
+            }
+        }
+    }
     val manual = state.view.sort == TaskSort.Manual
 
     // Local order while dragging; stored on drop.
@@ -235,6 +256,7 @@ internal fun TaskRow(task: Task, lingering: Boolean, onToggle: () -> Unit, onOpe
                     fontWeight = if (isToday) FontWeight.SemiBold else null,
                     maxLines = 1,
                 )
+                if (task.repeats) Icon(Icons.Outlined.Repeat, task.recurrence?.label() ?: RecurrenceLabel.UNKNOWN, Modifier.size(14.dp), tint = muted)
             }
         }
         if (grip != null) Box(grip.size(48.dp), contentAlignment = Alignment.Center) {
@@ -283,8 +305,10 @@ private class TaskInputMarks(private val today: () -> LocalDate, private val dat
         val marked = buildAnnotatedString {
             append(text)
             for (s in parsed.spans) {
-                val color = if (s.kind == TaskInput.Kind.Date) dateMark else PriorityColors.of(parsed.priority).copy(alpha = .3f)
-                addStyle(SpanStyle(background = color), s.start, s.end)
+                val color = if (s.kind == TaskInput.Kind.Priority) PriorityColors.of(parsed.priority).copy(alpha = .3f) else dateMark
+                // A recurrence like a day, dotted underneath (as on the web).
+                val style = if (s.kind == TaskInput.Kind.Recurrence) SpanStyle(background = color, textDecoration = TextDecoration.Underline) else SpanStyle(background = color)
+                addStyle(style, s.start, s.end)
             }
         }
         return TransformedText(marked, OffsetMapping.Identity)

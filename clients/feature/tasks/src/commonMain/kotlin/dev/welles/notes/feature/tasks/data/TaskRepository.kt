@@ -7,6 +7,8 @@ import dev.welles.notes.core.model.CaptureContent
 import dev.welles.notes.core.model.SyncTime
 import dev.welles.notes.feature.tasks.TaskInput
 import dev.welles.notes.feature.tasks.TaskDates
+import dev.welles.notes.feature.tasks.TaskRecurrence
+import dev.welles.notes.core.model.NotesJson
 import kotlin.math.abs
 import kotlin.time.Clock
 import kotlinx.coroutines.flow.Flow
@@ -29,7 +31,16 @@ data class TaskEdit(
     val dueDateChanged: Boolean = true,
     val titleChanged: Boolean = true,
     val priorityChanged: Boolean = true,
+    /** The recurrence (null = none), only when [recurrenceChanged]. It needs a day. */
+    val recurrence: TaskRecurrence? = null,
+    val recurrenceChanged: Boolean = false,
 )
+
+/**
+ * A task ticked off ([TaskRepository.tick]): the day a recurring one moved to (null = done), and what it was before, for
+ * undo.
+ */
+data class TaskTick(val id: String, val next: LocalDate?, val previousDue: String?, val previousLastDone: JsonElement, val previousRecurrence: JsonElement?)
 
 /** Task operations. Every write goes through [LocalStore] (raw JSON merge + outbox). */
 class TaskRepository(private val dao: TaskDao, private val store: LocalStore, private val clock: Clock = Clock.System) {
@@ -53,8 +64,8 @@ class TaskRepository(private val dao: TaskDao, private val store: LocalStore, pr
      * A new open task at the top of its context. Null if [title] is blank. [input]: typed into the quick entry, kept
      * for the server's AI (`inputPending`).
      */
-    suspend fun create(contextId: String, title: String, priority: Int? = null, description: String? = null, dueDate: LocalDate? = null, input: String? = null): String? {
-        val data = newData(contextId, title, priority, description, dueDate, input) ?: return null
+    suspend fun create(contextId: String, title: String, priority: Int? = null, description: String? = null, dueDate: LocalDate? = null, input: String? = null, recurrence: TaskRecurrence? = null): String? {
+        val data = newData(contextId, title, priority, description, dueDate, input, recurrence) ?: return null
         return store.create(TASK_TYPE, data)
     }
 
@@ -62,10 +73,10 @@ class TaskRepository(private val dao: TaskDao, private val store: LocalStore, pr
     suspend fun capture(contextId: String, input: String, today: LocalDate, dueDate: LocalDate? = null): String? {
         val text = input.trim().take(MAX_INPUT)
         val parsed = TaskInput.parse(text, today)
-        return create(contextId, parsed.title, parsed.priority, dueDate = parsed.dueDate ?: dueDate, input = text)
+        return create(contextId, parsed.title, parsed.priority, dueDate = parsed.dueDate ?: dueDate, input = text, recurrence = parsed.recurrence)
     }
 
-    suspend fun newData(contextId: String, title: String, priority: Int? = null, description: String? = null, dueDate: LocalDate? = null, input: String? = null): JsonObject? {
+    suspend fun newData(contextId: String, title: String, priority: Int? = null, description: String? = null, dueDate: LocalDate? = null, input: String? = null, recurrence: TaskRecurrence? = null): JsonObject? {
         val clean = cleanTitle(title)
         if (clean.isEmpty()) return null
         return jsonOf(
@@ -76,8 +87,8 @@ class TaskRepository(private val dao: TaskDao, private val store: LocalStore, pr
             "position" to (dao.minOpenPosition(contextId) ?: 1.0) - 1,
             "completedAt" to null,
             "icon" to null,
-            "dueDate" to dueDate?.toString(),
-        ).let { data ->
+            "dueDate" to (recurrence?.start ?: dueDate)?.toString(),
+        ).let { data -> if (recurrence == null) data else JsonObject(data + ("recurrence" to recurrence.toJson())) }.let { data ->
             val typed = input?.takeIf { it.isNotBlank() } ?: return@let data
             JsonObject(data + ("input" to JsonPrimitive(typed)) + ("inputPending" to JsonPrimitive(true)))
         }
@@ -98,11 +109,81 @@ class TaskRepository(private val dao: TaskDao, private val store: LocalStore, pr
             if (edit.priorityChanged && priority != current.priority) put("priority", priority?.let(::JsonPrimitive) ?: JsonNull)
             val due = edit.dueDate?.toString()
             if (edit.dueDateChanged && due != current.dueDate) put("dueDate", due?.let(::JsonPrimitive) ?: JsonNull)
+            // A recurrence needs a day: without one it goes too.
+            val raw = raw(current)
+            val hasRecurrence = raw["recurrence"].let { it != null && it != JsonNull }
+            if (edit.dueDateChanged && due == null && hasRecurrence) put("recurrence", JsonNull)
+            else if (edit.recurrenceChanged && (if (edit.dueDateChanged) due else current.dueDate) != null && edit.recurrence != current.toModel().recurrence)
+                put("recurrence", edit.recurrence?.toJson(raw["recurrence"] as? JsonObject) ?: JsonNull)
             // The user decided these: the AI must not change them any more.
             if (current.inputPending && isNotEmpty() && keys.any { it in DECIDED }) put("inputPending", JsonPrimitive(false))
         }
         if (patch.isNotEmpty()) store.change(TASK_TYPE, id, patch)
     }
+
+    /**
+     * Ticks a task off on [today]: a recurring one moves to its next day (and remembers [today] as last done), any other
+     * (or one whose recurrence ends or is not understood) is completed, with lastDoneAt equal to completedAt if it repeats
+     * (that is what finishing for good means to the server). Null if it is gone or already completed.
+     */
+    suspend fun tick(id: String, today: LocalDate): TaskTick? {
+        val current = dao.get(id)?.takeIf { it.deletedAt == null && it.completedAt == null } ?: return null
+        val raw = raw(current)
+        val task = current.toModel()
+        val now = JsonPrimitive(SyncTime.now(clock))
+        val next = task.recurrence?.next(task.dueDate, today)
+        val patch = buildMap<String, JsonElement> {
+            if (next != null) {
+                put("dueDate", JsonPrimitive(next.toString()))
+                task.recurrence.remaining?.let { put("recurrence", task.recurrence.copy(remaining = it - 1).toJson(raw["recurrence"] as? JsonObject)) }
+                if (current.inputPending) put("inputPending", JsonPrimitive(false))
+            } else put("completedAt", now)
+            if (task.repeats) put("lastDoneAt", now)
+        }
+        store.change(TASK_TYPE, id, patch)
+        return TaskTick(id, next, current.dueDate, raw["lastDoneAt"] ?: JsonNull, raw["recurrence"])
+    }
+
+    /** Undoes [tick]: a recurring task back to its day, last done and times left; another reopened. */
+    suspend fun undoTick(tick: TaskTick) {
+        val current = dao.get(tick.id)?.takeIf { it.deletedAt == null } ?: return
+        if (tick.next == null) {
+            if (current.completedAt == null) return
+            store.change(TASK_TYPE, tick.id, buildMap {
+                put("completedAt", JsonNull)
+                if (tick.previousRecurrence != null) put("lastDoneAt", tick.previousLastDone)
+            })
+            return
+        }
+        // Only while it is still where this tick put it: a later tick (or edit) is not undone with it.
+        if (current.completedAt != null || current.dueDate != tick.next.toString()) return
+        store.change(TASK_TYPE, tick.id, buildMap {
+            put("dueDate", tick.previousDue?.let(::JsonPrimitive) ?: JsonNull)
+            put("lastDoneAt", tick.previousLastDone)
+            if (raw(current)["recurrence"] != tick.previousRecurrence) put("recurrence", tick.previousRecurrence ?: JsonNull)
+        })
+    }
+
+    /** "Endgültig erledigen": a recurring task is done for good. The tick for undo ([undoTick]). */
+    suspend fun finish(id: String): TaskTick? {
+        val current = dao.get(id)?.takeIf { it.deletedAt == null && it.completedAt == null } ?: return null
+        val raw = raw(current)
+        val now = JsonPrimitive(SyncTime.now(clock))
+        store.change(TASK_TYPE, id, mapOf("completedAt" to now, "lastDoneAt" to now))
+        return TaskTick(id, null, current.dueDate, raw["lastDoneAt"] ?: JsonNull, raw["recurrence"] ?: JsonNull)
+    }
+
+    /** "Diesen Termin überspringen": to the next day without counting as done; the tick for undo, null if there is none. */
+    suspend fun skip(id: String, today: LocalDate): TaskTick? {
+        val current = dao.get(id)?.takeIf { it.deletedAt == null && it.completedAt == null } ?: return null
+        val task = current.toModel()
+        val next = task.recurrence?.nextSkipping(task.dueDate, today) ?: return null
+        val raw = raw(current)
+        store.change(TASK_TYPE, id, mapOf("dueDate" to JsonPrimitive(next.toString())))
+        return TaskTick(id, next, current.dueDate, raw["lastDoneAt"] ?: JsonNull, raw["recurrence"])
+    }
+
+    private fun raw(e: TaskEntity): JsonObject = NotesJson.parseToJsonElement(e.rawData) as JsonObject
 
     /** Completes ([done]) or reopens a task. */
     suspend fun setCompleted(id: String, done: Boolean) {
@@ -160,7 +241,7 @@ class TaskRepository(private val dao: TaskDao, private val store: LocalStore, pr
         const val MAX_TITLE = 500
         const val MAX_INPUT = 1000
 
-        private val DECIDED = setOf("title", "priority", "dueDate")
+        private val DECIDED = setOf("title", "priority", "dueDate", "recurrence")
 
         /** One line, trimmed (titles are single-line), at most [MAX_TITLE] characters. */
         fun cleanTitle(title: String) = title.replace(Regex("\\s+"), " ").trim().take(MAX_TITLE).trim()
@@ -180,6 +261,6 @@ class TaskCaptureTarget(private val repository: TaskRepository) : CaptureTarget 
         val typed = lines.first().trim().take(TaskRepository.MAX_INPUT)
         val parsed = TaskInput.parse(typed, TaskDates().today)
         return repository.newData(contextId, parsed.title.ifBlank { "Aufgabe" }, parsed.priority, description.ifBlank { null }, parsed.dueDate,
-            input = typed.takeIf { it.isNotBlank() })!!
+            input = typed.takeIf { it.isNotBlank() }, recurrence = parsed.recurrence)!!
     }
 }

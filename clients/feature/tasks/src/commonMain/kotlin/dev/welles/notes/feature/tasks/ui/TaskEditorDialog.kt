@@ -74,6 +74,16 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.SelectableDates
 import androidx.compose.material3.rememberDatePickerState
 import dev.welles.notes.feature.tasks.TaskDates
+import dev.welles.notes.feature.tasks.RecurrenceInput
+import dev.welles.notes.feature.tasks.RecurrenceLabel
+import dev.welles.notes.feature.tasks.TaskRecurrence
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material.icons.outlined.DoneAll
+import androidx.compose.material.icons.outlined.Repeat
+import androidx.compose.material.icons.outlined.SkipNext
+import androidx.compose.material3.Switch
+import androidx.compose.ui.text.input.ImeAction
 import kotlin.time.Instant
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.TimeZone
@@ -107,6 +117,12 @@ fun TaskEditorDialog(id: String?, onClose: () -> Unit, initialTitle: String = ""
     var shownTitle by remember { mutableStateOf("") }
     var shownPriority by remember { mutableStateOf<Int?>(null) }
     var picking by remember { mutableStateOf(false) }
+    var recurrence by remember { mutableStateOf<TaskRecurrence?>(null) }
+    var recurrenceChanged by remember { mutableStateOf(false) }
+    // It repeats by a rule this version does not understand: kept unless changed here.
+    var repeatsUnknown by remember { mutableStateOf(false) }
+    var repeatText by remember { mutableStateOf("") }
+    var repeatError by remember { mutableStateOf(false) }
     var descriptionField by remember { mutableStateOf(TextFieldValue("")) }
     val description = descriptionField.text
     var preview by remember { mutableStateOf(false) }
@@ -123,6 +139,7 @@ fun TaskEditorDialog(id: String?, onClose: () -> Unit, initialTitle: String = ""
             if (it == null) { finished = true; onClose(); return@LaunchedEffect }
         }?.let { t ->
             shownDue = dates.effective(t.dueDate); shownTitle = t.title; shownPriority = t.priority
+            recurrence = t.recurrence; repeatsUnknown = t.repeats && t.recurrence == null
             title = t.title; priority = t.priority; due = shownDue; descriptionField = t.description.orEmpty().let { TextFieldValue(it, TextRange(it.length)) }; contextId = t.contextId
             preview = !t.description.isNullOrBlank()
         }
@@ -145,7 +162,25 @@ fun TaskEditorDialog(id: String?, onClose: () -> Unit, initialTitle: String = ""
         dueDateChanged = id == null || due != shownDue,
         titleChanged = id == null || title.trim() != shownTitle,
         priorityChanged = id == null || priority != shownPriority,
+        recurrence = recurrence,
+        recurrenceChanged = recurrenceChanged,
     )
+    // A recurrence from words (as in the quick entry): days in them count from today, it begins on the task's day (at the
+    // earliest today), and its first day becomes the task's.
+    fun setRepeat(words: String?) {
+        repeatError = false
+        if (words == null) { recurrence = null; recurrenceChanged = true; return }
+        val text = words.trim()
+        if (text.isEmpty()) return
+        val found = RecurrenceInput.find(text, dates.today)?.takeIf { it.start == 0 && it.end >= text.length }
+        if (found == null) { repeatError = true; return }
+        val r = due?.takeIf { it > dates.today }?.let(found::startingOn) ?: found.recurrence
+        recurrence = r
+        recurrenceChanged = true
+        repeatText = ""
+        due = r.start
+    }
+
     val images = rememberImageInsertion(descriptionField, { descriptionField = it }) {
         scope.launch { snackbar.showSnackbar("Bild konnte nicht eingefügt werden", duration = SnackbarDuration.Short) }
     }
@@ -199,6 +234,56 @@ fun TaskEditorDialog(id: String?, onClose: () -> Unit, initialTitle: String = ""
                     )
                     FilterChip(selected = due == null, onClick = { due = null }, label = { Text("Ohne") })
                 }
+                SectionLabel("Wiederholen")
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    val weekday = RecurrenceLabel.weekdayName((due ?: dates.today).dayOfWeek)
+                    for ((words, label) in listOf(null to "Nie", "jeden Tag" to "Täglich", "werktags" to "Werktags", "jeden $weekday" to "Jeden $weekday",
+                        "jeden Monat" to "Monatlich", "jedes Jahr" to "Jährlich")) {
+                        FilterChip(
+                            selected = if (words == null) recurrence == null && !(repeatsUnknown && !recurrenceChanged) else recurrence?.input == words,
+                            onClick = { setRepeat(words) },
+                            label = { Text(label) },
+                            leadingIcon = if (words == null) null else { { Icon(Icons.Outlined.Repeat, null, Modifier.size(18.dp)) } },
+                        )
+                    }
+                }
+                OutlinedTextField(
+                    value = repeatText,
+                    onValueChange = { repeatText = it.replace('\n', ' '); repeatError = false },
+                    placeholder = { Text("z. B. jeden ersten Donnerstag") },
+                    singleLine = true,
+                    isError = repeatError,
+                    supportingText = if (repeatError) { { Text("Nicht erkannt") } } else null,
+                    keyboardActions = KeyboardActions(onDone = { setRepeat(repeatText) }),
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                    trailingIcon = { ToolButton(Icons.Outlined.Check, "Übernehmen", { setRepeat(repeatText) }, enabled = repeatText.isNotBlank()) },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                recurrence?.let { r ->
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text(r.label(), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+                            if (r.understood?.isPlainInterval == true) {
+                                Text("ab Erledigung", style = MaterialTheme.typography.bodySmall)
+                                Switch(checked = r.afterDone, onCheckedChange = { afterDone ->
+                                    recurrence = r.copy(from = if (afterDone) TaskRecurrence.FROM_DONE else TaskRecurrence.FROM_DUE, start = due ?: dates.today).anchored()
+                                    recurrenceChanged = true
+                                })
+                            }
+                        }
+                        val next = due?.let { r.preview(it, 3) }.orEmpty()
+                        if (next.isNotEmpty()) Text(
+                            "Danach: " + next.joinToString(", ") { dates.label(it) } + if (r.afterDone) " (wenn am Tag erledigt)" else "",
+                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        if (due == null) Text("Ohne Datum entfällt die Wiederholung.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                } ?: run {
+                    if (repeatsUnknown && !recurrenceChanged) Text(RecurrenceLabel.UNKNOWN, style = MaterialTheme.typography.bodyMedium)
+                }
+                live?.lastDoneAt?.let(::localDay)?.let { last ->
+                    Text("Zuletzt erledigt am ${RecurrenceLabel.date(last)}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     SectionLabel("Beschreibung", Modifier.weight(1f))
                     if (preview) ToolButton(Icons.Outlined.Edit, "Bearbeiten", { preview = false })
@@ -232,6 +317,29 @@ fun TaskEditorDialog(id: String?, onClose: () -> Unit, initialTitle: String = ""
                     if (id != null) {
                         ToolButton(Icons.Outlined.Brush, "Icon neu zeichnen", { vm.redrawIcon(id) }, enabled = live?.icon != null)
                         if (contexts.size > 1) ToolButton(Icons.Outlined.DriveFileMove, "In Kontext verschieben", { moving = true })
+                        val repeating = live?.let { it.repeats && !it.completed } == true
+                        if (repeating) ToolButton(Icons.Outlined.DoneAll, "Endgültig erledigen", {
+                            finished = true
+                            vm.finish(id, edit()) { tick ->
+                                scope.launch {
+                                    snackbar.currentSnackbarData?.dismiss()
+                                    val r = snackbar.showSnackbar("Endgültig erledigt", "Rückgängig", duration = SnackbarDuration.Short)
+                                    if (r == SnackbarResult.ActionPerformed) vm.undo(tick)
+                                }
+                            }
+                            onClose()
+                        })
+                        if (repeating && live?.let { t -> t.recurrence?.nextSkipping(t.dueDate, dates.today) } != null) ToolButton(Icons.Outlined.SkipNext, "Diesen Termin überspringen", {
+                            finished = true
+                            vm.skip(id, edit()) { tick ->
+                                scope.launch {
+                                    snackbar.currentSnackbarData?.dismiss()
+                                    val r = snackbar.showSnackbar("Übersprungen, nächster Termin: ${dates.label(tick.next!!)}", "Rückgängig", duration = SnackbarDuration.Short)
+                                    if (r == SnackbarResult.ActionPerformed) vm.undo(tick)
+                                }
+                            }
+                            onClose()
+                        })
                         ToolButton(Icons.Outlined.Delete, "Löschen", {
                             finished = true
                             vm.delete(id)
@@ -267,6 +375,9 @@ fun TaskEditorDialog(id: String?, onClose: () -> Unit, initialTitle: String = ""
         }, onDismiss = { moving = false })
     }
 }
+
+/** The local day of an ISO moment (`lastDoneAt`). */
+private fun localDay(iso: String): LocalDate? = runCatching { Instant.parse(iso).toLocalDateTime(TimeZone.currentSystemDefault()).date }.getOrNull()
 
 /** The calendar for any other day; days before [today] cannot be picked. */
 @OptIn(ExperimentalMaterial3Api::class)
