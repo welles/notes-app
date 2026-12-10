@@ -204,10 +204,11 @@ public sealed class TaskInputReader(
         var from = Text(answer, "recurrenceFrom") == TaskRecurrence.FromDone && rule.IsPlainInterval && start is null ? TaskRecurrence.FromDone : TaskRecurrence.FromDue;
         var offline = task.Recurrence;
         var ruleText = rule.ToString();
-        // The same rule without the end the offline one found ("bis …", "für 3 Wochen", "5 mal"): that end stays.
-        if (offline?.Understood is { } known && rule.Until is null && remaining is null
+        // The same rule without the end day the offline one found ("bis …", "für 3 Wochen"): that end stays. Not a count:
+        // "3 mal" may mean three times a day, which the AI may rightly leave out.
+        if (offline?.Understood is { Until: not null } known && rule.Until is null
             && System.Text.RegularExpressions.Regex.Replace(known.ToString(), ";UNTIL=[0-9]{8}", "") == ruleText)
-            (ruleText, remaining) = (known.ToString(), offline.Remaining);
+            ruleText = known.ToString();
         // The words it was recognised from are not known: those of the offline one if it found the same.
         var recurrence = new TaskRecurrence(ruleText, from, start ?? (due is { } d && d >= typed ? d : typed), remaining, offline?.Rule == ruleText ? offline.Input : null).Anchored();
         if (recurrence.First() is null) return Keep(ref due);

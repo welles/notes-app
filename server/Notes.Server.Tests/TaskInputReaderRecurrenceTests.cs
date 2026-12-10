@@ -87,8 +87,9 @@ public sealed class TaskInputReaderRecurrenceTests
 
         Assert.Equal(("FREQ=WEEKLY;BYDAY=TU;UNTIL=20261210", "dienstags für 3 Wochen"), (task.Recurrence!.Rule, task.Recurrence.Input));
 
-        var counted = await ReadAsync("Tabletten jeden Tag 5 mal", Answer("Tabletten", "FREQ=DAILY", from: "done"));
-        Assert.Equal(5, counted.Recurrence!.Remaining);
+        // A count is the AI's to judge ("3 mal" can be three times a day).
+        var counted = await ReadAsync("Tabletten jeden Tag 3 mal nehmen", Answer("Tabletten nehmen", "FREQ=DAILY", from: "done"));
+        Assert.Null(counted.Recurrence!.Remaining);
     }
 
     [Fact]
