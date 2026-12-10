@@ -378,6 +378,12 @@ object RecurrenceLabel {
 
     const val UNKNOWN = "Wiederholung (unbekannt)"
 
+    /** "Montag" … "Sonntag". */
+    fun weekdayName(day: DayOfWeek): String = names.getValue(day)
+
+    /** "03.12.2026". */
+    fun date(day: LocalDate): String = "${two(day.day)}.${two(day.month.ordinal + 1)}.${day.year}"
+
     private fun two(n: Int) = n.toString().padStart(2, '0')
 
     fun of(r: TaskRecurrence): String {

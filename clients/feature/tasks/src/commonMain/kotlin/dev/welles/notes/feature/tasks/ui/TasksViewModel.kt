@@ -12,6 +12,7 @@ import dev.welles.notes.feature.tasks.TaskViewSettings
 import dev.welles.notes.feature.tasks.data.Task
 import dev.welles.notes.feature.tasks.data.TaskCheckOffs
 import dev.welles.notes.feature.tasks.data.TaskEdit
+import dev.welles.notes.feature.tasks.data.TaskTick
 import dev.welles.notes.feature.tasks.data.TaskRepository
 import kotlinx.datetime.LocalDate
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -70,6 +71,11 @@ class TasksViewModel(
     /** The device's day, for what the quick entry recognises while typing. */
     fun today(): LocalDate = dates.today
 
+    /** A recurring task ticked off here moved on (see [TaskCheckOffs.moved]). */
+    val moved = checkOffs.moved
+
+    fun undoTick(tick: TaskTick) = viewModelScope.launch { repository.undoTick(tick) }
+
     /** Tick, or take the tick back while it is still shown. */
     fun toggle(task: Task) = checkOffs.tap(task.id)
 
@@ -103,6 +109,20 @@ class TaskEditorViewModel(
         repository.update(id, edit)
         repository.moveToContext(id, contextId)
     }
+
+    /** Saves [edit], then finishes the recurring task for good; [onDone] gets the tick for undo. */
+    fun finish(id: String, edit: TaskEdit, onDone: (TaskTick) -> Unit) = viewModelScope.launch {
+        repository.update(id, edit)
+        repository.finish(id)?.let(onDone)
+    }
+
+    /** Saves [edit], then moves the task to its next day without counting as done. */
+    fun skip(id: String, edit: TaskEdit, onDone: (TaskTick) -> Unit) = viewModelScope.launch {
+        repository.update(id, edit)
+        repository.skip(id, dates.today)?.let(onDone)
+    }
+
+    fun undo(tick: TaskTick) = viewModelScope.launch { repository.undoTick(tick) }
 
     fun moveTo(id: String, contextId: String) = viewModelScope.launch { repository.moveToContext(id, contextId) }
     fun redrawIcon(id: String) = viewModelScope.launch { repository.redrawIcon(id) }

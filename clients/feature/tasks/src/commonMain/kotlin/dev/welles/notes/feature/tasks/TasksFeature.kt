@@ -59,7 +59,7 @@ val tasksModule = module {
     single { TaskHandler(get()) } bind LocalEntityHandler::class
     single { TaskRepository(get(), get()) }
     single { TaskCaptureTarget(get()) } bind CaptureTarget::class
-    single { TaskCheckOffs(get()) }
+    single { TaskCheckOffs(get(), get()) }
     single { TaskViewSettings(get()) }
     single { TaskDates() }
     single { TaskOpenRequests() }

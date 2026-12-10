@@ -14,7 +14,7 @@ class AssistantException(message: String, val notFound: Boolean) : Exception(mes
  * What assistants (Android AppFunctions for Gemini) can do with tasks, without platform types so it can be tested:
  * create, list and complete, optionally in a context named by the user.
  */
-class TaskAssistant(private val repository: TaskRepository, private val contexts: ContextRepository) {
+class TaskAssistant(private val repository: TaskRepository, private val contexts: ContextRepository, private val dates: TaskDates = TaskDates()) {
 
     /** A new open task; without [contextName] in the active context. */
     suspend fun create(title: String, priority: Int?, contextName: String?): Task {
@@ -29,7 +29,7 @@ class TaskAssistant(private val repository: TaskRepository, private val contexts
     suspend fun list(contextName: String?): List<Task> =
         TaskList.sorted(repository.openTasks(context(contextName).id), TaskSort.Manual)
 
-    /** Completes the open task named [title] (in [contextName] if given, else in any context), right away. */
+    /** Ticks off the open task named [title] (in [contextName] if given, else in any context), right away: a recurring one moves on. */
     suspend fun complete(title: String, contextName: String?): Task {
         val candidates = if (contextName.isNullOrBlank()) repository.allOpenTasks() else repository.openTasks(context(contextName).id)
         val task = when (val m = Matching.find(title, candidates) { it.title }) {
@@ -43,7 +43,8 @@ class TaskAssistant(private val repository: TaskRepository, private val contexts
                 )
             }
         }
-        repository.setCompleted(task.id, true)
+        // A recurring task moves on to its next day instead (as when ticked in the app).
+        repository.tick(task.id, dates.today)
         return repository.get(task.id) ?: task
     }
 
