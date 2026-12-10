@@ -6,6 +6,9 @@ import dev.welles.notes.feature.shopping.data.ShoppingStore
 
 /** How the list is shown, the same in the app and the widget. */
 object ShoppingList {
+    /** Server capability: it draws icons for the products on the list. */
+    const val CAPABILITY_ICONS = "shopping.icons"
+
     /** A deleted or unknown shop counts as "any shop". */
     fun storeOf(item: ShoppingItem, stores: List<ShoppingStore>): String? = item.storeId?.takeIf { id -> stores.any { it.id == id } }
 

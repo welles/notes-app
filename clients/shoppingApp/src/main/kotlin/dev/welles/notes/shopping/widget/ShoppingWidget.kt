@@ -168,9 +168,9 @@ class ShoppingWidget : GlanceAppWidget(), KoinComponent {
         val appWidgetId = GlanceAppWidgetManager(context).getAppWidgetId(id)
         // Collected inside the Glance session, so the widget follows changes while the session is alive.
         val iconPx = (ICON_SIZE.value * context.resources.displayMetrics.density).roundToInt()
-        // Whether the server draws icons with AI (capability `ai`). Not known yet: not assumed, unlike the app, since a
-        // widget is often drawn by a process that has not synced yet (and the first sync updates it before it knows).
-        val productsAndAi = combine(repository.products, sync.state.map { "ai" in it.capabilities }.distinctUntilChanged()) { products, ai -> products to ai }
+        // Whether the server draws product icons. Only when known (also from an earlier start), unlike the app: the very
+        // first sync updates the widget before its capabilities are in.
+        val productsAndAi = combine(repository.products, sync.state.map { ShoppingList.CAPABILITY_ICONS in it.capabilities }.distinctUntilChanged()) { products, ai -> products to ai }
         val states = combine(
             repository.items, repository.stores, productsAndAi, ShoppingWidgetConfig.observe(settings, appWidgetId, WidgetInk.night(context)),
             checkOffs.lingering,

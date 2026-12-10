@@ -24,6 +24,7 @@ import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -45,15 +46,24 @@ data class SyncUiState(
     val waitingForServer: Int = 0,
     /** Own version below the server's minClientVersion: non-blocking hint. */
     val updateRecommended: Boolean = false,
+    /** The server's, from the last successful sync (kept across starts); empty while never synced. */
     val capabilities: Set<String> = emptySet(),
+    /** Whether the stored state (server set up, last capabilities) has been read since the start. */
+    val settled: Boolean = false,
 )
 
 /**
- * Whether the server fills in with AI what is left open (capability `ai`). Not known yet (no sync since the start):
- * assumed, so what waits for it is marked until the server says otherwise; no server set up: not.
+ * Whether the server does [capability] (e.g. `ai`). Never synced: assumed, so what waits for it is marked until the
+ * server says otherwise; no server set up, or not read yet after the start: not.
  */
-val SyncUiState.aiAssumed: Boolean
-    get() = status != SyncStatus.NotConfigured && (capabilities.isEmpty() || "ai" in capabilities)
+fun SyncUiState.assumes(capability: String): Boolean =
+    settled && status != SyncStatus.NotConfigured && (capabilities.isEmpty() || capability in capabilities)
+
+/** Whether the server fills in with AI what is left open (capability `ai`): see [assumes]. */
+val SyncUiState.aiAssumed: Boolean get() = assumes("ai")
+
+/** The server's capabilities from the last successful sync, comma-separated. */
+private const val KEY_CAPABILITIES = "serverCapabilities"
 
 /**
  * Runs syncs one at a time, throttles triggers after local changes, retries failures with backoff
@@ -92,7 +102,18 @@ class SyncController(
         scope.launch {
             outbox.observeCount().drop(1).distinctUntilChanged().filter { it > 0 }.debounce(2.seconds).collect { requestSync() }
         }
-        scope.launch { if (credentials.load() == null) _state.value = _state.value.copy(status = SyncStatus.NotConfigured) }
+        scope.launch {
+            val configured = credentials.load() != null
+            val stored = stateDao.get(KEY_CAPABILITIES)?.split(',')?.filterTo(HashSet()) { it.isNotEmpty() }.orEmpty()
+            // A sync that finished meanwhile knows better than what was stored.
+            _state.update { s ->
+                s.copy(
+                    status = if (configured) s.status else SyncStatus.NotConfigured,
+                    capabilities = s.capabilities.ifEmpty { stored },
+                    settled = true,
+                )
+            }
+        }
     }
 
     private suspend fun stateDaoLastSync() = stateDao.get(SyncEngine.KEY_LAST_SYNC)
@@ -118,6 +139,7 @@ class SyncController(
             val result = engine.sync(apiFactory(config))
             val now = SyncTime.now(clock)
             stateDao.put(SyncStateEntry(SyncEngine.KEY_LAST_SYNC, now))
+            stateDao.put(SyncStateEntry(KEY_CAPABILITIES, result.meta.capabilities.joinToString(",")))
             failures = 0
             retryJob?.cancel()
             _state.value = _state.value.copy(

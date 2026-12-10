@@ -10,7 +10,8 @@ using Notes.Server.Security;
 namespace Notes.Server.Tests;
 
 /// <summary>The real server over HTTP, on a temporary SQLite file.</summary>
-public sealed class NotesWebFactory(bool cloudflareAccess = false, string? androidAppPath = null, IReadOnlyDictionary<string, string>? settings = null)
+public sealed class NotesWebFactory(
+    bool cloudflareAccess = false, string? androidAppPath = null, IReadOnlyDictionary<string, string>? settings = null, Notes.Core.Ai.IStructuredAi? ai = null)
     : WebApplicationFactory<Program>
 {
     public const string TeamDomain = "notes-test.cloudflareaccess.com";
@@ -37,7 +38,7 @@ public sealed class NotesWebFactory(bool cloudflareAccess = false, string? andro
         builder.ConfigureServices(s =>
         {
             s.Replace(ServiceDescriptor.Singleton<ICloudflareKeyProvider>(new StaticKeyProvider(SigningKey)));
-            s.Replace(ServiceDescriptor.Singleton<Notes.Core.Ai.IStructuredAi>(NoAi.Instance)); // never the real API
+            s.Replace(ServiceDescriptor.Singleton<Notes.Core.Ai.IStructuredAi>(ai ?? NoAi.Instance)); // never the real API
         });
     }
 

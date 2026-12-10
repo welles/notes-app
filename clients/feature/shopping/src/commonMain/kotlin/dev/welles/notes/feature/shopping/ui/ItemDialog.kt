@@ -28,18 +28,21 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import dev.welles.notes.core.ui.ToolButton
-import dev.welles.notes.core.ui.serverHasAi
 import dev.welles.notes.feature.shopping.ShoppingCategories
 import dev.welles.notes.feature.shopping.data.ItemEdit
 import dev.welles.notes.feature.shopping.data.ShoppingItem
 import dev.welles.notes.feature.shopping.data.ShoppingStore
 
-/** Edit an entry: name, quantity, category, shop; delete; have the product's [icon] drawn anew. */
+/**
+ * Edit an entry: name, quantity, category, shop; delete; have the product's [icon] drawn anew. [drawing]: the entry is
+ * still on the list, so the server draws its product's icon (see [ProductSymbol]).
+ */
 @Composable
 fun ItemDialog(
     item: ShoppingItem,
     stores: List<ShoppingStore>,
     icon: String?,
+    drawing: Boolean,
     onRedrawIcon: () -> Unit,
     onSave: (ItemEdit) -> Unit,
     onDelete: () -> Unit,
@@ -71,8 +74,7 @@ fun ItemDialog(
         },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                // The item is on the list: its product's icon is drawn.
-                DialogIcon(icon, drawing = true, onRedrawIcon)
+                DialogIcon(icon, drawing, onRedrawIcon)
                 OutlinedTextField(
                     name, { name = it.take(120) }, Modifier.fillMaxWidth(), label = { Text("Name") }, singleLine = true,
                     keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
@@ -129,7 +131,7 @@ private fun Picker(label: String, selected: String?, options: List<Pair<String?,
 @Composable
 internal fun DialogIcon(icon: String?, drawing: Boolean, onRedraw: () -> Unit) {
     var shown by remember(icon) { mutableStateOf(icon) }
-    if (shown == null && !(drawing && serverHasAi())) return
+    if (shown == null && !(drawing && serverDrawsIcons())) return
     Row(Modifier.heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         ProductSymbol(shown, 56.dp, drawing)
         if (shown != null) TextButton(onClick = { shown = null; onRedraw() }) { Text("Icon neu zeichnen") }

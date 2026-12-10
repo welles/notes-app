@@ -163,6 +163,7 @@ fun ShoppingScreen(vm: ShoppingViewModel = koinViewModel(), focusInput: Boolean 
             item = item,
             stores = state.stores,
             icon = state.iconOf(item),
+            drawing = item.id in state.listed,
             onRedrawIcon = { vm.redrawIcon(item) },
             onSave = { edit -> editing = null; vm.update(item, edit) },
             onDelete = {
@@ -201,7 +202,7 @@ private fun ItemRow(item: ShoppingItem, state: ShoppingUiState, onToggle: () -> 
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            ProductSymbol(state.iconOf(item), 24.dp, drawing = true)
+            ProductSymbol(state.iconOf(item), 24.dp, drawing = item.id in state.listed)
             Text(
                 item.name,
                 style = MaterialTheme.typography.bodyLarge,

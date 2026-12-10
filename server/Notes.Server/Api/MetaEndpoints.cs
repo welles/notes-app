@@ -28,7 +28,11 @@ public static class MetaEndpoints
                     handlers.EntityTypes.ToList(),
                     ["sync.v1", "sync.events", "sync.types", "contexts", "images", .. modules.Modules.Select(m => m.Key), .. targets.ConversionAvailable ? ["convert"] : Array.Empty<string>(),
                         // The server fills in with AI what is left open (shopping categories, quick entries of tasks).
-                        .. ai.Enabled ? ["ai"] : Array.Empty<string>()],
+                        .. ai.Enabled ? ["ai"] : Array.Empty<string>(),
+                        // It draws icons for the products on the shopping list (not with a daily cap of 0), so clients
+                        // can show that one is on its way.
+                        .. ai.Enabled && modules.Modules.Any(m => m.Key == Notes.Modules.Shopping.ShoppingModule.ModuleKey) && (config.GetValue<int?>("Notes:Ai:IconsPerDay") ?? 50) > 0
+                            ? ["shopping.icons"] : Array.Empty<string>()],
                     config.GetSection("Notes:MinClientVersion").GetChildren()
                         .Where(c => !string.IsNullOrWhiteSpace(c.Value))
                         .ToDictionary(c => c.Key, c => c.Value!)))
