@@ -133,12 +133,13 @@ public sealed class TaskItemSyncHandler(TaskCalendar calendar) : SyncHandler<Tas
             }
             var (title, icon, priority, due, input, pending, completed, recurrence) = (e.Title, e.Icon, e.Priority, e.DueDate, e.Input, e.InputPending, e.CompletedAt, e.RecurrenceJson);
             apply(e);
-            TickedOffByOldApp(e, completed);
             e.IconRejected = false; // its icon is dropped anyway: one the allowlist no longer takes must not cost the rest
             // A copy from before the AI read the input (still pending there; a user's change of these fields would have
             // ended that): what the AI made of it stays.
             if (input is not null && !pending && e.InputPending && e.Input == input)
                 (e.Title, e.Priority, e.DueDate, e.RecurrenceJson, e.InputPending) = (title, priority, due, recurrence, false);
+            // After that: an old copy ticked off moves on from what the AI read.
+            TickedOffByOldApp(e, completed);
             e.Icon = e.Title == title ? icon : null;
         };
     }

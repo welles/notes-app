@@ -180,14 +180,17 @@
             (_recurrence, _recurrenceEdited) = (null, true);
             return;
         }
-        var start = _due is { } d && d > Calendar.Today ? d : Calendar.Today;
-        if (RecurrenceInput.Find(words.Trim(), start) is not { } found || found.Start != 0 || found.End < words.Trim().Length)
+        // Days in the words ("ab morgen", "bis 31.12.") count from today; without its own start it begins on the task's day.
+        if (RecurrenceInput.Find(words.Trim(), Calendar.Today) is not { } found || found.Start != 0 || found.End < words.Trim().Length)
         {
             _repeatError = true;
             return;
         }
-        (_recurrence, _recurrenceEdited, _repeatText) = (found.Recurrence, true, null);
-        _due = found.Recurrence.Start;
+        var recurrence = found.Recurrence;
+        if (!found.OwnStart && _due is { } d && d > Calendar.Today && (recurrence with { Start = d }).Anchored() is { } fromDay && fromDay.First() is not null)
+            recurrence = fromDay;
+        (_recurrence, _recurrenceEdited, _repeatText) = (recurrence, true, null);
+        _due = recurrence.Start;
     }
 
     private void OnRepeatKeyDown(KeyboardEventArgs e)

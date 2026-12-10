@@ -49,6 +49,9 @@
     { "input": "Tagesordnung jeden schicken", "title": "Tagesordnung jeden schicken", "priority": null, "dueDate": null, "recurrence": null },
     { "input": "Am Montag Wäsche waschen", "title": "Wäsche waschen", "priority": null, "dueDate": "2026-12-14", "recurrence": null },
     { "input": "jeden Montag", "title": "jeden Montag", "priority": null, "dueDate": null, "recurrence": null },
-    { "input": "Zahlen jeden 31.12.2027", "title": "Zahlen jeden", "priority": null, "dueDate": "2027-12-31", "recurrence": null }
+    { "input": "Zahlen jeden 31.12.2027", "title": "Zahlen jeden", "priority": null, "dueDate": "2027-12-31", "recurrence": null },
+    { "input": "Stempeln montags bis freitags", "title": "Stempeln", "priority": null, "dueDate": "2026-12-10", "recurrence": {"text": "montags bis freitags", "rule": "FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR", "from": "due", "start": "2026-12-10"} },
+    { "input": "Mails checken Mo–Fr", "title": "Mails checken", "priority": null, "dueDate": "2026-12-10", "recurrence": {"text": "Mo–Fr", "rule": "FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR", "from": "due", "start": "2026-12-10"} },
+    { "input": "Blumen gießen regelmäßig alle 3 Tage", "title": "Blumen gießen regelmäßig", "priority": null, "dueDate": "2026-12-10", "recurrence": {"text": "alle 3 Tage", "rule": "FREQ=DAILY;INTERVAL=3", "from": "done", "start": "2026-12-10"} }
   ]
 }

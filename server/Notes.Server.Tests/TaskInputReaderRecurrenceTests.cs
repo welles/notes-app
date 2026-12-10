@@ -90,6 +90,25 @@ public sealed class TaskInputReaderRecurrenceTests
     }
 
     [Fact]
+    public async Task An_older_app_ticking_off_its_copy_from_before_the_ai_keeps_what_the_ai_read()
+    {
+        const string typed = "Müll rausbringn jeden Montag";
+        await using var app = await TasksTests.CreateAsync(new FakeAi(new() { [typed] = Answer("Müll rausbringen", "FREQ=WEEKLY;BYDAY=MO", due: "2026-11-23") }));
+        var id = Guid.CreateVersion7();
+        // An older app read only the day.
+        await app.PushOneAsync(TasksTests.NewTask(id, "Müll rausbringn jeden", extra: new() { ["dueDate"] = "2026-11-23", ["input"] = typed, ["inputPending"] = true }));
+        var old = (await app.PullAllAsync()).Last(e => e.Id == id).Data!;
+        await app.Services.GetRequiredService<TaskInputReader>().RunAsync();
+        old["completedAt"] = "2026-11-20T13:00:00.000Z";
+
+        await app.PushOneAsync(TestApp.Edit(TaskItem.TypeName, id, old["version"]!.GetValue<long>(), app.Time.UtcNow.AddHours(1), old));
+
+        var task = (await app.Tasks.GetAsync(id))!;
+        Assert.Equal(("Müll rausbringen", null, new DateOnly(2026, 11, 30)), (task.Title, task.CompletedAt, task.DueDate));
+        Assert.Equal("FREQ=WEEKLY;BYDAY=MO", task.Recurrence!.Rule);
+    }
+
+    [Fact]
     public async Task Changing_the_recurrence_first_ends_the_wait()
     {
         await using var app = await TasksTests.CreateAsync(new FakeAi([]));
