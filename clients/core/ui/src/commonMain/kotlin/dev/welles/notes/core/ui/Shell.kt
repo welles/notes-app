@@ -128,7 +128,14 @@ fun NotesShell(
     val captureFeature = remember { features.firstOrNull { it.key == shell.targets.default.key } }
     // An editor already open stays the only one (e.g. Strg+N while editing).
     LaunchedEffect(Unit) { captureRequests.collect { if (creatingIn == null && !capturing) startNew(captureFeature) } }
-    LaunchedEffect(Unit) { navigationRequests.collect { if (it != nav.current) nav.navigate(it) } }
+    // An editor opened from outside replaces one opened that way before (a second widget tap) instead of stacking.
+    LaunchedEffect(Unit) {
+        navigationRequests.collect {
+            if (it == nav.current) return@collect
+            if (nav.canGoBack && routePath(it) == routePath(nav.current)) nav.back()
+            nav.navigate(it)
+        }
+    }
     LaunchedEffect(notice) {
         notice?.let {
             snackbar.showSnackbar("Kontext gelöscht · jetzt in ${contexts.firstOrNull { c -> c.isDefault }?.name ?: "Privat"}")

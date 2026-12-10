@@ -118,7 +118,10 @@ fun TaskEditorDialog(id: String?, onClose: () -> Unit, initialTitle: String = ""
 
     LaunchedEffect(id) {
         if (id == null) due = vm.newTaskDay()
-        else vm.load(id)?.let { t ->
+        else vm.load(id).also {
+            // Gone meanwhile (deleted elsewhere, a stale widget): nothing to show.
+            if (it == null) { finished = true; onClose(); return@LaunchedEffect }
+        }?.let { t ->
             shownDue = dates.effective(t.dueDate); shownTitle = t.title; shownPriority = t.priority
             title = t.title; priority = t.priority; due = shownDue; descriptionField = t.description.orEmpty().let { TextFieldValue(it, TextRange(it.length)) }; contextId = t.contextId
             preview = !t.description.isNullOrBlank()

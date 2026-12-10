@@ -40,6 +40,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -88,13 +89,19 @@ import dev.welles.notes.feature.tasks.TaskInput
 const val ROUTE_TASKS = "tasks"
 const val ROUTE_DONE = "tasks/done"
 
+/** `tasks/edit?id=…`: the list with that task's editor open (a tap on the task in the widget). */
+const val ROUTE_EDIT_TASK = "tasks/edit"
+
+fun editTaskRoute(id: String) = "$ROUTE_EDIT_TASK?id=$id"
+
 /**
  * The open tasks of the active context: the input on top, then the tasks (by priority if wanted). Ticking a task
  * strikes it through for a second (tap again to take it back), then it leaves the list. In manual order the grip
- * moves a task (within its priority when grouped).
+ * moves a task (within its priority when grouped). [routeEdit]: a task opened via route (widget); closing its editor
+ * calls [onRouteEditClosed].
  */
 @Composable
-fun TasksScreen(vm: TasksViewModel = koinViewModel()) {
+fun TasksScreen(routeEdit: String? = null, onRouteEditClosed: () -> Unit = {}, vm: TasksViewModel = koinViewModel()) {
     val state by vm.state.collectAsStateCompat()
     var text by remember { mutableStateOf("") }
     var editing by remember { mutableStateOf<String?>(null) }
@@ -179,7 +186,9 @@ fun TasksScreen(vm: TasksViewModel = koinViewModel()) {
         }
     }
 
-    editing?.let { id -> TaskEditorDialog(id, onClose = { editing = null }) }
+    // Keyed: the editor's fields belong to one task.
+    if (routeEdit != null) key(routeEdit) { TaskEditorDialog(routeEdit, onClose = onRouteEditClosed) }
+    else editing?.let { id -> key(id) { TaskEditorDialog(id, onClose = { editing = null }) } }
 }
 
 /** Box (priority colour), icon, title, first line of the description, the planned day; the grip in manual order. */

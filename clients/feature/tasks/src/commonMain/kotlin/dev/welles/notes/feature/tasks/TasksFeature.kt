@@ -18,6 +18,7 @@ import dev.welles.notes.feature.tasks.data.TaskRepository
 import dev.welles.notes.feature.tasks.ui.DoneScreen
 import dev.welles.notes.feature.tasks.ui.DoneViewModel
 import dev.welles.notes.feature.tasks.ui.ROUTE_DONE
+import dev.welles.notes.feature.tasks.ui.ROUTE_EDIT_TASK
 import dev.welles.notes.feature.tasks.ui.ROUTE_TASKS
 import dev.welles.notes.feature.tasks.ui.TaskEditorDialog
 import dev.welles.notes.feature.tasks.ui.TaskEditorViewModel
@@ -45,6 +46,8 @@ object TasksFeature : ClientFeature {
     override fun routes(builder: FeatureRoutes) {
         builder.screen(ROUTE_TASKS) { _, _ -> TasksScreen() }
         builder.screen(ROUTE_DONE) { _, _ -> DoneScreen() }
+        // Opened from outside (widget): the list with the task's editor over it; closing goes back to the list.
+        builder.screen(ROUTE_EDIT_TASK) { args, nav -> TasksScreen(routeEdit = args["id"], onRouteEditClosed = nav::back) }
     }
 
     @Composable

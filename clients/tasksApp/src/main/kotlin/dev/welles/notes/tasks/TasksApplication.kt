@@ -24,6 +24,7 @@ import dev.welles.notes.feature.tasks.data.TasksContextKind
 import dev.welles.notes.feature.tasks.data.TasksDatabase
 import dev.welles.notes.feature.tasks.data.tasksDatabaseModule
 import dev.welles.notes.feature.tasks.tasksModule
+import dev.welles.notes.feature.tasks.ui.editTaskRoute
 import dev.welles.notes.tasks.widget.tasksWidgetModule
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -100,7 +101,8 @@ class MainActivity : ComponentActivity() {
     private fun handle(intent: Intent?) {
         val add = intent?.getBooleanExtra(EXTRA_ADD, false) == true
         val context = intent?.getStringExtra(AppIntents.EXTRA_CONTEXT)
-        intent?.removeExtra(EXTRA_ADD); intent?.removeExtra(AppIntents.EXTRA_CONTEXT)
+        val open = intent?.getStringExtra(EXTRA_OPEN_TASK)
+        intent?.removeExtra(EXTRA_ADD); intent?.removeExtra(AppIntents.EXTRA_CONTEXT); intent?.removeExtra(EXTRA_OPEN_TASK)
         lifecycleScope.launch {
             // Widget: show (and add to) its context. Only an existing one; Koin may be missing after a failed start.
             if (context != null) try {
@@ -111,11 +113,14 @@ class MainActivity : ComponentActivity() {
             } catch (_: Exception) {
             }
             if (add) app.captureRequests.trySend(Unit)
+            // A task tapped in the widget: its editor over the list.
+            open?.let { app.navigationRequests.trySend(editTaskRoute(it)) }
         }
     }
 
     companion object {
         const val EXTRA_ADD = AppIntents.EXTRA_CAPTURE
+        const val EXTRA_OPEN_TASK = "dev.welles.notes.tasks.OPEN_TASK"
     }
 }
 
