@@ -207,8 +207,8 @@ public sealed partial class RecurrenceRule
     /// The first day from <paramref name="start"/> on, whatever the interval ("jeden zweiten Montag" made on a Thursday: the
     /// coming Monday). A new recurrence is anchored on it.
     /// </summary>
-    public DateOnly? FirstFrom(DateOnly start) =>
-        new RecurrenceRule(Frequency, 1, ByDay, ByMonthDay, ByMonth, BySetPos, Until).After(start, start.AddDays(-1));
+    public DateOnly? FirstFrom(DateOnly start) => start == DateOnly.MinValue ? null
+        : new RecurrenceRule(Frequency, 1, ByDay, ByMonthDay, ByMonth, BySetPos, Until).After(start, start.AddDays(-1));
 
     private static DateOnly WeekOf(DateOnly day) => day.AddDays(-MondayIndex(day.DayOfWeek));
 
@@ -298,7 +298,9 @@ public sealed record TaskRecurrence(string Rule, string From, DateOnly Start, in
         if (Understood is not { } rule || Remaining is <= 1) return null;
         if (AfterDone)
         {
-            var next = RecurrenceRule.Add(today, rule.Frequency, rule.Interval);
+            DateOnly next;
+            try { next = RecurrenceRule.Add(today, rule.Frequency, rule.Interval); }
+            catch (ArgumentOutOfRangeException) { return null; } // beyond the year 9999
             return rule.Until is { } u && next > u ? null : next;
         }
         return rule.After(Start, due is { } d && d > today ? d : today);

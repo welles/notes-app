@@ -11,6 +11,7 @@
     { "rule": "FREQ=DAILY;UNTIL=20270331T235959Z", "wellFormed": true, "normalized": "FREQ=DAILY;UNTIL=20270331" },
     { "rule": "FREQ=MONTHLY;BYDAY=MO,TU,WE,TH,FR;BYSETPOS=-1", "wellFormed": true, "normalized": "FREQ=MONTHLY;BYDAY=MO,TU,WE,TH,FR;BYSETPOS=-1" },
     { "rule": "FREQ=MONTHLY;INTERVAL=3", "wellFormed": true, "normalized": "FREQ=MONTHLY;INTERVAL=3" },
+    { "rule": "FREQ=MONTHLY;BYDAY=MO,TU,WE,TH,FR;BYSETPOS=10", "wellFormed": true, "normalized": "FREQ=MONTHLY;BYDAY=MO,TU,WE,TH,FR;BYSETPOS=10" },
     { "rule": "FREQ=HOURLY", "wellFormed": true, "normalized": null },
     { "rule": "FREQ=DAILY;COUNT=5", "wellFormed": true, "normalized": null },
     { "rule": "FREQ=WEEKLY;BYDAY=1MO", "wellFormed": true, "normalized": null },
@@ -21,6 +22,7 @@
     { "rule": "FREQ=DAILY;INTERVAL=0", "wellFormed": true, "normalized": null },
     { "rule": "FREQ=MONTHLY;BYMONTHDAY=32", "wellFormed": true, "normalized": null },
     { "rule": "FREQ=MONTHLY;BYDAY=6MO", "wellFormed": true, "normalized": null },
+    { "rule": "FREQ=MONTHLY;BYDAY=MO,TU,WE,TH,FR;BYSETPOS=32", "wellFormed": true, "normalized": null },
     { "rule": "FREQ=WEEKLY;FREQ=DAILY", "wellFormed": true, "normalized": null },
     { "rule": "BYDAY=MO", "wellFormed": true, "normalized": null },
     { "rule": "", "wellFormed": false, "normalized": null },
@@ -65,7 +67,9 @@
     { "note": "done with a day it is anchored to is fixed", "rule": "FREQ=WEEKLY;BYDAY=MO", "from": "done", "start": "2026-12-07", "due": "2026-12-07", "today": "2026-12-10", "next": "2026-12-14" },
     { "note": "a rule of a later version", "rule": "FREQ=HOURLY", "from": "due", "start": "2026-12-01", "due": "2026-12-10", "today": "2026-12-10", "next": null },
     { "note": "a from of a later version", "rule": "FREQ=DAILY", "from": "later", "start": "2026-12-01", "due": "2026-12-10", "today": "2026-12-10", "next": null },
-    { "note": "without a day", "rule": "FREQ=WEEKLY;BYDAY=MO", "from": "due", "start": "2026-12-07", "due": null, "today": "2026-12-10", "next": "2026-12-14" }
+    { "note": "without a day", "rule": "FREQ=WEEKLY;BYDAY=MO", "from": "due", "start": "2026-12-07", "due": null, "today": "2026-12-10", "next": "2026-12-14" },
+    { "note": "10. Werktag", "rule": "FREQ=MONTHLY;BYDAY=MO,TU,WE,TH,FR;BYSETPOS=10", "from": "due", "start": "2026-12-14", "due": "2026-12-14", "today": "2026-12-14", "next": "2027-01-14" },
+    { "note": "counted from done, beyond the year 9999", "rule": "FREQ=DAILY;INTERVAL=30", "from": "done", "start": "9999-12-01", "due": "9999-12-31", "today": "9999-12-31", "next": null }
   ],
   "first": [
     { "rule": "FREQ=WEEKLY;BYDAY=MO", "from": "due", "start": "2026-12-10", "first": "2026-12-14" },
@@ -80,7 +84,8 @@
     { "rule": "FREQ=MONTHLY;INTERVAL=2;BYMONTHDAY=1", "from": "due", "start": "2026-12-10", "first": "2027-01-01" },
     { "rule": "FREQ=MONTHLY;BYDAY=5MO", "from": "due", "start": "2026-12-10", "first": "2027-03-29" },
     { "rule": "FREQ=DAILY;UNTIL=20261201", "from": "due", "start": "2026-12-10", "first": null },
-    { "rule": "FREQ=HOURLY", "from": "due", "start": "2026-12-10", "first": null }
+    { "rule": "FREQ=HOURLY", "from": "due", "start": "2026-12-10", "first": null },
+    { "rule": "FREQ=DAILY", "from": "due", "start": "0001-01-01", "first": null }
   ],
   "labels": [
     { "rule": "FREQ=DAILY", "from": "due", "start": "2026-12-10", "label": "Jeden Tag" },
@@ -123,6 +128,7 @@
     { "rule": "FREQ=DAILY;UNTIL=20270331", "from": "due", "start": "2026-12-10", "label": "Jeden Tag, bis 31.03.2027" },
     { "rule": "FREQ=WEEKLY", "from": "done", "start": "2026-12-10", "remaining": 3, "label": "1 Woche nach Erledigung, noch 3×" },
     { "rule": "FREQ=HOURLY", "from": "due", "start": "2026-12-10", "label": "Wiederholung (unbekannt)" },
-    { "rule": "FREQ=DAILY", "from": "later", "start": "2026-12-10", "label": "Wiederholung (unbekannt)" }
+    { "rule": "FREQ=DAILY", "from": "later", "start": "2026-12-10", "label": "Wiederholung (unbekannt)" },
+    { "rule": "FREQ=MONTHLY;BYDAY=MO,TU,WE,TH,FR;BYSETPOS=10", "from": "due", "start": "2027-01-14", "label": "Jeden 10. Werktag im Monat" }
   ]
 }
