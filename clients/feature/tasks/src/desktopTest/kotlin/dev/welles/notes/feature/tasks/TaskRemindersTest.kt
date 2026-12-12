@@ -48,6 +48,7 @@ class TaskRemindersTest {
         )
         assertEquals(6, TaskReminders.unknown(json("""[{"type":"weather"},{"type":"due","time":"08:00"},1,2,3,4,5]""")))
         assertEquals(emptyList(), TaskReminders.read(null))
+        assertEquals(listOf(TaskReminder.Due(LocalTime(8, 0))), TaskReminders.read(json("""[{"type":"due","time":"08:00","daysBefore":null}]""")))
     }
 
     @Test
@@ -129,6 +130,9 @@ class TaskRemindersTest {
         assertEquals(52.520008, list[1].latitude)
         assertEquals(50, list[1].radius)
         assertEquals("Unter den Linden 1", list[1].address)
+        // A new position without an address: the old one no longer fits.
+        places.setLocation(home, 52.0, 13.0)
+        assertNull(places.list().single { it.id == home }.address)
         assertTrue(list[1].isSet)
         assertFalse(list[0].isSet)
         assertEquals(150, list[0].radiusOrDefault)

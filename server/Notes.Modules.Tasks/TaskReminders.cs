@@ -101,7 +101,7 @@ public static class TaskReminders
                     }
                     break;
                 case "place":
-                    JsonFields.Guid(o["placeId"], "reminders.placeId");
+                    clean["placeId"] = JsonFields.Guid(o["placeId"], "reminders.placeId").ToString(); // one spelling for all clients
                     if (JsonFields.String(o["on"], "reminders.on") is not { Length: > 0 and <= 20 }) throw new SyncDataException("'reminders.on' must be \"arrive\" or \"leave\".");
                     break;
             }
