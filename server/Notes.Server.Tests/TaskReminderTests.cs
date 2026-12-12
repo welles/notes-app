@@ -118,6 +118,32 @@ public sealed class TaskReminderTests
     }
 
     [Fact]
+    public void A_known_reminder_written_again_keeps_its_unknown_fields()
+    {
+        var before = """[{"type":"at","at":"2098-12-31T15:00","sound":"chime"},{"type":"due","time":"08:00","daysBefore":2,"x":1}]""";
+
+        var json = TaskReminders.ToJson(
+            [new AtReminder(new DateTime(2098, 12, 31, 15, 0, 0)), new DueReminder(new TimeOnly(8, 0), 2), new DueReminder(new TimeOnly(9, 0))], before)!.ToJsonString();
+
+        Assert.Equal("""[{"type":"at","at":"2098-12-31T15:00","sound":"chime"},{"type":"due","time":"08:00","daysBefore":2,"x":1},{"type":"due","time":"09:00"}]""", json);
+    }
+
+    [Fact]
+    public void Labels_do_not_depend_on_the_culture()
+    {
+        var culture = System.Globalization.CultureInfo.CurrentCulture;
+        try
+        {
+            System.Globalization.CultureInfo.CurrentCulture = new System.Globalization.CultureInfo("fi-FI");
+            Assert.Equal("Am Tag um 19:00", TaskReminders.Label(new DueReminder(new TimeOnly(19, 0)), new DateOnly(2026, 12, 12)));
+        }
+        finally
+        {
+            System.Globalization.CultureInfo.CurrentCulture = culture;
+        }
+    }
+
+    [Fact]
     public void A_reminder_on_the_tasks_day_follows_the_day()
     {
         var reminder = new DueReminder(new TimeOnly(18, 0), 1);
