@@ -61,5 +61,7 @@ class ReminderInputTest {
         assertEquals(true, edit.remindersChanged)
         // Words the title had before stay text.
         assertNull(EditorTitle.recognise("Bericht um 9 Uhr abgeben!", "Bericht um 9 Uhr abgeben", today, null, LocalTime(13, 0)))
+        // An overdue task: not on its past day, as in the quick entry instead.
+        assertEquals(LocalDate(2026, 11, 20), EditorTitle.recognise("Anrufen um 18 Uhr", "Anrufen", today, LocalDate(2026, 11, 19), LocalTime(13, 0))!!.dueDate)
     }
 }

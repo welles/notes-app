@@ -17,7 +17,8 @@ public static class TaskEditorTitle
     {
         if (TaskInput.Parse(title, today, previous, now, places) is not { Spans.Count: > 0 } parsed) return null;
         var ownDay = parsed.Spans.Any(s => s.Kind is TaskInput.Kind.Date or TaskInput.Kind.Recurrence);
-        if (!ownDay && due is not null && parsed.Spans.Any(s => s.Kind == TaskInput.Kind.Time)) return parsed with { DueDate = due };
+        // On the task's day, unless that is past (an overdue task): then as in the quick entry, else it would never come.
+        if (!ownDay && due is { } day && day >= today && parsed.Spans.Any(s => s.Kind == TaskInput.Kind.Time)) return parsed with { DueDate = due };
         if (parsed.Recurrence is null || parsed.Spans.Any(s => s.Kind == TaskInput.Kind.Date) || due is not { } d || d <= today) return parsed;
         var span = parsed.Spans.First(s => s.Kind == TaskInput.Kind.Recurrence);
         return RecurrenceInput.Find(title[span.Start..span.End], today)?.StartingOn(d) is { } anchored

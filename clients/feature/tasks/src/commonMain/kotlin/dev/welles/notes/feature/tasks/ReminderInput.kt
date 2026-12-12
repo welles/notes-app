@@ -18,11 +18,13 @@ object ReminderInput {
     private const val S = "[ \\t\\u00A0]+"
     private const val E = "(?![\\p{L}\\p{N}])"
 
-    // "um 15 Uhr", "15 Uhr", "15:30 Uhr", "15.30 Uhr", "um 15:30", "um 9", "15:30".
+    // "um 15 Uhr", "15 Uhr", "15:30 Uhr", "15.30 Uhr", "um 15:30", "15:30", and "um 9" only at the end or before a comma and
+    // the like ("um 2 Wochen verschieben", "um 8 Brötchen" are no times).
     private val timePattern = Regex(
         "(?<![\\p{L}\\p{N}.:])(?:" +
             "(?:um$S)?(?<h1>[01]?[0-9]|2[0-3])(?:[:.](?<m1>[0-5][0-9]))?${S}uhr" +
-            "|um$S(?<h2>[01]?[0-9]|2[0-3])(?::(?<m2>[0-5][0-9]))?" +
+            "|um$S(?<h2>[01]?[0-9]|2[0-3]):(?<m2>[0-5][0-9])" +
+            "|um$S(?<h4>[01]?[0-9]|2[0-3])(?=[ \\t\\u00A0]*(?:$|[,;!?]))" +
             "|(?<h3>[01]?[0-9]|2[0-3]):(?<m3>[0-5][0-9])" +
             ")(?![\\p{L}\\p{N}]|[.:][0-9])",
         RegexOption.IGNORE_CASE,
@@ -37,7 +39,7 @@ object ReminderInput {
             val end = m.range.last + 1
             if (!free(start, end, taken)) continue
             val g = m.groups
-            val h = (g["h1"] ?: g["h2"] ?: g["h3"])!!.value.toInt()
+            val h = (g["h1"] ?: g["h2"] ?: g["h3"] ?: g["h4"])!!.value.toInt()
             val min = (g["m1"] ?: g["m2"] ?: g["m3"])?.value?.toInt() ?: 0
             return Found(start, end, TaskReminder.Due(LocalTime(h, min)))
         }

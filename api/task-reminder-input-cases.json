@@ -430,6 +430,63 @@
       "dueDate": null,
       "reminders": [],
       "spans": []
+    },
+    {
+      "input": "Termin um 2 Wochen verschieben",
+      "title": "Termin um 2 Wochen verschieben",
+      "dueDate": null,
+      "reminders": [],
+      "spans": []
+    },
+    {
+      "input": "Preis um 5 Euro senken",
+      "title": "Preis um 5 Euro senken",
+      "dueDate": null,
+      "reminders": [],
+      "spans": []
+    },
+    {
+      "input": "Bäcker um 8 Brötchen holen",
+      "title": "Bäcker um 8 Brötchen holen",
+      "dueDate": null,
+      "reminders": [],
+      "spans": []
+    },
+    {
+      "input": "Anrufen um 11, dann Mails",
+      "title": "Anrufen, dann Mails",
+      "dueDate": "2026-12-08",
+      "reminders": [
+        {
+          "type": "due",
+          "time": "11:00"
+        }
+      ],
+      "spans": [
+        {
+          "start": 8,
+          "end": 13,
+          "kind": "time"
+        }
+      ]
+    },
+    {
+      "input": "Bäcker um 7:45 Brötchen holen",
+      "title": "Bäcker Brötchen holen",
+      "dueDate": "2026-12-09",
+      "reminders": [
+        {
+          "type": "due",
+          "time": "07:45"
+        }
+      ],
+      "spans": [
+        {
+          "start": 7,
+          "end": 14,
+          "kind": "time"
+        }
+      ]
     }
   ]
 }
