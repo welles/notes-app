@@ -34,10 +34,11 @@ class TaskAssistant(private val repository: TaskRepository, private val contexts
 
     private fun input(title: String, priority: Int?): String {
         if (priority == null) return title
-        // Only the same priority said again at the start or end goes ("Steuer p1"); other P-words, and one in the middle,
-        // are part of the title ("P1 und P2 vergleichen").
+        // Only the same priority said again at the start or end goes ("Steuer p1"), and only if no other P-word is left:
+        // then they are part of the title ("P1 und P2 vergleichen").
         val same = Regex("^[pP]$priority(?![\\p{L}\\p{N}])|(?<![\\p{L}\\p{N}])[pP]$priority\$").find(title)
-        return "P$priority " + (same?.let { title.removeRange(it.range).trim() } ?: title)
+        val rest = same?.let { title.removeRange(it.range).trim() }?.takeIf { r -> !Regex("(?<![\\p{L}\\p{N}])[pP][1-3](?![\\p{L}\\p{N}])").containsMatchIn(r) }
+        return "P$priority " + (rest ?: title)
     }
 
     /** Open tasks in the named context, else in the active one, in the order of the app's manual list. */
