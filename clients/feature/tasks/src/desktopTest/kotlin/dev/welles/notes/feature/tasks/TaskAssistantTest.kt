@@ -109,6 +109,7 @@ class TaskAssistantTest {
         assertEquals(3, v.priority)
         assertEquals("P1 und P2 vergleichen", v.title)
         assertEquals("P1 und P2 vergleichen", assistant.create("P1 und P2 vergleichen", 2, null).title)
+        assertEquals("P1 und P2 vergleichen", assistant.create("P1 und P2 vergleichen", 1, null).title)
         assertFailsWith<AssistantException> { assistant.create(" ", 1, null) }
         // Nothing left as a title: the priority given is not lost.
         val m = assistant.create("Morgen", 1, null)
