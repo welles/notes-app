@@ -103,15 +103,17 @@ const val ROUTE_DONE = "tasks/done"
  * The open tasks of the active context: the input on top, then the tasks (by priority if wanted). Ticking a task
  * strikes it through for a second (tap again to take it back), then it leaves the list. In manual order the grip
  * moves a task (within its priority when grouped). Tasks requested from outside ([TaskOpenRequests]) open in the
- * editor over the list.
+ * editor over the list; "+" with an empty field opens the editor for a new task.
  */
 @Composable
 fun TasksScreen(vm: TasksViewModel = koinViewModel(), openRequests: TaskOpenRequests = koinInject()) {
     val state by vm.state.collectAsStateCompat()
     var text by remember { mutableStateOf("") }
     var editing by remember { mutableStateOf<String?>(null) }
+    // "+" on an empty field: the editor for a new task (as the widget's "+").
+    var creating by remember { mutableStateOf(false) }
     // A newer request replaces the open editor (it saves on leaving).
-    LaunchedEffect(openRequests) { openRequests.requests.collect { editing = it } }
+    LaunchedEffect(openRequests) { openRequests.requests.collect { creating = false; editing = it } }
     // A recurring task ticked off here moved on: where to, with a way back after it has left its place.
     val snackbar = LocalSnackbar.current
     val appScope = LocalAppScope.current ?: rememberCoroutineScope()
@@ -146,6 +148,11 @@ fun TasksScreen(vm: TasksViewModel = koinViewModel(), openRequests: TaskOpenRequ
         if (input.isNotBlank()) vm.add(input)
     }
 
+    // "+" with nothing typed opens the editor instead; the keyboard's Done stays a no-op then.
+    fun plus() {
+        if (text.isNotBlank()) submit() else { text = ""; editing = null; creating = true }
+    }
+
     fun drop(id: String, order: List<TaskGroup>) {
         val (after, before) = TaskList.neighbours(order, id) ?: return
         vm.drop(id, after, before)
@@ -160,7 +167,7 @@ fun TasksScreen(vm: TasksViewModel = koinViewModel(), openRequests: TaskOpenRequ
                 placeholder = { Text("Neue Aufgabe") },
                 visualTransformation = inputMarks,
                 singleLine = true,
-                trailingIcon = { ToolButton(Icons.Filled.Add, "Hinzufügen", ::submit) },
+                trailingIcon = { ToolButton(Icons.Filled.Add, "Hinzufügen", ::plus) },
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
                 keyboardActions = KeyboardActions(onDone = { submit() }),
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
@@ -208,6 +215,7 @@ fun TasksScreen(vm: TasksViewModel = koinViewModel(), openRequests: TaskOpenRequ
 
     // Keyed: the editor's fields belong to one task.
     editing?.let { id -> key(id) { TaskEditorDialog(id, onClose = { editing = null }) } }
+    if (creating) TaskEditorDialog(null, onClose = { creating = false })
 }
 
 /** Box (priority colour), icon, title, first line of the description, the planned day; the grip in manual order. */
