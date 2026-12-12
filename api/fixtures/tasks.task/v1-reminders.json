@@ -1,0 +1,31 @@
+{
+  "description": "Task with reminders: a fixed time, on its day (and a day before), on arriving at a place",
+  "expect": "roundtrip",
+  "envelope": {
+    "entityType": "tasks.task",
+    "id": "019a9b00-0000-7000-8000-00000000e00a",
+    "version": 40,
+    "deleted": false,
+    "data": {
+      "id": "019a9b00-0000-7000-8000-00000000e00a",
+      "createdAt": "2026-12-12T08:00:00.000Z",
+      "modifiedAt": "2026-12-12T08:00:00.000Z",
+      "deletedAt": null,
+      "version": 40,
+      "contextId": "019a0000-0000-7000-8000-000000000101",
+      "title": "Zahnarzt anrufen",
+      "description": null,
+      "priority": null,
+      "position": 9,
+      "completedAt": null,
+      "icon": null,
+      "dueDate": "2099-01-01",
+      "reminders": [
+        { "type": "at", "at": "2098-12-31T15:00" },
+        { "type": "due", "time": "09:30" },
+        { "type": "due", "time": "18:00", "daysBefore": 1 },
+        { "type": "place", "placeId": "019a9c00-0000-7000-8000-00000000f001", "on": "arrive" }
+      ]
+    }
+  }
+}

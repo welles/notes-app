@@ -26,6 +26,7 @@ public sealed class TasksModule : IModule
         services.AddSingleton<ISyncHandler, TaskContextSyncHandler>();
         services.AddSingleton<Notes.Core.Images.IImageReferences, TaskImages>();
         services.AddSingleton<ISyncHandler, TaskItemSyncHandler>();
+        services.AddSingleton<ISyncHandler, TaskPlaceSyncHandler>();
         services.AddSingleton<TasksService>();
         services.AddSingleton<TaskCalendar>();
         services.AddSingleton<TaskRescheduler>();
@@ -39,5 +40,6 @@ public sealed class TasksModule : IModule
     {
         modelBuilder.ApplyConfiguration(new ContextEntityConfiguration<TaskContext>("tasks_context", TaskContext.DefaultId));
         modelBuilder.ApplyConfiguration(new TaskItemConfiguration());
+        modelBuilder.ApplyConfiguration(new TaskPlaceConfiguration());
     }
 }

@@ -1,0 +1,23 @@
+{
+  "description": "Place named but not set yet (no coordinates, default radius)",
+  "expect": "roundtrip",
+  "envelope": {
+    "entityType": "tasks.place",
+    "id": "019a9c00-0000-7000-8000-00000000f002",
+    "version": 43,
+    "deleted": false,
+    "data": {
+      "id": "019a9c00-0000-7000-8000-00000000f002",
+      "createdAt": "2026-12-12T08:00:00.000Z",
+      "modifiedAt": "2026-12-12T08:00:00.000Z",
+      "deletedAt": null,
+      "version": 43,
+      "name": "Zuhause",
+      "latitude": null,
+      "longitude": null,
+      "radius": null,
+      "address": null,
+      "position": 1
+    }
+  }
+}

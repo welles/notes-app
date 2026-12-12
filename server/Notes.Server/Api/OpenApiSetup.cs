@@ -62,5 +62,6 @@ public static class OpenApiSetup
         (ShoppingStore.TypeName, typeof(ShoppingStoreData)),
         (TaskContext.TypeName, typeof(TaskContextData)),
         (TaskItem.TypeName, typeof(TaskItemData)),
+        (TaskPlace.TypeName, typeof(TaskPlaceData)),
     ];
 }
