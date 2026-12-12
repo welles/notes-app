@@ -136,7 +136,8 @@ fun TaskEditorDialog(id: String?, onClose: () -> Unit, initialTitle: String = ""
     // The stored day: a past one is shown as today, but reminders on the day count from the day itself.
     var storedDue by remember { mutableStateOf<LocalDate?>(null) }
     val placeRepository = koinInject<PlaceRepository>()
-    val places by remember { placeRepository.all() }.collectAsState(emptyList())
+    // Null until loaded: before, a place reminder would read as one whose place is gone.
+    val places by remember { placeRepository.all() }.collectAsState(null)
     var descriptionField by remember { mutableStateOf(TextFieldValue("")) }
     val description = descriptionField.text
     var preview by remember { mutableStateOf(false) }
@@ -322,10 +323,10 @@ fun TaskEditorDialog(id: String?, onClose: () -> Unit, initialTitle: String = ""
                 live?.lastDoneAt?.let(::localDay)?.let { last ->
                     Text("Zuletzt erledigt am ${RecurrenceLabel.date(last)}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                ReminderSection(
+                places?.let { loadedPlaces -> ReminderSection(
                     reminders, { reminders = it; remindersChanged = true },
-                    due = if (due == shownDue && id != null) storedDue else due, today = dates.today, places = places, others = remindersUnknown,
-                )
+                    due = if (due == shownDue && id != null) storedDue else due, today = dates.today, places = loadedPlaces, others = remindersUnknown,
+                ) }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     SectionLabel("Beschreibung", Modifier.weight(1f))
                     if (preview) ToolButton(Icons.Outlined.Edit, "Bearbeiten", { preview = false })
