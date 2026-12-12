@@ -57,6 +57,25 @@ class ReminderPlannerTest {
     }
 
     @Test
+    fun a_task_moved_to_yesterday_by_the_server_does_not_remind_again() {
+        // Due Monday 7.12., reminded then; the server moved it to yesterday (Fri 11.12.) overnight. Last check: 9:00 today.
+        val moved = task("a", TaskReminder.Due(LocalTime(18, 0)), due = LocalDate(2026, 12, 11))
+        assertTrue(plan(moved).due.isEmpty())
+        // But one of yesterday that came due while the device was off (last check before it) still comes.
+        assertEquals(listOf("a"), plan(moved, last = LocalDateTime(2026, 12, 11, 17, 0)).due.map { it.task.id })
+    }
+
+    @Test
+    fun shown_keys_outlive_a_completed_task_within_the_window() {
+        val key = ReminderPlanner.key("a", LocalDateTime(2026, 12, 12, 9, 0))
+        val old = ReminderPlanner.key("b", LocalDateTime(2026, 12, 10, 9, 0))
+        val p = plan(shown = setOf(key, old))
+        assertEquals(setOf(key), p.shown)
+        // Reopened: not shown a second time.
+        assertTrue(plan(task("a", TaskReminder.At(LocalDateTime(2026, 12, 12, 9, 0))), shown = p.shown).due.isEmpty())
+    }
+
+    @Test
     fun one_notification_per_task_with_the_latest_reminder() {
         val p = plan(task("a", TaskReminder.At(LocalDateTime(2026, 12, 12, 9, 10)), TaskReminder.At(LocalDateTime(2026, 12, 12, 9, 50))))
         assertEquals(listOf(TaskReminder.At(LocalDateTime(2026, 12, 12, 9, 50))), p.due.map { it.reminder })
