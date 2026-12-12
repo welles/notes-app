@@ -35,6 +35,7 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalDateTime
 import kotlinx.datetime.LocalTime
 import kotlinx.datetime.TimeZone
@@ -85,10 +86,13 @@ class Reminders(
         val plan = ReminderPlanner.plan(open, shown?.toSet() ?: if (last == null) null else emptySet(), last, now, morning(), snoozes, zone)
         val placeList = places.all().map { it.toModel() }
 
-        notifier.keepOnly(open.associate { it.id to it.dueDate?.toString() })
+        notifier.keepOnly(open.associate { it.id to it.dueDate }, now.date)
         for (due in plan.due) notifier.task(due.task, text(due.task, due.reminder, placeList))
         if (plan.morning) notifier.morning(ReminderPlanner.morningTasks(open, now.date), dates)
-        val edit = prefs.edit().putString(KEY_LAST, TaskReminders.formatAt(now)).putStringSet(KEY_SHOWN, plan.shown)
+        val edit = prefs.edit()
+        // Nothing synced yet (a new install before its first pull): the first real check, with the tasks, is the one
+        // that takes everything past as shown.
+        if (last != null || open.isNotEmpty()) edit.putString(KEY_LAST, TaskReminders.formatAt(now)).putStringSet(KEY_SHOWN, plan.shown)
         // Shown (or the task is gone): "Später" is used up.
         for ((id, until) in snoozes) if (until <= now || open.none { it.id == id }) edit.remove(SNOOZE + id)
         // Arrivals older than the hour they block.
@@ -254,10 +258,10 @@ class ReminderNotifier(private val context: Context) {
     fun cancel(taskId: String) = manager.cancel(taskId, ID_TASK)
 
     /** Takes back notifications of tasks that are done or gone, or whose day moved on since (also when that happened on another device). */
-    fun keepOnly(open: Map<String, String?>) {
+    fun keepOnly(open: Map<String, LocalDate?>, today: LocalDate) {
         for (n in runCatching { manager.activeNotifications }.getOrDefault(emptyArray())) {
             if (n.id != ID_TASK || n.tag == null) continue
-            if (n.tag !in open || n.notification.extras.getString(EXTRA_DAY) != open[n.tag]) manager.cancel(n.tag, ID_TASK)
+            if (n.tag !in open || movedOn(n.notification.extras.getString(EXTRA_DAY), open[n.tag], today)) manager.cancel(n.tag, ID_TASK)
         }
     }
 
@@ -290,4 +294,14 @@ object ReminderPermissions {
         context.checkSelfPermission(Manifest.permission.ACCESS_BACKGROUND_LOCATION) == PackageManager.PERMISSION_GRANTED
 
     fun exactAlarms(context: Context) = context.getSystemService(AlarmManager::class.java)?.canScheduleExactAlarms() == true
+}
+
+/**
+ * The task is on another occurrence than the one a notification was shown for ([shown], `yyyy-MM-dd`): ticked elsewhere,
+ * a recurring one moved to a later day. The server moving an overdue task to yesterday overnight does not count.
+ */
+fun movedOn(shown: String?, current: LocalDate?, today: LocalDate): Boolean {
+    val before = TaskDates.parse(shown)
+    if (before == current) return false
+    return !(before != null && current != null && before <= today && current <= today)
 }

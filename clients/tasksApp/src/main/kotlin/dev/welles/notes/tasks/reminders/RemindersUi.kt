@@ -83,7 +83,7 @@ class RemindersSection(private val reminders: Reminders) : SettingsSection {
         // Read again when coming back from the system settings.
         var refresh by remember { mutableIntStateOf(0) }
         // Back from the system settings: a permission given there takes effect (geofences, the alarm) right away.
-        LifecycleResumeEffect(Unit) { refresh++; scope.launch { reminders.check() }; onPauseOrDispose {} }
+        LifecycleResumeEffect(Unit) { refresh++; scope.launch { runCatching { reminders.check() }.onFailure { Log.w("Reminders", "Check failed", it) } }; onPauseOrDispose {} }
         val notify = remember(refresh) { ReminderPermissions.notifications(context) }
         val exact = remember(refresh) { ReminderPermissions.exactAlarms(context) }
         val precise = remember(refresh) { ReminderPermissions.preciseLocation(context) }
@@ -91,11 +91,11 @@ class RemindersSection(private val reminders: Reminders) : SettingsSection {
         // Denied without a dialog (asked twice before, or switched off in the system): the system page instead.
         val askNotify = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
             if (!granted) openSystemSettings(context, notifications = true)
-            refresh++; scope.launch { reminders.check() }
+            refresh++; scope.launch { runCatching { reminders.check() }.onFailure { Log.w("Reminders", "Check failed", it) } }
         }
         val askLocation = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
             if (!granted) openSystemSettings(context, notifications = false)
-            refresh++; scope.launch { reminders.check() }
+            refresh++; scope.launch { runCatching { reminders.check() }.onFailure { Log.w("Reminders", "Check failed", it) } }
         }
 
         // Fine together with coarse (Android ignores fine alone), then on to "always".
