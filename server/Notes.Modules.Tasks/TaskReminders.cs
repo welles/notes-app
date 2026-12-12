@@ -38,7 +38,7 @@ public sealed record DueReminder(TimeOnly Time, int DaysBefore = 0) : TaskRemind
     public TimeOnly Time { get; init; } = new(Time.Hour, Time.Minute);
 
     /// <summary>When it is due for a task on <paramref name="due"/> (wall-clock time), null without a day.</summary>
-    public DateTime? On(DateOnly? due) => due is { } d ? d.AddDays(-DaysBefore).ToDateTime(Time) : null;
+    public DateTime? On(DateOnly? due) => due is { } d && d.DayNumber >= DaysBefore ? d.AddDays(-DaysBefore).ToDateTime(Time) : null;
 
     internal override JsonObject ToJson()
     {
@@ -67,6 +67,7 @@ public static class TaskReminders
     internal const string AtFormat = "yyyy-MM-dd'T'HH:mm";
     internal const string TimeFormat = "HH:mm";
     private const int MaxEntryLength = 2000;
+    private static readonly System.Text.Json.JsonSerializerOptions Unescaped = new() { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
 
     /// <summary>
     /// Checks <c>reminders</c> as sent (null or a list of objects with a <c>type</c>; known types with valid fields) and
@@ -104,7 +105,7 @@ public static class TaskReminders
                     if (JsonFields.String(o["on"], "reminders.on") is not { Length: > 0 and <= 20 }) throw new SyncDataException("'reminders.on' must be \"arrive\" or \"leave\".");
                     break;
             }
-            if (clean.ToJsonString().Length > MaxEntryLength) throw new SyncDataException($"'reminders' entries must be at most {MaxEntryLength} characters.");
+            if (clean.ToJsonString(Unescaped).Length > MaxEntryLength) throw new SyncDataException($"'reminders' entries must be at most {MaxEntryLength} characters.");
             copy.Add(clean);
         }
         return copy.ToJsonString();
