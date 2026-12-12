@@ -73,7 +73,7 @@ class TasksKoinGraphTest {
             assertEquals("tasks", koin.get<CaptureTargets>().default.key)
             assertEquals(listOf("tasks"), koin.getAll<ClientFeature>().map { it.key })
             // Only the own types are pulled: tasks and their contexts.
-            assertEquals(setOf("tasks.task", "tasks.context"), koin.get<LocalStore>().entityTypes)
+            assertEquals(setOf("tasks.task", "tasks.context", "tasks.place"), koin.get<LocalStore>().entityTypes)
             assertTrue(koin.getAll<SettingsSection>().isNotEmpty())
             assertTrue(koin.getAll<TopBarAction>().isNotEmpty())
         } finally {

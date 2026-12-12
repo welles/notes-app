@@ -16,6 +16,8 @@ import dev.welles.notes.core.model.ContextKind
 import dev.welles.notes.core.model.NotesJson
 import dev.welles.notes.feature.tasks.TaskDates
 import dev.welles.notes.feature.tasks.TaskRecurrence
+import dev.welles.notes.feature.tasks.TaskReminder
+import dev.welles.notes.feature.tasks.TaskReminders
 import kotlinx.coroutines.flow.Flow
 import kotlinx.datetime.LocalDate
 import kotlinx.serialization.json.JsonObject
@@ -120,17 +122,22 @@ data class Task(
     val recurrence: TaskRecurrence? = null,
     /** When it was last ticked off (or finished), ISO; null = never. */
     val lastDoneAt: String? = null,
+    /** Reminders this version understands (see [TaskReminders]). */
+    val reminders: List<TaskReminder> = emptyList(),
+    /** Entries of `reminders` this version does not understand (kept; they count to the limit). */
+    val remindersUnknown: Int = 0,
 ) {
     val completed: Boolean get() = completedAt != null
 }
 
 fun TaskEntity.toModel(): Task {
-    // Recurrence and last done live in the raw JSON only (no columns of their own).
+    // Recurrence, last done and reminders live in the raw JSON only (no columns of their own).
     val raw = runCatching { NotesJson.parseToJsonElement(rawData) as? JsonObject }.getOrNull()
     val recurrence = raw?.get("recurrence")?.takeIf { it != JsonNull }
     return Task(
         id, contextId, title, description, priority, position, completedAt, icon, createdAt, TaskDates.parse(dueDate), input, inputPending,
         repeats = recurrence != null, recurrence = TaskRecurrence.fromJson(recurrence), lastDoneAt = raw?.str("lastDoneAt"),
+        reminders = TaskReminders.read(raw?.get("reminders")), remindersUnknown = TaskReminders.unknown(raw?.get("reminders")),
     )
 }
 

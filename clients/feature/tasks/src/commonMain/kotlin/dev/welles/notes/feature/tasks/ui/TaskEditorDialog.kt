@@ -79,6 +79,9 @@ import dev.welles.notes.feature.tasks.EditorTitle
 import dev.welles.notes.feature.tasks.RecurrenceInput
 import dev.welles.notes.feature.tasks.RecurrenceLabel
 import dev.welles.notes.feature.tasks.TaskRecurrence
+import dev.welles.notes.feature.tasks.TaskReminder
+import dev.welles.notes.feature.tasks.data.PlaceRepository
+import org.koin.compose.koinInject
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.DoneAll
@@ -127,6 +130,13 @@ fun TaskEditorDialog(id: String?, onClose: () -> Unit, initialTitle: String = ""
     var repeatsUnknown by remember { mutableStateOf(false) }
     var repeatText by remember { mutableStateOf("") }
     var repeatError by remember { mutableStateOf(false) }
+    var reminders by remember { mutableStateOf(emptyList<TaskReminder>()) }
+    var remindersChanged by remember { mutableStateOf(false) }
+    var remindersUnknown by remember { mutableStateOf(0) }
+    // The stored day: a past one is shown as today, but reminders on the day count from the day itself.
+    var storedDue by remember { mutableStateOf<LocalDate?>(null) }
+    val placeRepository = koinInject<PlaceRepository>()
+    val places by remember { placeRepository.all() }.collectAsState(emptyList())
     var descriptionField by remember { mutableStateOf(TextFieldValue("")) }
     val description = descriptionField.text
     var preview by remember { mutableStateOf(false) }
@@ -144,6 +154,7 @@ fun TaskEditorDialog(id: String?, onClose: () -> Unit, initialTitle: String = ""
         }?.let { t ->
             shownDue = dates.effective(t.dueDate); shownTitle = t.title; shownPriority = t.priority
             recurrence = t.recurrence; repeatsUnknown = t.repeats && t.recurrence == null
+            reminders = t.reminders; remindersUnknown = t.remindersUnknown; storedDue = t.dueDate
             title = t.title; priority = t.priority; due = shownDue; descriptionField = t.description.orEmpty().let { TextFieldValue(it, TextRange(it.length)) }; contextId = t.contextId
             preview = !t.description.isNullOrBlank()
         }
@@ -152,13 +163,14 @@ fun TaskEditorDialog(id: String?, onClose: () -> Unit, initialTitle: String = ""
     }
 
     // Changed elsewhere while open (the server's AI reading the quick entry): fields not touched here follow.
-    LaunchedEffect(live?.title, live?.priority, live?.dueDate) {
+    LaunchedEffect(live?.title, live?.priority, live?.dueDate, live?.reminders) {
         val t = live ?: return@LaunchedEffect
         if (!loaded) return@LaunchedEffect
         if (title.trim() == shownTitle) { title = t.title; shownTitle = t.title }
         if (priority == shownPriority) { priority = t.priority; shownPriority = t.priority }
         val day = dates.effective(t.dueDate)
-        if (due == shownDue) { due = day; shownDue = day }
+        if (due == shownDue) { due = day; shownDue = day; storedDue = t.dueDate }
+        if (!remindersChanged) { reminders = t.reminders; remindersUnknown = t.remindersUnknown }
     }
 
     // The title before this edit: its day and priority words stay text, only newly typed ones count (null: a new task).
@@ -175,6 +187,8 @@ fun TaskEditorDialog(id: String?, onClose: () -> Unit, initialTitle: String = ""
             priorityChanged = id == null || priority != shownPriority,
             recurrence = recurrence,
             recurrenceChanged = recurrenceChanged,
+            reminders = reminders,
+            remindersChanged = remindersChanged,
         ),
         recognised(),
     )
@@ -308,6 +322,10 @@ fun TaskEditorDialog(id: String?, onClose: () -> Unit, initialTitle: String = ""
                 live?.lastDoneAt?.let(::localDay)?.let { last ->
                     Text("Zuletzt erledigt am ${RecurrenceLabel.date(last)}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
+                ReminderSection(
+                    reminders, { reminders = it; remindersChanged = true },
+                    due = if (due == shownDue && id != null) storedDue else due, today = dates.today, places = places, others = remindersUnknown,
+                )
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     SectionLabel("Beschreibung", Modifier.weight(1f))
                     if (preview) ToolButton(Icons.Outlined.Edit, "Bearbeiten", { preview = false })

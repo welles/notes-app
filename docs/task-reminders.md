@@ -1,6 +1,6 @@
 # Erinnerungen für Aufgaben – Entwurf
 
-Stand: 2026-12-12. Umgesetzt: Schritt 1 (Server-Kern) und 2 (Web). Entscheidungen im Kurzformat: `docs/decisions.md`, „Erinnerungen“.
+Stand: 2026-12-12. Umgesetzt: Schritt 1 (Server-Kern), 2 (Web) und 3a (Apps: Editor und Orte). Entscheidungen im Kurzformat: `docs/decisions.md`, „Erinnerungen“.
 
 ## Was es gibt
 
@@ -63,5 +63,5 @@ Eigener Sync-Typ, nicht an einen Kontext gebunden (ein Ort gilt für alle Kontex
 
 1. **Server-Kern:** Feld `reminders`, Typ `tasks.place`, Prüfung, Fixtures, OpenAPI.
 2. **Web:** Erinnerungen im Aufgabendialog, Glocke in der Liste, Seite „Orte“.
-3. **Apps:** Kotlin-Modell, Editor (Android und Desktop), Orte; auf Android Benachrichtigungen, Geofencing, Morgen-Meldung.
+3. **Apps:** a) Kotlin-Modell, Editor (Android und Desktop), Orte; b) auf Android Benachrichtigungen, Geofencing, Morgen-Meldung.
 4. **Schnelleingabe und KI.**

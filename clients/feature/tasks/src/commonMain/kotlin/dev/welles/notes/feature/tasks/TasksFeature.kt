@@ -15,9 +15,14 @@ import dev.welles.notes.feature.tasks.data.TaskCaptureTarget
 import dev.welles.notes.feature.tasks.data.TaskCheckOffs
 import dev.welles.notes.feature.tasks.data.TaskHandler
 import dev.welles.notes.feature.tasks.data.TaskRepository
+import dev.welles.notes.feature.tasks.data.PlaceHandler
+import dev.welles.notes.feature.tasks.data.PlaceRepository
 import dev.welles.notes.feature.tasks.ui.DoneScreen
 import dev.welles.notes.feature.tasks.ui.DoneViewModel
 import dev.welles.notes.feature.tasks.ui.ROUTE_DONE
+import dev.welles.notes.feature.tasks.ui.ROUTE_PLACES
+import dev.welles.notes.feature.tasks.ui.PlacesScreen
+import dev.welles.notes.feature.tasks.ui.PlacesViewModel
 import dev.welles.notes.feature.tasks.ui.ROUTE_TASKS
 import dev.welles.notes.feature.tasks.ui.TaskEditorDialog
 import dev.welles.notes.feature.tasks.ui.TaskEditorViewModel
@@ -45,6 +50,7 @@ object TasksFeature : ClientFeature {
     override fun routes(builder: FeatureRoutes) {
         builder.screen(ROUTE_TASKS) { _, _ -> TasksScreen() }
         builder.screen(ROUTE_DONE) { _, _ -> DoneScreen() }
+        builder.screen(ROUTE_PLACES) { _, _ -> PlacesScreen() }
     }
 
     @Composable
@@ -58,6 +64,8 @@ object TasksFeature : ClientFeature {
 val tasksModule = module {
     single { TaskHandler(get()) } bind LocalEntityHandler::class
     single { TaskRepository(get(), get()) }
+    single { PlaceHandler(get()) } bind LocalEntityHandler::class
+    single { PlaceRepository(get(), get()) }
     single { TaskCaptureTarget(get()) } bind CaptureTarget::class
     single { TaskCheckOffs(get(), get()) }
     single { TaskViewSettings(get()) }
@@ -68,6 +76,7 @@ val tasksModule = module {
     viewModelOf(::TasksViewModel)
     viewModelOf(::TaskEditorViewModel)
     viewModelOf(::DoneViewModel)
+    viewModelOf(::PlacesViewModel)
 }
 
 /** The Aufgaben app: the shell with its contexts, the list, the completed tasks and the settings. */

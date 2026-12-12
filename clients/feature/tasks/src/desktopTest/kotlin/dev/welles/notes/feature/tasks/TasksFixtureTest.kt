@@ -7,6 +7,7 @@ import dev.welles.notes.core.model.NotesJson
 import dev.welles.notes.core.model.SyncEnvelope
 import dev.welles.notes.feature.tasks.data.TASK_TYPE
 import dev.welles.notes.feature.tasks.data.TaskHandler
+import dev.welles.notes.feature.tasks.data.PlaceHandler
 import dev.welles.notes.feature.tasks.data.TasksContextKind
 import java.io.File
 import kotlin.test.Test
@@ -43,10 +44,8 @@ class TasksFixtureTest {
         for ((file, doc) in files) {
             val db = testTasksDatabase()
             try {
-                val store = LocalStore(listOf(ContextHandler(db.contextDao(), TasksContextKind), TaskHandler(db.taskDao())), db.outboxDao(), RoomTransactionRunner(db))
+                val store = LocalStore(listOf(ContextHandler(db.contextDao(), TasksContextKind), TaskHandler(db.taskDao()), PlaceHandler(db.placeDao())), db.outboxDao(), RoomTransactionRunner(db))
                 val envelope = NotesJson.decodeFromJsonElement(SyncEnvelope.serializer(), doc["envelope"]!!)
-                // tasks.place comes to the apps with reminders (docs/task-reminders.md, step 3).
-                if (store.handlerOrNull(envelope.entityType) == null) continue
                 assertTrue(store.applyRemote(envelope), file.name)
                 val handler = store.handler(envelope.entityType)
                 assertEquals(envelope.deleted, handler.get(envelope.id)!!.deleted, file.name)

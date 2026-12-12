@@ -24,15 +24,16 @@ import org.koin.dsl.module
 
 /**
  * The database of the Aufgaben apps (Android and desktop): core tables (`core_…`, the contexts hold `tasks.context`
- * rows) plus the task table. Each app keeps its own file ([FILE_NAME]).
+ * rows) plus the tables of tasks and places. Each app keeps its own file ([FILE_NAME]).
  */
 @Database(
-    entities = [OutboxEntry::class, SyncStateEntry::class, LocalSetting::class, ContextEntity::class, TaskEntity::class],
+    entities = [OutboxEntry::class, SyncStateEntry::class, LocalSetting::class, ContextEntity::class, TaskEntity::class, PlaceEntity::class],
     version = TasksDatabase.VERSION,
     exportSchema = true,
     autoMigrations = [
         AutoMigration(from = 1, to = 2, spec = TasksDatabase.DueDateBackfill::class), // tasks_task.dueDate
         AutoMigration(from = 2, to = 3, spec = TasksDatabase.InputBackfill::class), // tasks_task.input, inputPending
+        AutoMigration(from = 3, to = 4), // tasks_place (reminders)
     ],
 )
 @ConstructedBy(TasksDatabaseConstructor::class)
@@ -52,9 +53,10 @@ abstract class TasksDatabase : RoomDatabase() {
     abstract fun localSettingsDao(): LocalSettingsDao
     abstract fun contextDao(): ContextDao
     abstract fun taskDao(): TaskDao
+    abstract fun placeDao(): PlaceDao
 
     companion object {
-        const val VERSION = 3
+        const val VERSION = 4
         const val FILE_NAME = "tasks.db"
     }
 }
@@ -89,5 +91,6 @@ fun tasksDatabaseModule(builder: () -> RoomDatabase.Builder<TasksDatabase>, io: 
     single { get<TasksDatabase>().localSettingsDao() }
     single { get<TasksDatabase>().contextDao() }
     single { get<TasksDatabase>().taskDao() }
+    single { get<TasksDatabase>().placeDao() }
     single<TransactionRunner> { RoomTransactionRunner(get<TasksDatabase>()) }
 }

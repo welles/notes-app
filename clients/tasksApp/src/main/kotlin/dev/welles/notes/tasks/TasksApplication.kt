@@ -25,6 +25,7 @@ import dev.welles.notes.feature.tasks.data.TasksDatabase
 import dev.welles.notes.feature.tasks.data.tasksDatabaseModule
 import dev.welles.notes.feature.tasks.tasksModule
 import dev.welles.notes.feature.tasks.TaskOpenRequests
+import dev.welles.notes.feature.tasks.PlaceLocator
 import dev.welles.notes.feature.tasks.ui.ROUTE_TASKS
 import dev.welles.notes.tasks.widget.tasksWidgetModule
 import kotlinx.coroutines.CancellationException
@@ -46,7 +47,10 @@ class TasksApplication : ClientApplication() {
 
     // Own contexts (tasks.context), sync of the tasks types only, the tasks module.
     override fun appModules() = listOf(
-        module { single<Context> { this@TasksApplication.applicationContext } },
+        module {
+            single<Context> { this@TasksApplication.applicationContext }
+            single<PlaceLocator> { AndroidPlaceLocator(get()) }
+        },
         tasksDatabaseModule(
             builder = {
                 val file = getDatabasePath(TasksDatabase.FILE_NAME)
