@@ -78,12 +78,13 @@ class TrashTest {
         val recent = t.stickies.create(Contexts.DEFAULT_ID, "Neu")
         t.stickies.delete(recent)
 
-        val list = entries()
+        val shown = trash.entries() // one flow, as the screen keeps it: collected again later, it counts anew
+        val list = shown.first()
         assertEquals(listOf("Neu", "Alt"), list.map { it.title })
         assertEquals(1, trash.daysLeft(list[1].deletedAt))
 
         t.clock.now += 23.hours + 1.minutes
-        assertEquals(listOf("Neu"), entries().map { it.title })
+        assertEquals(listOf("Neu"), shown.first().map { it.title })
         assertEquals(TrashRestore.NotInTrash, trash.restore(STICKY_TYPE, old))
         assertTrue(t.stickies.get(old)!!.deleted)
     }

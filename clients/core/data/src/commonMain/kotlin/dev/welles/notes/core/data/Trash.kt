@@ -6,6 +6,8 @@ import kotlin.time.Clock
 import kotlin.time.Duration.Companion.days
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.serialization.json.JsonObject
@@ -57,46 +59,53 @@ class Trash(
     /** Whether the app has anything that can go to the trash. */
     val available: Boolean get() = sources.isNotEmpty()
 
-    /** The trash, most recently deleted first; the 30 days count from when the flow is collected. */
+    /** The trash, most recently deleted first: what was deleted in the last 30 days. */
     fun entries(): Flow<List<TrashEntry>> {
         if (sources.isEmpty()) return flowOf(emptyList())
-        val since = SyncTime.format(clock.now() - RETENTION)
-        val flows = sources.map { source ->
-            store.handler(source.entityType).deletedSince(since).map { records ->
-                records.filter { source.include(it.data) }.map { source to it }
+        // The cutoff is taken anew each time the flow is collected (a screen opened again in a long-running app), and
+        // every emission drops what has aged out meanwhile.
+        return flow {
+            val since = SyncTime.format(clock.now() - RETENTION)
+            val flows = sources.map { source ->
+                store.handler(source.entityType).deletedSince(since).map { records ->
+                    records.filter { source.include(it.data) }.map { source to it }
+                }
             }
-        }
-        return combine(flows) { lists -> lists.toList().flatten() }.map { found ->
-            found.map { (source, record) ->
-                TrashEntry(
-                    entityType = source.entityType,
-                    id = record.id,
-                    kind = source.kind,
-                    title = source.title(record.data),
-                    detail = source.detail(record.data)?.takeIf { it.isNotBlank() },
-                    context = contextName(source, record),
-                    deletedAt = record.data.str("deletedAt") ?: record.data.str("modifiedAt") ?: "",
-                )
-            }.sortedWith(compareByDescending<TrashEntry> { it.deletedAt }.thenBy { it.title.lowercase() })
+            emitAll(combine(flows) { lists -> lists.toList().flatten() }.map { found ->
+                val cutoff = SyncTime.format(clock.now() - RETENTION)
+                found.map { (source, record) ->
+                    TrashEntry(
+                        entityType = source.entityType,
+                        id = record.id,
+                        kind = source.kind,
+                        title = source.title(record.data),
+                        detail = source.detail(record.data)?.takeIf { it.isNotBlank() },
+                        context = contextName(source, record),
+                        deletedAt = record.data.str("deletedAt") ?: record.data.str("modifiedAt") ?: "",
+                    )
+                }.filter { it.deletedAt >= cutoff }
+                    .sortedWith(compareByDescending<TrashEntry> { it.deletedAt }.thenBy { it.title.lowercase() })
+            })
         }
     }
 
     /** Brings the entity back unless it left the trash meanwhile or its module refuses. */
     suspend fun restore(entityType: String, id: String): TrashRestore {
         val source = sources.firstOrNull { it.entityType == entityType } ?: return TrashRestore.NotInTrash
-        val record = store.handler(entityType).get(id)
-        val deletedAt = record?.data?.str("deletedAt")
-        if (record == null || !record.deleted || deletedAt == null || deletedAt < SyncTime.format(clock.now() - RETENTION) || !source.include(record.data))
-            return TrashRestore.NotInTrash
-        source.blocked(record.data)?.let { return TrashRestore.Blocked(it) }
-        // A deleted context comes back with it (as the server does), so the entity is not invisible until the next sync.
-        val contextType = store.handler(entityType).contextType
-        val context = record.contextId?.let { c -> contextType?.let { store.handlerOrNull(it)?.get(c) } }
-        store.batch {
+        // Checked and restored in one local transaction, so nothing (an add of the same product, a sync pull) lands between.
+        return store.batch {
+            val record = store.handler(entityType).get(id)
+            val deletedAt = record?.data?.str("deletedAt")
+            if (record == null || !record.deleted || deletedAt == null || deletedAt < SyncTime.format(clock.now() - RETENTION) || !source.include(record.data))
+                return@batch TrashRestore.NotInTrash
+            source.blocked(record.data)?.let { return@batch TrashRestore.Blocked(it) }
+            // A deleted context comes back with it (as the server does), so the entity is not invisible until the next sync.
+            val contextType = store.handler(entityType).contextType
+            val context = record.contextId?.let { c -> contextType?.let { store.handlerOrNull(it)?.get(c) } }
             if (context != null && context.deleted) change(contextType!!, context.id, emptyMap())
             change(entityType, id, emptyMap())
+            TrashRestore.Restored
         }
-        return TrashRestore.Restored
     }
 
     /** Whole days an entry deleted at [deletedAt] still stays (1 to 30). */

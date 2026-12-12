@@ -38,7 +38,7 @@ import org.koin.compose.viewmodel.koinViewModel
 const val ROUTE_TRASH = "trash"
 
 class TrashViewModel(private val trash: Trash) : ViewModel() {
-    /** Null while loading. The 30 days count from opening the screen (the view model lives as long as it). */
+    /** Null while loading. The 30 days are counted anew whenever the screen is shown again (see [Trash.entries]). */
     val entries: StateFlow<List<TrashEntry>?> = trash.entries().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     fun daysLeft(entry: TrashEntry) = trash.daysLeft(entry.deletedAt)
