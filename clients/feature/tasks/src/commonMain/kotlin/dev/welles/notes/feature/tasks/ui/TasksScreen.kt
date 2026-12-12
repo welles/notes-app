@@ -26,6 +26,8 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.outlined.DoneAll
 import androidx.compose.material.icons.outlined.DragIndicator
 import androidx.compose.material.icons.outlined.Repeat
+import androidx.compose.material.icons.outlined.Place
+import androidx.compose.material.icons.outlined.NotificationsNone
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarResult
 import dev.welles.notes.core.ui.LocalAppScope
@@ -266,6 +268,8 @@ internal fun TaskRow(task: Task, lingering: Boolean, onToggle: () -> Unit, onOpe
                 )
                 if (task.repeats) Icon(Icons.Outlined.Repeat, task.recurrence?.label() ?: RecurrenceLabel.UNKNOWN, Modifier.size(14.dp), tint = muted)
             }
+            if (!task.completed && (task.reminders.isNotEmpty() || task.remindersUnknown > 0))
+                Icon(Icons.Outlined.NotificationsNone, "Mit Erinnerung", Modifier.size(14.dp), tint = muted)
         }
         if (grip != null) Box(grip.size(48.dp), contentAlignment = Alignment.Center) {
             Icon(Icons.Outlined.DragIndicator, "Verschieben", tint = muted)
@@ -302,6 +306,7 @@ fun TasksTopBarActions(navigator: Navigator, vm: TasksViewModel = koinViewModel(
             )
         }
     }
+    ToolButton(Icons.Outlined.Place, "Orte", { navigator.navigate(ROUTE_PLACES) })
     ToolButton(Icons.Outlined.DoneAll, "Erledigt", { navigator.navigate(ROUTE_DONE) })
 }
 

@@ -8,6 +8,8 @@ import dev.welles.notes.core.model.SyncTime
 import dev.welles.notes.feature.tasks.TaskInput
 import dev.welles.notes.feature.tasks.TaskDates
 import dev.welles.notes.feature.tasks.TaskRecurrence
+import dev.welles.notes.feature.tasks.TaskReminder
+import dev.welles.notes.feature.tasks.TaskReminders
 import dev.welles.notes.core.model.NotesJson
 import kotlin.math.abs
 import kotlin.time.Clock
@@ -34,6 +36,9 @@ data class TaskEdit(
     /** The recurrence (null = none), only when [recurrenceChanged]. It needs a day. */
     val recurrence: TaskRecurrence? = null,
     val recurrenceChanged: Boolean = false,
+    /** The reminders as the editor shows them, only when [remindersChanged]; ones this version does not understand stay. */
+    val reminders: List<TaskReminder> = emptyList(),
+    val remindersChanged: Boolean = false,
 )
 
 /**
@@ -64,8 +69,8 @@ class TaskRepository(private val dao: TaskDao, private val store: LocalStore, pr
      * A new open task at the top of its context. Null if [title] is blank. [input]: typed into the quick entry, kept
      * for the server's AI (`inputPending`).
      */
-    suspend fun create(contextId: String, title: String, priority: Int? = null, description: String? = null, dueDate: LocalDate? = null, input: String? = null, recurrence: TaskRecurrence? = null): String? {
-        val data = newData(contextId, title, priority, description, dueDate, input, recurrence) ?: return null
+    suspend fun create(contextId: String, title: String, priority: Int? = null, description: String? = null, dueDate: LocalDate? = null, input: String? = null, recurrence: TaskRecurrence? = null, reminders: List<TaskReminder> = emptyList()): String? {
+        val data = newData(contextId, title, priority, description, dueDate, input, recurrence, reminders) ?: return null
         return store.create(TASK_TYPE, data)
     }
 
@@ -76,7 +81,7 @@ class TaskRepository(private val dao: TaskDao, private val store: LocalStore, pr
         return create(contextId, parsed.title, parsed.priority, dueDate = parsed.dueDate ?: dueDate, input = text, recurrence = parsed.recurrence)
     }
 
-    suspend fun newData(contextId: String, title: String, priority: Int? = null, description: String? = null, dueDate: LocalDate? = null, input: String? = null, recurrence: TaskRecurrence? = null): JsonObject? {
+    suspend fun newData(contextId: String, title: String, priority: Int? = null, description: String? = null, dueDate: LocalDate? = null, input: String? = null, recurrence: TaskRecurrence? = null, reminders: List<TaskReminder> = emptyList()): JsonObject? {
         val clean = cleanTitle(title)
         if (clean.isEmpty()) return null
         return jsonOf(
@@ -89,7 +94,8 @@ class TaskRepository(private val dao: TaskDao, private val store: LocalStore, pr
             "icon" to null,
             // A day picked (in the editor, after the recurrence) wins over the recurrence's first one.
             "dueDate" to (dueDate ?: recurrence?.start)?.toString(),
-        ).let { data -> if (recurrence == null) data else JsonObject(data + ("recurrence" to recurrence.toJson())) }.let { data ->
+        ).let { data -> if (recurrence == null) data else JsonObject(data + ("recurrence" to recurrence.toJson())) }
+            .let { data -> TaskReminders.toJson(reminders)?.let { JsonObject(data + ("reminders" to it)) } ?: data }.let { data ->
             val typed = input?.takeIf { it.isNotBlank() } ?: return@let data
             JsonObject(data + ("input" to JsonPrimitive(typed)) + ("inputPending" to JsonPrimitive(true)))
         }
@@ -118,6 +124,9 @@ class TaskRepository(private val dao: TaskDao, private val store: LocalStore, pr
             else if (edit.recurrenceChanged && (if (edit.dueDateChanged) due else current.dueDate) != null &&
                 (if (edit.recurrence == null) hasRecurrence else edit.recurrence != TaskRecurrence.fromJson(raw["recurrence"])))
                 put("recurrence", edit.recurrence?.toJson(raw["recurrence"] as? JsonObject) ?: JsonNull)
+            // Compared with what is stored: only a real change is written.
+            if (edit.remindersChanged && edit.reminders != TaskReminders.read(raw["reminders"]))
+                put("reminders", TaskReminders.toJson(edit.reminders, raw["reminders"]) ?: JsonNull)
             // The user decided these: the AI must not change them any more.
             if (current.inputPending && isNotEmpty() && keys.any { it in DECIDED }) put("inputPending", JsonPrimitive(false))
         }

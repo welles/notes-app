@@ -102,7 +102,7 @@ class TaskEditorViewModel(
     /** Saves on leaving the editor. New tasks are only created with a title. */
     fun save(id: String?, edit: TaskEdit) = viewModelScope.launch {
         if (id == null) repository.create(contexts.activeIdOrDefault(), edit.title, edit.priority, edit.description, edit.dueDate,
-            recurrence = edit.recurrence.takeIf { edit.recurrenceChanged && edit.dueDate != null })
+            recurrence = edit.recurrence.takeIf { edit.recurrenceChanged && edit.dueDate != null }, reminders = edit.reminders)
         else repository.update(id, edit)
     }
 

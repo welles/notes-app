@@ -66,7 +66,7 @@ class TasksDesktopTest {
             assertEquals(TasksContextKind, koin.get<ContextKind>())
             assertEquals(TasksContextKind.type, koin.get<ContextRepository>().kind.type)
             assertEquals(listOf("tasks"), koin.getAll<ClientFeature>().map { it.key })
-            assertEquals(setOf("tasks.task", "tasks.context"), koin.get<LocalStore>().entityTypes)
+            assertEquals(setOf("tasks.task", "tasks.context", "tasks.place"), koin.get<LocalStore>().entityTypes)
             // Connection (sync), App, Beenden.
             assertTrue(koin.getAll<SettingsSection>().map { it.key }.containsAll(listOf("quit")))
             assertTrue(koin.getAll<SettingsSection>().size >= 3)

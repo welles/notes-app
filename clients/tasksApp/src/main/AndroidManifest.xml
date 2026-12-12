@@ -2,6 +2,9 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
     <!-- Permissions (network, self-update) come from :core:android. -->
+    <!-- Places for reminders: "Aktuellen Standort übernehmen" (asked when tapped). -->
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
     <application
         android:name=".TasksApplication"
         android:label="Aufgaben"
