@@ -98,6 +98,13 @@ class RemindersSection(private val reminders: Reminders) : SettingsSection {
             refresh++; scope.launch { reminders.check() }
         }
 
+        // Fine together with coarse (Android ignores fine alone), then on to "always".
+        val askPreciseHere = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { granted ->
+            if (granted[Manifest.permission.ACCESS_FINE_LOCATION] == true) askLocation.launch(Manifest.permission.ACCESS_BACKGROUND_LOCATION)
+            else openSystemSettings(context, notifications = false)
+            refresh++
+        }
+
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                 Icon(Icons.Outlined.WbSunny, null)
@@ -129,7 +136,7 @@ class RemindersSection(private val reminders: Reminders) : SettingsSection {
                 background,
             ) {
                 // Android asks for "always" only after the precise location; the second step opens the system page.
-                if (!precise) askLocation.launch(Manifest.permission.ACCESS_FINE_LOCATION)
+                if (!precise) askPreciseHere.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
                 else askLocation.launch(Manifest.permission.ACCESS_BACKGROUND_LOCATION)
             }
         }
@@ -190,8 +197,9 @@ fun ReminderPermissionPrompts() {
     val recheck = { scope.launch { runCatching { koin.getOrNull<Reminders>()?.check() } }; Unit }
     val askNotify = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { recheck() }
     val askBackground = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { recheck() }
-    val askPrecise = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        if (granted) askBackground.launch(Manifest.permission.ACCESS_BACKGROUND_LOCATION) else recheck()
+    // Fine together with coarse: Android ignores a request for fine alone. "Always" only after fine.
+    val askPrecise = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { granted ->
+        if (granted[Manifest.permission.ACCESS_FINE_LOCATION] == true) askBackground.launch(Manifest.permission.ACCESS_BACKGROUND_LOCATION) else recheck()
     }
 
     LaunchedEffect(wantsNotifications) {
@@ -212,7 +220,7 @@ fun ReminderPermissionPrompts() {
             TextButton(onClick = {
                 explainLocation = false
                 if (ReminderPermissions.preciseLocation(context)) askBackground.launch(Manifest.permission.ACCESS_BACKGROUND_LOCATION)
-                else askPrecise.launch(Manifest.permission.ACCESS_FINE_LOCATION)
+                else askPrecise.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
             }) { Text("Erlauben") }
         },
         dismissButton = { TextButton(onClick = { explainLocation = false }) { Text("Später") } },
