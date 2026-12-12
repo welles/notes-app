@@ -66,9 +66,10 @@ object ReminderPlanner {
                 val at = TaskReminders.time(r, task.dueDate) ?: continue
                 later(at)
                 if (at > now || at <= earliest) continue
-                // A task of a past day: the server moves it to yesterday every night, which gives a reminder on its day
-                // a new time. Only what came due since the last check counts then, not what is merely new.
-                if (r is TaskReminder.Due && task.dueDate != null && task.dueDate < now.date && lastCheck != null && at <= lastCheck) continue
+                // A task of a past day: the server moves it to yesterday every night, which gives a reminder on its day a
+                // new time each night. Such a reminder only comes while the day is today or later (one of yesterday that
+                // was missed while the device was off is not caught up).
+                if (r is TaskReminder.Due && task.dueDate != null && task.dueDate < now.date) continue
                 val key = key(task.id, at)
                 nowShown += key
                 if (shown == null || key in shown) continue

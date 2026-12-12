@@ -61,8 +61,11 @@ class ReminderPlannerTest {
         // Due Monday 7.12., reminded then; the server moved it to yesterday (Fri 11.12.) overnight. Last check: 9:00 today.
         val moved = task("a", TaskReminder.Due(LocalTime(18, 0)), due = LocalDate(2026, 12, 11))
         assertTrue(plan(moved).due.isEmpty())
-        // But one of yesterday that came due while the device was off (last check before it) still comes.
-        assertEquals(listOf("a"), plan(moved, last = LocalDateTime(2026, 12, 11, 17, 0)).due.map { it.task.id })
+        // Also when no check ran after its time yesterday (the move then gives it a new, unshown time).
+        assertTrue(plan(moved, last = LocalDateTime(2026, 12, 11, 8, 0)).due.isEmpty())
+        // One before the day of a task due today does come (its day is not past).
+        val before = task("b", TaskReminder.Due(LocalTime(20, 0), daysBefore = 1), due = LocalDate(2026, 12, 12))
+        assertEquals(listOf("b"), plan(before, last = LocalDateTime(2026, 12, 11, 8, 0)).due.map { it.task.id })
     }
 
     @Test
