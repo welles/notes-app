@@ -110,7 +110,17 @@
     /// <summary>The browser's location (it asks for permission); the place is set to it.</summary>
     private async Task HereAsync(TaskPlace p)
     {
-        var here = await JS.InvokeAsync<Position?>("notes.currentPosition");
+        Position? here;
+        try
+        {
+            // Longer than the default limit of a minute: the browser's permission prompt may stay open for a while.
+            using var limit = new CancellationTokenSource(TimeSpan.FromMinutes(10));
+            here = await JS.InvokeAsync<Position?>("notes.currentPosition", limit.Token, []);
+        }
+        catch (Exception e) when (e is JSException or TaskCanceledException)
+        {
+            here = null;
+        }
         if (here is null)
         {
             Snackbar.Add("Standort nicht verfügbar (Berechtigung im Browser?)", Severity.Warning);

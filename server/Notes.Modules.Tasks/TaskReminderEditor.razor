@@ -4,13 +4,13 @@
 
 <div class="tasks-reminders" role="group" aria-label="Erinnerungen">
     <div class="tasks-repeat-chips">
-        @foreach (var r in Reminders)
+        @foreach (var (r, index) in Reminders.Select((r, i) => (r, i)))
         {
             var label = TaskReminders.Label(r, Calendar.Today, PlaceName);
             <span class="tasks-chip tasks-reminder @(TaskReminders.IsPast(r, Due, Calendar.Now) ? "past" : "")" title="@(Rests(r) is { } why ? $"{label} – {why}" : label)">
                 <svg viewBox="0 0 24 24" aria-hidden="true">@((MarkupString)(r is PlaceReminder ? Icons.Material.Outlined.Place : Icons.Material.Outlined.NotificationsNone))</svg>
                 @label
-                <button type="button" class="tasks-reminder-remove" aria-label="@($"{label} entfernen")" @onclick="() => Remove(r)">
+                <button type="button" class="tasks-reminder-remove" aria-label="@($"{label} entfernen")" @onclick="() => Remove(index)">
                     <svg viewBox="0 0 24 24" aria-hidden="true">@((MarkupString)Icons.Material.Filled.Close)</svg>
                 </button>
             </span>
@@ -19,7 +19,7 @@
         {
             var selected = _adding == kind;
             <button type="button" aria-pressed="@(selected ? "true" : "false")" class="tasks-chip @(selected ? "selected" : "")"
-                    disabled="@(Reminders.Count >= TaskReminders.MaxCount)" @onclick="() => StartAdding(kind)">
+                    disabled="@(Reminders.Count + Others >= TaskReminders.MaxCount)" @onclick="() => StartAdding(kind)">
                 <svg viewBox="0 0 24 24" aria-hidden="true">@((MarkupString)Icons.Material.Filled.Add)</svg>
                 @label
             </button>
@@ -65,7 +65,7 @@
             <MudButton Variant="Variant.Text" Color="Color.Primary" Size="Size.Small" Disabled="New is null" OnClick="Add">Hinzufügen</MudButton>
             @if (adding == Kind.Place)
             {
-                <a class="tasks-reminder-link" href="/tasks/places">Orte verwalten</a>
+                <a class="tasks-reminder-link" href="/tasks/places" target="_blank">Orte verwalten</a>
             }
         </div>
         @if (adding == Kind.Due && Due is null)
@@ -91,6 +91,9 @@
 
     /// <summary>The task's day as the dialog has it now.</summary>
     [Parameter] public DateOnly? Due { get; set; }
+
+    /// <summary>Entries this version does not understand (they are kept and count against the limit).</summary>
+    [Parameter] public int Others { get; set; }
 
     /// <summary>Places that are not deleted.</summary>
     [Parameter] public IReadOnlyList<TaskPlace> Places { get; set; } = [];
@@ -148,5 +151,5 @@
         await RemindersChanged.InvokeAsync([.. Reminders, r]);
     }
 
-    private Task Remove(TaskReminder r) => RemindersChanged.InvokeAsync(Reminders.Where(x => x != r).ToList());
+    private Task Remove(int index) => RemindersChanged.InvokeAsync(Reminders.Where((_, i) => i != index).ToList());
 }

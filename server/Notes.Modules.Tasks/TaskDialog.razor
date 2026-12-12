@@ -99,7 +99,7 @@
                     <div class="tasks-repeat-info">Zuletzt erledigt am @Calendar.DayOf(last).ToString("dd.MM.yyyy", German)</div>
                 }
             </div>
-            <TaskReminderEditor @bind-Reminders="_reminders" Due="StoredDue" Places="_places" />
+            <TaskReminderEditor @bind-Reminders="_reminders" Due="StoredDue" Places="_places" Others="TaskReminders.Unknown(Item.RemindersJson)" />
             <div class="tasks-description">
                 @if (_editing)
                 {
