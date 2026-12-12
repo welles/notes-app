@@ -19,9 +19,9 @@ object ReminderInput {
     private const val E = "(?![\\p{L}\\p{N}])"
 
     // "um 15 Uhr", "15 Uhr", "15:30 Uhr", "15.30 Uhr", "um 15:30", "15:30", and "um 9" only at the end or before a comma and
-    // the like ("um 2 Wochen verschieben", "um 8 Brötchen" are no times).
+    // the like ("um 2 Wochen verschieben", "um 8 Brötchen" are no times). Not the end of a range ("10-12 Uhr").
     private val timePattern = Regex(
-        "(?<![\\p{L}\\p{N}.:])(?:" +
+        "(?<![\\p{L}\\p{N}.:\\-–])(?:" +
             "(?:um$S)?(?<h1>[01]?[0-9]|2[0-3])(?:[:.](?<m1>[0-5][0-9]))?${S}uhr" +
             "|um$S(?<h2>[01]?[0-9]|2[0-3]):(?<m2>[0-5][0-9])" +
             "|um$S(?<h4>[01]?[0-9]|2[0-3])(?=[ \\t\\u00A0]*(?:$|[,;!?]))" +

@@ -40,6 +40,7 @@ public sealed class TaskReminderInputTests
             ["Mülltonne raus um 20 Uhr wenn ich daheim bin"] = Answer("Mülltonne raus", time: "20:00", place: "Zuhause"),
             ["Kino halb 8"] = Answer("Kino", time: "19:30"),
             ["Frühstück halb 8"] = Answer("Frühstück", time: "07:30"),
+            ["Bibel Joh 3:16 lesen"] = Answer("Bibel Joh 3:16 lesen"),
             ["Brief um 9 Uhr einwerfen wenn ich im Fitnessstudio bin"] = Answer("Brief einwerfen wenn ich im Fitnessstudio bin", time: "09:00", place: "Fitnessstudio"),
         });
         await using var app = await TasksTests.CreateAsync(ai);
@@ -49,6 +50,7 @@ public sealed class TaskReminderInputTests
         var b = await app.Tasks.CaptureAsync(TaskContext.DefaultId, "Kino halb 8");
         var c = await app.Tasks.CaptureAsync(TaskContext.DefaultId, "Brief um 9 Uhr einwerfen wenn ich im Fitnessstudio bin");
         var d = await app.Tasks.CaptureAsync(TaskContext.DefaultId, "Frühstück halb 8");
+        var e = await app.Tasks.CaptureAsync(TaskContext.DefaultId, "Bibel Joh 3:16 lesen");
 
         var first = (await app.Tasks.GetAsync(a))!;
         Assert.Equal(("Mülltonne raus", new DateOnly(2026, 11, 20)), (first.Title, first.DueDate));
@@ -69,6 +71,10 @@ public sealed class TaskReminderInputTests
         Assert.Equal<TaskReminder>([new DueReminder(new TimeOnly(9, 0))], brief.Reminders);
         Assert.Equal(new DateOnly(2026, 11, 21), brief.DueDate);
         Assert.Contains("Orte: Zuhause", ai.Asked[0]);
+        // A time the rules took wrongly: the AI takes it out, and the day it brought.
+        var bible = (await app.Tasks.GetAsync(e))!;
+        Assert.Equal(("Bibel Joh 3:16 lesen", (DateOnly?)null), (bible.Title, bible.DueDate));
+        Assert.Empty(bible.Reminders);
         // 7:30 had passed when it was typed (13:00): tomorrow, as offline.
         Assert.Equal(new DateOnly(2026, 11, 21), (await app.Tasks.GetAsync(d))!.DueDate);
     }
@@ -102,6 +108,8 @@ public sealed class TaskReminderInputTests
         Assert.Equal<TaskReminder>([new DueReminder(new TimeOnly(9, 0)), new PlaceReminder(places[0].Id, "arrive")], edit.Reminders!);
         // Words the title had before stay text.
         Assert.Null(TaskEditorTitle.Recognise("Bericht um 9 Uhr abgeben!", "Bericht um 9 Uhr abgeben", today, null, new TimeOnly(13, 0)));
+        // A time already past on a task of today: tomorrow, as in the quick entry.
+        Assert.Equal(new DateOnly(2026, 11, 21), TaskEditorTitle.Recognise("Anrufen um 9 Uhr", "Anrufen", today, today, new TimeOnly(13, 0))!.DueDate);
         // An overdue task: not on its past day, as in the quick entry instead.
         Assert.Equal(new DateOnly(2026, 11, 20), TaskEditorTitle.Recognise("Anrufen um 18 Uhr", "Anrufen", today, new DateOnly(2026, 11, 19), new TimeOnly(13, 0))!.DueDate);
     }
