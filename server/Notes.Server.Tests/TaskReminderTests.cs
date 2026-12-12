@@ -144,6 +144,15 @@ public sealed class TaskReminderTests
     }
 
     [Fact]
+    public void A_place_id_is_stored_in_one_spelling()
+    {
+        var json = TaskReminders.Check(JsonNode.Parse("""[{"type":"place","placeId":"019A9C0000007000800000000000F001","on":"arrive"},{"type":"due","time":"08:00","daysBefore":null}]"""));
+
+        Assert.Equal($$"""[{"type":"place","placeId":"{{Place}}","on":"arrive"},{"type":"due","time":"08:00","daysBefore":null}]""", json);
+        Assert.Equal<TaskReminder>([new PlaceReminder(Place, "arrive"), new DueReminder(new TimeOnly(8, 0))], TaskReminders.Read(json));
+    }
+
+    [Fact]
     public void A_reminder_on_the_tasks_day_follows_the_day()
     {
         var reminder = new DueReminder(new TimeOnly(18, 0), 1);

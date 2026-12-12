@@ -67,6 +67,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import org.koin.compose.getKoin
+import org.koin.compose.koinInject
 import org.koin.compose.viewmodel.koinViewModel
 
 const val ROUTE_PLACES = "tasks/places"
@@ -77,10 +78,8 @@ class PlacesViewModel(private val repository: PlaceRepository) : ViewModel() {
     fun create(name: String, then: (String) -> Unit = {}) = viewModelScope.launch { repository.create(name)?.let(then) }
     fun rename(id: String, name: String) = viewModelScope.launch { repository.rename(id, name) }
     fun setRadius(id: String, radius: Int) = viewModelScope.launch { repository.setRadius(id, radius) }
-    fun setAddress(id: String, address: String) = viewModelScope.launch { repository.setAddress(id, address) }
     fun setLocation(id: String, found: FoundPlace?) = viewModelScope.launch { repository.setLocation(id, found?.latitude, found?.longitude, found?.address) }
     fun delete(id: String) = viewModelScope.launch { repository.delete(id) }
-    fun restore(id: String) = viewModelScope.launch { repository.restore(id) }
 }
 
 /** Places for reminders: tap one to name it, set where it is (Android) and its radius; "Zuhause" and "Arbeit" as suggestions. */
@@ -183,6 +182,7 @@ private fun PlaceDialog(place: Place, locator: PlaceLocator?, vm: PlacesViewMode
     var busy by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
     val locate = locator?.rememberLocate()
+    val repository = koinInject<PlaceRepository>()
 
     fun close() {
         if (name.isNotBlank() && name.trim() != place.name) vm.rename(place.id, name)
@@ -261,7 +261,8 @@ private fun PlaceDialog(place: Place, locator: PlaceLocator?, vm: PlacesViewMode
                         scope.launch {
                             snackbar.currentSnackbarData?.dismiss()
                             val r = snackbar.showSnackbar("${place.name} gelöscht", "Rückgängig", duration = SnackbarDuration.Short)
-                            if (r == SnackbarResult.ActionPerformed) vm.restore(place.id)
+                            // On the app's scope: the screen (and its view model) may be gone by then.
+                            if (r == SnackbarResult.ActionPerformed) repository.restore(place.id)
                         }
                     })
                 }

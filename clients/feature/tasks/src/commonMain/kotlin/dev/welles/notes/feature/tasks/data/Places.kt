@@ -150,13 +150,13 @@ class PlaceRepository(private val dao: PlaceDao, private val store: LocalStore) 
         if (clean.isNotEmpty()) change(id, mapOf("name" to JsonPrimitive(clean)))
     }
 
-    /** Coordinates (rounded to about 1 m), or none: then it is not set. An [address] found with them is kept too. */
+    /** Coordinates (rounded to about 1 m), or none: then it is not set. The address becomes [address] (none: the old one no longer fits). */
     suspend fun setLocation(id: String, latitude: Double?, longitude: Double?, address: String? = null) {
         val set = latitude != null && longitude != null
         change(id, buildMap {
             put("latitude", if (set) JsonPrimitive(round(latitude!!.coerceIn(-90.0, 90.0))) else JsonNull)
             put("longitude", if (set) JsonPrimitive(round(longitude!!.coerceIn(-180.0, 180.0))) else JsonNull)
-            address?.trim()?.takeIf { it.isNotEmpty() }?.let { put("address", JsonPrimitive(it.take(Place.MAX_ADDRESS))) }
+            put("address", address?.trim()?.takeIf { it.isNotEmpty() }?.take(Place.MAX_ADDRESS)?.let(::JsonPrimitive) ?: JsonNull)
         })
     }
 

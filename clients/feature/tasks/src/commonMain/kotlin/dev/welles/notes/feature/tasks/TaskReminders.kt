@@ -60,7 +60,7 @@ object TaskReminders {
             "due" -> {
                 val time = parseTime(string(o["time"])) ?: return null
                 val before = when (val d = o["daysBefore"]) {
-                    null -> 0
+                    null, is kotlinx.serialization.json.JsonNull -> 0
                     is JsonPrimitive -> if (d.isString) return null else d.content.toDoubleOrNull()?.takeIf { it >= 0 && it <= MAX_DAYS_BEFORE && it == kotlin.math.floor(it) }?.toInt() ?: return null
                     else -> return null
                 }
