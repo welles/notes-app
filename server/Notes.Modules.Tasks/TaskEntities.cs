@@ -78,6 +78,13 @@ public sealed class TaskItem : ContextScopedEntity
     /// <summary>When a recurring task was last ticked off (also when it was finished for good); null = never.</summary>
     public DateTime? LastDoneAt { get; set; }
 
+    /// <summary><c>reminders</c> as JSON (<see cref="TaskReminders"/>, unknown types and fields included); null = none.</summary>
+    public string? RemindersJson { get; set; }
+
+    /// <summary>The reminders this version understands.</summary>
+    [NotMapped]
+    public IReadOnlyList<TaskReminder> Reminders => TaskReminders.Read(RemindersJson);
+
     /// <summary>A write brought an icon that is not allowed (checked in <see cref="TaskItemSyncHandler"/>, not stored).</summary>
     [NotMapped]
     internal bool IconRejected { get; set; }
@@ -205,4 +212,5 @@ public sealed record TaskItemData(
     [property: Description("What was typed into the quick entry, as typed (at most 1000 characters); title, priority and day were taken from it. Left out (or null) when the task was made otherwise.")] string? Input = null,
     [property: Description("True while the server's AI has not yet looked at input (typos, day and priority words): it may then still change title, priority and dueDate. A client sets it with input; whoever changes title, priority or dueDate first sets it to false. Left out when there is no input.")] bool? InputPending = null,
     [property: Description("Repeats (TaskRecurrenceData), null = not. Ticking off a recurring task sets dueDate to the next day and lastDoneAt, not completedAt; completedAt with lastDoneAt equal to it finishes it for good (completedAt alone, as from an app that does not know recurrences, moves it on). Unknown fields must be preserved. Left out when none.")] TaskRecurrenceData? Recurrence = null,
-    [property: Description("When a recurring task was last ticked off (or finished), null = never. Left out when none.")] DateTime? LastDoneAt = null) : SyncDataBase(Id, CreatedAt, ModifiedAt, DeletedAt, Version);
+    [property: Description("When a recurring task was last ticked off (or finished), null = never. Left out when none.")] DateTime? LastDoneAt = null,
+    [property: Description("Reminders (TaskReminderData), at most 20; only Android notifies. Unknown types and fields must be preserved. Left out when none (an empty list is stored as none).")] IReadOnlyList<TaskReminderData>? Reminders = null) : SyncDataBase(Id, CreatedAt, ModifiedAt, DeletedAt, Version);

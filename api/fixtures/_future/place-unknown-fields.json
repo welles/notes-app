@@ -1,0 +1,25 @@
+{
+  "description": "Place of a later version: unknown fields must survive",
+  "expect": "roundtrip",
+  "envelope": {
+    "entityType": "tasks.place",
+    "id": "019a9c00-0000-7000-8000-00000000f004",
+    "version": 45,
+    "deleted": false,
+    "data": {
+      "id": "019a9c00-0000-7000-8000-00000000f004",
+      "createdAt": "2026-12-12T08:00:00.000Z",
+      "modifiedAt": "2026-12-12T08:00:00.000Z",
+      "deletedAt": null,
+      "version": 45,
+      "name": "Supermarkt",
+      "latitude": 48.2,
+      "longitude": 11.6,
+      "radius": 100,
+      "address": null,
+      "position": 3,
+      "icon": "cart",
+      "wifi": "Markt-Gast"
+    }
+  }
+}

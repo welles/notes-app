@@ -16,7 +16,7 @@ public sealed class ApiCompatibilityTests
         Assert.Equal(1, meta["protocol"]!["min"]!.GetValue<int>());
         Assert.Equal(1, meta["protocol"]!["max"]!.GetValue<int>());
         var types = meta["entityTypes"]!.AsArray().Select(t => t!.GetValue<string>()).ToList();
-        Assert.Equal(["core.context", "tasks.context", "stickies.sticky", "shopping.item", "shopping.product", "shopping.store", "tasks.task"], types);
+        Assert.Equal(["core.context", "tasks.context", "stickies.sticky", "shopping.item", "shopping.product", "shopping.store", "tasks.task", "tasks.place"], types);
         var caps = meta["capabilities"]!.AsArray().Select(t => t!.GetValue<string>()).ToList();
         Assert.Contains("sync.v1", caps);
         Assert.Contains("stickies", caps);

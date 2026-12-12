@@ -1,0 +1,29 @@
+{
+  "description": "Reminders of a later version: an unknown type, an unknown value of on and an unknown field must survive",
+  "expect": "roundtrip",
+  "envelope": {
+    "entityType": "tasks.task",
+    "id": "019a9b00-0000-7000-8000-00000000e00b",
+    "version": 41,
+    "deleted": false,
+    "data": {
+      "id": "019a9b00-0000-7000-8000-00000000e00b",
+      "createdAt": "2026-12-12T08:00:00.000Z",
+      "modifiedAt": "2026-12-12T08:00:00.000Z",
+      "deletedAt": null,
+      "version": 41,
+      "contextId": "019a0000-0000-7000-8000-000000000101",
+      "title": "Paket abholen",
+      "description": null,
+      "priority": null,
+      "position": 10,
+      "completedAt": null,
+      "icon": null,
+      "reminders": [
+        { "type": "weather", "when": "rain" },
+        { "type": "place", "placeId": "019a9c00-0000-7000-8000-00000000f001", "on": "near", "minutes": 5 },
+        { "type": "at", "at": "2098-12-31T15:00", "sound": "chime" }
+      ]
+    }
+  }
+}

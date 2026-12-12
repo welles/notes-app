@@ -1,0 +1,23 @@
+{
+  "description": "Deleted place (tombstone)",
+  "expect": "roundtrip",
+  "envelope": {
+    "entityType": "tasks.place",
+    "id": "019a9c00-0000-7000-8000-00000000f003",
+    "version": 44,
+    "deleted": true,
+    "data": {
+      "id": "019a9c00-0000-7000-8000-00000000f003",
+      "createdAt": "2026-12-12T08:00:00.000Z",
+      "modifiedAt": "2026-12-12T09:00:00.000Z",
+      "deletedAt": "2026-12-12T09:00:00.000Z",
+      "version": 44,
+      "name": "Fitnessstudio",
+      "latitude": 48.1,
+      "longitude": 11.5,
+      "radius": null,
+      "address": null,
+      "position": 2
+    }
+  }
+}

@@ -24,7 +24,7 @@ public sealed class TaskItemSyncHandler(TaskCalendar calendar) : SyncHandler<Tas
     /// <summary>A task deleted on an old copy must not come back because its icon was drawn meanwhile.</summary>
     public override bool StaleDeleteByLastWrite => true;
 
-    protected override IReadOnlyCollection<string> Fields { get; } = ["title", "description", "priority", "position", "completedAt", "icon", "dueDate", "input", "inputPending", "recurrence", "lastDoneAt"];
+    protected override IReadOnlyCollection<string> Fields { get; } = ["title", "description", "priority", "position", "completedAt", "icon", "dueDate", "input", "inputPending", "recurrence", "lastDoneAt", "reminders"];
 
     protected override string? Invalid(TaskItem e) =>
         e.IconRejected ? "'icon' must be an SVG icon (viewBox 0 0 64 64, basic shapes only, at most 8 KB)."
@@ -47,6 +47,7 @@ public sealed class TaskItemSyncHandler(TaskCalendar calendar) : SyncHandler<Tas
         }
         if (e.RecurrenceJson is { } recurrence) data["recurrence"] = JsonNode.Parse(recurrence);
         if (e.LastDoneAt is { } done) data["lastDoneAt"] = JsonFields.Value(done);
+        if (e.RemindersJson is { } reminders) data["reminders"] = JsonNode.Parse(reminders);
     }
 
     /// <summary>
@@ -97,6 +98,8 @@ public sealed class TaskItemSyncHandler(TaskCalendar calendar) : SyncHandler<Tas
         var recurrence = hasRecurrence ? Recurrence(recurrenceNode, stored) : null;
         var hasLastDone = JsonFields.Has(data, "lastDoneAt", out var lastDoneNode);
         var lastDone = hasLastDone ? JsonFields.DateTime(lastDoneNode, "lastDoneAt") : null;
+        var hasReminders = JsonFields.Has(data, "reminders", out var remindersNode);
+        var reminders = hasReminders ? TaskReminders.Check(remindersNode) : null;
         return e =>
         {
             var retitled = hasTitle && e.Title.Length > 0 && title != e.Title;
@@ -110,6 +113,7 @@ public sealed class TaskItemSyncHandler(TaskCalendar calendar) : SyncHandler<Tas
             if (hasPending) e.InputPending = pending;
             if (hasRecurrence) e.RecurrenceJson = recurrence;
             if (hasLastDone) e.LastDoneAt = lastDone;
+            if (hasReminders) e.RemindersJson = reminders;
             if (e.Input is null) e.InputPending = false;
             if (hasIcon && icon != e.Icon)
             {

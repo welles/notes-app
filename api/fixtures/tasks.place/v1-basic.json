@@ -1,0 +1,23 @@
+{
+  "description": "Place for reminders (not in a context)",
+  "expect": "roundtrip",
+  "envelope": {
+    "entityType": "tasks.place",
+    "id": "019a9c00-0000-7000-8000-00000000f001",
+    "version": 42,
+    "deleted": false,
+    "data": {
+      "id": "019a9c00-0000-7000-8000-00000000f001",
+      "createdAt": "2026-12-12T08:00:00.000Z",
+      "modifiedAt": "2026-12-12T08:00:00.000Z",
+      "deletedAt": null,
+      "version": 42,
+      "name": "Arbeit",
+      "latitude": 48.137154,
+      "longitude": 11.576124,
+      "radius": 200,
+      "address": "Marienplatz 1, 80331 München",
+      "position": 0
+    }
+  }
+}
