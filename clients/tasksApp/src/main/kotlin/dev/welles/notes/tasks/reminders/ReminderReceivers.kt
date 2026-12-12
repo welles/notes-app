@@ -59,7 +59,9 @@ class ReminderActionReceiver : BroadcastReceiver() {
             when (intent.action) {
                 DONE -> {
                     val koin = GlobalContext.get()
-                    koin.get<TaskRepository>().tick(id, TaskDates().today)
+                    val repository = koin.get<TaskRepository>()
+                    // Only the occurrence it was shown for: a recurring task ticked elsewhere meanwhile has moved on.
+                    if (repository.get(id)?.dueDate?.toString() == intent.getStringExtra(EXTRA_DAY)) repository.tick(id, TaskDates().today)
                     ReminderNotifier(context).cancel(id)
                     runCatching { PeriodicSyncWorker.syncSoon(context, SyncWorker::class.java, TasksApplication.SYNC_WORK_NAME) }
                         .onFailure { koin.get<SyncController>().requestSync() }
@@ -74,10 +76,11 @@ class ReminderActionReceiver : BroadcastReceiver() {
         const val DONE = "dev.welles.notes.tasks.REMINDER_DONE"
         const val SNOOZE = "dev.welles.notes.tasks.REMINDER_SNOOZE"
         private const val EXTRA_TASK = "taskId"
+        private const val EXTRA_DAY = "day"
 
-        fun intent(context: Context, action: String, taskId: String): PendingIntent = PendingIntent.getBroadcast(
+        fun intent(context: Context, action: String, taskId: String, day: String?): PendingIntent = PendingIntent.getBroadcast(
             context, (action + taskId).hashCode(),
-            Intent(context, ReminderActionReceiver::class.java).setAction(action).putExtra(EXTRA_TASK, taskId),
+            Intent(context, ReminderActionReceiver::class.java).setAction(action).putExtra(EXTRA_TASK, taskId).putExtra(EXTRA_DAY, day),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
     }

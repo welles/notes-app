@@ -19,23 +19,41 @@ class ReminderPlannerTest {
         Task(id, "ctx", "Aufgabe $id", null, priority, position, if (completed) "2026-12-12T08:00:00.000Z" else null, null, "2026-12-01T00:00:00.000Z",
             dueDate = due, reminders = reminders.toList())
 
-    private fun plan(vararg tasks: Task, last: LocalDateTime? = LocalDateTime(2026, 12, 12, 9, 0), morning: LocalTime? = null, snoozed: Map<String, LocalDateTime> = emptyMap()) =
-        ReminderPlanner.plan(tasks.toList(), last, now, morning, snoozed, zone)
+    private fun plan(
+        vararg tasks: Task,
+        shown: Set<String>? = emptySet(),
+        last: LocalDateTime? = LocalDateTime(2026, 12, 12, 9, 0),
+        morning: LocalTime? = null,
+        snoozed: Map<String, LocalDateTime> = emptyMap(),
+    ) = ReminderPlanner.plan(tasks.toList(), shown, last, now, morning, snoozed, zone)
 
     @Test
-    fun shows_what_came_since_the_last_check_and_names_the_next() {
+    fun shows_what_has_not_been_shown_and_names_the_next() {
         val p = plan(
             task("a", TaskReminder.At(LocalDateTime(2026, 12, 12, 9, 30))),
-            task("b", TaskReminder.At(LocalDateTime(2026, 12, 12, 9, 0))), // exactly at the last check: shown then
+            task("b", TaskReminder.At(LocalDateTime(2026, 12, 12, 9, 0))),
             task("c", TaskReminder.Due(LocalTime(10, 0)), due = LocalDate(2026, 12, 12)),
             task("d", TaskReminder.Due(LocalTime(18, 0), daysBefore = 1), due = LocalDate(2026, 12, 13)),
             task("e", TaskReminder.At(LocalDateTime(2026, 12, 12, 9, 45)), completed = true),
             task("f", TaskReminder.Due(LocalTime(9, 30))), // no day: rests
             task("g", TaskReminder.Place("019a9c00-0000-7000-8000-00000000f001", TaskReminder.ARRIVE)),
+            shown = setOf(ReminderPlanner.key("b", LocalDateTime(2026, 12, 12, 9, 0))),
         )
         assertEquals(listOf("a", "c"), p.due.map { it.task.id })
         assertEquals(LocalDateTime(2026, 12, 12, 18, 0), p.next)
         assertFalse(p.morning)
+        assertEquals(setOf("a|2026-12-12T09:30", "b|2026-12-12T09:00", "c|2026-12-12T10:00"), p.shown)
+        // Shown once: the next check does not show them again.
+        assertTrue(ReminderPlanner.plan(listOf(task("a", TaskReminder.At(LocalDateTime(2026, 12, 12, 9, 30)))), p.shown, now, now, null, zone = zone).due.isEmpty())
+    }
+
+    @Test
+    fun a_reminder_that_arrives_late_by_sync_still_comes_within_a_day() {
+        // The check at 10:00 has run already; the task comes with a sync afterwards.
+        val late = task("a", TaskReminder.At(LocalDateTime(2026, 12, 12, 9, 0)))
+        assertEquals(listOf("a"), plan(late, last = now).due.map { it.task.id })
+        val old = task("b", TaskReminder.At(LocalDateTime(2026, 12, 11, 9, 59)))
+        assertTrue(plan(old).due.isEmpty())
     }
 
     @Test
@@ -45,11 +63,12 @@ class ReminderPlannerTest {
     }
 
     @Test
-    fun a_first_check_shows_nothing_old_and_catch_up_is_limited_to_a_day() {
+    fun the_first_check_shows_nothing_old_but_remembers_it() {
         val old = task("a", TaskReminder.At(LocalDateTime(2026, 12, 12, 9, 30)))
-        assertTrue(plan(old, last = null).due.isEmpty())
-        val days = task("b", TaskReminder.At(LocalDateTime(2026, 12, 10, 12, 0)), TaskReminder.At(LocalDateTime(2026, 12, 11, 12, 0)))
-        assertEquals(listOf(TaskReminder.At(LocalDateTime(2026, 12, 11, 12, 0))), plan(days, last = LocalDateTime(2026, 12, 1, 0, 0)).due.map { it.reminder })
+        val first = plan(old, shown = null, last = null, morning = LocalTime(8, 0))
+        assertTrue(first.due.isEmpty())
+        assertFalse(first.morning)
+        assertEquals(setOf("a|2026-12-12T09:30"), first.shown)
     }
 
     @Test
@@ -61,8 +80,8 @@ class ReminderPlannerTest {
         assertEquals(LocalDateTime(2026, 12, 12, 11, 0), plan(morning = LocalTime(11, 0)).next)
 
         val snoozed = plan(task("a"), task("b"), snoozed = mapOf("a" to LocalDateTime(2026, 12, 12, 9, 55), "b" to LocalDateTime(2026, 12, 12, 10, 30)))
-        assertEquals(listOf(ReminderPlanner.Due(snoozed.due.single().task, null)), snoozed.due)
-        assertEquals("a", snoozed.due.single().task.id)
+        assertEquals(listOf("a"), snoozed.due.map { it.task.id })
+        assertNull(snoozed.due.single().reminder)
         assertEquals(LocalDateTime(2026, 12, 12, 10, 30), snoozed.next)
         assertNull(plan().next)
     }
