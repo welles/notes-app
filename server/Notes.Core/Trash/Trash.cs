@@ -25,15 +25,20 @@ public interface ITrashSource
 
     /// <summary>Deleted entities of this type deleted at or after <paramref name="since"/>, not tracked.</summary>
     Task<IReadOnlyList<(SyncEntity Entity, TrashEntry Entry)>> ListAsync(NotesDbContext db, DateTime since, CancellationToken ct);
+
+    /// <summary>Why the deleted <paramref name="entity"/> cannot come back now (shown to the user), or null. Runs under the sync write lock.</summary>
+    Task<string?> BlockedAsync(NotesDbContext db, SyncEntity entity, CancellationToken ct);
 }
 
 /// <summary>
 /// Describes how a deleted entity of type <typeparamref name="T"/> appears in the trash. <c>Include</c> leaves out
 /// deletions that are not a user's "delete" (a bought shopping item, an empty sticky): it is evaluated in the database.
+/// <c>Blocked</c> refuses a restore that would break a rule of the module (only reads).
 /// </summary>
 public sealed class TrashSource<T>(
     string moduleKey, string kind, Func<T, string> title,
-    Expression<Func<T, bool>>? include = null, Func<T, string?>? detail = null, Func<T, string?>? icon = null) : ITrashSource
+    Expression<Func<T, bool>>? include = null, Func<T, string?>? detail = null, Func<T, string?>? icon = null,
+    Func<NotesDbContext, T, CancellationToken, Task<string?>>? blocked = null) : ITrashSource
     where T : SyncEntity
 {
     public string ModuleKey => moduleKey;
@@ -47,25 +52,34 @@ public sealed class TrashSource<T>(
             .Select(e => ((SyncEntity)e, new TrashEntry(new EntityRef(EntityType, e.Id), kind, title(e), detail?.Invoke(e), null, icon?.Invoke(e), e.DeletedAt!.Value)))
             .ToList();
     }
+
+    public Task<string?> BlockedAsync(NotesDbContext db, SyncEntity entity, CancellationToken ct) =>
+        blocked is null ? Task.FromResult<string?>(null) : blocked(db, (T)entity, ct);
 }
 
-public static class TrashExtensions
+public static partial class TrashExtensions
 {
     /// <summary>Shows deleted entities of <typeparamref name="T"/> in the trash of module <paramref name="moduleKey"/>.</summary>
     public static IServiceCollection AddTrash<T>(
         this IServiceCollection services, string moduleKey, string kind, Func<T, string> title,
-        Expression<Func<T, bool>>? include = null, Func<T, string?>? detail = null, Func<T, string?>? icon = null)
+        Expression<Func<T, bool>>? include = null, Func<T, string?>? detail = null, Func<T, string?>? icon = null,
+        Func<NotesDbContext, T, CancellationToken, Task<string?>>? blocked = null)
         where T : SyncEntity =>
-        services.AddSingleton<ITrashSource>(new TrashSource<T>(moduleKey, kind, title, include, detail, icon));
+        services.AddSingleton<ITrashSource>(new TrashSource<T>(moduleKey, kind, title, include, detail, icon, blocked));
 
-    /// <summary>A short one-line title from free text: first non-empty line, Markdown heading/list marks removed, at most 80 characters.</summary>
+    /// <summary>
+    /// A short one-line title from free text: first non-empty line without a Markdown heading, list, quote or checkbox
+    /// mark, at most 80 characters.
+    /// </summary>
     public static string FirstLine(string? text)
     {
         var line = (text ?? "").Split('\n').Select(l => l.Trim()).FirstOrDefault(l => l.Length > 0) ?? "";
-        line = line.TrimStart('#', '-', '*', '>', ' ').Trim();
-        if (line.StartsWith("[ ] ", StringComparison.Ordinal) || line.StartsWith("[x] ", StringComparison.OrdinalIgnoreCase)) line = line[4..];
+        line = LeadingMark().Replace(line, "").Trim();
         return line.Length <= 80 ? line : line[..79].TrimEnd() + "…";
     }
+
+    [System.Text.RegularExpressions.GeneratedRegex(@"^(?:#{1,6}\s+|>\s*)?(?:(?:[-*+]|\d+[.)])\s+)?(?:\[[ xX]\]\s+)?")]
+    private static partial System.Text.RegularExpressions.Regex LeadingMark();
 }
 
 /// <summary>
@@ -126,18 +140,41 @@ public sealed class TrashService(
             .ToList();
     }
 
-    /// <summary>Brings a deleted entity back (with its context, if that was deleted too). False if it is not deleted (any more).</summary>
-    public async Task<bool> RestoreAsync(EntityRef reference, CancellationToken ct = default)
+    /// <summary>
+    /// Brings a deleted entity back (with its context, if that was deleted too), unless it left the trash (restored
+    /// elsewhere, older than <see cref="Retention"/>) or its module refuses (e.g. the product is already on the list again).
+    /// </summary>
+    public async Task<TrashRestoreResult> RestoreAsync(EntityRef reference, CancellationToken ct = default)
     {
-        if (handlers.Find(reference.EntityType) is not { } handler) return false;
+        if (handlers.Find(reference.EntityType) is not { } handler) return new(TrashRestoreStatus.NotInTrash);
+        var source = _sources.FirstOrDefault(s => s.EntityType == reference.EntityType);
+        TrashRestoreResult? early = null;
         var response = await sync.PushCurrentAsync(async c =>
         {
             await using var db = await dbFactory.CreateDbContextAsync(c);
             var entity = await handler.FindAsync(db, reference.Id, c);
-            return entity is { DeletedAt: not null }
-                ? [new PushEnvelope(reference.EntityType, reference.Id, entity.Version, SyncTime.Now(time), false, [])]
-                : [];
+            if (entity is not { DeletedAt: { } deletedAt } || deletedAt < SyncTime.Now(time) - Retention)
+            {
+                early = new(TrashRestoreStatus.NotInTrash);
+                return [];
+            }
+            if (source is not null && await source.BlockedAsync(db, entity, c) is { } reason)
+            {
+                early = new(TrashRestoreStatus.Blocked, reason);
+                return [];
+            }
+            return [new PushEnvelope(reference.EntityType, reference.Id, entity.Version, SyncTime.Now(time), false, [])];
         }, ct);
-        return response.Results is [{ Status: PushStatus.Accepted }];
+        return early ?? (response.Results is [{ Status: PushStatus.Accepted }]
+            ? new(TrashRestoreStatus.Restored)
+            : new(TrashRestoreStatus.Failed, response.Results.FirstOrDefault()?.Reason));
     }
+}
+
+public enum TrashRestoreStatus { Restored, NotInTrash, Blocked, Failed }
+
+/// <summary>Outcome of <see cref="TrashService.RestoreAsync"/>; <c>Reason</c> says why it was blocked (for the user) or failed.</summary>
+public sealed record TrashRestoreResult(TrashRestoreStatus Status, string? Reason = null)
+{
+    public bool Restored => Status == TrashRestoreStatus.Restored;
 }

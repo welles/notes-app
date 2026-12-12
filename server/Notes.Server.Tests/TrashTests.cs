@@ -27,10 +27,10 @@ public sealed class TrashTests
         Assert.Equal((new EntityRef(Sticky.TypeName, id), "Sticky", "Einkaufsliste", "Arbeit"), (entry.Ref, entry.Kind, entry.Title, entry.Context));
         Assert.Equal(TrashService.Retention.Days, Trash(app).DaysLeft(entry.DeletedAt));
 
-        Assert.True(await Trash(app).RestoreAsync(entry.Ref));
+        Assert.True((await Trash(app).RestoreAsync(entry.Ref)).Restored);
         Assert.Null((await app.Stickies.GetAsync(id))!.DeletedAt);
         Assert.Empty(await ListAsync(app, StickiesModule.ModuleKey));
-        Assert.False(await Trash(app).RestoreAsync(entry.Ref)); // not deleted any more
+        Assert.Equal(TrashRestoreStatus.NotInTrash, (await Trash(app).RestoreAsync(entry.Ref)).Status); // not deleted any more
     }
 
     [Fact]
@@ -46,7 +46,7 @@ public sealed class TrashTests
         Assert.Equal(["Kontext", "Sticky"], trash.Select(e => e.Kind).Order());
         Assert.Equal("Arbeit", trash.Single(e => e.Kind == "Sticky").Context); // name of the deleted context
 
-        Assert.True(await Trash(app).RestoreAsync(new EntityRef(Sticky.TypeName, id)));
+        Assert.True((await Trash(app).RestoreAsync(new EntityRef(Sticky.TypeName, id))).Restored);
         Assert.NotNull(await app.Contexts.GetAsync(work));
         Assert.Empty(await ListAsync(app, StickiesModule.ModuleKey));
     }
@@ -98,7 +98,7 @@ public sealed class TrashTests
             trash.Select(e => (e.Kind, e.Title, e.Detail)).Order());
         Assert.All(trash, e => Assert.Null(e.Context));
 
-        Assert.True(await Trash(app).RestoreAsync(new EntityRef(ShoppingItem.TypeName, milk)));
+        Assert.True((await Trash(app).RestoreAsync(new EntityRef(ShoppingItem.TypeName, milk))).Restored);
         Assert.Contains(await app.Shopping.ListItemsAsync(), i => i.Id == milk);
     }
 
@@ -123,7 +123,7 @@ public sealed class TrashTests
             trash.Select(e => (e.Kind, e.Title, e.Context)).Order());
         Assert.Equal(new HashSet<string> { TaskItem.TypeName, TaskPlace.TypeName, TaskContext.TypeName }, Trash(app).EntityTypes(TasksModule.ModuleKey));
 
-        Assert.True(await Trash(app).RestoreAsync(new EntityRef(TaskItem.TypeName, task)));
+        Assert.True((await Trash(app).RestoreAsync(new EntityRef(TaskItem.TypeName, task))).Restored);
         Assert.Null((await app.Tasks.GetAsync(task))!.DeletedAt);
         Assert.NotNull(await lists.GetAsync(errands));
     }
@@ -133,6 +133,11 @@ public sealed class TrashTests
     [InlineData("\n\n## Titel  \nText", "Titel")]
     [InlineData("- [ ] Milch", "Milch")]
     [InlineData("", "")]
+    [InlineData("**Wichtig** morgen", "**Wichtig** morgen")]
+    [InlineData("-5 Grad", "-5 Grad")]
+    [InlineData("#hashtag", "#hashtag")]
+    [InlineData("> - [x] Erledigt", "Erledigt")]
+    [InlineData("1. Punkt", "Punkt")]
     public void The_first_line_is_a_short_title(string text, string expected) => Assert.Equal(expected, TrashExtensions.FirstLine(text));
 
     [Fact]
@@ -141,5 +146,33 @@ public sealed class TrashTests
         var title = TrashExtensions.FirstLine(new string('a', 200));
         Assert.Equal(80, title.Length);
         Assert.EndsWith("…", title);
+    }
+
+    [Fact]
+    public async Task An_entry_whose_product_is_on_the_list_again_stays_in_the_trash()
+    {
+        await using var app = await TasksTests.CreateAsync();
+        var (old, _) = await app.Shopping.AddAsync("Milch");
+        await app.Shopping.DeleteItemAsync(old);
+        var (again, _) = await app.Shopping.AddAsync("milch");
+
+        var result = await Trash(app).RestoreAsync(new EntityRef(ShoppingItem.TypeName, old));
+        Assert.Equal((TrashRestoreStatus.Blocked, "Milch steht schon auf der Liste"), (result.Status, result.Reason));
+        Assert.Equal([again], (await app.Shopping.ListItemsAsync()).Select(i => i.Id));
+
+        await app.Shopping.DeleteItemAsync(again);
+        Assert.True((await Trash(app).RestoreAsync(new EntityRef(ShoppingItem.TypeName, old))).Restored);
+    }
+
+    [Fact]
+    public async Task Nothing_older_than_30_days_can_be_restored()
+    {
+        await using var app = await TasksTests.CreateAsync();
+        var id = await app.Stickies.CreateAsync(Context.DefaultId, "Alt");
+        await app.Stickies.DeleteAsync(id, (await app.Stickies.GetAsync(id))!.Version);
+        app.Time.Advance(TimeSpan.FromDays(31));
+
+        Assert.Equal(TrashRestoreStatus.NotInTrash, (await Trash(app).RestoreAsync(new EntityRef(Sticky.TypeName, id))).Status);
+        Assert.NotNull((await app.Stickies.GetAsync(id))!.DeletedAt);
     }
 }
