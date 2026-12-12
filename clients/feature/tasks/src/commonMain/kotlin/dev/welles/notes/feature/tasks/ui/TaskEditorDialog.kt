@@ -75,6 +75,7 @@ import androidx.compose.material3.SelectableDates
 import androidx.compose.material3.rememberDatePickerState
 import dev.welles.notes.feature.tasks.TaskDates
 import dev.welles.notes.feature.tasks.TaskInput
+import dev.welles.notes.feature.tasks.EditorTitle
 import dev.welles.notes.feature.tasks.RecurrenceInput
 import dev.welles.notes.feature.tasks.RecurrenceLabel
 import dev.welles.notes.feature.tasks.TaskRecurrence
@@ -118,6 +119,8 @@ fun TaskEditorDialog(id: String?, onClose: () -> Unit, initialTitle: String = ""
     var shownTitle by remember { mutableStateOf("") }
     var shownPriority by remember { mutableStateOf<Int?>(null) }
     var picking by remember { mutableStateOf(false) }
+    // "Als Text lassen": the title stays as typed, for the rest of this editor.
+    var keepText by remember { mutableStateOf(false) }
     var recurrence by remember { mutableStateOf<TaskRecurrence?>(null) }
     var recurrenceChanged by remember { mutableStateOf(false) }
     // It repeats by a rule this version does not understand: kept unless changed here.
@@ -160,29 +163,21 @@ fun TaskEditorDialog(id: String?, onClose: () -> Unit, initialTitle: String = ""
 
     // The title before this edit: its day and priority words stay text, only newly typed ones count (null: a new task).
     fun previousTitle() = if (id == null) null else shownTitle
-    // A title written here is read like the quick entry: a day, priority or recurrence in it is taken out and set.
-    fun recognised() = if (id != null && title.trim() == shownTitle) null
-        else TaskInput.parse(title, dates.today, previousTitle()).takeIf { it.spans.isNotEmpty() }
-    fun edit(): TaskEdit {
-        val base = TaskEdit(
+    // A title written here is read like the quick entry: a day, priority or recurrence in it is taken out and set
+    // (EditorTitle), unless "Als Text lassen" was tapped.
+    fun recognised() = if (keepText || (id != null && title.trim() == shownTitle)) null
+        else EditorTitle.recognise(title, previousTitle(), dates.today, due)
+    fun edit(): TaskEdit = EditorTitle.merge(
+        TaskEdit(
             title, descriptionField.text, priority, due,
             dueDateChanged = id == null || due != shownDue,
             titleChanged = id == null || title.trim() != shownTitle,
             priorityChanged = id == null || priority != shownPriority,
             recurrence = recurrence,
             recurrenceChanged = recurrenceChanged,
-        )
-        val parsed = recognised() ?: return base
-        return base.copy(
-            title = parsed.title,
-            priority = parsed.priority ?: base.priority,
-            priorityChanged = base.priorityChanged || parsed.priority != null,
-            dueDate = parsed.dueDate ?: base.dueDate,
-            dueDateChanged = base.dueDateChanged || parsed.dueDate != null,
-            recurrence = parsed.recurrence ?: base.recurrence,
-            recurrenceChanged = base.recurrenceChanged || parsed.recurrence != null,
-        )
-    }
+        ),
+        recognised(),
+    )
     // A recurrence from words (as in the quick entry): days in them count from today, it begins on the task's day (at the
     // earliest today), and its first day becomes the task's.
     fun setRepeat(words: String?) {
@@ -220,6 +215,7 @@ fun TaskEditorDialog(id: String?, onClose: () -> Unit, initialTitle: String = ""
             // What the title says is underlaid as in the quick entry, and set on saving.
             val dateMark = MaterialTheme.colorScheme.primary.copy(alpha = .22f)
             val titleMarks = remember(dateMark) { TaskInputMarks({ dates.today }, dateMark, ::previousTitle) }
+            val shownMarks = if (keepText) androidx.compose.ui.text.input.VisualTransformation.None else titleMarks
             Column(Modifier.verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     live?.icon?.let { TaskSymbol(it, 32.dp) }
@@ -227,8 +223,13 @@ fun TaskEditorDialog(id: String?, onClose: () -> Unit, initialTitle: String = ""
                         value = title,
                         onValueChange = { title = it.replace('\n', ' ') },
                         label = { Text("Titel") },
-                        visualTransformation = titleMarks,
-                        supportingText = recognised()?.let { p -> { Text(recognisedLabel(p, dates)) } },
+                        visualTransformation = shownMarks,
+                        supportingText = recognised()?.let { p -> {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(recognisedLabel(p, dates), Modifier.weight(1f))
+                                Text("Als Text lassen", color = MaterialTheme.colorScheme.primary, modifier = Modifier.clickable { keepText = true }.padding(start = 8.dp))
+                            }
+                        } },
                         keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
                         modifier = Modifier.weight(1f).focusRequester(focus),
                     )

@@ -324,4 +324,5 @@ input.notes-input-marked { position: relative; z-index: 1; background: transpare
 .notes-pending { animation: notes-pending 1.6s ease-in-out infinite; }
 @media (prefers-reduced-motion: reduce) { .notes-pending { animation: none; opacity: .5; } }
 .tasks-input-original { display: flex; flex-direction: column; gap: 2px; font-size: .875rem; color: var(--mud-palette-text-secondary); overflow-wrap: anywhere; }
+.tasks-recognised { display: flex; align-items: center; gap: 8px; font-size: .8125rem; color: var(--mud-palette-text-secondary); }
 .tasks-input-original-label { font-size: .75rem; }

@@ -15,8 +15,15 @@
                     <img class="tasks-dialog-icon" src="@IconSvg.DataUrl(_icon)" alt="" aria-hidden="true" />
                 }
                 <MudTextField @bind-Value="_title" Label="Titel" Variant="Variant.Outlined" Margin="Margin.Dense" MaxLength="@TaskItem.MaxTitleLength"
-                              AutoFocus="true" Immediate="true" Sizing="InputSizing.Auto" MaxLines="4" HelperText="@RecognisedLabel" />
+                              AutoFocus="true" Immediate="true" Sizing="InputSizing.Auto" MaxLines="4" />
             </div>
+            @if (RecognisedLabel is { } recognised)
+            {
+                <div class="tasks-recognised">
+                    <span>@recognised</span>
+                    <MudButton Variant="Variant.Text" Size="Size.Small" OnClick="() => _keepText = true">Als Text lassen</MudButton>
+                </div>
+            }
             <div class="tasks-priorities" role="radiogroup" aria-label="Priorität">
                 @foreach (var p in Priorities)
                 {
@@ -221,12 +228,12 @@
     private bool _focusEditor;
     private string? _icon;
 
-    /// <summary>
-    /// What saving takes out of an edited title, read like the quick entry; day and priority words the title had before
-    /// stay text (only newly typed ones count). Null if the title is unchanged or says nothing.
-    /// </summary>
+    // "Als Text lassen": the title stays as typed, for the rest of this dialog.
+    private bool _keepText;
+
+    /// <summary>What saving takes out of an edited title (<see cref="TaskEditorTitle"/>); null if unchanged or nothing new.</summary>
     private TaskInput.Parsed? Recognised =>
-        (_title ?? "").Trim() is { Length: > 0 } t && t != Item.Title && TaskInput.Parse(t, Calendar.Today, Item.Title) is { Spans.Count: > 0 } p ? p : null;
+        !_keepText && (_title ?? "").Trim() is { Length: > 0 } t && t != Item.Title ? TaskEditorTitle.Recognise(t, Item.Title, Calendar.Today, _due) : null;
 
     /// <summary>"Erkannt: Morgen · P2 · Jeden Montag" under the title.</summary>
     private string? RecognisedLabel => Recognised is { } p
@@ -234,9 +241,7 @@
         : null;
 
     /// <summary>The dialog's values; a day, priority or recurrence written into the title wins over the chips.</summary>
-    private TaskEdit Edit => Recognised is { } p
-        ? new(p.Title, _description, p.Priority ?? _priority, p.DueDate ?? _due, p.Recurrence ?? _recurrence, _recurrenceEdited || p.Recurrence is not null)
-        : new(_title ?? "", _description, _priority, _due, _recurrence, _recurrenceEdited);
+    private TaskEdit Edit => TaskEditorTitle.Merge(new(_title ?? "", _description, _priority, _due, _recurrence, _recurrenceEdited), Recognised);
 
     private static readonly System.Globalization.CultureInfo German = System.Globalization.CultureInfo.GetCultureInfo("de-DE");
 
