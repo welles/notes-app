@@ -100,10 +100,14 @@ class TaskAssistantTest {
         assertEquals("Zahnarzt anrufen morgen p2", t.input)
         assertTrue(t.inputPending)
         // A priority given apart wins over one in the title, also in what the AI reads.
-        val s = assistant.create("Steuer P3", 1, null)
+        val s = assistant.create("Steuer p1", 1, null)
         assertEquals(1, s.priority)
         assertEquals("Steuer", s.title)
         assertEquals("P1 Steuer", s.input)
+        // Another P-word stays part of the title.
+        val v = assistant.create("P1 und P2 vergleichen", 3, null)
+        assertEquals(3, v.priority)
+        assertEquals("P1 und P2 vergleichen", v.title)
         assertFailsWith<AssistantException> { assistant.create(" ", 1, null) }
         // Nothing left as a title: the priority given is not lost.
         val m = assistant.create("Morgen", 1, null)

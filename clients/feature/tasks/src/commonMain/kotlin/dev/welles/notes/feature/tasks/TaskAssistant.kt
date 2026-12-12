@@ -23,7 +23,7 @@ class TaskAssistant(private val repository: TaskRepository, private val contexts
         if (title.isBlank()) throw AssistantException("Empty title", notFound = false)
         val context = context(contextName)
         // Read like the quick entry (the server's AI reads it once more and repairs what the rules got wrong). A priority
-        // given apart goes into the input, in place of one in the title, so the AI sees it too.
+        // given apart goes first into the input, so the rules and the AI see it too.
         val typed = input(title.trim(), priority)
         val id = (if (priority == null || TaskInput.parse(typed, dates.today).priority == priority) repository.capture(context.id, typed, dates.today)
             // The rules would lose the priority given (nothing left as a title): the title as said, the AI still reads the input.
@@ -34,8 +34,9 @@ class TaskAssistant(private val repository: TaskRepository, private val contexts
 
     private fun input(title: String, priority: Int?): String {
         if (priority == null) return title
-        val own = TaskInput.parse(title, dates.today).spans.firstOrNull { it.kind == TaskInput.Kind.Priority }
-        return "P$priority " + (own?.let { title.removeRange(it.start, it.end).trim() } ?: title)
+        // Only the same priority said twice goes; any other P-word is part of the title ("P1 und P2 vergleichen").
+        val same = Regex("(?<![\\p{L}\\p{N}])[pP]$priority(?![\\p{L}\\p{N}])").find(title)
+        return "P$priority " + (same?.let { title.removeRange(it.range).trim() } ?: title)
     }
 
     /** Open tasks in the named context, else in the active one, in the order of the app's manual list. */
