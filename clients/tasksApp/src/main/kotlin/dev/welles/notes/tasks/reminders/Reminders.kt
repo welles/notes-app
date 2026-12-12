@@ -76,16 +76,18 @@ class Reminders(
         val zone = TimeZone.currentSystemDefault()
         val now = now(zone)
         val open = tasks.listAllOpen().map { it.toModel() }
-        val snoozes = settings.withPrefix(SNOOZE).mapNotNull { s -> TaskReminders.parseAt(s.value)?.let { s.key.removePrefix(SNOOZE) to it } }.toMap()
-        val plan = ReminderPlanner.plan(open, settings.get(KEY_LAST)?.let(TaskReminders::parseAt), now, morning(), snoozes, zone)
+        // Bookkeeping in plain preferences, not the settings table: the watcher observes that, a write there would start the next check.
+        val prefs = prefs()
+        val snoozes = prefs.all.mapNotNull { (k, v) -> if (k.startsWith(SNOOZE)) (v as? String)?.let(TaskReminders::parseAt)?.let { k.removePrefix(SNOOZE) to it } else null }.toMap()
+        val plan = ReminderPlanner.plan(open, prefs.getString(KEY_LAST, null)?.let(TaskReminders::parseAt), now, morning(), snoozes, zone)
         val placeList = places.all().map { it.toModel() }
 
         notifier.keepOnly(open.map { it.id }.toSet())
         for (due in plan.due) notifier.task(due.task, text(due.task, due.reminder, placeList))
         if (plan.morning) notifier.morning(ReminderPlanner.morningTasks(open, now.date), dates)
-        settings.put(LocalSetting(KEY_LAST, TaskReminders.formatAt(now)))
+        prefs.edit().putString(KEY_LAST, TaskReminders.formatAt(now)).apply()
         // Shown (or the task is gone): "Später" is used up.
-        for ((id, until) in snoozes) if (until <= now || open.none { it.id == id }) settings.remove(SNOOZE + id)
+        for ((id, until) in snoozes) if (until <= now || open.none { it.id == id }) prefs.edit().remove(SNOOZE + id).apply()
 
         schedule(plan.next?.toInstant(zone)?.toEpochMilliseconds())
         runCatching { geofences(open, placeList) }.onFailure { Log.w(TAG, "Geofences not updated", it) }
@@ -95,7 +97,7 @@ class Reminders(
     suspend fun snooze(taskId: String) {
         val zone = TimeZone.currentSystemDefault()
         val later = (clock.now() + 1.hours).toLocalDateTime(zone)
-        settings.put(LocalSetting(SNOOZE + taskId, TaskReminders.formatAt(LocalDateTime(later.date, LocalTime(later.hour, later.minute)))))
+        prefs().edit().putString(SNOOZE + taskId, TaskReminders.formatAt(LocalDateTime(later.date, LocalTime(later.hour, later.minute)))).apply()
         notifier.cancel(taskId)
         check()
     }
@@ -115,7 +117,9 @@ class Reminders(
     }
 
     /** After a reboot the geofences are gone: registered anew with the next check. */
-    fun forgetGeofences() = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().remove(KEY_FENCES).apply()
+    fun forgetGeofences() = prefs().edit().remove(KEY_FENCES).apply()
+
+    private fun prefs() = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
     private fun now(zone: TimeZone) = clock.now().toLocalDateTime(zone).let { LocalDateTime(it.date, LocalTime(it.hour, it.minute)) }
 
@@ -184,8 +188,8 @@ class Reminders(
         val DEFAULT_MORNING = LocalTime(8, 0)
         private const val OFF = "off"
         const val KEY_MORNING = "reminders.morning"
-        private const val KEY_LAST = "reminders.lastCheck"
-        private const val SNOOZE = "reminders.snooze."
+        private const val KEY_LAST = "lastCheck"
+        private const val SNOOZE = "snooze."
         private const val PREFS = "reminders"
         private const val KEY_FENCES = "fences"
         /** Android allows 100 per app. */

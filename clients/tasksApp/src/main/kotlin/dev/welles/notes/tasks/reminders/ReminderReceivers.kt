@@ -38,8 +38,8 @@ private fun BroadcastReceiver.work(block: suspend (Reminders) -> Unit) {
 /** The alarm of the next check; a reboot, an update and a changed clock or time zone check again too. */
 class ReminderReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) = work { reminders ->
-        // Geofences do not survive a reboot.
-        if (intent.action == Intent.ACTION_BOOT_COMPLETED) reminders.forgetGeofences()
+        // Geofences do not survive a reboot (nor, to be safe, an update).
+        if (intent.action == Intent.ACTION_BOOT_COMPLETED || intent.action == Intent.ACTION_MY_PACKAGE_REPLACED) reminders.forgetGeofences()
         reminders.check()
     }
 
@@ -89,6 +89,8 @@ class GeofenceReceiver : BroadcastReceiver() {
         val event = GeofencingEvent.fromIntent(intent) ?: return
         if (event.hasError()) {
             Log.w(TAG, "Geofence error ${event.errorCode}")
+            // E.g. location switched off: Play services dropped them. Registered anew with the check.
+            work { it.forgetGeofences(); it.check() }
             return
         }
         val on = when (event.geofenceTransition) {
