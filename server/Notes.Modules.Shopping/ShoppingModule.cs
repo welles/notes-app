@@ -3,6 +3,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Notes.Core.Ai;
 using Notes.Core.Modules;
 using Notes.Core.Sync;
+using Notes.Core.Trash;
 
 namespace Notes.Modules.Shopping;
 
@@ -30,6 +31,10 @@ public sealed class ShoppingModule : IModule
         services.AddSingleton<ShoppingClassifier>();
         services.AddHostedService<ShoppingClassifierService>();
         services.AddIconPainter<ShoppingIconPainter>();
+        // A checked item that left the list was bought, not deleted.
+        services.AddTrash<ShoppingItem>(ModuleKey, "Eintrag", i => i.Name, i => i.CheckedAt == null, i => i.Quantity);
+        services.AddTrash<ShoppingProduct>(ModuleKey, "Produkt", p => p.Name, icon: p => p.Icon);
+        services.AddTrash<ShoppingStore>(ModuleKey, "Laden", s => s.Name);
     }
 
     public void ConfigureModel(ModelBuilder modelBuilder)

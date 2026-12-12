@@ -10,6 +10,7 @@
 @inject IJSRuntime JS
 @inject NavigationManager Navigation
 @inject IEnumerable<ICaptureEditor> Editors
+@inject Notes.Core.Trash.TrashService Trash
 
 <MudThemeProvider @ref="_themeProvider" Theme="NotesTheme.Theme" @bind-IsDarkMode="_dark" />
 <MudPopoverProvider />
@@ -45,6 +46,10 @@
         <MudSpacer />
         @if (Subpage is null)
         {
+            @if (CurrentModule is { } trashModule && Trash.Has(trashModule))
+            {
+                <MudIconButton Icon="@Icons.Material.Outlined.Delete" aria-label="Papierkorb" title="Papierkorb" Href="@($"/{trashModule.Key}/trash")" />
+            }
             <MudIconButton Icon="@Icons.Material.Outlined.Settings" Edge="Edge.End" aria-label="Einstellungen" title="Einstellungen" Href="/settings" />
         }
     </MudAppBar>
@@ -115,6 +120,7 @@
     {
         "settings" => new("Einstellungen", "/"),
         var path when path == "contexts" || path.StartsWith("contexts/", StringComparison.Ordinal) => new("Kontexte", "/settings"),
+        var path when Modules.Modules.FirstOrDefault(m => path == $"{m.Key}/trash") is { } m => new("Papierkorb", m.Navigation.Href),
         var path => Modules.Modules.SelectMany(m => m.Subpages).FirstOrDefault(p => p.Path == path) is { } p ? new(p.Title, p.Back) : null,
     };
 

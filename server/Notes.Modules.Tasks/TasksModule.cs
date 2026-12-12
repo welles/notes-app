@@ -4,6 +4,7 @@ using Notes.Core.Ai;
 using Notes.Core.Contexts;
 using Notes.Core.Modules;
 using Notes.Core.Sync;
+using Notes.Core.Trash;
 
 namespace Notes.Modules.Tasks;
 
@@ -35,6 +36,8 @@ public sealed class TasksModule : IModule
         services.AddSingleton<TaskInputReader>();
         services.AddHostedService<TaskInputReaderService>();
         services.AddIconPainter<TaskIconPainter>();
+        services.AddTrash<TaskItem>(ModuleKey, "Aufgabe", t => t.Title, icon: t => t.Icon);
+        services.AddTrash<TaskPlace>(ModuleKey, "Ort", p => p.Name, detail: p => p.Address);
     }
 
     public void ConfigureModel(ModelBuilder modelBuilder)

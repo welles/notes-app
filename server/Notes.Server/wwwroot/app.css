@@ -353,3 +353,9 @@ input.notes-input-marked { position: relative; z-index: 1; background: transpare
 .tasks-place-where { padding: 0 6px; font-size: .75rem; color: var(--mud-palette-text-secondary); }
 .tasks-place-radius { flex: none; width: auto; }
 .tasks-place-suggestions { margin: 12px 0 6px; --tasks-priority: var(--mud-palette-primary); }
+
+/* ---- Trash ------------------------------------------------------------------------------------------------------ */
+.notes-trash-hint { color: var(--mud-palette-text-secondary); margin: 0 4px 12px; }
+.notes-trash-row { gap: 12px; padding-right: 4px; }
+.notes-trash-icon { width: 32px; height: 32px; flex: 0 0 auto; }
+.notes-trash-days { font-size: .75rem; white-space: nowrap; }

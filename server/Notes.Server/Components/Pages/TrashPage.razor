@@ -1,0 +1,99 @@
+@page "/{Module}/trash"
+@implements IDisposable
+@using Notes.Core.Ai
+@using Notes.Core.Trash
+@inject TrashService Trash
+@inject ModuleSet Modules
+@inject EventBus Events
+@inject ISnackbar Snackbar
+
+<PageTitle>Papierkorb · @(_module?.DisplayName ?? "Notes") · Notes</PageTitle>
+<h1 class="visually-hidden" tabindex="-1">Papierkorb</h1>
+
+<div class="notes-narrow">
+    @if (_module is null)
+    {
+        <div class="notes-empty"><MudText>Unbekanntes Modul</MudText></div>
+    }
+    else if (_entries is null)
+    {
+        <MudProgressLinear Indeterminate="true" />
+    }
+    else if (_entries.Count == 0)
+    {
+        <div class="notes-empty">
+            <MudIcon Icon="@Icons.Material.Outlined.Delete" Size="Size.Large" />
+            <MudText>Papierkorb ist leer</MudText>
+            <MudText Typo="Typo.body2">Gelöschtes bleibt @RetentionDays Tage hier.</MudText>
+        </div>
+    }
+    else
+    {
+        <MudText Typo="Typo.body2" Class="notes-trash-hint">Gelöschtes bleibt @RetentionDays Tage hier und kann wiederhergestellt werden.</MudText>
+        <div class="notes-list" role="list">
+            @foreach (var e in _entries)
+            {
+                <div class="notes-row notes-trash-row" role="listitem" @key="e.Ref">
+                    @if (e.Icon is { } icon)
+                    {
+                        <img class="notes-trash-icon" src="@IconSvg.DataUrl(icon)" alt="" aria-hidden="true" />
+                    }
+                    <div class="notes-row-text">
+                        <span>@(string.IsNullOrWhiteSpace(e.Title) ? "Ohne Titel" : e.Title)</span>
+                        <small>@Secondary(e)</small>
+                    </div>
+                    <span class="notes-row-end notes-trash-days" title="Wird danach endgültig gelöscht">noch @DaysLeft(e)</span>
+                    <MudIconButton Icon="@Icons.Material.Outlined.RestoreFromTrash" aria-label="@($"{Name(e)} wiederherstellen")" title="Wiederherstellen"
+                                   OnClick="() => RestoreAsync(e)" />
+                </div>
+            }
+        </div>
+    }
+</div>
+
+@code {
+    [Parameter] public string Module { get; set; } = "";
+
+    private IModule? _module;
+    private List<TrashEntry>? _entries;
+    private IDisposable? _subscription;
+
+    private static int RetentionDays => (int)TrashService.Retention.TotalDays;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        _subscription?.Dispose();
+        _module = Modules.Modules.FirstOrDefault(m => m.Key == Module);
+        if (_module is null) return;
+        _subscription = Events.Subscribe(Trash.EntityTypes(_module.Key), _ => InvokeAsync(ReloadAsync));
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync() => _entries = _module is null ? null : (await Trash.ListAsync(_module.Key)).ToList();
+
+    private async Task ReloadAsync()
+    {
+        await LoadAsync();
+        StateHasChanged();
+    }
+
+    private static string Name(TrashEntry e) => string.IsNullOrWhiteSpace(e.Title) ? e.Kind : e.Title;
+
+    private static string Secondary(TrashEntry e) =>
+        string.Join(" · ", new[] { e.Kind, e.Context, e.Detail }.Where(s => !string.IsNullOrWhiteSpace(s)));
+
+    private string DaysLeft(TrashEntry e)
+    {
+        var days = Trash.DaysLeft(e.DeletedAt);
+        return days == 1 ? "1 Tag" : $"{days} Tage";
+    }
+
+    private async Task RestoreAsync(TrashEntry e)
+    {
+        var restored = await Trash.RestoreAsync(e.Ref);
+        await ReloadAsync();
+        Snackbar.Add(restored ? $"{Name(e)} wiederhergestellt{(e.Context is { } c ? $" · in {c}" : "")}" : $"{Name(e)} ist nicht mehr im Papierkorb", Severity.Normal);
+    }
+
+    public void Dispose() => _subscription?.Dispose();
+}

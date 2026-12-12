@@ -32,6 +32,9 @@ public interface IContextSyncHandler : ISyncHandler
 
     /// <summary>One context of this type (not tracked), deleted ones only with <paramref name="includeDeleted"/>.</summary>
     Task<ContextEntity?> GetContextAsync(NotesDbContext db, Guid id, bool includeDeleted, CancellationToken ct);
+
+    /// <summary>All contexts of this type, deleted ones included (not tracked).</summary>
+    IQueryable<ContextEntity> QueryAll(NotesDbContext db);
 }
 
 /// <summary>
@@ -76,6 +79,8 @@ public abstract class ContextSyncHandler<T>(Guid defaultId) : SyncHandler<T>, IC
 
     public async Task<ContextEntity?> GetContextAsync(NotesDbContext db, Guid id, bool includeDeleted, CancellationToken ct) =>
         await db.Set<T>().AsNoTracking().FirstOrDefaultAsync(c => c.Id == id && (includeDeleted || c.DeletedAt == null), ct);
+
+    public IQueryable<ContextEntity> QueryAll(NotesDbContext db) => db.Set<T>().AsNoTracking();
 }
 
 /// <summary>
