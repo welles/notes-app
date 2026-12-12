@@ -84,6 +84,10 @@ import androidx.compose.ui.text.font.FontWeight
 import dev.welles.notes.feature.tasks.TaskDates
 import kotlinx.datetime.LocalDate
 import org.koin.compose.koinInject
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.rememberUpdatedState
+import dev.welles.notes.feature.tasks.PlaceName
+import dev.welles.notes.feature.tasks.data.PlaceRepository
 import org.koin.compose.viewmodel.koinViewModel
 import dev.welles.notes.feature.tasks.TaskOpenRequests
 import sh.calvin.reorderable.ReorderableItem
@@ -142,7 +146,10 @@ fun TasksScreen(vm: TasksViewModel = koinViewModel(), openRequests: TaskOpenRequ
 
     // What the quick entry recognises (day, priority) is underlaid while typing.
     val dateMark = MaterialTheme.colorScheme.primary.copy(alpha = .22f)
-    val inputMarks = remember(dateMark) { TaskInputMarks(vm::today, dateMark) }
+    val placeRepository = koinInject<PlaceRepository>()
+    val places by remember { placeRepository.all() }.collectAsState(emptyList())
+    val placeNames by rememberUpdatedState(places.map { PlaceName(it.id, it.name) })
+    val inputMarks = remember(dateMark) { TaskInputMarks(vm::today, dateMark, places = { placeNames }) }
 
     fun submit() {
         val input = text
@@ -278,7 +285,7 @@ internal fun TaskRow(task: Task, lingering: Boolean, onToggle: () -> Unit, onOpe
 }
 
 /** The first line of the rendered description (markup removed). */
-internal fun descriptionPreview(description: String?): String? =
+fun descriptionPreview(description: String?): String? =
     description?.let { markdownAnnotated(Markdown.withoutImages(it)).text.lineSequence().map { l -> l.trim() }.firstOrNull { l -> l.isNotEmpty() } }
 
 /** Top bar of the list: sorting and grouping, and the completed tasks. */
@@ -311,19 +318,25 @@ fun TasksTopBarActions(navigator: Navigator, vm: TasksViewModel = koinViewModel(
 }
 
 /**
- * Underlays what [TaskInput] recognises: the day in [dateMark], the priority in its colour. [previous]: the title before an
+ * Underlays what [TaskInput] recognises: day, time and place in [dateMark], the priority in its colour. [previous]: the title before an
  * edit (in the editor), whose day and priority words stay text.
  */
-internal class TaskInputMarks(private val today: () -> LocalDate, private val dateMark: Color, private val previous: () -> String? = { null }) : VisualTransformation {
+internal class TaskInputMarks(
+    private val today: () -> LocalDate,
+    private val dateMark: Color,
+    private val previous: () -> String? = { null },
+    private val places: () -> List<PlaceName> = { emptyList() },
+) : VisualTransformation {
     override fun filter(text: AnnotatedString): TransformedText {
-        val parsed = TaskInput.parse(text.text, today(), previous())
+        val parsed = TaskInput.parse(text.text, today(), previous(), localNow().time, places())
         if (parsed.spans.isEmpty()) return TransformedText(text, OffsetMapping.Identity)
         val marked = buildAnnotatedString {
             append(text)
             for (s in parsed.spans) {
                 val color = if (s.kind == TaskInput.Kind.Priority) PriorityColors.of(parsed.priority).copy(alpha = .3f) else dateMark
-                // A recurrence like a day, dotted underneath (as on the web).
-                val style = if (s.kind == TaskInput.Kind.Recurrence) SpanStyle(background = color, textDecoration = TextDecoration.Underline) else SpanStyle(background = color)
+                // A recurrence and a place like a day, underlined (as on the web).
+                val underline = s.kind == TaskInput.Kind.Recurrence || s.kind == TaskInput.Kind.Place
+                val style = if (underline) SpanStyle(background = color, textDecoration = TextDecoration.Underline) else SpanStyle(background = color)
                 addStyle(style, s.start, s.end)
             }
         }

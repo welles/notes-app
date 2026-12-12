@@ -62,8 +62,10 @@ public sealed class TaskItemSyncHandler(TaskCalendar calendar) : SyncHandler<Tas
         {
             var existed = e.Title.Length > 0;
             var (title, priority, due, completed, recurrence, lastDone) = (e.Title, e.Priority, e.DueDate, e.CompletedAt, e.RecurrenceJson, e.LastDoneAt);
+            var reminders = e.RemindersJson;
             apply(e);
-            if (existed && e.InputPending && (e.Title != title || e.Priority != priority || e.DueDate != due || !TaskRecurrence.SameJson(e.RecurrenceJson, recurrence))) e.InputPending = false;
+            if (existed && e.InputPending && (e.Title != title || e.Priority != priority || e.DueDate != due || !TaskRecurrence.SameJson(e.RecurrenceJson, recurrence)
+                || !TaskReminders.SameJson(e.RemindersJson, reminders))) e.InputPending = false;
             if (existed) TickedOffByOldApp(e, (completed, lastDone, due, recurrence), bringsLastDone);
         };
     }
@@ -99,7 +101,8 @@ public sealed class TaskItemSyncHandler(TaskCalendar calendar) : SyncHandler<Tas
         var hasLastDone = JsonFields.Has(data, "lastDoneAt", out var lastDoneNode);
         var lastDone = hasLastDone ? JsonFields.DateTime(lastDoneNode, "lastDoneAt") : null;
         var hasReminders = JsonFields.Has(data, "reminders", out var remindersNode);
-        var reminders = hasReminders ? TaskReminders.Check(remindersNode) : null;
+        // What is stored was checked when it came in: a later, stricter limit must not lock the task.
+        var reminders = !hasReminders ? null : stored ? (remindersNode is JsonArray { Count: > 0 } r ? r.ToJsonString() : null) : TaskReminders.Check(remindersNode);
         return e =>
         {
             var retitled = hasTitle && e.Title.Length > 0 && title != e.Title;
@@ -138,13 +141,13 @@ public sealed class TaskItemSyncHandler(TaskCalendar calendar) : SyncHandler<Tas
                 return;
             }
             var (title, icon, priority, due, input, pending, completed, recurrence) = (e.Title, e.Icon, e.Priority, e.DueDate, e.Input, e.InputPending, e.CompletedAt, e.RecurrenceJson);
-            var lastDone = e.LastDoneAt;
+            var (lastDone, reminders) = (e.LastDoneAt, e.RemindersJson);
             apply(e);
             e.IconRejected = false; // its icon is dropped anyway: one the allowlist no longer takes must not cost the rest
             // A copy from before the AI read the input (still pending there; a user's change of these fields would have
             // ended that): what the AI made of it stays.
             if (input is not null && !pending && e.InputPending && e.Input == input)
-                (e.Title, e.Priority, e.DueDate, e.RecurrenceJson, e.InputPending) = (title, priority, due, recurrence, false);
+                (e.Title, e.Priority, e.DueDate, e.RecurrenceJson, e.RemindersJson, e.InputPending) = (title, priority, due, recurrence, reminders, false);
             // After that: an old copy ticked off moves on from what the AI read.
             TickedOffByOldApp(e, (completed, lastDone, due, recurrence), bringsLastDone);
             e.Icon = e.Title == title ? icon : null;

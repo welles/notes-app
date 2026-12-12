@@ -131,6 +131,13 @@ public sealed class TaskCalendar(TimeProvider time, TimeZoneInfo zone)
     public DateOnly DayOf(DateTime utc) =>
         DateOnly.FromDateTime(TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(utc, DateTimeKind.Utc), zone));
 
+    /// <summary>The wall-clock time of a moment (UTC) here, to the minute.</summary>
+    public TimeOnly TimeOf(DateTime utc)
+    {
+        var local = TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(utc, DateTimeKind.Utc), zone);
+        return new TimeOnly(local.Hour, local.Minute);
+    }
+
     /// <summary>The time left until the next day starts.</summary>
     public TimeSpan UntilTomorrow
     {

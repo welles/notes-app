@@ -52,18 +52,18 @@ public sealed class TasksService(IDbContextFactory<NotesDbContext> dbFactory, Sy
     /// A task from the quick entry (<see cref="TaskInput"/>): title, priority and day as recognised, the input kept for
     /// the AI (<see cref="TaskInputReader"/>). Without a day in it, <paramref name="dueDate"/>.
     /// </summary>
-    public Task<Guid> CaptureAsync(Guid contextId, string input, DateOnly? dueDate = null, CancellationToken ct = default)
+    public async Task<Guid> CaptureAsync(Guid contextId, string input, DateOnly? dueDate = null, CancellationToken ct = default)
     {
         var text = input.Trim();
         if (text.Length > TaskItem.MaxInputLength) text = text[..TaskItem.MaxInputLength];
-        var parsed = TaskInput.Parse(text, calendar.Today);
+        var parsed = TaskInput.Parse(text, calendar.Today, now: TimeOnly.FromDateTime(calendar.Now), places: await PlaceNamesAsync(ct));
         var title = parsed.Title.Length > TaskItem.MaxTitleLength ? parsed.Title[..TaskItem.MaxTitleLength] : parsed.Title;
-        return CreateAsync(contextId, title, parsed.Priority, dueDate: parsed.DueDate ?? dueDate, input: text, recurrence: parsed.Recurrence, ct: ct);
+        return await CreateAsync(contextId, title, parsed.Priority, dueDate: parsed.DueDate ?? dueDate, input: text, recurrence: parsed.Recurrence, reminders: parsed.Reminders, ct: ct);
     }
 
     /// <summary>A new open task at the end of the context's list.</summary>
     public async Task<Guid> CreateAsync(Guid contextId, string title, int? priority = null, string? description = null, DateOnly? dueDate = null,
-        string? input = null, TaskRecurrence? recurrence = null, CancellationToken ct = default)
+        string? input = null, TaskRecurrence? recurrence = null, IReadOnlyList<TaskReminder>? reminders = null, CancellationToken ct = default)
     {
         var clean = title.Trim();
         if (clean.Length == 0) throw new ArgumentException("Title is empty.", nameof(title));
@@ -86,6 +86,7 @@ public sealed class TasksService(IDbContextFactory<NotesDbContext> dbFactory, Sy
             ["input"] = input,
             ["inputPending"] = input is not null,
             ["recurrence"] = recurrence?.ToJson(),
+            ["reminders"] = TaskReminders.ToJson(reminders ?? []),
         })], PushOrigin.Local, atomic: true, ct);
         return id;
     }
@@ -278,6 +279,13 @@ public sealed class TasksService(IDbContextFactory<NotesDbContext> dbFactory, Sy
         await sync.PushAsync([new PushEnvelope(TaskItem.TypeName, id, task.Version, now, false, new JsonObject { ["position"] = position })], PushOrigin.Local, ct: ct);
     }
 
+    /// <summary>The places the quick entry can name (not deleted).</summary>
+    public async Task<IReadOnlyList<PlaceName>> PlaceNamesAsync(CancellationToken ct = default)
+    {
+        await using var db = await dbFactory.CreateDbContextAsync(ct);
+        return await db.Set<TaskPlace>().AsNoTracking().Where(p => p.DeletedAt == null).OrderBy(p => p.Position).Select(p => new PlaceName(p.Id, p.Name)).ToListAsync(ct);
+    }
+
     private static string? Day(DateOnly? day) => day?.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
 
     private static IQueryable<TaskItem> Open(NotesDbContext db, Guid contextId) =>
@@ -291,7 +299,7 @@ public sealed class TasksService(IDbContextFactory<NotesDbContext> dbFactory, Sy
     {
         if (data.Count == 0 || await GetAsync(id, ct) is not { DeletedAt: null } task) return;
         // The user decided these: the AI must not change them any more.
-        if (task.InputPending && (data.ContainsKey("title") || data.ContainsKey("priority") || data.ContainsKey("dueDate") || data.ContainsKey("recurrence"))) data["inputPending"] = false;
+        if (task.InputPending && (data.ContainsKey("title") || data.ContainsKey("priority") || data.ContainsKey("dueDate") || data.ContainsKey("recurrence") || data.ContainsKey("reminders"))) data["inputPending"] = false;
         await sync.PushAsync([new PushEnvelope(TaskItem.TypeName, id, task.Version, SyncTime.Now(time), false, data)], PushOrigin.Local, ct: ct);
     }
 }

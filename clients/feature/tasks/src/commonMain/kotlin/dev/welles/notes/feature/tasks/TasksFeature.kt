@@ -63,7 +63,7 @@ object TasksFeature : ClientFeature {
  */
 val tasksModule = module {
     single { TaskHandler(get()) } bind LocalEntityHandler::class
-    single { TaskRepository(get(), get()) }
+    single { TaskRepository(get(), get(), places = get()) }
     single { PlaceHandler(get()) } bind LocalEntityHandler::class
     single { PlaceRepository(get(), get()) }
     single { TaskCaptureTarget(get()) } bind CaptureTarget::class

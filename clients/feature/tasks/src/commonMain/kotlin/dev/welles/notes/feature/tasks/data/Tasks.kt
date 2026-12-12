@@ -77,6 +77,9 @@ interface TaskDao {
     @Query("SELECT * FROM tasks_task WHERE deletedAt IS NULL AND completedAt IS NULL ORDER BY position, createdAt, id")
     suspend fun listAllOpen(): List<TaskEntity>
 
+    @Query("SELECT * FROM tasks_task WHERE deletedAt IS NULL AND completedAt IS NULL ORDER BY position, createdAt, id")
+    fun observeAllOpen(): Flow<List<TaskEntity>>
+
     @Query("SELECT * FROM tasks_task WHERE id = :id")
     suspend fun get(id: String): TaskEntity?
 

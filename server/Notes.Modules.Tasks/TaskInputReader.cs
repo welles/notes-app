@@ -65,6 +65,14 @@ public sealed class TaskInputReader(
           "fest". "nach Erledigung" heißt "done". Ohne Wiederholung "due".
         - recurrenceStart: der Tag, ab dem die Wiederholung gilt, als yyyy-MM-dd, nur wenn die Eingabe ihn nennt ("ab 4.1.");
           sonst leer.
+        - reminderTime: die Uhrzeit, zu der an die Aufgabe erinnert werden soll, als HH:mm, nur wenn die Eingabe eine nennt
+          ("um 15 Uhr", "15:30", "halb 3" = 14:30 oder 02:30 nach Sinn, "abends um 8" = 20:00, "um 8" ohne Hinweis = 08:00); sonst leer.
+          Ihre Wörter gehören nicht in den Titel. Eine Uhrzeit ohne Tag in der Eingabe gibt keinen dueDate.
+        - reminderPlace: nur wenn die Eingabe sagt, beim Ankommen an einem Ort oder beim Verlassen eines Orts zu erinnern
+          ("wenn ich zuhause bin", "wenn ich im Büro ankomme", "beim Verlassen der Arbeit"): der Name dieses Orts genau so,
+          wie er unter "Orte" steht (daheim, zu Hause = Zuhause); sonst leer. Ein Ort, der dort nicht steht, ist leer, und seine
+          Wörter bleiben im Titel. Sonst gehören die Wörter nicht in den Titel.
+        - reminderOn: "arrive" beim Ankommen, "leave" beim Verlassen; ohne reminderPlace "arrive".
         """;
 
     internal static readonly JsonObject Schema = new()
@@ -78,13 +86,17 @@ public sealed class TaskInputReader(
             ["recurrenceRule"] = new JsonObject { ["type"] = "string" },
             ["recurrenceFrom"] = new JsonObject { ["type"] = "string", ["enum"] = new JsonArray("due", "done") },
             ["recurrenceStart"] = new JsonObject { ["type"] = "string" },
+            ["reminderTime"] = new JsonObject { ["type"] = "string" },
+            ["reminderPlace"] = new JsonObject { ["type"] = "string" },
+            ["reminderOn"] = new JsonObject { ["type"] = "string", ["enum"] = new JsonArray(PlaceReminder.Arrive, PlaceReminder.Leave) },
         },
-        ["required"] = new JsonArray("title", "dueDate", "priority", "recurrenceRule", "recurrenceFrom", "recurrenceStart"),
+        ["required"] = new JsonArray("title", "dueDate", "priority", "recurrenceRule", "recurrenceFrom", "recurrenceStart", "reminderTime", "reminderPlace", "reminderOn"),
         ["additionalProperties"] = false,
     };
 
     /// <summary>What the AI made of the input; <see cref="Recurrence"/> as JSON (null = none), unless <see cref="KeepsRecurrence"/>.</summary>
-    private sealed record Reading(string Title, int? Priority, DateOnly? DueDate, string? Recurrence = null, bool KeepsRecurrence = true);
+    private sealed record Reading(string Title, int? Priority, DateOnly? DueDate, string? Recurrence = null, bool KeepsRecurrence = true,
+        IReadOnlyList<TaskReminder>? Reminders = null);
 
     /// <summary>One pass over all pending inputs. Returns how many tasks were finished.</summary>
     public async Task<int> RunAsync(CancellationToken ct = default)
@@ -125,6 +137,8 @@ public sealed class TaskInputReader(
                             data["dueDate"] = reading.DueDate?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
                         if (!reading.KeepsRecurrence && !TaskRecurrence.SameJson(reading.Recurrence, task.RecurrenceJson))
                             data["recurrence"] = reading.Recurrence is { } r ? JsonNode.Parse(r) : null;
+                        if (reading.Reminders is { } reminders && !task.Reminders.SequenceEqual(reminders))
+                            data["reminders"] = TaskReminders.ToJson(reminders, task.RemindersJson);
                     }
                     // The task's own time: a real edit made after it (even offline) still wins.
                     entries.Add(new(TaskItem.TypeName, id, task.Version, task.ModifiedAt, false, data));
@@ -160,7 +174,8 @@ public sealed class TaskInputReader(
     private async Task<Reading?> AskAsync(TaskItem task, CancellationToken ct)
     {
         var typed = calendar.DayOf(task.CreatedAt);
-        var question = $"Eingabetag: {typed.ToString("dddd, yyyy-MM-dd", CultureInfo.GetCultureInfo("de-DE"))}\nEingabe: {task.Input}";
+        var places = await PlaceNamesAsync(ct);
+        var question = $"Eingabetag: {typed.ToString("dddd, yyyy-MM-dd", CultureInfo.GetCultureInfo("de-DE"))}\nOrte: {(places.Count == 0 ? "keine" : string.Join(", ", places.Select(p => p.Name)))}\nEingabe: {task.Input}";
         var answer = await ai.AskAsync(Instructions, question, Schema, ct);
         if (answer is null) return null;
         var title = Text(answer, "title")?.Trim() ?? "";
@@ -170,10 +185,21 @@ public sealed class TaskInputReader(
         DateOnly? due = DateOnly.TryParseExact(Text(answer, "dueDate"), "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var d) ? d : null;
         if (due < typed) due = task.DueDate;
         // No day in the input, but the task has one (seen under "Heute" when typed): it stays, else it would vanish.
-        if (due is null && TaskInput.Parse(task.Input!, typed).DueDate is null) due = task.DueDate;
+        var offline = TaskInput.Parse(task.Input!, typed, now: calendar.TimeOf(task.CreatedAt));
+        var offlineDay = offline.Spans.Any(s => s.Kind is TaskInput.Kind.Date or TaskInput.Kind.Recurrence);
+        if (due is null && !offlineDay) due = task.DueDate;
         var (recurrence, keeps) = RecurrenceOf(answer, task, typed, ref due);
+        var reminders = RemindersOf(answer, task, places);
+        // The rules took a time ("Joh 3:16") that the AI says is none: the day it gave the task goes too. (A day picked
+        // under "Heute" that happens to be the same cannot be told apart; it goes as well.)
+        if (!offlineDay && offline.Spans.Any(s => s.Kind == TaskInput.Kind.Time) && !reminders.OfType<DueReminder>().Any() && due == offline.DueDate)
+            due = null;
         log.LogInformation("AI read a task input: priority {Priority}, day {Day}", priority?.ToString(CultureInfo.InvariantCulture) ?? "-", due?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) ?? "-");
-        return new Reading(title.Length > 0 ? title : task.Title, priority, due, recurrence, keeps);
+        // A time is a reminder on the task's day: one without a day gets the one recognised offline (or the day typed).
+        // As offline: a time already past when it was typed is tomorrow.
+        if (due is null && reminders.OfType<DueReminder>().FirstOrDefault() is { } at)
+            due = task.DueDate ?? (at.Time <= calendar.TimeOf(task.CreatedAt) ? typed.AddDays(1) : typed);
+        return new Reading(title.Length > 0 ? title : task.Title, priority, due, recurrence, keeps, reminders);
     }
 
     /// <summary>
@@ -214,6 +240,26 @@ public sealed class TaskInputReader(
         if (recurrence.First() is null) return Keep(ref due);
         due = recurrence.Start;
         return (recurrence.ToJson(task.RecurrenceJson is { } old ? JsonNode.Parse(old)!.AsObject() : null).ToJsonString(), false);
+    }
+
+    /// <summary>
+    /// The reminders the AI read: a time on the task's day and a place by its name (a name that is not a place is none).
+    /// They replace those recognised offline (still pending: nobody else set any); ones of other kinds stay.
+    /// </summary>
+    private static List<TaskReminder> RemindersOf(JsonObject answer, TaskItem task, IReadOnlyList<PlaceName> places)
+    {
+        var reminders = task.Reminders.Where(r => r is not DueReminder and not PlaceReminder).ToList();
+        if (TaskReminders.TryTime(Text(answer, "reminderTime")?.Trim(), out var time)) reminders.Add(new DueReminder(time));
+        if (Text(answer, "reminderPlace")?.Trim() is { Length: > 0 } name
+            && places.FirstOrDefault(p => string.Equals(p.Name.Trim(), name, StringComparison.OrdinalIgnoreCase)) is { } place)
+            reminders.Add(new PlaceReminder(place.Id, Text(answer, "reminderOn") == PlaceReminder.Leave ? PlaceReminder.Leave : PlaceReminder.Arrive));
+        return reminders;
+    }
+
+    private async Task<IReadOnlyList<PlaceName>> PlaceNamesAsync(CancellationToken ct)
+    {
+        await using var db = await dbFactory.CreateDbContextAsync(ct);
+        return await db.Set<TaskPlace>().AsNoTracking().Where(p => p.DeletedAt == null).OrderBy(p => p.Position).Select(p => new PlaceName(p.Id, p.Name)).ToListAsync(ct);
     }
 
     private static string? Text(JsonObject answer, string name) =>

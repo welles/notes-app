@@ -1,0 +1,499 @@
+{
+  "description": "Quick entry: reminders recognised offline (docs/task-reminders.md, step 4). A time is a reminder on the task's day (without a day: today, or tomorrow once the time has passed at 'now'); a place is recognised only by the name of an existing place in a phrase (wenn ich … bin/ankomme/verlasse/losfahre, bei Ankunft …, beim Verlassen …); a place named Zuhause also as zuhause, zu Hause, daheim, nach Hause. 'today' is a Tuesday. Spans are UTF-16 offsets [start, end) into the input. Leaves out priority and recurrenceRule when none.",
+  "today": "2026-12-08",
+  "now": "10:00",
+  "places": [
+    {
+      "id": "019a9c00-0000-7000-8000-00000000f001",
+      "name": "Zuhause"
+    },
+    {
+      "id": "019a9c00-0000-7000-8000-00000000f002",
+      "name": "Arbeit"
+    },
+    {
+      "id": "019a9c00-0000-7000-8000-00000000f003",
+      "name": "Büro Süd"
+    }
+  ],
+  "cases": [
+    {
+      "input": "Zahnarzt anrufen morgen um 15 Uhr",
+      "title": "Zahnarzt anrufen",
+      "dueDate": "2026-12-09",
+      "reminders": [
+        {
+          "type": "due",
+          "time": "15:00"
+        }
+      ],
+      "spans": [
+        {
+          "start": 17,
+          "end": 23,
+          "kind": "date"
+        },
+        {
+          "start": 24,
+          "end": 33,
+          "kind": "time"
+        }
+      ]
+    },
+    {
+      "input": "Müll rausbringen 19:30",
+      "title": "Müll rausbringen",
+      "dueDate": "2026-12-08",
+      "reminders": [
+        {
+          "type": "due",
+          "time": "19:30"
+        }
+      ],
+      "spans": [
+        {
+          "start": 17,
+          "end": 22,
+          "kind": "time"
+        }
+      ]
+    },
+    {
+      "input": "Bäcker um 8",
+      "title": "Bäcker",
+      "dueDate": "2026-12-09",
+      "reminders": [
+        {
+          "type": "due",
+          "time": "08:00"
+        }
+      ],
+      "spans": [
+        {
+          "start": 7,
+          "end": 11,
+          "kind": "time"
+        }
+      ]
+    },
+    {
+      "input": "Meeting 10 Uhr",
+      "title": "Meeting",
+      "dueDate": "2026-12-09",
+      "reminders": [
+        {
+          "type": "due",
+          "time": "10:00"
+        }
+      ],
+      "spans": [
+        {
+          "start": 8,
+          "end": 14,
+          "kind": "time"
+        }
+      ]
+    },
+    {
+      "input": "Kino 20.15 Uhr",
+      "title": "Kino",
+      "dueDate": "2026-12-08",
+      "reminders": [
+        {
+          "type": "due",
+          "time": "20:15"
+        }
+      ],
+      "spans": [
+        {
+          "start": 5,
+          "end": 14,
+          "kind": "time"
+        }
+      ]
+    },
+    {
+      "input": "Termin am 24.12. um 14:30",
+      "title": "Termin",
+      "dueDate": "2026-12-24",
+      "reminders": [
+        {
+          "type": "due",
+          "time": "14:30"
+        }
+      ],
+      "spans": [
+        {
+          "start": 7,
+          "end": 16,
+          "kind": "date"
+        },
+        {
+          "start": 17,
+          "end": 25,
+          "kind": "time"
+        }
+      ]
+    },
+    {
+      "input": "Um 9 Uhr Standup P2",
+      "title": "Standup",
+      "dueDate": "2026-12-09",
+      "reminders": [
+        {
+          "type": "due",
+          "time": "09:00"
+        }
+      ],
+      "spans": [
+        {
+          "start": 0,
+          "end": 8,
+          "kind": "time"
+        },
+        {
+          "start": 17,
+          "end": 19,
+          "kind": "priority"
+        }
+      ],
+      "priority": 2
+    },
+    {
+      "input": "jeden Montag um 19 Uhr Müll rausbringen",
+      "title": "Müll rausbringen",
+      "dueDate": "2026-12-14",
+      "reminders": [
+        {
+          "type": "due",
+          "time": "19:00"
+        }
+      ],
+      "spans": [
+        {
+          "start": 0,
+          "end": 12,
+          "kind": "recurrence"
+        },
+        {
+          "start": 13,
+          "end": 22,
+          "kind": "time"
+        }
+      ],
+      "recurrenceRule": "FREQ=WEEKLY;BYDAY=MO"
+    },
+    {
+      "input": "Morgen 8 Uhr Zuhause anrufen",
+      "title": "Zuhause anrufen",
+      "dueDate": "2026-12-09",
+      "reminders": [
+        {
+          "type": "due",
+          "time": "08:00"
+        }
+      ],
+      "spans": [
+        {
+          "start": 0,
+          "end": 6,
+          "kind": "date"
+        },
+        {
+          "start": 7,
+          "end": 12,
+          "kind": "time"
+        }
+      ]
+    },
+    {
+      "input": "Milch kaufen wenn ich zuhause bin",
+      "title": "Milch kaufen",
+      "dueDate": null,
+      "reminders": [
+        {
+          "type": "place",
+          "placeId": "019a9c00-0000-7000-8000-00000000f001",
+          "on": "arrive"
+        }
+      ],
+      "spans": [
+        {
+          "start": 13,
+          "end": 33,
+          "kind": "place"
+        }
+      ]
+    },
+    {
+      "input": "Wäsche aufhängen, wenn ich daheim ankomme",
+      "title": "Wäsche aufhängen",
+      "dueDate": null,
+      "reminders": [
+        {
+          "type": "place",
+          "placeId": "019a9c00-0000-7000-8000-00000000f001",
+          "on": "arrive"
+        }
+      ],
+      "spans": [
+        {
+          "start": 18,
+          "end": 41,
+          "kind": "place"
+        }
+      ]
+    },
+    {
+      "input": "Wäsche aufhängen wenn ich nach Hause komme",
+      "title": "Wäsche aufhängen",
+      "dueDate": null,
+      "reminders": [
+        {
+          "type": "place",
+          "placeId": "019a9c00-0000-7000-8000-00000000f001",
+          "on": "arrive"
+        }
+      ],
+      "spans": [
+        {
+          "start": 17,
+          "end": 42,
+          "kind": "place"
+        }
+      ]
+    },
+    {
+      "input": "Schlüssel mitnehmen wenn ich die Arbeit verlasse",
+      "title": "Schlüssel mitnehmen",
+      "dueDate": null,
+      "reminders": [
+        {
+          "type": "place",
+          "placeId": "019a9c00-0000-7000-8000-00000000f002",
+          "on": "leave"
+        }
+      ],
+      "spans": [
+        {
+          "start": 20,
+          "end": 48,
+          "kind": "place"
+        }
+      ]
+    },
+    {
+      "input": "Kollegen fragen wenn ich bei der Arbeit bin",
+      "title": "Kollegen fragen",
+      "dueDate": null,
+      "reminders": [
+        {
+          "type": "place",
+          "placeId": "019a9c00-0000-7000-8000-00000000f002",
+          "on": "arrive"
+        }
+      ],
+      "spans": [
+        {
+          "start": 16,
+          "end": 43,
+          "kind": "place"
+        }
+      ]
+    },
+    {
+      "input": "Pakete abgeben bei Ankunft im Büro Süd",
+      "title": "Pakete abgeben",
+      "dueDate": null,
+      "reminders": [
+        {
+          "type": "place",
+          "placeId": "019a9c00-0000-7000-8000-00000000f003",
+          "on": "arrive"
+        }
+      ],
+      "spans": [
+        {
+          "start": 15,
+          "end": 38,
+          "kind": "place"
+        }
+      ]
+    },
+    {
+      "input": "Fenster schließen beim Verlassen von Zuhause",
+      "title": "Fenster schließen",
+      "dueDate": null,
+      "reminders": [
+        {
+          "type": "place",
+          "placeId": "019a9c00-0000-7000-8000-00000000f001",
+          "on": "leave"
+        }
+      ],
+      "spans": [
+        {
+          "start": 18,
+          "end": 44,
+          "kind": "place"
+        }
+      ]
+    },
+    {
+      "input": "Tanken wenn ich von der Arbeit losfahre morgen",
+      "title": "Tanken",
+      "dueDate": "2026-12-09",
+      "reminders": [
+        {
+          "type": "place",
+          "placeId": "019a9c00-0000-7000-8000-00000000f002",
+          "on": "leave"
+        }
+      ],
+      "spans": [
+        {
+          "start": 7,
+          "end": 39,
+          "kind": "place"
+        },
+        {
+          "start": 40,
+          "end": 46,
+          "kind": "date"
+        }
+      ]
+    },
+    {
+      "input": "Morgen um 7 Uhr Mülltonne raus, wenn ich zuhause bin",
+      "title": "Mülltonne raus",
+      "dueDate": "2026-12-09",
+      "reminders": [
+        {
+          "type": "due",
+          "time": "07:00"
+        },
+        {
+          "type": "place",
+          "placeId": "019a9c00-0000-7000-8000-00000000f001",
+          "on": "arrive"
+        }
+      ],
+      "spans": [
+        {
+          "start": 0,
+          "end": 6,
+          "kind": "date"
+        },
+        {
+          "start": 7,
+          "end": 15,
+          "kind": "time"
+        },
+        {
+          "start": 32,
+          "end": 52,
+          "kind": "place"
+        }
+      ]
+    },
+    {
+      "input": "Blumen gießen daheim",
+      "title": "Blumen gießen daheim",
+      "dueDate": null,
+      "reminders": [],
+      "spans": []
+    },
+    {
+      "input": "Kaffee wenn ich im Fitnessstudio bin",
+      "title": "Kaffee wenn ich im Fitnessstudio bin",
+      "dueDate": null,
+      "reminders": [],
+      "spans": []
+    },
+    {
+      "input": "Zug um 25 Uhr",
+      "title": "Zug um 25 Uhr",
+      "dueDate": null,
+      "reminders": [],
+      "spans": []
+    },
+    {
+      "input": "Version 1.2.3",
+      "title": "Version 1.2.3",
+      "dueDate": null,
+      "reminders": [],
+      "spans": []
+    },
+    {
+      "input": "um 15 Uhr",
+      "title": "um 15 Uhr",
+      "dueDate": null,
+      "reminders": [],
+      "spans": []
+    },
+    {
+      "input": "Termin um 2 Wochen verschieben",
+      "title": "Termin um 2 Wochen verschieben",
+      "dueDate": null,
+      "reminders": [],
+      "spans": []
+    },
+    {
+      "input": "Preis um 5 Euro senken",
+      "title": "Preis um 5 Euro senken",
+      "dueDate": null,
+      "reminders": [],
+      "spans": []
+    },
+    {
+      "input": "Bäcker um 8 Brötchen holen",
+      "title": "Bäcker um 8 Brötchen holen",
+      "dueDate": null,
+      "reminders": [],
+      "spans": []
+    },
+    {
+      "input": "Anrufen um 11, dann Mails",
+      "title": "Anrufen, dann Mails",
+      "dueDate": "2026-12-08",
+      "reminders": [
+        {
+          "type": "due",
+          "time": "11:00"
+        }
+      ],
+      "spans": [
+        {
+          "start": 8,
+          "end": 13,
+          "kind": "time"
+        }
+      ]
+    },
+    {
+      "input": "Bäcker um 7:45 Brötchen holen",
+      "title": "Bäcker Brötchen holen",
+      "dueDate": "2026-12-09",
+      "reminders": [
+        {
+          "type": "due",
+          "time": "07:45"
+        }
+      ],
+      "spans": [
+        {
+          "start": 7,
+          "end": 14,
+          "kind": "time"
+        }
+      ]
+    },
+    {
+      "input": "Meeting 10-12 Uhr",
+      "title": "Meeting 10-12 Uhr",
+      "dueDate": null,
+      "reminders": [],
+      "spans": []
+    }
+  ]
+}

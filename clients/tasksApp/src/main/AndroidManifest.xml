@@ -5,6 +5,9 @@
     <!-- Places for reminders: "Aktuellen Standort übernehmen" (asked when tapped). -->
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <!-- Reminders (docs/task-reminders.md): arriving at and leaving places (geofences), on the minute (not from the Play Store). -->
+    <uses-permission android:name="android.permission.ACCESS_BACKGROUND_LOCATION" />
+    <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
     <application
         android:name=".TasksApplication"
         android:label="Aufgaben"
@@ -43,6 +46,18 @@
         </service>
 
         <receiver android:name=".UpdateInstallReceiver" android:exported="false" />
+
+        <!-- Reminders: the next check (alarm), after a reboot, an update or a changed clock; notification actions; geofences. -->
+        <receiver android:name=".reminders.ReminderReceiver" android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+            </intent-filter>
+        </receiver>
+        <receiver android:name=".reminders.ReminderActionReceiver" android:exported="false" />
+        <receiver android:name=".reminders.GeofenceReceiver" android:exported="false" />
 
         <receiver android:name=".widget.NewDayReceiver" android:exported="false">
             <intent-filter>

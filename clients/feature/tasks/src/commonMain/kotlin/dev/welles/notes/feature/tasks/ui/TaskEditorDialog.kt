@@ -81,6 +81,8 @@ import dev.welles.notes.feature.tasks.RecurrenceInput
 import dev.welles.notes.feature.tasks.RecurrenceLabel
 import dev.welles.notes.feature.tasks.TaskRecurrence
 import dev.welles.notes.feature.tasks.TaskReminder
+import dev.welles.notes.feature.tasks.TaskReminders
+import dev.welles.notes.feature.tasks.PlaceName
 import dev.welles.notes.feature.tasks.data.PlaceRepository
 import org.koin.compose.koinInject
 import androidx.compose.foundation.text.KeyboardActions
@@ -180,8 +182,9 @@ fun TaskEditorDialog(id: String?, onClose: () -> Unit, initialTitle: String = ""
     fun previousTitle() = if (id == null) null else shownTitle
     // A title written here is read like the quick entry: a day, priority or recurrence in it is taken out and set
     // (EditorTitle), unless "Als Text lassen" was tapped.
+    fun placeNames() = places.orEmpty().map { PlaceName(it.id, it.name) }
     fun recognised() = if (keepText || (id != null && title.trim() == shownTitle)) null
-        else EditorTitle.recognise(title, previousTitle(), dates.today, due)
+        else EditorTitle.recognise(title, previousTitle(), dates.today, due, localNow().time, placeNames())
     fun edit(): TaskEdit = EditorTitle.merge(
         TaskEdit(
             title, descriptionField.text, priority, due,
@@ -231,7 +234,7 @@ fun TaskEditorDialog(id: String?, onClose: () -> Unit, initialTitle: String = ""
             val highlighter = remember(ink) { MarkdownHighlighter(ink) }
             // What the title says is underlaid as in the quick entry, and set on saving.
             val dateMark = MaterialTheme.colorScheme.primary.copy(alpha = .22f)
-            val titleMarks = remember(dateMark) { TaskInputMarks({ dates.today }, dateMark, ::previousTitle) }
+            val titleMarks = remember(dateMark) { TaskInputMarks({ dates.today }, dateMark, ::previousTitle, ::placeNames) }
             val shownMarks = if (keepText) androidx.compose.ui.text.input.VisualTransformation.None else titleMarks
             Column(Modifier.verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -243,7 +246,7 @@ fun TaskEditorDialog(id: String?, onClose: () -> Unit, initialTitle: String = ""
                         visualTransformation = shownMarks,
                         supportingText = recognised()?.let { p -> {
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text(recognisedLabel(p, dates), Modifier.weight(1f))
+                                Text(recognisedLabel(p, dates) { id -> places?.firstOrNull { it.id == id }?.name }, Modifier.weight(1f))
                                 Text("Als Text lassen", color = MaterialTheme.colorScheme.primary, modifier = Modifier.clickable { keepText = true }.padding(start = 8.dp))
                             }
                         } },
@@ -441,13 +444,13 @@ fun TaskEditorDialog(id: String?, onClose: () -> Unit, initialTitle: String = ""
     }
 }
 
-/** What saving takes from the title: "Erkannt: Morgen · P2 · Jeden Montag". */
-private fun recognisedLabel(parsed: TaskInput.Parsed, dates: TaskDates): String =
+/** What saving takes from the title: "Erkannt: Morgen · P2 · Jeden Montag · Am Tag um 15:00". */
+private fun recognisedLabel(parsed: TaskInput.Parsed, dates: TaskDates, placeName: (String) -> String?): String =
     "Erkannt: " + listOfNotNull(
         parsed.dueDate?.takeIf { parsed.recurrence == null }?.let(dates::label),
         parsed.priority?.let { "P$it" },
         parsed.recurrence?.label(),
-    ).joinToString(" · ")
+    ).plus(parsed.reminders.map { TaskReminders.label(it, dates.today, placeName) }).joinToString(" · ")
 
 /** The local day of an ISO moment (`lastDoneAt`). */
 private fun localDay(iso: String): LocalDate? = runCatching { Instant.parse(iso).toLocalDateTime(TimeZone.currentSystemDefault()).date }.getOrNull()

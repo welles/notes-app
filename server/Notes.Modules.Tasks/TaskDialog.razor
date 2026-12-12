@@ -270,11 +270,12 @@
 
     /// <summary>What saving takes out of an edited title (<see cref="TaskEditorTitle"/>); null if unchanged or nothing new.</summary>
     private TaskInput.Parsed? Recognised =>
-        !_keepText && (_title ?? "").Trim() is { Length: > 0 } t && t != Item.Title ? TaskEditorTitle.Recognise(t, Item.Title, Calendar.Today, _due) : null;
+        !_keepText && (_title ?? "").Trim() is { Length: > 0 } t && t != Item.Title ? TaskEditorTitle.Recognise(t, Item.Title, Calendar.Today, _due, TimeOnly.FromDateTime(Calendar.Now), _places?.Select(p => new PlaceName(p.Id, p.Name)).ToList()) : null;
 
-    /// <summary>"Erkannt: Morgen · P2 · Jeden Montag" under the title.</summary>
+    /// <summary>"Erkannt: Morgen · P2 · Jeden Montag · Am Tag um 15:00" under the title.</summary>
     private string? RecognisedLabel => Recognised is { } p
-        ? "Erkannt: " + string.Join(" · ", new[] { p.Recurrence is null && p.DueDate is { } d ? Calendar.Label(d) : null, p.Priority is { } n ? $"P{n}" : null, p.Recurrence?.Label() }.OfType<string>())
+        ? "Erkannt: " + string.Join(" · ", new[] { p.Recurrence is null && p.DueDate is { } d ? Calendar.Label(d) : null, p.Priority is { } n ? $"P{n}" : null, p.Recurrence?.Label() }.OfType<string>()
+            .Concat(p.Reminders.Select(r => TaskReminders.Label(r, Calendar.Today, id => _places?.FirstOrDefault(x => x.Id == id)?.Name))))
         : null;
 
     /// <summary>The dialog's values; a day, priority or recurrence written into the title wins over the chips.</summary>

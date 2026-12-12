@@ -2,6 +2,7 @@ package dev.welles.notes.feature.tasks
 
 import kotlinx.datetime.DatePeriod
 import kotlinx.datetime.LocalDate
+import kotlinx.datetime.LocalTime
 import kotlinx.datetime.isoDayNumber
 import kotlinx.datetime.plus
 
@@ -12,13 +13,17 @@ import kotlinx.datetime.plus
  * cases as the server's `TaskInput` (`api/task-input-cases.json`).
  */
 object TaskInput {
-    enum class Kind { Priority, Date, Recurrence }
+    enum class Kind { Priority, Date, Recurrence, Time, Place }
 
     /** [start, end) in the input. */
     data class Span(val start: Int, val end: Int, val kind: Kind)
 
     /** What the input says; [recurrence] anchored on its first day, which is then [dueDate]. */
-    data class Parsed(val title: String, val priority: Int?, val dueDate: LocalDate?, val spans: List<Span>, val recurrence: TaskRecurrence? = null)
+    /** [reminders]: a time ("um 15 Uhr", on the task's day) and a place reminder ("wenn ich zuhause bin"), as recognised. */
+    data class Parsed(
+        val title: String, val priority: Int?, val dueDate: LocalDate?, val spans: List<Span>, val recurrence: TaskRecurrence? = null,
+        val reminders: List<TaskReminder> = emptyList(),
+    )
 
     /** A day expression ("4.1.", "Montag", "morgen") starting right at an index, and where it ends. */
     data class DayMatch(val day: LocalDate, val end: Int)
@@ -52,9 +57,9 @@ object TaskInput {
      * the previous title had too (the same words, case and spacing aside) stays part of the title, so fixing a typo in
      * "Guten Morgen sagen" does not make it a task for tomorrow.
      */
-    fun parse(input: String, today: LocalDate, previous: String? = null): Parsed {
-        val known = previous?.let { recognizable(it, today) }
-        val r = recognize(input, today, known)
+    fun parse(input: String, today: LocalDate, previous: String? = null, now: LocalTime? = null, places: List<PlaceName> = emptyList()): Parsed {
+        val known = previous?.let { recognizable(it, today, places) }
+        val r = recognize(input, today, known, now, places)
         val spans = r.spans
         val title = clean(buildString {
             var at = 0
@@ -63,10 +68,10 @@ object TaskInput {
         })
         // Nothing recognised, or only a day or a priority: the input is the title then, as typed.
         if (spans.isEmpty() || title.isEmpty()) return Parsed(input.replace(SPACES, " ").trim(), null, null, emptyList())
-        return Parsed(title, r.priority, r.due, spans, r.recurrence)
+        return Parsed(title, r.priority, r.due, spans, r.recurrence, r.reminders)
     }
 
-    private class Recognized(val spans: List<Span>, val priority: Int?, val due: LocalDate?, val recurrence: TaskRecurrence?)
+    private class Recognized(val spans: List<Span>, val priority: Int?, val due: LocalDate?, val recurrence: TaskRecurrence?, val reminders: List<TaskReminder>)
 
     /** A recognised part by its kind and words, to find it again in an edited title. */
     private fun key(input: String, s: Span) = "${s.kind}:${input.substring(s.start, s.end).replace(SPACES, " ").lowercase()}"
@@ -76,8 +81,19 @@ object TaskInput {
     private val LEAD_IN = Regex("^(?:am|nächsten|kommenden|diesen) ")
 
     /** Keys of everything that could be recognised in [input], not only the first of each kind. */
-    private fun recognizable(input: String, today: LocalDate): Set<String> = buildSet {
+    private fun recognizable(input: String, today: LocalDate, places: List<PlaceName>): Set<String> = buildSet {
         for (p in priorityPattern.findAll(input)) add(key(input, Span(p.range.first, p.range.last + 1, Kind.Priority)))
+        val marked = mutableListOf<IntRange>()
+        while (true) {
+            val p = ReminderInput.findPlace(input, places, marked) ?: break
+            add(key(input, Span(p.start, p.end, Kind.Place)))
+            marked += p.start until p.end
+        }
+        while (true) {
+            val t = ReminderInput.findTime(input, marked) ?: break
+            add(key(input, Span(t.start, t.end, Kind.Time)))
+            marked += t.start until t.end
+        }
         val taken = mutableListOf<IntRange>()
         while (true) {
             val found = RecurrenceInput.find(input, today, taken) ?: break
@@ -88,7 +104,7 @@ object TaskInput {
     }
 
     /** Spans sorted by start; parts whose [key] is in [known] stay text. */
-    private fun recognize(input: String, today: LocalDate, known: Set<String>?): Recognized {
+    private fun recognize(input: String, today: LocalDate, known: Set<String>?, now: LocalTime?, places: List<PlaceName>): Recognized {
         val spans = mutableListOf<Span>()
         // Parts the previous title had too: they stay in the title, and nothing inside them counts.
         val kept = mutableListOf<IntRange>()
@@ -100,6 +116,26 @@ object TaskInput {
             if (old(span)) { kept += span.start until span.end; continue }
             priority = p.groupValues[1].toInt()
             spans += span
+            break
+        }
+        // A place ("wenn ich zuhause bin") and a time ("um 15 Uhr") before days and recurrences: their words are no day.
+        // One the previous title had too stays text; the search goes on after it.
+        val reminders = mutableListOf<TaskReminder>()
+        while (true) {
+            val place = ReminderInput.findPlace(input, places, spans.map { it.start until it.end } + kept) ?: break
+            val span = Span(place.start, place.end, Kind.Place)
+            if (old(span)) { kept += span.start until span.end; continue }
+            spans += span
+            reminders += place.reminder
+            break
+        }
+        var at: LocalTime? = null
+        while (true) {
+            val time = ReminderInput.findTime(input, spans.map { it.start until it.end } + kept) ?: break
+            val span = Span(time.start, time.end, Kind.Time)
+            if (old(span)) { kept += span.start until span.end; continue }
+            spans += span
+            at = (time.reminder as TaskReminder.Due).time
             break
         }
         // A recurrence ("jeden Montag") before a single day, whose words it may contain.
@@ -128,8 +164,13 @@ object TaskInput {
             due?.let { d -> found!!.startingOn(d)?.let { recurrence = it } }
             due = recurrence!!.start
         }
+        // A time is a reminder on the task's day; without a day it is today, or tomorrow once that time has passed.
+        at?.let { t ->
+            if (due == null) due = if (now != null && t <= now) today.plus(DatePeriod(days = 1)) else today
+            reminders.add(0, TaskReminder.Due(t))
+        }
         spans.sortBy { it.start }
-        return Recognized(spans, priority, due, recurrence)
+        return Recognized(spans, priority, due, recurrence, reminders)
     }
 
     private fun clean(text: String): String {
