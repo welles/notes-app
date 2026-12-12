@@ -1,5 +1,5 @@
 {
-  "description": "Quick entry of tasks: what is recognised offline in the input (the server's AI may correct it later). 'today' is a Tuesday. Spans are UTF-16 offsets [start, end) into the input.",
+  "description": "Quick entry of tasks: what is recognised offline in the input (the server's AI may correct it later). 'today' is a Tuesday. Spans are UTF-16 offsets [start, end) into the input. With previous (the title before an edit), only what is new in the input counts.",
   "today": "2026-12-08",
   "cases": [
     {
@@ -312,6 +312,75 @@
         {
           "start": 7,
           "end": 14,
+          "kind": "date"
+        }
+      ]
+    },
+    {
+      "previous": "Guten Morgen sagen",
+      "input": "Guten Morgen sagen!",
+      "title": "Guten Morgen sagen!",
+      "priority": null,
+      "dueDate": null,
+      "spans": []
+    },
+    {
+      "previous": "Meeting vorbereiten",
+      "input": "Meeting Freitag vorbereiten P2",
+      "title": "Meeting vorbereiten",
+      "priority": 2,
+      "dueDate": "2026-12-11",
+      "spans": [
+        {
+          "start": 8,
+          "end": 15,
+          "kind": "date"
+        },
+        {
+          "start": 28,
+          "end": 30,
+          "kind": "priority"
+        }
+      ]
+    },
+    {
+      "previous": "Brief an Montag GmbH",
+      "input": "Brief an Montag GmbH am 15.12.",
+      "title": "Brief an Montag GmbH",
+      "priority": null,
+      "dueDate": "2026-12-15",
+      "spans": [
+        {
+          "start": 21,
+          "end": 30,
+          "kind": "date"
+        }
+      ]
+    },
+    {
+      "previous": "P1 Projekt",
+      "input": "P1 Projekt morgen",
+      "title": "P1 Projekt",
+      "priority": null,
+      "dueDate": "2026-12-09",
+      "spans": [
+        {
+          "start": 11,
+          "end": 17,
+          "kind": "date"
+        }
+      ]
+    },
+    {
+      "previous": "Steuer",
+      "input": "Steuer morgen",
+      "title": "Steuer",
+      "priority": null,
+      "dueDate": "2026-12-09",
+      "spans": [
+        {
+          "start": 7,
+          "end": 13,
           "kind": "date"
         }
       ]

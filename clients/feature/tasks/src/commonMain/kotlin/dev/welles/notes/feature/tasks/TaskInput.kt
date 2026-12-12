@@ -47,22 +47,59 @@ object TaskInput {
     private val SPACES = Regex("[ \\t\\u00A0]+")
     private val SPACE_BEFORE_SEPARATOR = Regex("[ \\t\\u00A0]+([,;:])")
 
-    fun parse(input: String, today: LocalDate): Parsed {
+    /**
+     * What [input] says. With [previous] (the title before an edit) only what is new counts: a day, priority or recurrence
+     * the previous title had too (the same words, case and spacing aside) stays part of the title, so fixing a typo in
+     * "Guten Morgen sagen" does not make it a task for tomorrow.
+     */
+    fun parse(input: String, today: LocalDate, previous: String? = null): Parsed {
+        val known = previous?.let { p -> recognize(p, today, null).spans.map { key(p, it) }.toSet() }
+        val r = recognize(input, today, known)
+        val spans = r.spans
+        val title = clean(buildString {
+            var at = 0
+            for (s in spans) { append(input, at, s.start); append(' '); at = s.end }
+            append(input, at, input.length)
+        })
+        // Nothing recognised, or only a day or a priority: the input is the title then, as typed.
+        if (spans.isEmpty() || title.isEmpty()) return Parsed(input.replace(SPACES, " ").trim(), null, null, emptyList())
+        return Parsed(title, r.priority, r.due, spans, r.recurrence)
+    }
+
+    private class Recognized(val spans: List<Span>, val priority: Int?, val due: LocalDate?, val recurrence: TaskRecurrence?)
+
+    /** A recognised part by its kind and words, to find it again in an edited title. */
+    private fun key(input: String, s: Span) = "${s.kind}:${input.substring(s.start, s.end).replace(SPACES, " ").lowercase()}"
+
+    /** Spans sorted by start; parts whose [key] is in [known] stay text. */
+    private fun recognize(input: String, today: LocalDate, known: Set<String>?): Recognized {
         val spans = mutableListOf<Span>()
+        // Parts the previous title had too: they stay in the title, and nothing inside them counts.
+        val kept = mutableListOf<IntRange>()
+        fun old(s: Span) = known != null && key(input, s) in known
+        fun overlaps(start: Int, end: Int) = spans.any { start < it.end && it.start < end } || kept.any { start < it.last + 1 && it.first < end }
         var priority: Int? = null
-        priorityPattern.find(input)?.let {
-            priority = it.groupValues[1].toInt()
-            spans += Span(it.range.first, it.range.last + 1, Kind.Priority)
+        for (p in priorityPattern.findAll(input)) {
+            val span = Span(p.range.first, p.range.last + 1, Kind.Priority)
+            if (old(span)) { kept += span.start until span.end; continue }
+            priority = p.groupValues[1].toInt()
+            spans += span
+            break
         }
         // A recurrence ("jeden Montag") before a single day, whose words it may contain.
-        val found = RecurrenceInput.find(input, today, spans.map { it.start until it.end })
-        if (found != null) spans += Span(found.start, found.end, Kind.Recurrence)
+        var found = RecurrenceInput.find(input, today, spans.map { it.start until it.end } + kept)
+        if (found != null) {
+            val span = Span(found.start, found.end, Kind.Recurrence)
+            if (old(span)) { kept += span.start until span.end; found = null } else spans += span
+        }
         var due: LocalDate? = null
         for (m in datePattern.findAll(input)) {
-            if (spans.any { s -> m.range.first < s.end && s.start <= m.range.last }) continue
+            if (overlaps(m.range.first, m.range.last + 1)) continue
             val day = day(m, today) ?: continue
+            val span = Span(m.range.first, m.range.last + 1, Kind.Date)
+            if (old(span)) continue
             due = day
-            spans += Span(m.range.first, m.range.last + 1, Kind.Date)
+            spans += span
             break
         }
         var recurrence = found?.recurrence
@@ -73,14 +110,7 @@ object TaskInput {
             due = recurrence!!.start
         }
         spans.sortBy { it.start }
-        val title = clean(buildString {
-            var at = 0
-            for (s in spans) { append(input, at, s.start); append(' '); at = s.end }
-            append(input, at, input.length)
-        })
-        // Nothing recognised, or only a day or a priority: the input is the title then, as typed.
-        if (spans.isEmpty() || title.isEmpty()) return Parsed(input.replace(SPACES, " ").trim(), null, null, emptyList())
-        return Parsed(title, priority, due, spans, recurrence)
+        return Recognized(spans, priority, due, recurrence)
     }
 
     private fun clean(text: String): String {

@@ -74,6 +74,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.SelectableDates
 import androidx.compose.material3.rememberDatePickerState
 import dev.welles.notes.feature.tasks.TaskDates
+import dev.welles.notes.feature.tasks.TaskInput
 import dev.welles.notes.feature.tasks.RecurrenceInput
 import dev.welles.notes.feature.tasks.RecurrenceLabel
 import dev.welles.notes.feature.tasks.TaskRecurrence
@@ -157,14 +158,31 @@ fun TaskEditorDialog(id: String?, onClose: () -> Unit, initialTitle: String = ""
         if (due == shownDue) { due = day; shownDue = day }
     }
 
-    fun edit() = TaskEdit(
-        title, descriptionField.text, priority, due,
-        dueDateChanged = id == null || due != shownDue,
-        titleChanged = id == null || title.trim() != shownTitle,
-        priorityChanged = id == null || priority != shownPriority,
-        recurrence = recurrence,
-        recurrenceChanged = recurrenceChanged,
-    )
+    // The title before this edit: its day and priority words stay text, only newly typed ones count (null: a new task).
+    fun previousTitle() = if (id == null) null else shownTitle
+    // A title written here is read like the quick entry: a day, priority or recurrence in it is taken out and set.
+    fun recognised() = if (id != null && title.trim() == shownTitle) null
+        else TaskInput.parse(title, dates.today, previousTitle()).takeIf { it.spans.isNotEmpty() }
+    fun edit(): TaskEdit {
+        val base = TaskEdit(
+            title, descriptionField.text, priority, due,
+            dueDateChanged = id == null || due != shownDue,
+            titleChanged = id == null || title.trim() != shownTitle,
+            priorityChanged = id == null || priority != shownPriority,
+            recurrence = recurrence,
+            recurrenceChanged = recurrenceChanged,
+        )
+        val parsed = recognised() ?: return base
+        return base.copy(
+            title = parsed.title,
+            priority = parsed.priority ?: base.priority,
+            priorityChanged = base.priorityChanged || parsed.priority != null,
+            dueDate = parsed.dueDate ?: base.dueDate,
+            dueDateChanged = base.dueDateChanged || parsed.dueDate != null,
+            recurrence = parsed.recurrence ?: base.recurrence,
+            recurrenceChanged = base.recurrenceChanged || parsed.recurrence != null,
+        )
+    }
     // A recurrence from words (as in the quick entry): days in them count from today, it begins on the task's day (at the
     // earliest today), and its first day becomes the task's.
     fun setRepeat(words: String?) {
@@ -199,6 +217,9 @@ fun TaskEditorDialog(id: String?, onClose: () -> Unit, initialTitle: String = ""
         ) {
             val ink = MaterialTheme.colorScheme.onSurface
             val highlighter = remember(ink) { MarkdownHighlighter(ink) }
+            // What the title says is underlaid as in the quick entry, and set on saving.
+            val dateMark = MaterialTheme.colorScheme.primary.copy(alpha = .22f)
+            val titleMarks = remember(dateMark) { TaskInputMarks({ dates.today }, dateMark, ::previousTitle) }
             Column(Modifier.verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     live?.icon?.let { TaskSymbol(it, 32.dp) }
@@ -206,6 +227,8 @@ fun TaskEditorDialog(id: String?, onClose: () -> Unit, initialTitle: String = ""
                         value = title,
                         onValueChange = { title = it.replace('\n', ' ') },
                         label = { Text("Titel") },
+                        visualTransformation = titleMarks,
+                        supportingText = recognised()?.let { p -> { Text(recognisedLabel(p, dates)) } },
                         keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
                         modifier = Modifier.weight(1f).focusRequester(focus),
                     )
@@ -375,6 +398,14 @@ fun TaskEditorDialog(id: String?, onClose: () -> Unit, initialTitle: String = ""
         }, onDismiss = { moving = false })
     }
 }
+
+/** What saving takes from the title: "Erkannt: Morgen · P2 · Jeden Montag". */
+private fun recognisedLabel(parsed: TaskInput.Parsed, dates: TaskDates): String =
+    "Erkannt: " + listOfNotNull(
+        parsed.dueDate?.takeIf { parsed.recurrence == null }?.let(dates::label),
+        parsed.priority?.let { "P$it" },
+        parsed.recurrence?.label(),
+    ).joinToString(" · ")
 
 /** The local day of an ISO moment (`lastDoneAt`). */
 private fun localDay(iso: String): LocalDate? = runCatching { Instant.parse(iso).toLocalDateTime(TimeZone.currentSystemDefault()).date }.getOrNull()

@@ -15,7 +15,7 @@
                     <img class="tasks-dialog-icon" src="@IconSvg.DataUrl(_icon)" alt="" aria-hidden="true" />
                 }
                 <MudTextField @bind-Value="_title" Label="Titel" Variant="Variant.Outlined" Margin="Margin.Dense" MaxLength="@TaskItem.MaxTitleLength"
-                              AutoFocus="true" Immediate="true" Sizing="InputSizing.Auto" MaxLines="4" />
+                              AutoFocus="true" Immediate="true" Sizing="InputSizing.Auto" MaxLines="4" HelperText="@RecognisedLabel" />
             </div>
             <div class="tasks-priorities" role="radiogroup" aria-label="Priorität">
                 @foreach (var p in Priorities)
@@ -221,7 +221,22 @@
     private bool _focusEditor;
     private string? _icon;
 
-    private TaskEdit Edit => new(_title ?? "", _description, _priority, _due, _recurrence, _recurrenceEdited);
+    /// <summary>
+    /// What saving takes out of an edited title, read like the quick entry; day and priority words the title had before
+    /// stay text (only newly typed ones count). Null if the title is unchanged or says nothing.
+    /// </summary>
+    private TaskInput.Parsed? Recognised =>
+        (_title ?? "").Trim() is { Length: > 0 } t && t != Item.Title && TaskInput.Parse(t, Calendar.Today, Item.Title) is { Spans.Count: > 0 } p ? p : null;
+
+    /// <summary>"Erkannt: Morgen · P2 · Jeden Montag" under the title.</summary>
+    private string? RecognisedLabel => Recognised is { } p
+        ? "Erkannt: " + string.Join(" · ", new[] { p.Recurrence is null && p.DueDate is { } d ? Calendar.Label(d) : null, p.Priority is { } n ? $"P{n}" : null, p.Recurrence?.Label() }.OfType<string>())
+        : null;
+
+    /// <summary>The dialog's values; a day, priority or recurrence written into the title wins over the chips.</summary>
+    private TaskEdit Edit => Recognised is { } p
+        ? new(p.Title, _description, p.Priority ?? _priority, p.DueDate ?? _due, p.Recurrence ?? _recurrence, _recurrenceEdited || p.Recurrence is not null)
+        : new(_title ?? "", _description, _priority, _due, _recurrence, _recurrenceEdited);
 
     private static readonly System.Globalization.CultureInfo German = System.Globalization.CultureInfo.GetCultureInfo("de-DE");
 

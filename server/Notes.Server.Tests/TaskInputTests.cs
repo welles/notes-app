@@ -23,7 +23,7 @@ public sealed class TaskInputTests
         var today = DateOnly.Parse(doc["today"]!.GetValue<string>(), System.Globalization.CultureInfo.InvariantCulture);
         var c = doc["cases"]!.AsArray().First(x => x!["input"]!.GetValue<string>() == input)!;
 
-        var parsed = TaskInput.Parse(input, today);
+        var parsed = TaskInput.Parse(input, today, c["previous"]?.GetValue<string>());
 
         Assert.Equal(c["title"]!.GetValue<string>(), parsed.Title);
         Assert.Equal(c["priority"]?.GetValue<int>(), parsed.Priority);

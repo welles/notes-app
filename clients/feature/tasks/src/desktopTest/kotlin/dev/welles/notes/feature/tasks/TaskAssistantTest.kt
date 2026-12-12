@@ -87,6 +87,17 @@ class TaskAssistantTest {
     }
 
     @Test
+    fun day_and_priority_in_the_title_count() = runTest {
+        contexts.ensureDefaultContext()
+        val t = assistant.create("Zahnarzt anrufen morgen p2", null, null)
+        assertEquals("Zahnarzt anrufen", t.title)
+        assertEquals(TaskDates().tomorrow, t.dueDate)
+        assertEquals(2, t.priority)
+        // A priority given apart wins over one in the title.
+        assertEquals(1, assistant.create("Steuer P3", 1, null).priority)
+    }
+
+    @Test
     fun list_and_complete() = runTest {
         contexts.ensureDefaultContext()
         val work = contexts.create("Arbeit")

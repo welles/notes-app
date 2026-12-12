@@ -21,7 +21,7 @@ class TaskInputTest {
         val today = LocalDate.parse(doc["today"]!!.jsonPrimitive.content)
         for (c in doc["cases"]!!.jsonArray.map { it.jsonObject }) {
             val input = c["input"]!!.jsonPrimitive.content
-            val parsed = TaskInput.parse(input, today)
+            val parsed = TaskInput.parse(input, today, c["previous"]?.jsonPrimitive?.content)
             assertEquals(c["title"]!!.jsonPrimitive.content, parsed.title, "title of '$input'")
             assertEquals(c["priority"]!!.takeIf { it != JsonNull }?.jsonPrimitive?.int, parsed.priority, "priority of '$input'")
             assertEquals(c["dueDate"]!!.takeIf { it != JsonNull }?.jsonPrimitive?.content, parsed.dueDate?.toString(), "day of '$input'")
