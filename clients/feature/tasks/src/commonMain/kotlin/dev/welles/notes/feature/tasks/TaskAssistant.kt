@@ -16,12 +16,15 @@ class AssistantException(message: String, val notFound: Boolean) : Exception(mes
  */
 class TaskAssistant(private val repository: TaskRepository, private val contexts: ContextRepository, private val dates: TaskDates = TaskDates()) {
 
-    /** A new open task; without [contextName] in the active context. */
+    /** A new open task; without [contextName] in the active context. Day and priority words in [title] count ("morgen Zahnarzt anrufen"). */
     suspend fun create(title: String, priority: Int?, contextName: String?): Task {
         val priority = priority?.takeIf { it != 0 } // 0 = none, as the list reports it
         if (priority != null && priority !in PRIORITIES) throw AssistantException("Priority must be 1, 2 or 3", notFound = false)
         val context = context(contextName)
-        val id = repository.create(context.id, title, priority) ?: throw AssistantException("Empty title", notFound = false)
+        // A day, priority or recurrence said in the title counts as in the quick entry; a priority given apart wins.
+        val parsed = TaskInput.parse(title.trim(), dates.today)
+        val id = repository.create(context.id, parsed.title, priority ?: parsed.priority, dueDate = parsed.dueDate, recurrence = parsed.recurrence)
+            ?: throw AssistantException("Empty title", notFound = false)
         return repository.get(id) ?: throw AssistantException("Task not created", notFound = true)
     }
 

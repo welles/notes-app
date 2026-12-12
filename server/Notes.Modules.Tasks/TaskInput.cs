@@ -42,36 +42,15 @@ public static partial class TaskInput
 
     private static readonly char[] Separators = [' ', ',', ';', ':', '-', '–'];
 
-    public static Parsed Parse(string input, DateOnly today)
+    /// <summary>
+    /// What <paramref name="input"/> says. With <paramref name="previous"/> (the title before an edit) only what is new
+    /// counts: a day, priority or recurrence the previous title had too (the same words, case and spacing aside) stays
+    /// part of the title, so fixing a typo in "Guten Morgen sagen" does not make it a task for tomorrow.
+    /// </summary>
+    public static Parsed Parse(string input, DateOnly today, string? previous = null)
     {
-        var spans = new List<Span>();
-        int? priority = null;
-        if (PriorityPattern().Match(input) is { Success: true } p)
-        {
-            priority = p.Groups[1].Value[0] - '0';
-            spans.Add(new(p.Index, p.Index + p.Length, Kind.Priority));
-        }
-        // A recurrence ("jeden Montag") before a single day, whose words it may contain.
-        var found = RecurrenceInput.Find(input, today, [.. spans.Select(s => (s.Start, s.End))]);
-        if (found is not null) spans.Add(new(found.Start, found.End, Kind.Recurrence));
-        DateOnly? due = null;
-        foreach (Match m in DatePattern().Matches(input))
-        {
-            if (spans.Any(s => m.Index < s.End && s.Start < m.Index + m.Length)) continue;
-            if (Day(m, today) is not { } day) continue;
-            due = day;
-            spans.Add(new(m.Index, m.Index + m.Length, Kind.Date));
-            break;
-        }
-        var recurrence = found?.Recurrence;
-        // A day of its own ("morgen jeden Montag") is where the recurrence starts, unless it says so itself ("ab …").
-        if (recurrence is not null)
-        {
-            // Only if it still has a first day from there ("übermorgen … täglich bis morgen" keeps its own).
-            if (due is { } d && found!.StartingOn(d) is { } fromDay) recurrence = fromDay;
-            due = recurrence.Start;
-        }
-        spans.Sort((a, b) => a.Start.CompareTo(b.Start));
+        var known = previous is null ? null : Recognize(previous, today, null).Spans.Select(s => Key(previous, s)).ToHashSet();
+        var (spans, priority, due, recurrence) = Recognize(input, today, known);
         var rest = new System.Text.StringBuilder();
         var at = 0;
         foreach (var s in spans)
@@ -83,6 +62,57 @@ public static partial class TaskInput
         var title = Clean(rest.ToString());
         // Nothing recognised, or only a day or a priority: the input is the title then, as typed.
         return spans.Count == 0 || title.Length == 0 ? new(Spaces().Replace(input, " ").Trim(), null, null, []) : new(title, priority, due, spans, recurrence);
+    }
+
+    /// <summary>A recognised part by its kind and words, to find it again in an edited title.</summary>
+    private static string Key(string input, Span s) => $"{s.Kind}:{Spaces().Replace(input[s.Start..s.End], " ").ToLowerInvariant()}";
+
+    /// <summary>Spans sorted by start; parts whose <see cref="Key"/> is in <paramref name="known"/> stay text.</summary>
+    private static (List<Span> Spans, int? Priority, DateOnly? Due, TaskRecurrence? Recurrence) Recognize(string input, DateOnly today, HashSet<string>? known)
+    {
+        var spans = new List<Span>();
+        // Parts the previous title had too: they stay in the title, and nothing inside them counts.
+        var kept = new List<(int Start, int End)>();
+        bool Old(Span s) => known is not null && known.Contains(Key(input, s));
+        bool Overlaps(int start, int end) => spans.Any(s => start < s.End && s.Start < end) || kept.Any(k => start < k.End && k.Start < end);
+        int? priority = null;
+        foreach (Match p in PriorityPattern().Matches(input))
+        {
+            var span = new Span(p.Index, p.Index + p.Length, Kind.Priority);
+            if (Old(span)) { kept.Add((span.Start, span.End)); continue; }
+            priority = p.Groups[1].Value[0] - '0';
+            spans.Add(span);
+            break;
+        }
+        // A recurrence ("jeden Montag") before a single day, whose words it may contain.
+        var found = RecurrenceInput.Find(input, today, [.. spans.Select(s => (s.Start, s.End)), .. kept]);
+        if (found is not null)
+        {
+            var span = new Span(found.Start, found.End, Kind.Recurrence);
+            if (Old(span)) { kept.Add((span.Start, span.End)); found = null; }
+            else spans.Add(span);
+        }
+        DateOnly? due = null;
+        foreach (Match m in DatePattern().Matches(input))
+        {
+            if (Overlaps(m.Index, m.Index + m.Length)) continue;
+            if (Day(m, today) is not { } day) continue;
+            var span = new Span(m.Index, m.Index + m.Length, Kind.Date);
+            if (Old(span)) continue;
+            due = day;
+            spans.Add(span);
+            break;
+        }
+        var recurrence = found?.Recurrence;
+        // A day of its own ("morgen jeden Montag") is where the recurrence starts, unless it says so itself ("ab …").
+        if (recurrence is not null)
+        {
+            // Only if it still has a first day from there ("übermorgen … täglich bis morgen" keeps its own).
+            if (due is { } d && found!.StartingOn(d) is { } fromDay) recurrence = fromDay;
+            due = recurrence.Start;
+        }
+        spans.Sort((a, b) => a.Start.CompareTo(b.Start));
+        return (spans, priority, due, recurrence);
     }
 
     private static string Clean(string text)

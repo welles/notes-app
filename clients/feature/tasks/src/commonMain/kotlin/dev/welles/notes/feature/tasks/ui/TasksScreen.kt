@@ -297,10 +297,13 @@ fun TasksTopBarActions(navigator: Navigator, vm: TasksViewModel = koinViewModel(
     ToolButton(Icons.Outlined.DoneAll, "Erledigt", { navigator.navigate(ROUTE_DONE) })
 }
 
-/** Underlays what [TaskInput] recognises: the day in [dateMark], the priority in its colour. */
-private class TaskInputMarks(private val today: () -> LocalDate, private val dateMark: Color) : VisualTransformation {
+/**
+ * Underlays what [TaskInput] recognises: the day in [dateMark], the priority in its colour. [previous]: the title before an
+ * edit (in the editor), whose day and priority words stay text.
+ */
+internal class TaskInputMarks(private val today: () -> LocalDate, private val dateMark: Color, private val previous: () -> String? = { null }) : VisualTransformation {
     override fun filter(text: AnnotatedString): TransformedText {
-        val parsed = TaskInput.parse(text.text, today())
+        val parsed = TaskInput.parse(text.text, today(), previous())
         if (parsed.spans.isEmpty()) return TransformedText(text, OffsetMapping.Identity)
         val marked = buildAnnotatedString {
             append(text)

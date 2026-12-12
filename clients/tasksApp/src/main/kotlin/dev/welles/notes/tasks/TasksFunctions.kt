@@ -37,7 +37,8 @@ abstract class TasksFunctions : AppFunctionService() {
     /**
      * Creates a task in the to-do app "Aufgaben".
      *
-     * @param title What is to be done, e.g. "Zahnarzt anrufen".
+     * @param title What is to be done, e.g. "Zahnarzt anrufen". A day for it goes into the title in German words, e.g.
+     *   "Zahnarzt anrufen morgen", "Steuer am 24.12.", "Müll rausbringen jeden Montag".
      * @param priority Optional priority: 1 (highest), 2 or 3. Leave out for none.
      * @param context Optional name of the context (list) to put it in, e.g. "Arbeit". Leave out for the current one.
      * @return The new task.
