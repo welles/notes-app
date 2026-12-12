@@ -19,6 +19,7 @@ import dev.welles.notes.core.sync.AppChannel
 import dev.welles.notes.core.ui.AppIntents
 import dev.welles.notes.core.ui.coreModule
 import dev.welles.notes.core.ui.syncModule
+import dev.welles.notes.core.ui.NotesTheme
 import dev.welles.notes.feature.tasks.TasksApp
 import dev.welles.notes.feature.tasks.data.TasksContextKind
 import dev.welles.notes.feature.tasks.data.TasksDatabase
@@ -28,6 +29,8 @@ import dev.welles.notes.feature.tasks.TaskOpenRequests
 import dev.welles.notes.feature.tasks.PlaceLocator
 import dev.welles.notes.feature.tasks.ui.ROUTE_TASKS
 import dev.welles.notes.tasks.widget.tasksWidgetModule
+import dev.welles.notes.tasks.reminders.remindersModule
+import dev.welles.notes.tasks.reminders.ReminderPermissionPrompts
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
@@ -63,6 +66,7 @@ class TasksApplication : ClientApplication() {
         syncModule(pullOwnTypesOnly = true),
         tasksModule,
         tasksWidgetModule,
+        remindersModule,
     )
 
     /** "+" in the widget: the editor for a new task. Channels: a request before the UI collects (cold start) waits. */
@@ -95,6 +99,8 @@ class MainActivity : ComponentActivity() {
                 captureRequests = app.captureRequests.receiveAsFlow(),
                 navigationRequests = app.navigationRequests.receiveAsFlow(),
             )
+            // Notifications and location, asked when reminders are first used (not without a database).
+            if (app.startupError == null) NotesTheme { ReminderPermissionPrompts() }
         }
     }
 

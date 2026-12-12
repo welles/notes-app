@@ -65,6 +65,10 @@ dependencies {
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.androidx.appfunctions)
     implementation(libs.androidx.glance)
+    implementation(libs.cmp.lifecycle.runtime)
+    implementation(libs.cmp.icons.extended)
+    // Arrive/leave reminders (geofencing).
+    implementation(libs.play.services.location)
     // The widget's configuration screen.
     implementation(libs.cmp.foundation)
     implementation(libs.cmp.material3)

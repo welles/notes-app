@@ -278,7 +278,7 @@ internal fun TaskRow(task: Task, lingering: Boolean, onToggle: () -> Unit, onOpe
 }
 
 /** The first line of the rendered description (markup removed). */
-internal fun descriptionPreview(description: String?): String? =
+fun descriptionPreview(description: String?): String? =
     description?.let { markdownAnnotated(Markdown.withoutImages(it)).text.lineSequence().map { l -> l.trim() }.firstOrNull { l -> l.isNotEmpty() } }
 
 /** Top bar of the list: sorting and grouping, and the completed tasks. */

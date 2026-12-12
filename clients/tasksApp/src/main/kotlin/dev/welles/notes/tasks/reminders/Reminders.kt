@@ -1,0 +1,275 @@
+package dev.welles.notes.tasks.reminders
+
+import android.Manifest
+import android.annotation.SuppressLint
+import android.app.AlarmManager
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.util.Log
+import com.google.android.gms.location.Geofence
+import com.google.android.gms.location.GeofencingRequest
+import com.google.android.gms.location.LocationServices
+import dev.welles.notes.core.data.LocalSetting
+import dev.welles.notes.core.data.LocalSettingsDao
+import dev.welles.notes.feature.tasks.ReminderPlanner
+import dev.welles.notes.feature.tasks.TaskDates
+import dev.welles.notes.feature.tasks.TaskReminder
+import dev.welles.notes.feature.tasks.TaskReminders
+import dev.welles.notes.feature.tasks.data.Place
+import dev.welles.notes.feature.tasks.data.PlaceDao
+import dev.welles.notes.feature.tasks.data.Task
+import dev.welles.notes.feature.tasks.data.TaskDao
+import dev.welles.notes.feature.tasks.data.toModel
+import dev.welles.notes.feature.tasks.ui.descriptionPreview
+import dev.welles.notes.tasks.MainActivity
+import dev.welles.notes.tasks.R
+import kotlin.coroutines.resume
+import kotlin.time.Clock
+import kotlin.time.Duration.Companion.hours
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.datetime.LocalDateTime
+import kotlinx.datetime.LocalTime
+import kotlinx.datetime.TimeZone
+import kotlinx.datetime.toInstant
+import kotlinx.datetime.toLocalDateTime
+
+private const val TAG = "Reminders"
+
+/**
+ * Notifications for reminders, on this device only (docs/task-reminders.md). Everything goes through [check]: it shows
+ * what came due since the last check (time reminders, "Später", the morning summary), takes back notifications of tasks
+ * that are done or gone, sets one exact alarm for the next check and keeps the geofences of the places in step. It is
+ * called by that alarm, after a reboot or a change of the clock, and whenever tasks, places or settings change.
+ */
+class Reminders(
+    private val context: Context,
+    private val tasks: TaskDao,
+    private val places: PlaceDao,
+    private val settings: LocalSettingsDao,
+    private val clock: Clock = Clock.System,
+) {
+    private val lock = Mutex()
+    private val notifier = ReminderNotifier(context)
+    private val dates = TaskDates(clock)
+
+    /** The time of the morning summary, null = off (default 8:00). */
+    suspend fun morning(): LocalTime? = when (val v = settings.get(KEY_MORNING)) {
+        null -> DEFAULT_MORNING
+        OFF -> null
+        else -> TaskReminders.parseTime(v) ?: DEFAULT_MORNING
+    }
+
+    suspend fun setMorning(time: LocalTime?) =
+        settings.put(LocalSetting(KEY_MORNING, time?.let(TaskReminders::formatTime) ?: OFF))
+
+    fun observeMorning() = settings.observe(KEY_MORNING)
+
+    suspend fun check() = lock.withLock {
+        val zone = TimeZone.currentSystemDefault()
+        val now = now(zone)
+        val open = tasks.listAllOpen().map { it.toModel() }
+        val snoozes = settings.withPrefix(SNOOZE).mapNotNull { s -> TaskReminders.parseAt(s.value)?.let { s.key.removePrefix(SNOOZE) to it } }.toMap()
+        val plan = ReminderPlanner.plan(open, settings.get(KEY_LAST)?.let(TaskReminders::parseAt), now, morning(), snoozes, zone)
+        val placeList = places.all().map { it.toModel() }
+
+        notifier.keepOnly(open.map { it.id }.toSet())
+        for (due in plan.due) notifier.task(due.task, text(due.task, due.reminder, placeList))
+        if (plan.morning) notifier.morning(ReminderPlanner.morningTasks(open, now.date), dates)
+        settings.put(LocalSetting(KEY_LAST, TaskReminders.formatAt(now)))
+        // Shown (or the task is gone): "Später" is used up.
+        for ((id, until) in snoozes) if (until <= now || open.none { it.id == id }) settings.remove(SNOOZE + id)
+
+        schedule(plan.next?.toInstant(zone)?.toEpochMilliseconds())
+        runCatching { geofences(open, placeList) }.onFailure { Log.w(TAG, "Geofences not updated", it) }
+    }
+
+    /** "Später": shown again in an hour (on this device). */
+    suspend fun snooze(taskId: String) {
+        val zone = TimeZone.currentSystemDefault()
+        val later = (clock.now() + 1.hours).toLocalDateTime(zone)
+        settings.put(LocalSetting(SNOOZE + taskId, TaskReminders.formatAt(LocalDateTime(later.date, LocalTime(later.hour, later.minute)))))
+        notifier.cancel(taskId)
+        check()
+    }
+
+    /** Arrived at or left places ([placeIds], from a geofence): their open tasks, at most once an hour each. */
+    suspend fun arrived(placeIds: Set<String>, on: String) = lock.withLock {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val nowMs = clock.now().toEpochMilliseconds()
+        val placeList = places.all().map { it.toModel() }
+        for (task in tasks.listAllOpen().map { it.toModel() }) {
+            val r = task.reminders.filterIsInstance<TaskReminder.Place>().firstOrNull { it.placeId in placeIds && it.on == on } ?: continue
+            val key = "place.${task.id}.${r.placeId}.$on"
+            if (nowMs - prefs.getLong(key, 0) < 1.hours.inWholeMilliseconds) continue
+            prefs.edit().putLong(key, nowMs).apply()
+            notifier.task(task, text(task, r, placeList))
+        }
+    }
+
+    /** After a reboot the geofences are gone: registered anew with the next check. */
+    fun forgetGeofences() = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().remove(KEY_FENCES).apply()
+
+    private fun now(zone: TimeZone) = clock.now().toLocalDateTime(zone).let { LocalDateTime(it.date, LocalTime(it.hour, it.minute)) }
+
+    private fun text(task: Task, reminder: TaskReminder?, places: List<Place>): String {
+        val why = when (reminder) {
+            is TaskReminder.Place -> TaskReminders.label(reminder, dates.today) { id -> places.firstOrNull { it.id == id }?.name }
+            null -> "Später"
+            else -> task.dueDate?.let { "Fällig: ${dates.label(it)}" }
+        }
+        return listOfNotNull(why, descriptionPreview(task.description)).joinToString(" · ").ifEmpty { "Erinnerung" }
+    }
+
+    private fun schedule(atMillis: Long?) {
+        val alarms = context.getSystemService(AlarmManager::class.java) ?: return
+        val intent = ReminderReceiver.alarm(context)
+        if (atMillis == null) {
+            alarms.cancel(intent)
+            return
+        }
+        // Exact: a reminder at 15:00 should come at 15:00. USE_EXACT_ALARM is granted to this app (not from the Play Store).
+        runCatching {
+            if (alarms.canScheduleExactAlarms()) alarms.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, atMillis, intent)
+            else alarms.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, atMillis, intent)
+        }.onFailure { Log.w(TAG, "Alarm not set", it) }
+    }
+
+    /**
+     * Geofences for the places that open tasks remind of (set ones only), registered anew only when they changed. Needs
+     * the precise location "always"; without it there are none.
+     */
+    @SuppressLint("MissingPermission") // checked in allowed()
+    private suspend fun geofences(open: List<Task>, places: List<Place>) {
+        val wanted = places.filter { p -> p.isSet && open.any { t -> t.reminders.any { it is TaskReminder.Place && it.placeId == p.id } } }
+        val allowed = ReminderPermissions.backgroundLocation(context)
+        val signature = if (allowed) wanted.joinToString(";") { "${it.id},${it.latitude},${it.longitude},${it.radiusOrDefault}" } else ""
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        if (prefs.getString(KEY_FENCES, null) == signature) return
+        val client = LocationServices.getGeofencingClient(context)
+        val intent = GeofenceReceiver.intent(context)
+        await { client.removeGeofences(intent).addOnCompleteListener { _ -> it() } }
+        if (signature.isNotEmpty()) {
+            val request = GeofencingRequest.Builder()
+                // Only real changes: registering anew must not report the place one is at.
+                .setInitialTrigger(0)
+                .addGeofences(wanted.take(MAX_FENCES).map { p ->
+                    Geofence.Builder()
+                        .setRequestId(p.id)
+                        .setCircularRegion(p.latitude!!, p.longitude!!, p.radiusOrDefault.toFloat())
+                        .setExpirationDuration(Geofence.NEVER_EXPIRE)
+                        .setTransitionTypes(Geofence.GEOFENCE_TRANSITION_ENTER or Geofence.GEOFENCE_TRANSITION_EXIT)
+                        .build()
+                })
+                .build()
+            var ok = false
+            await { done -> client.addGeofences(request, intent).addOnSuccessListener { ok = true }.addOnCompleteListener { done() } }
+            if (!ok) return // e.g. location off: tried again with the next check
+        }
+        prefs.edit().putString(KEY_FENCES, signature).apply()
+    }
+
+    private suspend fun await(start: (() -> Unit) -> Unit) {
+        withTimeoutOrNull(20_000) { suspendCancellableCoroutine { c -> start { if (c.isActive) c.resume(Unit) } } }
+    }
+
+    companion object {
+        val DEFAULT_MORNING = LocalTime(8, 0)
+        private const val OFF = "off"
+        const val KEY_MORNING = "reminders.morning"
+        private const val KEY_LAST = "reminders.lastCheck"
+        private const val SNOOZE = "reminders.snooze."
+        private const val PREFS = "reminders"
+        private const val KEY_FENCES = "fences"
+        /** Android allows 100 per app. */
+        private const val MAX_FENCES = 100
+    }
+}
+
+/** Notifications: one per task (tag = its id), and the morning summary. */
+class ReminderNotifier(private val context: Context) {
+    private val manager = context.getSystemService(NotificationManager::class.java)
+
+    init {
+        manager.createNotificationChannel(NotificationChannel(CHANNEL, "Erinnerungen", NotificationManager.IMPORTANCE_HIGH))
+        manager.createNotificationChannel(NotificationChannel(CHANNEL_MORNING, "Morgens", NotificationManager.IMPORTANCE_DEFAULT))
+    }
+
+    fun task(task: Task, text: String) {
+        if (!ReminderPermissions.notifications(context)) return
+        val n = Notification.Builder(context, CHANNEL)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setContentTitle(task.title)
+            .setContentText(text)
+            .setStyle(Notification.BigTextStyle().bigText(text))
+            .setCategory(Notification.CATEGORY_REMINDER)
+            .setAutoCancel(true)
+            .setContentIntent(open(task.id))
+            .addAction(Notification.Action.Builder(null, "Erledigt", ReminderActionReceiver.intent(context, ReminderActionReceiver.DONE, task.id)).build())
+            .addAction(Notification.Action.Builder(null, "Später", ReminderActionReceiver.intent(context, ReminderActionReceiver.SNOOZE, task.id)).build())
+            .build()
+        manager.notify(task.id, ID_TASK, n)
+    }
+
+    fun morning(tasks: List<Task>, dates: TaskDates) {
+        if (tasks.isEmpty() || !ReminderPermissions.notifications(context)) return
+        val title = if (tasks.size == 1) "Heute: 1 Aufgabe" else "Heute: ${tasks.size} Aufgaben"
+        val style = Notification.InboxStyle()
+        tasks.take(MORNING_LINES).forEach { style.addLine((it.priority?.let { p -> "P$p  " } ?: "") + it.title) }
+        if (tasks.size > MORNING_LINES) style.setSummaryText("und ${tasks.size - MORNING_LINES} weitere")
+        val n = Notification.Builder(context, CHANNEL_MORNING)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setContentTitle(title)
+            .setContentText(tasks.joinToString(", ") { it.title })
+            .setStyle(style)
+            .setAutoCancel(true)
+            .setContentIntent(PendingIntent.getActivity(context, 0, Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE))
+            .build()
+        manager.notify(TAG_MORNING, ID_MORNING, n)
+    }
+
+    fun cancel(taskId: String) = manager.cancel(taskId, ID_TASK)
+
+    /** Takes back notifications of tasks that are done or gone (also when that happened on another device). */
+    fun keepOnly(openIds: Set<String>) {
+        for (n in runCatching { manager.activeNotifications }.getOrDefault(emptyArray())) {
+            if (n.id == ID_TASK && n.tag != null && n.tag !in openIds) manager.cancel(n.tag, ID_TASK)
+        }
+    }
+
+    private fun open(taskId: String) = PendingIntent.getActivity(
+        context, taskId.hashCode(),
+        Intent(context, MainActivity::class.java).putExtra(MainActivity.EXTRA_OPEN_TASK, taskId).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP),
+        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+    )
+
+    companion object {
+        const val CHANNEL = "reminders"
+        const val CHANNEL_MORNING = "reminders-morning"
+        private const val ID_TASK = 1
+        private const val ID_MORNING = 2
+        private const val TAG_MORNING = "morning"
+        private const val MORNING_LINES = 6
+    }
+}
+
+object ReminderPermissions {
+    fun notifications(context: Context) =
+        context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED &&
+            context.getSystemService(NotificationManager::class.java).areNotificationsEnabled()
+
+    fun preciseLocation(context: Context) =
+        context.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+
+    fun backgroundLocation(context: Context) = preciseLocation(context) &&
+        context.checkSelfPermission(Manifest.permission.ACCESS_BACKGROUND_LOCATION) == PackageManager.PERMISSION_GRANTED
+
+    fun exactAlarms(context: Context) = context.getSystemService(AlarmManager::class.java)?.canScheduleExactAlarms() == true
+}
