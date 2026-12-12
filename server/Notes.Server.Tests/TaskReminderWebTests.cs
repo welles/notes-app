@@ -83,7 +83,7 @@ public sealed class TaskReminderWebTests
         var home = await app.Places.CreateAsync("  Zuhause ");
         var work = await app.Places.CreateAsync("Arbeit");
 
-        await app.Places.SetLocationAsync(home, (52.5200081234, 13.40495));
+        Assert.True(await app.Places.SetLocationAsync(home, (52.5200081234, 13.40495)));
         await app.Places.SetRadiusAsync(home, 20);
         await app.Places.SetAddressAsync(home, "  ");
         await app.Places.RenameAsync(work, "Büro");
@@ -103,6 +103,7 @@ public sealed class TaskReminderWebTests
         Assert.False((await app.Places.ListAsync()).Single(p => p.Id == home).IsSet);
 
         await app.Places.DeleteAsync(work);
+        Assert.False(await app.Places.SetLocationAsync(work, (1, 2)));
         Assert.Equal(["Zuhause"], (await app.Places.NamesAsync()).Values);
         await app.Places.RestoreAsync(work);
         Assert.Equal(2, (await app.Places.ListAsync()).Count);

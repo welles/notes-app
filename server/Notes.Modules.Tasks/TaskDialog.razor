@@ -99,7 +99,11 @@
                     <div class="tasks-repeat-info">Zuletzt erledigt am @Calendar.DayOf(last).ToString("dd.MM.yyyy", German)</div>
                 }
             </div>
-            <TaskReminderEditor @bind-Reminders="_reminders" Due="StoredDue" Places="_places" Others="TaskReminders.Unknown(Item.RemindersJson)" />
+            @if (_places is not null)
+            {
+                @* Only once the places are known: before, a place reminder would read as one whose place is gone. *@
+                <TaskReminderEditor @bind-Reminders="_reminders" Due="StoredDue" Places="_places" Others="TaskReminders.Unknown(Item.RemindersJson)" />
+            }
             <div class="tasks-description">
                 @if (_editing)
                 {
@@ -254,7 +258,7 @@
     private (DateOnly? Day, string Label)[] QuickDays => [(Calendar.Today, "Heute"), (Calendar.Today.AddDays(1), "Morgen"), (null, "Ohne")];
 
     private IReadOnlyList<TaskReminder> _reminders = [];
-    private IReadOnlyList<TaskPlace> _places = [];
+    private IReadOnlyList<TaskPlace>? _places;
 
     /// <summary>The day reminders count from: the stored one while the dialog shows it (a past day is shown as today), else the new one.</summary>
     private DateOnly? StoredDue => _due == Calendar.Effective(Item.DueDate) ? Item.DueDate : _due;

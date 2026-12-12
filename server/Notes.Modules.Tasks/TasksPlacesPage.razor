@@ -117,7 +117,7 @@
             using var limit = new CancellationTokenSource(TimeSpan.FromMinutes(10));
             here = await JS.InvokeAsync<Position?>("notes.currentPosition", limit.Token, []);
         }
-        catch (Exception e) when (e is JSException or TaskCanceledException)
+        catch (Exception e) when (e is JSException or JSDisconnectedException or TaskCanceledException)
         {
             here = null;
         }
@@ -126,7 +126,11 @@
             Snackbar.Add("Standort nicht verfügbar (Berechtigung im Browser?)", Severity.Warning);
             return;
         }
-        await Places.SetLocationAsync(p.Id, (here.Latitude, here.Longitude));
+        if (!await Places.SetLocationAsync(p.Id, (here.Latitude, here.Longitude)))
+        {
+            Snackbar.Add($"{p.Name} gibt es nicht mehr", Severity.Warning);
+            return;
+        }
         Snackbar.Add(here.Accuracy > 100 ? $"{p.Name} festgelegt (ungenau, ±{here.Accuracy:0} m)" : $"{p.Name} festgelegt");
     }
 
