@@ -87,8 +87,15 @@ class RemindersSection(private val reminders: Reminders) : SettingsSection {
         val exact = remember(refresh) { ReminderPermissions.exactAlarms(context) }
         val precise = remember(refresh) { ReminderPermissions.preciseLocation(context) }
         val background = remember(refresh) { ReminderPermissions.backgroundLocation(context) }
-        val askNotify = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { refresh++; scope.launch { reminders.check() } }
-        val askLocation = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { refresh++; scope.launch { reminders.check() } }
+        // Denied without a dialog (asked twice before, or switched off in the system): the system page instead.
+        val askNotify = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+            if (!granted) openSystemSettings(context, notifications = true)
+            refresh++; scope.launch { reminders.check() }
+        }
+        val askLocation = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+            if (!granted) openSystemSettings(context, notifications = false)
+            refresh++; scope.launch { reminders.check() }
+        }
 
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -106,7 +113,7 @@ class RemindersSection(private val reminders: Reminders) : SettingsSection {
 
             Permission(Icons.Outlined.Notifications, "Benachrichtigungen", if (notify) "Erlaubt" else "Nicht erlaubt: es kommen keine Erinnerungen", notify) {
                 if (context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) askNotify.launch(Manifest.permission.POST_NOTIFICATIONS)
-                else context.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                else openSystemSettings(context, notifications = true)
             }
             Permission(Icons.Outlined.Alarm, "Pünktlich", if (exact) "Erinnerungen kommen auf die Minute" else "Nicht erlaubt: Erinnerungen können sich verspäten", exact) {
                 context.startActivity(Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, Uri.parse("package:${context.packageName}")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
@@ -211,3 +218,10 @@ fun ReminderPermissionPrompts() {
 
 private const val ASKED_NOTIFY = "asked-notifications"
 private const val ASKED_LOCATION = "asked-location"
+
+/** The app's notification settings, or its page in the system settings (permissions). */
+private fun openSystemSettings(context: Context, notifications: Boolean) {
+    val intent = if (notifications) Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+        else Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${context.packageName}"))
+    runCatching { context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.onFailure { Log.w("Reminders", "Settings not opened", it) }
+}

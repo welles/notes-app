@@ -42,9 +42,6 @@ private fun ReminderWatcher.watch(koin: Koin) {
     CoroutineScope(SupervisorJob() + Dispatchers.Default + handler).launch {
         runCatching {
             val reminders = koin.get<Reminders>()
-            // Play services drops geofences in several cases (location switched off, its data cleared): a new process
-            // registers them anew.
-            reminders.forgetGeofences()
             // Distinct: Room queries emit again on any write to their table, also one that changes nothing here.
             combine(
                 koin.get<TaskDao>().observeChangeMarker().distinctUntilChanged(),

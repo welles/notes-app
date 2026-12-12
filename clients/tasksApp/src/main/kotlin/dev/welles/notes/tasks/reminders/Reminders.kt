@@ -79,15 +79,22 @@ class Reminders(
         // Bookkeeping in plain preferences, not the settings table: the watcher observes that, a write there would start the next check.
         val prefs = prefs()
         val snoozes = prefs.all.mapNotNull { (k, v) -> if (k.startsWith(SNOOZE)) (v as? String)?.let(TaskReminders::parseAt)?.let { k.removePrefix(SNOOZE) to it } else null }.toMap()
-        val plan = ReminderPlanner.plan(open, prefs.getString(KEY_LAST, null)?.let(TaskReminders::parseAt), now, morning(), snoozes, zone)
+        val shown = prefs.getStringSet(KEY_SHOWN, null)
+        val last = prefs.getString(KEY_LAST, null)?.let(TaskReminders::parseAt)
+        // The very first check (no bookkeeping yet) takes everything past as shown.
+        val plan = ReminderPlanner.plan(open, shown?.toSet() ?: if (last == null) null else emptySet(), last, now, morning(), snoozes, zone)
         val placeList = places.all().map { it.toModel() }
 
-        notifier.keepOnly(open.map { it.id }.toSet())
+        notifier.keepOnly(open.associate { it.id to it.dueDate?.toString() })
         for (due in plan.due) notifier.task(due.task, text(due.task, due.reminder, placeList))
         if (plan.morning) notifier.morning(ReminderPlanner.morningTasks(open, now.date), dates)
-        prefs.edit().putString(KEY_LAST, TaskReminders.formatAt(now)).apply()
+        val edit = prefs.edit().putString(KEY_LAST, TaskReminders.formatAt(now)).putStringSet(KEY_SHOWN, plan.shown)
         // Shown (or the task is gone): "Später" is used up.
-        for ((id, until) in snoozes) if (until <= now || open.none { it.id == id }) prefs.edit().remove(SNOOZE + id).apply()
+        for ((id, until) in snoozes) if (until <= now || open.none { it.id == id }) edit.remove(SNOOZE + id)
+        // Arrivals older than the hour they block.
+        val nowMs = clock.now().toEpochMilliseconds()
+        for ((k, v) in prefs.all) if (k.startsWith(PLACE) && nowMs - ((v as? Long) ?: 0) >= 1.hours.inWholeMilliseconds) edit.remove(k)
+        edit.apply()
 
         schedule(plan.next?.toInstant(zone)?.toEpochMilliseconds())
         runCatching { geofences(open, placeList) }.onFailure { Log.w(TAG, "Geofences not updated", it) }
@@ -109,7 +116,7 @@ class Reminders(
         val placeList = places.all().map { it.toModel() }
         for (task in tasks.listAllOpen().map { it.toModel() }) {
             val r = task.reminders.filterIsInstance<TaskReminder.Place>().firstOrNull { it.placeId in placeIds && it.on == on } ?: continue
-            val key = "place.${task.id}.${r.placeId}.$on"
+            val key = "$PLACE${task.id}.${r.placeId}.$on"
             if (nowMs - prefs.getLong(key, 0) < 1.hours.inWholeMilliseconds) continue
             prefs.edit().putLong(key, nowMs).apply()
             notifier.task(task, text(task, r, placeList))
@@ -190,6 +197,8 @@ class Reminders(
         const val KEY_MORNING = "reminders.morning"
         private const val KEY_LAST = "lastCheck"
         private const val SNOOZE = "snooze."
+        private const val KEY_SHOWN = "shown"
+        private const val PLACE = "place."
         private const val PREFS = "reminders"
         private const val KEY_FENCES = "fences"
         /** Android allows 100 per app. */
@@ -208,6 +217,7 @@ class ReminderNotifier(private val context: Context) {
 
     fun task(task: Task, text: String) {
         if (!ReminderPermissions.notifications(context)) return
+        val day = task.dueDate?.toString()
         val n = Notification.Builder(context, CHANNEL)
             .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle(task.title)
@@ -216,8 +226,10 @@ class ReminderNotifier(private val context: Context) {
             .setCategory(Notification.CATEGORY_REMINDER)
             .setAutoCancel(true)
             .setContentIntent(open(task.id))
-            .addAction(Notification.Action.Builder(null, "Erledigt", ReminderActionReceiver.intent(context, ReminderActionReceiver.DONE, task.id)).build())
-            .addAction(Notification.Action.Builder(null, "Später", ReminderActionReceiver.intent(context, ReminderActionReceiver.SNOOZE, task.id)).build())
+            .addAction(Notification.Action.Builder(null, "Erledigt", ReminderActionReceiver.intent(context, ReminderActionReceiver.DONE, task.id, day)).build())
+            .addAction(Notification.Action.Builder(null, "Später", ReminderActionReceiver.intent(context, ReminderActionReceiver.SNOOZE, task.id, day)).build())
+            // The day it was shown for: once the task moved on (ticked elsewhere), the notification goes.
+            .addExtras(android.os.Bundle().apply { putString(EXTRA_DAY, day) })
             .build()
         manager.notify(task.id, ID_TASK, n)
     }
@@ -241,10 +253,11 @@ class ReminderNotifier(private val context: Context) {
 
     fun cancel(taskId: String) = manager.cancel(taskId, ID_TASK)
 
-    /** Takes back notifications of tasks that are done or gone (also when that happened on another device). */
-    fun keepOnly(openIds: Set<String>) {
+    /** Takes back notifications of tasks that are done or gone, or whose day moved on since (also when that happened on another device). */
+    fun keepOnly(open: Map<String, String?>) {
         for (n in runCatching { manager.activeNotifications }.getOrDefault(emptyArray())) {
-            if (n.id == ID_TASK && n.tag != null && n.tag !in openIds) manager.cancel(n.tag, ID_TASK)
+            if (n.id != ID_TASK || n.tag == null) continue
+            if (n.tag !in open || n.notification.extras.getString(EXTRA_DAY) != open[n.tag]) manager.cancel(n.tag, ID_TASK)
         }
     }
 
@@ -261,6 +274,7 @@ class ReminderNotifier(private val context: Context) {
         private const val ID_MORNING = 2
         private const val TAG_MORNING = "morning"
         private const val MORNING_LINES = 6
+        private const val EXTRA_DAY = "dev.welles.notes.tasks.DAY"
     }
 }
 
