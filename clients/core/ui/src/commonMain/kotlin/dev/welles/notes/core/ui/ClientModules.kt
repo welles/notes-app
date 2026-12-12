@@ -13,17 +13,22 @@ import dev.welles.notes.core.data.ContextRepository
 import dev.welles.notes.core.data.EntityActions
 import dev.welles.notes.core.data.LocalEntityHandler
 import dev.welles.notes.core.data.LocalStore
+import dev.welles.notes.core.data.Trash
+import dev.welles.notes.core.data.contextTrash
 import dev.welles.notes.core.model.ContextKind
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import org.koin.core.module.dsl.viewModelOf
+import org.koin.core.qualifier.named
 import org.koin.dsl.bind
 import org.koin.dsl.module
 
 /** Generic store: every app. The app provides the database and its DAOs. */
 val storeModule = module {
     single { LocalStore(getAll(), get(), get()) }
+    single { Trash(get(), getAll()) }
+    viewModelOf(::TrashViewModel)
 }
 
 /** Contexts, capture, cross-module actions and the shell's view models: apps whose modules live in contexts. */
@@ -37,6 +42,8 @@ val contextsModule = contextsModule(ContextKind.Core)
 fun contextsModule(kind: ContextKind) = module {
     single { kind }
     single { ContextHandler(get(), kind) } bind LocalEntityHandler::class
+    // A deleted context shows in the trash (the default one cannot be deleted).
+    single(named("trash:${kind.type}")) { contextTrash(kind.type) }
     single { ContextRepository(get(), get(), get(), kind) }
     single { CaptureTargets(getAll()) }
     single { EntityActions(get(), get(), get()) }

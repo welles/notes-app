@@ -26,6 +26,7 @@ class ContextHandler(private val dao: ContextDao, private val kind: ContextKind 
     override val entityType = kind.type
     override val contextScoped = false
 
+    override fun deletedSince(since: String) = dao.observeDeletedSince(since).asDeletedRecords({ it.id }, { it.version }, { it.rawData })
     override suspend fun get(id: String) = dao.get(id)?.let {
         LocalRecord(it.id, it.version, it.deletedAt != null, NotesJson.decodeFromString(JsonObject.serializer(), it.rawData))
     }

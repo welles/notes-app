@@ -31,6 +31,11 @@ import dev.welles.notes.feature.tasks.ui.TasksTopBarActions
 import dev.welles.notes.feature.tasks.ui.TasksViewModel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
+import dev.welles.notes.core.data.TrashSource
+import dev.welles.notes.core.data.str
+import dev.welles.notes.feature.tasks.data.TASK_TYPE
+import dev.welles.notes.feature.tasks.data.PLACE_TYPE
+import org.koin.core.qualifier.named
 import org.koin.core.module.dsl.viewModelOf
 import org.koin.dsl.bind
 import org.koin.dsl.module
@@ -65,6 +70,8 @@ val tasksModule = module {
     single { TaskHandler(get()) } bind LocalEntityHandler::class
     single { TaskRepository(get(), get(), places = get()) }
     single { PlaceHandler(get()) } bind LocalEntityHandler::class
+    single(named("trash:$TASK_TYPE")) { TrashSource(TASK_TYPE, "Aufgabe", { it.str("title") ?: "" }) }
+    single(named("trash:$PLACE_TYPE")) { TrashSource(PLACE_TYPE, "Ort", { it.str("name") ?: "" }, detail = { it.str("address") }) }
     single { PlaceRepository(get(), get()) }
     single { TaskCaptureTarget(get()) } bind CaptureTarget::class
     single { TaskCheckOffs(get(), get()) }

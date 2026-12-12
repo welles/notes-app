@@ -16,6 +16,11 @@ import dev.welles.notes.feature.stickies.ui.EditRequest
 import dev.welles.notes.feature.stickies.ui.StickyEditorDialog
 import androidx.compose.runtime.Composable
 import dev.welles.notes.feature.stickies.ui.StickyEditorViewModel
+import dev.welles.notes.core.data.Trash
+import dev.welles.notes.core.data.TrashSource
+import dev.welles.notes.core.data.str
+import dev.welles.notes.feature.stickies.data.STICKY_TYPE
+import org.koin.core.qualifier.named
 import org.koin.core.module.dsl.viewModelOf
 import org.koin.dsl.bind
 import org.koin.dsl.module
@@ -40,9 +45,17 @@ object StickiesFeature : ClientFeature {
  */
 val stickiesModule = module {
     single { StickyHandler(get()) } bind LocalEntityHandler::class
+    single(named("trash:$STICKY_TYPE")) { StickyTrash }
     single { StickyRepository(get(), get()) }
     single { StickyCaptureTarget(get()) } bind CaptureTarget::class
     single<ClientFeature> { StickiesFeature }
     viewModelOf(::StickiesViewModel)
     viewModelOf(::StickyEditorViewModel)
 }
+
+/** Stickies in the trash; an empty one (e.g. taken off the desktop unwritten) is not worth keeping. As on the server. */
+val StickyTrash = TrashSource(
+    STICKY_TYPE, "Sticky",
+    title = { d -> d.str("title")?.takeIf { it.isNotBlank() } ?: Trash.firstLine(d.str("content")) },
+    include = { d -> !d.str("title").isNullOrBlank() || !d.str("content").isNullOrBlank() },
+)

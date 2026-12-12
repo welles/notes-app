@@ -64,6 +64,9 @@ interface LocalSettingsDao {
 
 @Dao
 interface ContextDao {
+    @Query("SELECT * FROM core_context WHERE deletedAt IS NOT NULL AND deletedAt >= :since")
+    fun observeDeletedSince(since: String): Flow<List<ContextEntity>>
+
     @Query("SELECT * FROM core_context WHERE deletedAt IS NULL ORDER BY position, name")
     fun observeAll(): Flow<List<ContextEntity>>
 

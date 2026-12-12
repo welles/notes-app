@@ -8,6 +8,7 @@ import androidx.room.Query
 import androidx.room.Upsert
 import dev.welles.notes.core.data.LocalEntityHandler
 import dev.welles.notes.core.data.LocalRecord
+import dev.welles.notes.core.data.asDeletedRecords
 import dev.welles.notes.core.data.bool
 import dev.welles.notes.core.data.double
 import dev.welles.notes.core.data.str
@@ -39,6 +40,9 @@ data class StickyEntity(
 
 @Dao
 interface StickyDao {
+    @Query("SELECT * FROM stickies_sticky WHERE deletedAt IS NOT NULL AND deletedAt >= :since")
+    fun observeDeletedSince(since: String): Flow<List<StickyEntity>>
+
     @Query("SELECT * FROM stickies_sticky WHERE contextId = :contextId AND deletedAt IS NULL ORDER BY pinned DESC, position")
     fun observeInContext(contextId: String): Flow<List<StickyEntity>>
 
@@ -92,6 +96,7 @@ class StickyHandler(private val dao: StickyDao) : LocalEntityHandler {
     override val entityType = STICKY_TYPE
     override val contextScoped = true
 
+    override fun deletedSince(since: String) = dao.observeDeletedSince(since).asDeletedRecords({ it.id }, { it.version }, { it.rawData })
     override suspend fun get(id: String) = dao.get(id)?.let {
         LocalRecord(it.id, it.version, it.deletedAt != null, NotesJson.decodeFromString(JsonObject.serializer(), it.rawData))
     }

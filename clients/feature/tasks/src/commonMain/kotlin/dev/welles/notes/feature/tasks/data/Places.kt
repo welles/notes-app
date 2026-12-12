@@ -7,6 +7,7 @@ import androidx.room.Query
 import androidx.room.Upsert
 import dev.welles.notes.core.data.LocalEntityHandler
 import dev.welles.notes.core.data.LocalRecord
+import dev.welles.notes.core.data.asDeletedRecords
 import dev.welles.notes.core.data.LocalStore
 import dev.welles.notes.core.data.double
 import dev.welles.notes.core.data.jsonOf
@@ -44,6 +45,9 @@ data class PlaceEntity(
 
 @Dao
 interface PlaceDao {
+    @Query("SELECT * FROM tasks_place WHERE deletedAt IS NOT NULL AND deletedAt >= :since")
+    fun observeDeletedSince(since: String): Flow<List<PlaceEntity>>
+
     @Query("SELECT * FROM tasks_place WHERE deletedAt IS NULL ORDER BY position, createdAt, id")
     fun observeAll(): Flow<List<PlaceEntity>>
 
@@ -95,6 +99,7 @@ class PlaceHandler(private val dao: PlaceDao) : LocalEntityHandler {
     override val entityType = PLACE_TYPE
     override val contextScoped = false
 
+    override fun deletedSince(since: String) = dao.observeDeletedSince(since).asDeletedRecords({ it.id }, { it.version }, { it.rawData })
     override suspend fun get(id: String) = dao.get(id)?.let {
         LocalRecord(it.id, it.version, it.deletedAt != null, NotesJson.decodeFromString(JsonObject.serializer(), it.rawData))
     }
