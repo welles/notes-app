@@ -1,6 +1,6 @@
 # Erinnerungen für Aufgaben – Entwurf
 
-Stand: 2026-12-12. Umgesetzt: Schritt 1 (Server-Kern), 2 (Web) und 3a (Apps: Editor und Orte). Entscheidungen im Kurzformat: `docs/decisions.md`, „Erinnerungen“.
+Stand: 2026-12-12. Umgesetzt: Schritt 1 (Server-Kern), 2 (Web), 3a (Apps: Editor und Orte) und 3b (Android-Benachrichtigungen). Entscheidungen im Kurzformat: `docs/decisions.md`, „Erinnerungen“.
 
 ## Was es gibt
 
@@ -49,7 +49,7 @@ Eigener Sync-Typ, nicht an einen Kontext gebunden (ein Ort gilt für alle Kontex
 
 ## Benachrichtigungen (Android)
 
-- **Zeit:** exakte Alarme (`AlarmManager.setExactAndAllowWhileIdle`, Berechtigung `USE_EXACT_ALARM`, die App kommt nicht aus dem Play Store). Neu geplant nach jedem Sync, Start, Neustart, Zeit- und Zonenwechsel. War das Gerät aus, kommen verpasste Erinnerungen der letzten 24 Stunden einmal nach.
+- **Zeit:** ein einziger exakter Alarm für die nächste Prüfung (`AlarmManager.setExactAndAllowWhileIdle`, Berechtigung `USE_EXACT_ALARM`, die App kommt nicht aus dem Play Store). Jede Prüfung zeigt, was seit der letzten fällig wurde, und stellt den Alarm neu; geprüft wird auch nach jeder Änderung (Sync, eigene Bearbeitung), beim Start, nach Neustart, Update und Zeit- oder Zonenwechsel. War das Gerät aus, kommen verpasste Erinnerungen der letzten 24 Stunden einmal nach (`ReminderPlanner`).
 - **Ort:** Geofencing der Play-Dienste (wie der QR-Scanner schon Play-Dienste nutzt). Braucht Standort „immer erlauben“; gefragt wird erst, wenn die erste Ort-Erinnerung gesetzt wird.
 - **Meldung:** Titel der Aufgabe, darunter Tag bzw. Ort. Aktionen „Erledigt“ (wie Abhaken, eine wiederkehrende springt weiter) und „Später“ (1 Stunde, nur auf diesem Gerät). Tippen öffnet die Aufgabe.
 - **Morgens:** Einstellung in der App (an/aus, Uhrzeit, Standard 8:00), nur auf dem Gerät. Eine Sammelmeldung „Heute: n Aufgaben“ mit den Titeln (nach Priorität); keine Meldung bei null.
