@@ -90,9 +90,15 @@
 
     private async Task RestoreAsync(TrashEntry e)
     {
-        var restored = await Trash.RestoreAsync(e.Ref);
+        var result = await Trash.RestoreAsync(e.Ref);
         await ReloadAsync();
-        Snackbar.Add(restored ? $"{Name(e)} wiederhergestellt{(e.Context is { } c ? $" · in {c}" : "")}" : $"{Name(e)} ist nicht mehr im Papierkorb", Severity.Normal);
+        Snackbar.Add(result.Status switch
+        {
+            TrashRestoreStatus.Restored => $"{Name(e)} wiederhergestellt{(e.Context is { } c ? $" · in {c}" : "")}",
+            TrashRestoreStatus.Blocked => result.Reason ?? $"{Name(e)} kann gerade nicht wiederhergestellt werden",
+            TrashRestoreStatus.NotInTrash => $"{Name(e)} ist nicht mehr im Papierkorb",
+            _ => $"{Name(e)} konnte nicht wiederhergestellt werden",
+        }, result.Restored ? Severity.Normal : Severity.Warning);
     }
 
     public void Dispose() => _subscription?.Dispose();

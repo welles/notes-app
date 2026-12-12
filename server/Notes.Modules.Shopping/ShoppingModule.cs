@@ -32,7 +32,11 @@ public sealed class ShoppingModule : IModule
         services.AddHostedService<ShoppingClassifierService>();
         services.AddIconPainter<ShoppingIconPainter>();
         // A checked item that left the list was bought, not deleted.
-        services.AddTrash<ShoppingItem>(ModuleKey, "Eintrag", i => i.Name, i => i.CheckedAt == null, i => i.Quantity);
+        // The list holds a product once: an entry whose product is waiting again stays in the trash.
+        services.AddTrash<ShoppingItem>(ModuleKey, "Eintrag", i => i.Name, i => i.CheckedAt == null, i => i.Quantity, blocked: async (db, item, ct) =>
+            (await db.Set<ShoppingItem>().AsNoTracking().Where(i => i.DeletedAt == null && i.CheckedAt == null).Select(i => i.Name).ToListAsync(ct))
+                .Any(name => ShoppingText.ProductId(name) == ShoppingText.ProductId(item.Name))
+                ? $"{item.Name} steht schon auf der Liste" : null);
         services.AddTrash<ShoppingProduct>(ModuleKey, "Produkt", p => p.Name, icon: p => p.Icon);
         services.AddTrash<ShoppingStore>(ModuleKey, "Laden", s => s.Name);
     }
