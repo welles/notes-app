@@ -12,6 +12,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import dev.welles.notes.feature.tasks.FoundPlace
+import dev.welles.notes.feature.tasks.Located
 import dev.welles.notes.feature.tasks.PlaceLocator
 import java.util.Locale
 import kotlin.coroutines.resume
@@ -25,7 +26,7 @@ import kotlinx.coroutines.withTimeoutOrNull
  */
 class AndroidPlaceLocator(private val context: Context) : PlaceLocator {
     @Composable
-    override fun rememberLocate(): suspend () -> FoundPlace? {
+    override fun rememberLocate(): suspend () -> Located {
         // One request at a time: the answer of the permission dialog completes the waiting one.
         val pending = remember { arrayOfNulls<CompletableDeferred<Boolean>>(1) }
         val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { granted ->
@@ -33,12 +34,22 @@ class AndroidPlaceLocator(private val context: Context) : PlaceLocator {
         }
         return remember(launcher) {
             suspend {
-                if (!hasPermission()) {
+                if (!precise()) {
                     val answer = CompletableDeferred<Boolean>().also { pending[0] = it }
                     launcher.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
                     answer.await()
                 }
-                if (hasPermission()) current()?.let { FoundPlace(it.latitude, it.longitude, address(it)) } else null
+                when {
+                    precise() -> when (val fix = current()) {
+                        null -> Located.Unavailable
+                        // Too vague for a place a reminder can rely on (a network fix, an old one).
+                        else -> if (fix.hasAccuracy() && fix.accuracy > PlaceLocator.MAX_ACCURACY) Located.Imprecise(fix.accuracy)
+                            else Located.Found(FoundPlace(fix.latitude, fix.longitude, address(fix), fix.takeIf { it.hasAccuracy() }?.accuracy))
+                    }
+                    // "Ungefähr" in the permission dialog: the system shifts the position by up to a few kilometres.
+                    approximate() -> Located.Imprecise(null)
+                    else -> Located.Unavailable
+                }
             }
         }
     }
@@ -56,11 +67,13 @@ class AndroidPlaceLocator(private val context: Context) : PlaceLocator {
         return found.orEmpty().filter { it.hasLatitude() && it.hasLongitude() }.map { FoundPlace(it.latitude, it.longitude, it.line()) }
     }
 
-    private fun hasPermission() =
+    private fun precise() = context.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+
+    private fun approximate() =
         context.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
             context.checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
 
-    /** A fresh fix (at most 30 s), else the last known one of the last 5 minutes. */
+    /** A fresh fix (at most 30 s), else the last known one of the last minute. */
     @Suppress("MissingPermission") // checked by the caller
     private suspend fun current(): Location? {
         val manager = context.getSystemService(LocationManager::class.java) ?: return null
@@ -73,7 +86,7 @@ class AndroidPlaceLocator(private val context: Context) : PlaceLocator {
                 manager.getCurrentLocation(provider, cancel, context.mainExecutor) { c.resume(it) }
             }
         }
-        return fresh ?: manager.getLastKnownLocation(provider)?.takeIf { System.currentTimeMillis() - it.time < 5 * 60_000 }
+        return fresh ?: manager.getLastKnownLocation(provider)?.takeIf { System.currentTimeMillis() - it.time < 60_000 }
     }
 
     /** The address of a position, for display; null without a geocoder or network. */

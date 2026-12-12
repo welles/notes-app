@@ -60,6 +60,7 @@ import dev.welles.notes.core.ui.SectionLabel
 import dev.welles.notes.core.ui.ToolButton
 import dev.welles.notes.core.ui.collectAsStateCompat
 import dev.welles.notes.feature.tasks.FoundPlace
+import dev.welles.notes.feature.tasks.Located
 import dev.welles.notes.feature.tasks.PlaceLocator
 import dev.welles.notes.feature.tasks.data.Place
 import dev.welles.notes.feature.tasks.data.PlaceRepository
@@ -208,8 +209,12 @@ private fun PlaceDialog(place: Place, locator: PlaceLocator?, vm: PlacesViewMode
                         local.launch {
                             val here = locate()
                             busy = false
-                            if (here == null) message = "Standort nicht verfügbar (Berechtigung, Standort an?)"
-                            else vm.setLocation(place.id, here)
+                            when (here) {
+                                is Located.Found -> vm.setLocation(place.id, here.place)
+                                is Located.Imprecise -> message = here.accuracy?.let { "Zu ungenau (±${it.toInt()} m). Draußen oder mit WLAN erneut versuchen." }
+                                    ?: "Dafür braucht die App den genauen Standort (in den Berechtigungen „Genau“ wählen)."
+                                Located.Unavailable -> message = "Standort nicht verfügbar (Berechtigung, Standort an?)"
+                            }
                         }
                     }, enabled = !busy) {
                         Icon(Icons.Outlined.MyLocation, null, Modifier.size(18.dp).padding(end = 0.dp))
