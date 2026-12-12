@@ -67,6 +67,7 @@ import kotlinx.coroutines.launch
 import org.koin.compose.viewmodel.koinViewModel
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.outlined.Event
+import androidx.compose.material.icons.outlined.EventBusy
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -122,6 +123,7 @@ fun TaskEditorDialog(id: String?, onClose: () -> Unit, initialTitle: String = ""
     var shownTitle by remember { mutableStateOf("") }
     var shownPriority by remember { mutableStateOf<Int?>(null) }
     var picking by remember { mutableStateOf(false) }
+    var pickingUntil by remember { mutableStateOf(false) }
     // "Als Text lassen": the title stays as typed, for the rest of this editor.
     var keepText by remember { mutableStateOf(false) }
     var recurrence by remember { mutableStateOf<TaskRecurrence?>(null) }
@@ -316,6 +318,18 @@ fun TaskEditorDialog(id: String?, onClose: () -> Unit, initialTitle: String = ""
                             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                         if (due == null) Text("Ohne Datum entfällt die Wiederholung.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        r.understood?.let { understood ->
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Text("Endet", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                FilterChip(selected = understood.until == null, onClick = { recurrence = r.withUntil(null); recurrenceChanged = true }, label = { Text("Nie") })
+                                FilterChip(
+                                    selected = understood.until != null,
+                                    onClick = { pickingUntil = true },
+                                    label = { Text(understood.until?.let { "Am " + RecurrenceLabel.date(it) } ?: "Am …") },
+                                    leadingIcon = { Icon(Icons.Outlined.EventBusy, null, Modifier.size(18.dp)) },
+                                )
+                            }
+                        }
                     }
                 } ?: run {
                     if (repeatsUnknown && !recurrenceChanged) Text(RecurrenceLabel.UNKNOWN, style = MaterialTheme.typography.bodyMedium)
@@ -402,6 +416,14 @@ fun TaskEditorDialog(id: String?, onClose: () -> Unit, initialTitle: String = ""
     }
 
     if (picking) DuePicker(due ?: dates.today, dates.today, onPick = { due = it; picking = false }, onDismiss = { picking = false })
+    // The end: from the task's day on (at least today); the recurrence would end before it otherwise.
+    val ending = recurrence
+    if (pickingUntil && ending != null) {
+        val r = ending
+        val earliest = due?.takeIf { it > dates.today } ?: dates.today
+        val initial = r.understood?.until?.takeIf { it >= earliest } ?: earliest
+        DuePicker(initial, earliest, onPick = { recurrence = r.withUntil(it); recurrenceChanged = true; pickingUntil = false }, onDismiss = { pickingUntil = false })
+    }
 
     if (moving && id != null) {
         MoveToContextDialog(contexts, exclude = contextId, onPick = { target ->

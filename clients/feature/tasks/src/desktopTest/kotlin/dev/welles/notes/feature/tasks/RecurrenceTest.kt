@@ -62,4 +62,20 @@ class RecurrenceTest {
         )
         assertEquals(null, TaskRecurrence.fromJson(NotesJson.parseToJsonElement("""{"rule":"FREQ=DAILY","from":"due","start":"2026-12-10","remaining":5.0}""")))
     }
+
+    @Test
+    fun anEndDayIsSetAndRemovedKeepingTheRestOfTheRule() {
+        val weekly = TaskRecurrence("FREQ=WEEKLY;BYDAY=MO", TaskRecurrence.FROM_DUE, LocalDate(2026, 11, 23), 3, "jeden Montag")
+
+        val ending = weekly.withUntil(LocalDate(2026, 12, 31))
+        assertEquals(weekly.copy(rule = "FREQ=WEEKLY;BYDAY=MO;UNTIL=20261231"), ending)
+        assertEquals("Jeden Montag, bis 31.12.2026, noch 3×", ending.label())
+        assertEquals(null, ending.next(LocalDate(2026, 12, 28), LocalDate(2026, 12, 28)))
+
+        // The words named the end: they no longer fit.
+        assertEquals(weekly.copy(input = null), ending.copy(input = "jeden Montag bis Jahresende").withUntil(null))
+
+        val unknown = TaskRecurrence("FREQ=HOURLY", TaskRecurrence.FROM_DUE, LocalDate(2026, 11, 23))
+        assertEquals(unknown, unknown.withUntil(LocalDate(2026, 12, 31)))
+    }
 }

@@ -75,6 +75,19 @@ public static class RecurrenceInput
     private static readonly Regex Fixed = new(Before + "fest" + S + @"\z", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
     private static readonly Regex FromDone = new(@"\G[ \t ]*,?[ \t ]*(?:nach" + S + "(?:der" + S + ")?erledigung|nach" + S + "dem" + S + "(?:abhaken|erledigen)|ab" + S + "erledigung|seit" + S + "dem" + S + "letzten" + S + "mal)" + After, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
     private static readonly Regex FromOrUntil = new(@"\G[ \t ]*,?[ \t ]*(?<word>ab|bis)" + S, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+    private static readonly Regex UntilLead = new(@"\G(?:(?:zum|einschließlich|inklusive|inkl\.)" + S + ")?", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+    private const string Year = "[1-9][0-9]{3}";
+    private const string NextOne = "(?:nächsten|nächster|kommenden|kommender)";
+    /// <summary>The end of a period after "bis": "Ende des Jahres", "Monatsende", "Ende März", "15. März 2027", "Silvester".</summary>
+    private static readonly Regex UntilEnd = new(@"\G(?:"
+        + "(?<year>jahresende|ende" + S + "(?:des|dieses)" + S + "jahres|ende" + S + "(?:des" + S + ")?(?<ny>" + NextOne + ")" + S + "jahres|ende" + S + "(?<y1>" + Year + "))"
+        + "|(?<month>monatsende|ende" + S + "(?:des|dieses)" + S + "monats|ende" + S + "(?:des" + S + ")?(?<nm>" + NextOne + ")" + S + "monats)"
+        + "|(?<quarter>quartalsende|ende" + S + "(?:des|dieses)" + S + "quartals)"
+        + "|(?<week>ende" + S + "(?:der|dieser)" + S + "woche|ende" + S + "(?:der" + S + ")?(?<nw>" + NextOne + ")" + S + "woche)"
+        + "|ende" + S + "(?<mon1>" + Month + ")(?:" + S + "(?<y2>" + Year + "))?"
+        + @"|(?<d>[0-9]{1,2})\." + S + "(?<mon2>" + Month + ")(?:" + S + "(?<y3>" + Year + "))?"
+        + "|(?<eve>silvester|heiligabend)"
+        + ")" + After, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
     private static readonly Regex Times = new(@"\G[ \t ]*,?[ \t ]*(?<n>[0-9]{1,3})[ \t ]*(?:mal|×|x)" + After, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
     private static readonly Regex For = new(@"\G[ \t ]*,?[ \t ]*für" + S + "(?:(?<n>" + Num + ")" + S + "(?<unit>tage|wochen|monate|jahre)|(?:einen|eine)" + S + "(?<unit>tag|woche|monat|jahr))" + After, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
@@ -114,9 +127,10 @@ public static class RecurrenceInput
                 (times, end, more) = (n, end + t.Length, true);
             else if (For.Match(input, end) is { Success: true } fo && span is null && until is null)
                 (span, end, more) = ((fo.Groups["unit"].Value.ToLowerInvariant(), fo.Groups["n"].Success ? Number(fo.Groups["n"].Value) : 1), end + fo.Length, true);
-            else if (FromOrUntil.Match(input, end) is { Success: true } w && TaskInput.DayAt(input, end + w.Length, today) is { } day)
+            else if (FromOrUntil.Match(input, end) is { Success: true } w
+                && w.Groups["word"].Value.Equals("ab", StringComparison.OrdinalIgnoreCase) is var isFrom
+                && (isFrom ? TaskInput.DayAt(input, end + w.Length, today) : UntilAt(input, end + w.Length, today)) is { } day)
             {
-                var isFrom = w.Groups["word"].Value.Equals("ab", StringComparison.OrdinalIgnoreCase);
                 if (isFrom && from is null) from = day.Day;
                 else if (!isFrom && until is null && span is null) until = day.Day;
                 else break;
@@ -142,6 +156,57 @@ public static class RecurrenceInput
             return recurrence.First() is null ? null : recurrence;
         }
         return Build(from ?? today) is { } found ? new Found(start, end, found, from is not null) { Rebuild = Build } : null;
+    }
+
+    /// <summary>
+    /// The last day after "bis" at <paramref name="index"/> ("zum 1.1.", "Ende des Jahres", "Ende März", "15. März", or any
+    /// day of the quick entry), and where it ends. A day without a year is the next such day from today on.
+    /// </summary>
+    public static TaskInput.DayMatch? UntilAt(string input, int index, DateOnly today)
+    {
+        if (index > input.Length) return null;
+        var at = index + UntilLead.Match(input, index).Length;
+        if (UntilEnd.Match(input, at) is not { Success: true } m) return TaskInput.DayAt(input, at, today);
+        try
+        {
+            return EndOf(m, today) is { } day ? new(day, m.Index + m.Length) : null;
+        }
+        catch (ArgumentOutOfRangeException)
+        {
+            return null; // beyond the year 9999
+        }
+    }
+
+    private static DateOnly? EndOf(Match m, DateOnly today)
+    {
+        int? YearOf(string group) => m.Groups[group].Success ? int.Parse(m.Groups[group].Value, CultureInfo.InvariantCulture) : null;
+        int MonthOf(string group) => Array.IndexOf(Months, m.Groups[group].Value.ToLowerInvariant()) + 1;
+        static DateOnly LastOf(int year, int month) => new(year, month, DateTime.DaysInMonth(year, month));
+        // The day in the given year; without one this year, or next year if it has passed.
+        DateOnly? On(int month, int day, int? year)
+        {
+            var y = year ?? today.Year;
+            if (day < 1 || day > DateTime.DaysInMonth(y, month)) return year is null && y == today.Year ? On(month, day, y + 1) : null;
+            var date = new DateOnly(y, month, day);
+            return year is null && date < today ? On(month, day, y + 1) : date;
+        }
+
+        if (m.Groups["year"].Success) return LastOf(YearOf("y1") ?? today.Year + (m.Groups["ny"].Success ? 1 : 0), 12);
+        if (m.Groups["month"].Success)
+        {
+            var month = new DateOnly(today.Year, today.Month, 1).AddMonths(m.Groups["nm"].Success ? 1 : 0);
+            return LastOf(month.Year, month.Month);
+        }
+        if (m.Groups["quarter"].Success) return LastOf(today.Year, (today.Month - 1) / 3 * 3 + 3);
+        // A week ends on Sunday.
+        if (m.Groups["week"].Success) return today.AddDays((7 - (int)today.DayOfWeek) % 7 + (m.Groups["nw"].Success ? 7 : 0));
+        if (m.Groups["eve"].Success) return On(12, m.Groups["eve"].Value.Equals("silvester", StringComparison.OrdinalIgnoreCase) ? 31 : 24, null);
+        if (m.Groups["mon1"].Success)
+        {
+            var month = MonthOf("mon1");
+            return LastOf(YearOf("y2") ?? (month >= today.Month ? today.Year : today.Year + 1), month);
+        }
+        return On(MonthOf("mon2"), int.Parse(m.Groups["d"].Value, CultureInfo.InvariantCulture), YearOf("y3"));
     }
 
     private static int Number(string text) => text.ToLowerInvariant() switch

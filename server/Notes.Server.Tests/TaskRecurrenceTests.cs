@@ -358,4 +358,21 @@ public sealed class TaskRecurrenceTests
         task = (await app.Tasks.GetAsync(id))!;
         Assert.Equal((null, null), (task.DueDate, task.RecurrenceJson));
     }
+
+    [Fact]
+    public void An_end_day_is_set_and_removed_keeping_the_rest_of_the_rule()
+    {
+        var daily = new TaskRecurrence("FREQ=WEEKLY;BYDAY=MO", TaskRecurrence.FromDue, new(2026, 11, 23), 3, "jeden Montag");
+
+        var ending = daily.WithUntil(new(2026, 12, 31));
+        Assert.Equal(daily with { Rule = "FREQ=WEEKLY;BYDAY=MO;UNTIL=20261231" }, ending);
+        Assert.Equal("Jeden Montag, bis 31.12.2026, noch 3×", ending.Label());
+        Assert.Null(ending.Next(new(2026, 12, 28), new(2026, 12, 28)));
+
+        // The words named the end: they no longer fit.
+        Assert.Equal(daily with { Input = null }, (ending with { Input = "jeden Montag bis Jahresende" }).WithUntil(null));
+
+        var unknown = new TaskRecurrence("FREQ=HOURLY", TaskRecurrence.FromDue, new(2026, 11, 23));
+        Assert.Same(unknown, unknown.WithUntil(new(2026, 12, 31)));
+    }
 }
