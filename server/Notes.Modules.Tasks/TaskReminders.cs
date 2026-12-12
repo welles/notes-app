@@ -147,10 +147,28 @@ public static class TaskReminders
     public static JsonArray? ToJson(IEnumerable<TaskReminder> known, string? previous = null)
     {
         var list = new JsonArray();
+        // Entries this version understands, by what they mean: one written again keeps its unknown fields.
+        var understood = new List<(TaskReminder Reminder, JsonObject Source)>();
         if (previous is not null && JsonNode.Parse(previous) is JsonArray old)
             foreach (var o in old.OfType<JsonObject>())
-                if (Read(new JsonArray(o.DeepClone()).ToJsonString()).Count == 0) list.Add(o.DeepClone());
-        foreach (var r in known) list.Add(r.ToJson());
+            {
+                if (Read(new JsonArray(o.DeepClone()).ToJsonString()) is [var r]) understood.Add((r, o));
+                else list.Add(o.DeepClone());
+            }
+        foreach (var r in known)
+        {
+            var index = understood.FindIndex(u => u.Reminder == r);
+            if (index < 0)
+            {
+                list.Add(r.ToJson());
+                continue;
+            }
+            var merged = understood[index].Source.DeepClone().AsObject();
+            understood.RemoveAt(index);
+            foreach (var (key, value) in r.ToJson()) merged[key] = value?.DeepClone();
+            if (r is DueReminder { DaysBefore: 0 }) merged.Remove("daysBefore");
+            list.Add(merged);
+        }
         return list.Count == 0 ? null : list;
     }
 
@@ -164,9 +182,9 @@ public static class TaskReminders
     /// </summary>
     public static string Label(TaskReminder reminder, DateOnly today, Func<Guid, string?>? placeName = null) => reminder switch
     {
-        AtReminder a => $"{Day(DateOnly.FromDateTime(a.At), today)} um {a.At:HH:mm}",
-        DueReminder { DaysBefore: 0 } d => $"Am Tag um {d.Time:HH:mm}",
-        DueReminder d => $"{d.DaysBefore} {(d.DaysBefore == 1 ? "Tag" : "Tage")} vorher um {d.Time:HH:mm}",
+        AtReminder a => $"{Day(DateOnly.FromDateTime(a.At), today)} um {a.At.ToString(TimeFormat, CultureInfo.InvariantCulture)}",
+        DueReminder { DaysBefore: 0 } d => $"Am Tag um {d.Time.ToString(TimeFormat, CultureInfo.InvariantCulture)}",
+        DueReminder d => $"{d.DaysBefore} {(d.DaysBefore == 1 ? "Tag" : "Tage")} vorher um {d.Time.ToString(TimeFormat, CultureInfo.InvariantCulture)}",
         PlaceReminder p => $"{(p.On == PlaceReminder.Leave ? "Verlassen" : "Ankunft")}: {placeName?.Invoke(p.PlaceId) ?? "Ort gelöscht"}",
         _ => "Erinnerung",
     };
