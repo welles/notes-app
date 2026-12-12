@@ -173,6 +173,10 @@ public static class TaskReminders
         return list.Count == 0 ? null : list;
     }
 
+    /// <summary>How many entries of <paramref name="json"/> this version does not understand (kept when writing).</summary>
+    public static int Unknown(string? json) =>
+        json is not null && JsonNode.Parse(json) is JsonArray list ? list.Count - Read(json).Count : 0;
+
     /// <summary>A time reminder whose time has passed (wall-clock <paramref name="now"/>); places never pass.</summary>
     public static bool IsPast(TaskReminder reminder, DateOnly? due, DateTime now) => reminder switch
     {

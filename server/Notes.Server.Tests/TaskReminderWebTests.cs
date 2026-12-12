@@ -59,6 +59,13 @@ public sealed class TaskReminderWebTests
     }
 
     [Fact]
+    public void Entries_not_understood_are_counted()
+    {
+        Assert.Equal(0, TaskReminders.Unknown(null));
+        Assert.Equal(2, TaskReminders.Unknown("""[{"type":"weather"},{"type":"due","time":"08:00"},{"type":"place","placeId":"019a9c00-0000-7000-8000-00000000f001","on":"near"}]"""));
+    }
+
+    [Fact]
     public void Past_reminders()
     {
         var now = new DateTime(2026, 11, 20, 10, 0, 0);
