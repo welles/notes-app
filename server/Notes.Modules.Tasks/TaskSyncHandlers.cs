@@ -99,7 +99,8 @@ public sealed class TaskItemSyncHandler(TaskCalendar calendar) : SyncHandler<Tas
         var hasLastDone = JsonFields.Has(data, "lastDoneAt", out var lastDoneNode);
         var lastDone = hasLastDone ? JsonFields.DateTime(lastDoneNode, "lastDoneAt") : null;
         var hasReminders = JsonFields.Has(data, "reminders", out var remindersNode);
-        var reminders = hasReminders ? TaskReminders.Check(remindersNode) : null;
+        // What is stored was checked when it came in: a later, stricter limit must not lock the task.
+        var reminders = !hasReminders ? null : stored ? (remindersNode is JsonArray { Count: > 0 } r ? r.ToJsonString() : null) : TaskReminders.Check(remindersNode);
         return e =>
         {
             var retitled = hasTitle && e.Title.Length > 0 && title != e.Title;

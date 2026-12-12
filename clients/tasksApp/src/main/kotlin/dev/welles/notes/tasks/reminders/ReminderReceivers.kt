@@ -61,7 +61,8 @@ class ReminderActionReceiver : BroadcastReceiver() {
                     val koin = GlobalContext.get()
                     val repository = koin.get<TaskRepository>()
                     // Only the occurrence it was shown for: a recurring task ticked elsewhere meanwhile has moved on.
-                    if (repository.get(id)?.dueDate?.toString() == intent.getStringExtra(EXTRA_DAY)) repository.tick(id, TaskDates().today)
+                    val task = repository.get(id)
+                    if (task != null && !movedOn(intent.getStringExtra(EXTRA_DAY), task.dueDate, TaskDates().today)) repository.tick(id, TaskDates().today)
                     ReminderNotifier(context).cancel(id)
                     runCatching { PeriodicSyncWorker.syncSoon(context, SyncWorker::class.java, TasksApplication.SYNC_WORK_NAME) }
                         .onFailure { koin.get<SyncController>().requestSync() }
