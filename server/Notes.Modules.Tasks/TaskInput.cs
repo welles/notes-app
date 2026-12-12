@@ -11,13 +11,18 @@ namespace Notes.Modules.Tasks;
 /// </summary>
 public static partial class TaskInput
 {
-    public enum Kind { Priority, Date, Recurrence }
+    public enum Kind { Priority, Date, Recurrence, Time, Place }
 
     /// <summary>[Start, End) in the input.</summary>
     public sealed record Span(int Start, int End, Kind Kind);
 
     /// <summary>What the input says; <see cref="Recurrence"/> anchored on its first day, which is then <see cref="DueDate"/>.</summary>
-    public sealed record Parsed(string Title, int? Priority, DateOnly? DueDate, IReadOnlyList<Span> Spans, TaskRecurrence? Recurrence = null);
+    public sealed record Parsed(string Title, int? Priority, DateOnly? DueDate, IReadOnlyList<Span> Spans, TaskRecurrence? Recurrence = null,
+        IReadOnlyList<TaskReminder>? Reminders = null)
+    {
+        /// <summary>A time ("um 15 Uhr", on the task's day) and a place reminder ("wenn ich zuhause bin"), as recognised.</summary>
+        public IReadOnlyList<TaskReminder> Reminders { get; init; } = Reminders ?? [];
+    }
 
     /// <summary>A day expression ("4.1.", "Montag", "morgen") starting right at <paramref name="index"/>, and where it ends.</summary>
     public sealed record DayMatch(DateOnly Day, int End);
@@ -47,10 +52,10 @@ public static partial class TaskInput
     /// counts: a day, priority or recurrence the previous title had too (the same words, case and spacing aside) stays
     /// part of the title, so fixing a typo in "Guten Morgen sagen" does not make it a task for tomorrow.
     /// </summary>
-    public static Parsed Parse(string input, DateOnly today, string? previous = null)
+    public static Parsed Parse(string input, DateOnly today, string? previous = null, TimeOnly? now = null, IReadOnlyList<PlaceName>? places = null)
     {
-        var known = previous is null ? null : Recognizable(previous, today);
-        var (spans, priority, due, recurrence) = Recognize(input, today, known);
+        var known = previous is null ? null : Recognizable(previous, today, places ?? []);
+        var (spans, priority, due, recurrence, reminders) = Recognize(input, today, known, now, places ?? []);
         var rest = new System.Text.StringBuilder();
         var at = 0;
         foreach (var s in spans)
@@ -61,7 +66,7 @@ public static partial class TaskInput
         rest.Append(input, at, input.Length - at);
         var title = Clean(rest.ToString());
         // Nothing recognised, or only a day or a priority: the input is the title then, as typed.
-        return spans.Count == 0 || title.Length == 0 ? new(Spaces().Replace(input, " ").Trim(), null, null, []) : new(title, priority, due, spans, recurrence);
+        return spans.Count == 0 || title.Length == 0 ? new(Spaces().Replace(input, " ").Trim(), null, null, []) : new(title, priority, due, spans, recurrence, reminders);
     }
 
     /// <summary>A recognised part by its kind and words, to find it again in an edited title.</summary>
@@ -74,10 +79,21 @@ public static partial class TaskInput
     private static partial Regex LeadIn();
 
     /// <summary>Keys of everything that could be recognised in <paramref name="input"/>, not only the first of each kind.</summary>
-    private static HashSet<string> Recognizable(string input, DateOnly today)
+    private static HashSet<string> Recognizable(string input, DateOnly today, IReadOnlyList<PlaceName> places)
     {
         var keys = new HashSet<string>();
         foreach (Match p in PriorityPattern().Matches(input)) keys.Add(Key(input, new(p.Index, p.Index + p.Length, Kind.Priority)));
+        var marked = new List<(int Start, int End)>();
+        while (ReminderInput.FindPlace(input, places, marked) is { } p)
+        {
+            keys.Add(Key(input, new(p.Start, p.End, Kind.Place)));
+            marked.Add((p.Start, p.End));
+        }
+        while (ReminderInput.FindTime(input, marked) is { } t)
+        {
+            keys.Add(Key(input, new(t.Start, t.End, Kind.Time)));
+            marked.Add((t.Start, t.End));
+        }
         var taken = new List<(int Start, int End)>();
         while (RecurrenceInput.Find(input, today, taken) is { } found)
         {
@@ -90,7 +106,8 @@ public static partial class TaskInput
     }
 
     /// <summary>Spans sorted by start; parts whose <see cref="Key"/> is in <paramref name="known"/> stay text.</summary>
-    private static (List<Span> Spans, int? Priority, DateOnly? Due, TaskRecurrence? Recurrence) Recognize(string input, DateOnly today, HashSet<string>? known)
+    private static (List<Span> Spans, int? Priority, DateOnly? Due, TaskRecurrence? Recurrence, List<TaskReminder> Reminders) Recognize(
+        string input, DateOnly today, HashSet<string>? known, TimeOnly? now, IReadOnlyList<PlaceName> places)
     {
         var spans = new List<Span>();
         // Parts the previous title had too: they stay in the title, and nothing inside them counts.
@@ -104,6 +121,28 @@ public static partial class TaskInput
             if (Old(span)) { kept.Add((span.Start, span.End)); continue; }
             priority = p.Groups[1].Value[0] - '0';
             spans.Add(span);
+            break;
+        }
+        // A place ("wenn ich zuhause bin") and a time ("um 15 Uhr") before days and recurrences: their words are no day.
+        // One the previous title had too stays text; the search goes on after it.
+        var reminders = new List<TaskReminder>();
+        ReminderInput.Found? place;
+        while ((place = ReminderInput.FindPlace(input, places, [.. spans.Select(s => (s.Start, s.End)), .. kept])) is not null)
+        {
+            var span = new Span(place.Start, place.End, Kind.Place);
+            if (Old(span)) { kept.Add((span.Start, span.End)); continue; }
+            spans.Add(span);
+            reminders.Add(place.Reminder);
+            break;
+        }
+        ReminderInput.Found? time;
+        TimeOnly? at = null;
+        while ((time = ReminderInput.FindTime(input, [.. spans.Select(s => (s.Start, s.End)), .. kept])) is not null)
+        {
+            var span = new Span(time.Start, time.End, Kind.Time);
+            if (Old(span)) { kept.Add((span.Start, span.End)); continue; }
+            spans.Add(span);
+            at = ((DueReminder)time.Reminder).Time;
             break;
         }
         // A recurrence ("jeden Montag") before a single day, whose words it may contain.
@@ -134,8 +173,14 @@ public static partial class TaskInput
             if (due is { } d && found!.StartingOn(d) is { } fromDay) recurrence = fromDay;
             due = recurrence.Start;
         }
+        // A time is a reminder on the task's day; without a day it is today, or tomorrow once that time has passed.
+        if (at is { } t)
+        {
+            due ??= now is { } n && t <= n ? today.AddDays(1) : today;
+            reminders.Insert(0, new DueReminder(t));
+        }
         spans.Sort((a, b) => a.Start.CompareTo(b.Start));
-        return (spans, priority, due, recurrence);
+        return (spans, priority, due, recurrence, reminders);
     }
 
     private static string Clean(string text)
