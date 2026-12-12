@@ -56,9 +56,12 @@ public sealed class TrashTests
     {
         await using var app = await TasksTests.CreateAsync();
         var id = await app.Stickies.CreateAsync(Context.DefaultId, "");
+        var blank = await app.Stickies.CreateAsync(Context.DefaultId, " \n\t");
+        await app.Stickies.DeleteAsync(blank, (await app.Stickies.GetAsync(blank))!.Version);
         await app.Stickies.DeleteAsync(id, (await app.Stickies.GetAsync(id))!.Version);
 
         Assert.Empty(await ListAsync(app, StickiesModule.ModuleKey));
+        Assert.Equal(TrashRestoreStatus.NotInTrash, (await Trash(app).RestoreAsync(new EntityRef(Sticky.TypeName, blank))).Status);
     }
 
     [Fact]

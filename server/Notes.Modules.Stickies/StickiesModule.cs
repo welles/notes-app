@@ -25,7 +25,7 @@ public sealed class StickiesModule : IModule
         services.AddSingleton<Notes.Core.Images.IImageReferences, StickyImages>();
         // An empty sticky (e.g. one taken off the desktop unwritten) is not worth keeping.
         services.AddTrash<Sticky>(ModuleKey, "Sticky", s => string.IsNullOrWhiteSpace(s.Title) ? TrashExtensions.FirstLine(s.Content) : s.Title!,
-            s => (s.Title != null && s.Title != "") || s.Content != "");
+            s => (s.Title != null && s.Title.Trim() != "") || s.Content.Trim() != "");
     }
 
     public void ConfigureModel(ModelBuilder modelBuilder) => modelBuilder.ApplyConfiguration(new StickyConfiguration());
