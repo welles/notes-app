@@ -324,11 +324,14 @@ public sealed record TaskRecurrence(string Rule, string From, DateOnly Start, in
 
     /// <summary>
     /// The same recurrence ending on <paramref name="until"/> (null = no end); unchanged if the rule is not understood.
-    /// The words it was recognised from stay only if they named no end.
+    /// The words it was recognised from stay only if they name no end (one set here does not count).
     /// </summary>
     public TaskRecurrence WithUntil(DateOnly? until) => Understood is { } rule
-        ? this with { Rule = rule.WithUntil(until).ToString(), Input = rule.Until is null ? Input : null }
+        ? this with { Rule = rule.WithUntil(until).ToString(), Input = rule.Until is null || WordsNameNoEnd() ? Input : null }
         : this;
+
+    private bool WordsNameNoEnd() => Input is not null && RecurrenceInput.Find(Input, Start) is { Start: 0 } found && found.End == Input.Length
+        && found.Recurrence.Understood is { Until: null };
 
     /// <summary>The next <paramref name="count"/> days after <paramref name="due"/> as if done each time on its day (dialog preview).</summary>
     public IReadOnlyList<DateOnly> Preview(DateOnly due, int count)

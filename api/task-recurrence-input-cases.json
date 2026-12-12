@@ -77,6 +77,7 @@
     { "input": "Sport täglich bis 29. Februar", "title": "Sport", "priority": null, "dueDate": "2026-12-10", "recurrence": {"text": "täglich bis 29. Februar", "rule": "FREQ=DAILY;UNTIL=20280229", "from": "done", "start": "2026-12-10"} },
     { "input": "Sport täglich bis 31. April", "title": "Sport bis 31. April", "priority": null, "dueDate": "2026-12-10", "recurrence": {"text": "täglich", "rule": "FREQ=DAILY", "from": "done", "start": "2026-12-10"} },
     { "input": "Kurs jeden Mittwoch ab 6.1. bis Monatsende", "title": "Kurs", "priority": null, "dueDate": "2027-01-06", "recurrence": {"text": "jeden Mittwoch ab 6.1. bis Monatsende", "rule": "FREQ=WEEKLY;BYDAY=WE;UNTIL=20270131", "from": "due", "start": "2027-01-06"} },
-    { "input": "Yoga jeden Montag ab 4.1. bis Ende der Woche danach", "title": "Yoga danach", "priority": null, "dueDate": "2027-01-04", "recurrence": {"text": "jeden Montag ab 4.1. bis Ende der Woche", "rule": "FREQ=WEEKLY;BYDAY=MO;UNTIL=20270110", "from": "due", "start": "2027-01-04"} }
+    { "input": "Yoga jeden Montag ab 4.1. bis Ende der Woche danach", "title": "Yoga danach", "priority": null, "dueDate": "2027-01-04", "recurrence": {"text": "jeden Montag ab 4.1. bis Ende der Woche", "rule": "FREQ=WEEKLY;BYDAY=MO;UNTIL=20270110", "from": "due", "start": "2027-01-04"} },
+    { "input": "Kurs jeden Mittwoch bis Monatsende ab 6.1.", "title": "Kurs", "priority": null, "dueDate": "2027-01-06", "recurrence": {"text": "jeden Mittwoch bis Monatsende ab 6.1.", "rule": "FREQ=WEEKLY;BYDAY=WE;UNTIL=20270131", "from": "due", "start": "2027-01-06"} }
   ]
 }

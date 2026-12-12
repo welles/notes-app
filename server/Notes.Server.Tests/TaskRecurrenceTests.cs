@@ -372,6 +372,9 @@ public sealed class TaskRecurrenceTests
         // The words named the end: they no longer fit.
         Assert.Equal(daily with { Input = null }, (ending with { Input = "jeden Montag bis Jahresende" }).WithUntil(null));
 
+        // An end set here, changed or removed again: the words named none and stay.
+        Assert.Equal(daily, ending.WithUntil(new(2027, 1, 31)).WithUntil(null));
+
         var unknown = new TaskRecurrence("FREQ=HOURLY", TaskRecurrence.FromDue, new(2026, 11, 23));
         Assert.Same(unknown, unknown.WithUntil(new(2026, 12, 31)));
     }

@@ -311,11 +311,15 @@ data class TaskRecurrence(val rule: String, val from: String, val start: LocalDa
 
     /**
      * The same recurrence ending on [until] (null = no end); unchanged if the rule is not understood. The words it was
-     * recognised from stay only if they named no end.
+     * recognised from stay only if they name no end (one set here does not count).
      */
     fun withUntil(until: LocalDate?): TaskRecurrence = understood?.let { r ->
-        copy(rule = r.withUntil(until).toString(), input = if (r.until == null) input else null)
+        copy(rule = r.withUntil(until).toString(), input = if (r.until == null || wordsNameNoEnd()) input else null)
     } ?: this
+
+    private fun wordsNameNoEnd(): Boolean = input?.let { words ->
+        RecurrenceInput.find(words, start)?.takeIf { it.start == 0 && it.end == words.length }?.recurrence?.understood?.let { it.until == null }
+    } == true
 
     /** The next [count] days after [due] as if done each time on its day (editor preview). */
     fun preview(due: LocalDate, count: Int): List<LocalDate> {

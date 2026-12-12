@@ -139,6 +139,7 @@ object RecurrenceInput {
         var from: LocalDate? = null
         var until: LocalDate? = null
         var count: Int? = null
+        var untilIndex: Int? = null
         var span: Pair<String, Int>? = null
         var more = true
         while (more) {
@@ -172,13 +173,16 @@ object RecurrenceInput {
             if (w != null && day != null) {
                 when {
                     isFrom && from == null -> from = day.day
-                    !isFrom && until == null && span == null -> until = day.day
+                    !isFrom && until == null && span == null -> { until = day.day; untilIndex = end + w.length() }
                     else -> break
                 }
                 end = day.end
                 more = true
             }
         }
+
+        // An end of a period counts from the own start, also when "ab …" came after it.
+        untilIndex?.let { ui -> from?.let { f -> until = untilAt(input, ui, today, f)?.day ?: until } }
 
         val text = input.substring(start, end).trim()
         val forDone = done

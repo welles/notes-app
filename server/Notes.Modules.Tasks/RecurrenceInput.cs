@@ -117,7 +117,7 @@ public static class RecurrenceInput
         bool? done = null;
         if (Fixed.Match(input[..start]) is { Success: true } f) (done, start) = (false, f.Index);
         DateOnly? from = null, until = null;
-        int? times = null;
+        int? times = null, untilIndex = null;
         (string Unit, int N)? span = null;
         for (var more = true; more;)
         {
@@ -132,11 +132,14 @@ public static class RecurrenceInput
                 && (isFrom ? TaskInput.DayAt(input, end + w.Length, today) : UntilAt(input, end + w.Length, today, from)) is { } day)
             {
                 if (isFrom && from is null) from = day.Day;
-                else if (!isFrom && until is null && span is null) until = day.Day;
+                else if (!isFrom && until is null && span is null) (until, untilIndex) = (day.Day, end + w.Length);
                 else break;
                 (end, more) = (day.End, true);
             }
         }
+
+        // An end of a period counts from the own start, also when "ab …" came after it.
+        if (untilIndex is { } ui && from is not null) until = UntilAt(input, ui, today, from)?.Day ?? until;
 
         var text = input[start..end].Trim();
         TaskRecurrence? Build(DateOnly startDay)

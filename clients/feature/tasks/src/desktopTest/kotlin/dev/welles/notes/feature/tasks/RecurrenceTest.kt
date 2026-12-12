@@ -75,6 +75,9 @@ class RecurrenceTest {
         // The words named the end: they no longer fit.
         assertEquals(weekly.copy(input = null), ending.copy(input = "jeden Montag bis Jahresende").withUntil(null))
 
+        // An end set here, changed or removed again: the words named none and stay.
+        assertEquals(weekly, ending.withUntil(LocalDate(2027, 1, 31)).withUntil(null))
+
         val unknown = TaskRecurrence("FREQ=HOURLY", TaskRecurrence.FROM_DUE, LocalDate(2026, 11, 23))
         assertEquals(unknown, unknown.withUntil(LocalDate(2026, 12, 31)))
     }
