@@ -487,6 +487,13 @@
           "kind": "time"
         }
       ]
+    },
+    {
+      "input": "Meeting 10-12 Uhr",
+      "title": "Meeting 10-12 Uhr",
+      "dueDate": null,
+      "reminders": [],
+      "spans": []
     }
   ]
 }

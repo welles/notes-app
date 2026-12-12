@@ -185,10 +185,16 @@ public sealed class TaskInputReader(
         DateOnly? due = DateOnly.TryParseExact(Text(answer, "dueDate"), "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var d) ? d : null;
         if (due < typed) due = task.DueDate;
         // No day in the input, but the task has one (seen under "Heute" when typed): it stays, else it would vanish.
-        if (due is null && !TaskInput.Parse(task.Input!, typed).Spans.Any(s => s.Kind is TaskInput.Kind.Date or TaskInput.Kind.Recurrence)) due = task.DueDate;
+        var offline = TaskInput.Parse(task.Input!, typed, now: calendar.TimeOf(task.CreatedAt));
+        var offlineDay = offline.Spans.Any(s => s.Kind is TaskInput.Kind.Date or TaskInput.Kind.Recurrence);
+        if (due is null && !offlineDay) due = task.DueDate;
         var (recurrence, keeps) = RecurrenceOf(answer, task, typed, ref due);
-        log.LogInformation("AI read a task input: priority {Priority}, day {Day}", priority?.ToString(CultureInfo.InvariantCulture) ?? "-", due?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) ?? "-");
         var reminders = RemindersOf(answer, task, places);
+        // The rules took a time ("Joh 3:16") that the AI says is none: the day it gave the task goes too. (A day picked
+        // under "Heute" that happens to be the same cannot be told apart; it goes as well.)
+        if (!offlineDay && offline.Spans.Any(s => s.Kind == TaskInput.Kind.Time) && !reminders.OfType<DueReminder>().Any() && due == offline.DueDate)
+            due = null;
+        log.LogInformation("AI read a task input: priority {Priority}, day {Day}", priority?.ToString(CultureInfo.InvariantCulture) ?? "-", due?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) ?? "-");
         // A time is a reminder on the task's day: one without a day gets the one recognised offline (or the day typed).
         // As offline: a time already past when it was typed is tomorrow.
         if (due is null && reminders.OfType<DueReminder>().FirstOrDefault() is { } at)
@@ -245,7 +251,7 @@ public sealed class TaskInputReader(
         var reminders = task.Reminders.Where(r => r is not DueReminder and not PlaceReminder).ToList();
         if (TaskReminders.TryTime(Text(answer, "reminderTime")?.Trim(), out var time)) reminders.Add(new DueReminder(time));
         if (Text(answer, "reminderPlace")?.Trim() is { Length: > 0 } name
-            && places.FirstOrDefault(p => string.Equals(p.Name.Trim(), name, StringComparison.CurrentCultureIgnoreCase)) is { } place)
+            && places.FirstOrDefault(p => string.Equals(p.Name.Trim(), name, StringComparison.OrdinalIgnoreCase)) is { } place)
             reminders.Add(new PlaceReminder(place.Id, Text(answer, "reminderOn") == PlaceReminder.Leave ? PlaceReminder.Leave : PlaceReminder.Arrive));
         return reminders;
     }

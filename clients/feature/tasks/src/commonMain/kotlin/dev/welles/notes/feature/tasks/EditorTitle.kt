@@ -19,7 +19,9 @@ object EditorTitle {
         val parsed = TaskInput.parse(title, today, previous, now, places).takeIf { it.spans.isNotEmpty() } ?: return null
         val ownDay = parsed.spans.any { it.kind == TaskInput.Kind.Date || it.kind == TaskInput.Kind.Recurrence }
         // On the task's day, unless that is past (an overdue task): then as in the quick entry, else it would never come.
-        if (!ownDay && due != null && due >= today && parsed.spans.any { it.kind == TaskInput.Kind.Time }) return parsed.copy(dueDate = due)
+        // A time already past today, too.
+        val t = parsed.reminders.filterIsInstance<TaskReminder.Due>().firstOrNull()
+        if (!ownDay && due != null && t != null && (due > today || (due == today && (now == null || t.time > now)))) return parsed.copy(dueDate = due)
         if (parsed.recurrence == null || parsed.spans.any { it.kind == TaskInput.Kind.Date } || due == null || due <= today) return parsed
         val span = parsed.spans.first { it.kind == TaskInput.Kind.Recurrence }
         val anchored = RecurrenceInput.find(title.substring(span.start, span.end), today)?.startingOn(due) ?: return parsed
