@@ -326,3 +326,28 @@ input.notes-input-marked { position: relative; z-index: 1; background: transpare
 .tasks-input-original { display: flex; flex-direction: column; gap: 2px; font-size: .875rem; color: var(--mud-palette-text-secondary); overflow-wrap: anywhere; }
 .tasks-recognised { display: flex; align-items: center; gap: 8px; font-size: .8125rem; color: var(--mud-palette-text-secondary); }
 .tasks-input-original-label { font-size: .75rem; }
+
+/* ---- Task reminders and places --------------------------------------------------------------------------------- */
+.tasks-reminders { display: flex; flex-direction: column; gap: 6px; --tasks-priority: var(--mud-palette-primary); }
+.tasks-reminder { cursor: default; padding-right: 4px; }
+.tasks-reminder:hover { background: transparent; }
+.tasks-reminder.past { opacity: .6; }
+.tasks-reminder-remove { display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; padding: 0; border: 0; border-radius: 12px; background: none; color: inherit; cursor: pointer; }
+.tasks-reminder-remove svg { width: 16px; height: 16px; fill: var(--mud-palette-text-secondary); }
+.tasks-reminder-remove:hover { background: var(--mud-palette-action-default-hover); }
+.tasks-reminder-remove:focus-visible { outline: 2px solid var(--mud-palette-primary); }
+.tasks-chip:disabled { opacity: .5; cursor: default; }
+.tasks-reminder-add { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.tasks-reminder-add .notes-inline-input { flex: 0 1 auto; width: auto; border-color: var(--mud-palette-lines-default); }
+.tasks-reminder-link { font-size: .8125rem; color: var(--mud-palette-primary); }
+.tasks-reminder-icon { flex: none; width: 14px; height: 14px; margin-left: 4px; fill: var(--mud-palette-text-secondary); }
+.tasks-reminder-icon.alone { margin-left: auto; }
+.tasks-places-hint { color: var(--mud-palette-text-secondary); font-size: .875rem; margin: 0 0 12px; }
+.tasks-place-row { align-items: center; }
+.tasks-place-icon { flex: none; width: 20px; height: 20px; fill: var(--mud-palette-text-secondary); }
+.tasks-place-icon.set { fill: var(--mud-palette-primary); }
+.tasks-place-text { display: flex; flex-direction: column; flex: 1 1 auto; min-width: 0; }
+.tasks-place-address { font-size: .8125rem; color: var(--mud-palette-text-secondary); }
+.tasks-place-where { padding: 0 6px; font-size: .75rem; color: var(--mud-palette-text-secondary); }
+.tasks-place-radius { flex: none; width: auto; }
+.tasks-place-suggestions { margin: 12px 0 6px; --tasks-priority: var(--mud-palette-primary); }

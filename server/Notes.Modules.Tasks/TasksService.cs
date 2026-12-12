@@ -7,8 +7,10 @@ namespace Notes.Modules.Tasks;
 
 /// <summary>
 /// What the task dialog saves. The recurrence only when <paramref name="RecurrenceEdited"/> (null = none); it needs a day.
+/// The reminders as the dialog shows them (null = not shown, left as they are).
 /// </summary>
-public sealed record TaskEdit(string Title, string? Description, int? Priority, DateOnly? DueDate, TaskRecurrence? Recurrence = null, bool RecurrenceEdited = false);
+public sealed record TaskEdit(string Title, string? Description, int? Priority, DateOnly? DueDate, TaskRecurrence? Recurrence = null, bool RecurrenceEdited = false,
+    IReadOnlyList<TaskReminder>? Reminders = null);
 
 /// <summary>A task ticked off (<see cref="TasksService.CompleteAsync"/>): the day a recurring one moved to (null = done), and what it was before, for undo.</summary>
 public sealed record TaskTick(Guid Id, DateOnly? Next, DateOnly? PreviousDue, DateTime? PreviousLastDone, string? PreviousRecurrence);
@@ -107,6 +109,9 @@ public sealed class TasksService(IDbContextFactory<NotesDbContext> dbFactory, Sy
         if (edit.DueDate is null && shown.RecurrenceJson is not null) data["recurrence"] = null;
         else if (edit.RecurrenceEdited && edit.DueDate is not null && edit.Recurrence != shown.Recurrence)
             data["recurrence"] = edit.Recurrence?.ToJson(Object(shown.RecurrenceJson));
+        // Only when they differ from what the dialog was opened with: a reminder set elsewhere meanwhile stays.
+        if (edit.Reminders is { } reminders && !shown.Reminders.SequenceEqual(reminders))
+            data["reminders"] = TaskReminders.ToJson(reminders, shown.RemindersJson);
         await PushAsync(shown.Id, data, ct);
     }
 

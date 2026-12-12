@@ -1,0 +1,158 @@
+@page "/tasks/places"
+@* Places for reminders: name, where it is (the browser's location; on Android also by address), radius, order, delete. *@
+@implements IDisposable
+@inject TaskPlacesService Places
+@inject EventBus Events
+@inject ISnackbar Snackbar
+@inject IJSRuntime JS
+
+<PageTitle>Orte · Notes</PageTitle>
+<h1 class="visually-hidden" tabindex="-1">Orte</h1>
+
+<div class="notes-narrow">
+    <p class="tasks-places-hint">Für Erinnerungen beim Ankommen oder Verlassen. Benachrichtigt wird auf Android; dort lässt sich ein Ort auch per Adresse oder aktuellem Standort festlegen.</p>
+    @if (_places.Count > 0)
+    {
+        <div class="notes-list">
+            @foreach (var p in _places)
+            {
+                <div class="notes-row notes-context-row tasks-place-row" @key="p.Id">
+                    <svg class="tasks-place-icon @(p.IsSet ? "set" : "")" viewBox="0 0 24 24" aria-hidden="true">@((MarkupString)(p.IsSet ? Icons.Material.Filled.Place : Icons.Material.Outlined.WrongLocation))</svg>
+                    <div class="tasks-place-text">
+                        <input class="notes-inline-input" value="@p.Name" aria-label="Name" maxlength="@TaskPlace.MaxNameLength" @onchange="e => RenameAsync(p, e.Value as string)" />
+                        <input class="notes-inline-input tasks-place-address" value="@p.Address" placeholder="Adresse (nur zur Anzeige)" aria-label="Adresse"
+                               maxlength="@TaskPlace.MaxAddressLength" @onchange="e => Places.SetAddressAsync(p.Id, e.Value as string)" />
+                        <span class="tasks-place-where">@Where(p)</span>
+                    </div>
+                    <select class="notes-inline-input tasks-place-radius" aria-label="Radius" value="@(p.Radius ?? TaskPlace.DefaultRadius)"
+                            @onchange="e => Places.SetRadiusAsync(p.Id, int.TryParse(e.Value as string, out var r) ? r : null)">
+                        @foreach (var r in Radii(p.Radius))
+                        {
+                            <option value="@r">@(r >= 1000 ? $"{r / 1000.0:0.#} km" : $"{r} m")</option>
+                        }
+                    </select>
+                    <MudMenu Icon="@Icons.Material.Filled.MoreVert" AriaLabel="Mehr" title="Mehr" Dense="true">
+                        <MudMenuItem Icon="@Icons.Material.Outlined.MyLocation" OnClick="() => HereAsync(p)">Aktuellen Standort übernehmen</MudMenuItem>
+                        @if (p.IsSet)
+                        {
+                            <MudMenuItem Icon="@Icons.Material.Outlined.Map" Href="@MapLink(p)" Target="_blank">Auf der Karte zeigen</MudMenuItem>
+                            <MudMenuItem Icon="@Icons.Material.Outlined.LocationOff" OnClick="() => Places.SetLocationAsync(p.Id, null)">Standort entfernen</MudMenuItem>
+                        }
+                        <MudMenuItem Icon="@Icons.Material.Outlined.ArrowUpward" Disabled="_places.IndexOf(p) == 0" OnClick="() => MoveByAsync(p, -1)">Nach oben</MudMenuItem>
+                        <MudMenuItem Icon="@Icons.Material.Outlined.ArrowDownward" Disabled="_places.IndexOf(p) == _places.Count - 1" OnClick="() => MoveByAsync(p, 1)">Nach unten</MudMenuItem>
+                        <MudMenuItem Icon="@Icons.Material.Outlined.Delete" OnClick="() => DeleteAsync(p)">Löschen</MudMenuItem>
+                    </MudMenu>
+                </div>
+            }
+        </div>
+    }
+
+    @if (Suggestions.Count > 0)
+    {
+        <div class="tasks-repeat-chips tasks-place-suggestions">
+            @foreach (var name in Suggestions)
+            {
+                <button type="button" class="tasks-chip" @onclick="() => CreateAsync(name)">
+                    <svg viewBox="0 0 24 24" aria-hidden="true">@((MarkupString)Icons.Material.Filled.Add)</svg>
+                    @name
+                </button>
+            }
+        </div>
+    }
+    <div class="notes-new-context">
+        <MudTextField @bind-Value="_newName" Placeholder="Neuer Ort" Immediate="true" Margin="Margin.Dense" Variant="Variant.Outlined"
+                      OnKeyDown="OnNewKeyDown" MaxLength="@TaskPlace.MaxNameLength" aria-label="Neuer Ort" />
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" Disabled="string.IsNullOrWhiteSpace(_newName)" OnClick="() => CreateAsync(_newName)">Anlegen</MudButton>
+    </div>
+</div>
+
+@code {
+    private static readonly int[] CommonRadii = [50, 100, 150, 200, 300, 500, 1000, 2000, 5000];
+
+    private List<TaskPlace> _places = [];
+    private string? _newName;
+    private IDisposable? _subscription;
+
+    /// <summary>"Zuhause" and "Arbeit" while there is no place of that name.</summary>
+    private IReadOnlyList<string> Suggestions =>
+        TaskPlace.Suggestions.Where(s => !_places.Any(p => string.Equals(p.Name, s, StringComparison.CurrentCultureIgnoreCase))).ToList();
+
+    /// <summary>The usual radii, and the place's own if it is another (from Android).</summary>
+    private static IEnumerable<int> Radii(int? own) =>
+        own is { } r && !CommonRadii.Contains(r) ? CommonRadii.Append(r).Order() : CommonRadii;
+
+    private static string Where(TaskPlace p) => p.IsSet
+        ? string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{p.Latitude:0.00000}, {p.Longitude:0.00000}")
+        : "Noch nicht festgelegt";
+
+    private static string MapLink(TaskPlace p) =>
+        string.Create(System.Globalization.CultureInfo.InvariantCulture, $"https://www.openstreetmap.org/?mlat={p.Latitude}&mlon={p.Longitude}#map=17/{p.Latitude}/{p.Longitude}");
+
+    protected override async Task OnInitializedAsync()
+    {
+        _subscription = Events.Subscribe(new HashSet<string> { TaskPlace.TypeName }, _ => InvokeAsync(async () => { await LoadAsync(); StateHasChanged(); }));
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync() => _places = (await Places.ListAsync()).ToList();
+
+    private async Task RenameAsync(TaskPlace p, string? name)
+    {
+        if (string.IsNullOrWhiteSpace(name))
+        {
+            await LoadAsync(); // a place needs a name: show the old one again
+            StateHasChanged();
+            return;
+        }
+        await Places.RenameAsync(p.Id, name);
+    }
+
+    /// <summary>The browser's location (it asks for permission); the place is set to it.</summary>
+    private async Task HereAsync(TaskPlace p)
+    {
+        var here = await JS.InvokeAsync<Position?>("notes.currentPosition");
+        if (here is null)
+        {
+            Snackbar.Add("Standort nicht verfügbar (Berechtigung im Browser?)", Severity.Warning);
+            return;
+        }
+        await Places.SetLocationAsync(p.Id, (here.Latitude, here.Longitude));
+        Snackbar.Add(here.Accuracy > 100 ? $"{p.Name} festgelegt (ungenau, ±{here.Accuracy:0} m)" : $"{p.Name} festgelegt");
+    }
+
+    private sealed record Position(double Latitude, double Longitude, double Accuracy);
+
+    private async Task MoveByAsync(TaskPlace p, int delta)
+    {
+        var list = _places.Where(x => x.Id != p.Id).ToList();
+        list.Insert(Math.Clamp(_places.IndexOf(p) + delta, 0, list.Count), p);
+        _places = list;
+        await Places.ReorderAsync(list.Select(x => x.Id).ToList());
+    }
+
+    private async Task DeleteAsync(TaskPlace p)
+    {
+        await Places.DeleteAsync(p.Id);
+        Snackbar.Add($"{p.Name} gelöscht", Severity.Normal, o =>
+        {
+            o.Action = "Rückgängig";
+            o.ActionColor = Color.Primary;
+            o.VisibleStateDuration = 5000;
+            o.OnClick = async _ => await Places.RestoreAsync(p.Id);
+        });
+    }
+
+    private async Task OnNewKeyDown(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter") await CreateAsync(_newName);
+    }
+
+    private async Task CreateAsync(string? name)
+    {
+        if (string.IsNullOrWhiteSpace(name)) return;
+        await Places.CreateAsync(name);
+        if (name == _newName) _newName = null;
+    }
+
+    public void Dispose() => _subscription?.Dispose();
+}

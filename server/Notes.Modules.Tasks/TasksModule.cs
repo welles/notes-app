@@ -19,7 +19,7 @@ public sealed class TasksModule : IModule
 
     public string? ContextType => TaskContext.TypeName;
 
-    public IReadOnlyList<ModuleSubpage> Subpages { get; } = [new("tasks/done", "Erledigt", "/tasks")];
+    public IReadOnlyList<ModuleSubpage> Subpages { get; } = [new("tasks/done", "Erledigt", "/tasks"), new("tasks/places", "Orte", "/tasks")];
 
     public void ConfigureServices(IServiceCollection services)
     {
@@ -28,6 +28,7 @@ public sealed class TasksModule : IModule
         services.AddSingleton<ISyncHandler, TaskItemSyncHandler>();
         services.AddSingleton<ISyncHandler, TaskPlaceSyncHandler>();
         services.AddSingleton<TasksService>();
+        services.AddSingleton<TaskPlacesService>();
         services.AddSingleton<TaskCalendar>();
         services.AddSingleton<TaskRescheduler>();
         services.AddHostedService<TaskReschedulerService>();

@@ -1,6 +1,6 @@
 # Erinnerungen für Aufgaben – Entwurf
 
-Stand: 2026-12-12. Umgesetzt: Schritt 1 (Server-Kern). Entscheidungen im Kurzformat: `docs/decisions.md`, „Erinnerungen“.
+Stand: 2026-12-12. Umgesetzt: Schritt 1 (Server-Kern) und 2 (Web). Entscheidungen im Kurzformat: `docs/decisions.md`, „Erinnerungen“.
 
 ## Was es gibt
 

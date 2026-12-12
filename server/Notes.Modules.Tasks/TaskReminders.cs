@@ -173,6 +173,14 @@ public static class TaskReminders
         return list.Count == 0 ? null : list;
     }
 
+    /// <summary>A time reminder whose time has passed (wall-clock <paramref name="now"/>); places never pass.</summary>
+    public static bool IsPast(TaskReminder reminder, DateOnly? due, DateTime now) => reminder switch
+    {
+        AtReminder a => a.At < now,
+        DueReminder d => d.On(due) is { } at && at < now,
+        _ => false,
+    };
+
     /// <summary>Same reminders, regardless of how the JSON is spelled.</summary>
     public static bool SameJson(string? a, string? b) =>
         a == b || (a is not null && b is not null && JsonNode.DeepEquals(JsonNode.Parse(a), JsonNode.Parse(b)));

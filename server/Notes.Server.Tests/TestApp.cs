@@ -38,6 +38,7 @@ public sealed class TestApp : IAsyncDisposable
     public Notes.Modules.Shopping.ShoppingClassifier Classifier => _services.GetRequiredService<Notes.Modules.Shopping.ShoppingClassifier>();
     public Notes.Modules.Shopping.ShoppingIconPainter Painter => _services.GetRequiredService<Notes.Modules.Shopping.ShoppingIconPainter>();
     public Notes.Modules.Tasks.TasksService Tasks => _services.GetRequiredService<Notes.Modules.Tasks.TasksService>();
+    public Notes.Modules.Tasks.TaskPlacesService Places => _services.GetRequiredService<Notes.Modules.Tasks.TaskPlacesService>();
     public Notes.Modules.Tasks.TaskIconPainter TaskPainter => _services.GetRequiredService<Notes.Modules.Tasks.TaskIconPainter>();
     public CaptureTargetRegistry Targets => _services.GetRequiredService<CaptureTargetRegistry>();
     public IDbContextFactory<NotesDbContext> Db => _services.GetRequiredService<IDbContextFactory<NotesDbContext>>();

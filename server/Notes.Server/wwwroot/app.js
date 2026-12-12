@@ -220,6 +220,16 @@ window.notes = {
     const input = document.getElementById(id);
     if (input) input.focus({ preventScroll: true });
   },
+  /** The browser's location ({ latitude, longitude, accuracy } in metres), null if refused or not available. */
+  currentPosition() {
+    return new Promise((resolve) => {
+      if (!navigator.geolocation) return resolve(null);
+      navigator.geolocation.getCurrentPosition(
+        (p) => resolve({ latitude: p.coords.latitude, longitude: p.coords.longitude, accuracy: p.coords.accuracy }),
+        () => resolve(null),
+        { enableHighAccuracy: true, timeout: 20000, maximumAge: 60000 });
+    });
+  },
   /** Moves focus into a colour row (by container id, or the open popover): the selected swatch, else the first. */
   focusSwatch(containerId) {
     setTimeout(() => {

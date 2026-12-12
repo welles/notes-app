@@ -26,6 +26,9 @@
     /// <summary>Click on the task; without it the task is only shown.</summary>
     [Parameter] public EventCallback OnOpen { get; set; }
 
+    /// <summary>Names of the places (for the reminders' label); a missing one counts as deleted.</summary>
+    [Parameter] public IReadOnlyDictionary<Guid, string>? PlaceNames { get; set; }
+
     /// <summary>Actions at the end of the row.</summary>
     [Parameter] public RenderFragment? ChildContent { get; set; }
 
@@ -54,6 +57,12 @@
                 var label = Item.Recurrence?.Label() ?? RecurrenceLabel.Unknown;
                 <svg class="tasks-repeat-icon" viewBox="0 0 24 24" role="img" aria-label="@label"><title>@label</title>@((MarkupString)Icons.Material.Outlined.Repeat)</svg>
             }
+        }
+        @if (Item is { CompletedAt: null, RemindersJson: not null })
+        {
+            var reminders = Item.Reminders;
+            var label = reminders.Count == 0 ? "Erinnerung" : string.Join(", ", reminders.Select(r => TaskReminders.Label(r, Calendar.Today, id => PlaceNames?.GetValueOrDefault(id))));
+            <svg class="tasks-reminder-icon @(Item.DueDate is null ? "alone" : "")" viewBox="0 0 24 24" role="img" aria-label="@label"><title>@label</title>@((MarkupString)Icons.Material.Outlined.NotificationsNone)</svg>
         }
     };
 
