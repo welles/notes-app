@@ -168,7 +168,12 @@ Legende: **S** = statischer Parser, **K** = nur KI. Die KI kann natürlich auch 
 | Eingabe | Wirkung | |
 |---|---|---|
 | ab 4.1., ab Montag, ab nächster Woche | `start` und erster Termin; macht ein reines Intervall zum festen Rhythmus | S |
-| bis 31.3., bis Ende März | `UNTIL` | S / K |
+| bis 31.3., bis zum 1.1., bis einschließlich Freitag | `UNTIL` (der Tag selbst zählt noch) | S |
+| bis Ende des Jahres, bis zum Jahresende, bis Ende nächsten Jahres, bis Ende 2027 | `UNTIL` = 31.12. | S |
+| bis Monatsende, bis Ende des (nächsten) Monats, bis Quartalsende | `UNTIL` = letzter Tag des Monats bzw. Quartals | S |
+| bis Ende der Woche, bis Ende nächster Woche | `UNTIL` = Sonntag | S |
+| bis Ende März (2027), bis 15. März, bis Silvester, bis Heiligabend | `UNTIL`; ohne Jahr der nächste solche Tag ab dem Beginn („ab …“) bzw. heute | S |
+| bis März, bis Ostern, bis zu den Ferien | `UNTIL` | K |
 | 5 mal, 5×, für 3 Wochen | `remaining = 5` bzw. `UNTIL` = Start + 3 Wochen | S |
 | nach Erledigung, nach dem Abhaken, seit dem letzten Mal | `from = done` (nur bei reinem Intervall) | S |
 | fest (direkt davor, bei reinem Intervall) | `from = due`, Anker = erster Termin | S |
@@ -183,7 +188,7 @@ Legende: **S** = statischer Parser, **K** = nur KI. Die KI kann natürlich auch 
 - **Liste:** neben dem Tag ein ↻; ein langer Druck bzw. Tooltip zeigt das Label.
 - **Abhaken:** Die Checkbox füllt sich kurz, dann rutscht die Zeile auf den neuen Termin (oder verlässt „Heute“). Eine Snackbar zeigt „Nächstes Mal: Mo, 14.12.“ mit **Rückgängig**, das `dueDate`, `lastDoneAt` und `remaining` zurückstellt.
 - **Menü der Aufgabe:** „Endgültig erledigen“, „Diesen Termin überspringen“ (nächster Termin, ohne als erledigt zu zählen), „Wiederholung entfernen“.
-- **Dialog:** ein Feld „Wiederholen“ mit Vorlagen (Täglich, Werktags, Wöchentlich, Monatlich, Jährlich), Freitext (live mit `TaskInput` erkannt, das Label darunter), dem Schalter „Fester Rhythmus / Nach Erledigung“ (ausgegraut, wenn die Regel einen Anker hat), „Zuletzt erledigt am …“ und den nächsten drei Terminen als Vorschau.
+- **Dialog:** ein Feld „Wiederholen“ mit Vorlagen (Täglich, Werktags, Wöchentlich, Monatlich, Jährlich), Freitext (live mit `TaskInput` erkannt, das Label darunter), dem Schalter „Fester Rhythmus / Nach Erledigung“ (ausgegraut, wenn die Regel einen Anker hat), „Zuletzt erledigt am …“, den nächsten drei Terminen als Vorschau und „Endet: Nie / Am …“ (Kalender, setzt `UNTIL`).
 - **Erledigt-Liste:** nur endgültig Erledigtes. „Wieder öffnen“ bringt die Wiederholung mit; die Aufgabe behält ihren Tag (ein vergangener gilt wie immer als heute).
 - **Widgets und Gemini-Funktionen:** Abhaken heißt auch dort, dass die Aufgabe weiterspringt.
 - **Datum manuell ändern** heißt: nur dieser Termin wird verschoben. Der Rhythmus (`start`) bleibt; nach dem Abhaken geht es im alten Rhythmus weiter.

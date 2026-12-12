@@ -39,6 +39,9 @@ public sealed partial class RecurrenceRule
     /// <summary>Only an interval ("jede Woche"), no day it is anchored to: the only kind that may count from the day it was done.</summary>
     public bool IsPlainInterval => ByDay.Count == 0 && ByMonthDay.Count == 0 && ByMonth.Count == 0 && BySetPos.Count == 0;
 
+    /// <summary>The same rule ending on <paramref name="until"/> (null = no end).</summary>
+    public RecurrenceRule WithUntil(DateOnly? until) => new(Frequency, Interval, ByDay, ByMonthDay, ByMonth, BySetPos, until);
+
     [GeneratedRegex(@"^[A-Za-z][A-Za-z-]*=[^;=]+(;[A-Za-z][A-Za-z-]*=[^;=]+)*$")]
     private static partial Regex WellFormedPattern();
 
@@ -318,6 +321,17 @@ public sealed record TaskRecurrence(string Rule, string From, DateOnly Start, in
 
     /// <summary>A new recurrence made on <see cref="Start"/>: anchored on its first day (unchanged if it has none).</summary>
     public TaskRecurrence Anchored() => First() is { } first ? this with { Start = first } : this;
+
+    /// <summary>
+    /// The same recurrence ending on <paramref name="until"/> (null = no end); unchanged if the rule is not understood.
+    /// The words it was recognised from stay only if they name no end (one set here does not count).
+    /// </summary>
+    public TaskRecurrence WithUntil(DateOnly? until) => Understood is { } rule
+        ? this with { Rule = rule.WithUntil(until).ToString(), Input = rule.Until is null || WordsNameNoEnd() ? Input : null }
+        : this;
+
+    private bool WordsNameNoEnd() => Input is not null && RecurrenceInput.Find(Input, Start) is { Start: 0 } found && found.End == Input.Length
+        && found.Recurrence.Understood is { Until: null };
 
     /// <summary>The next <paramref name="count"/> days after <paramref name="due"/> as if done each time on its day (dialog preview).</summary>
     public IReadOnlyList<DateOnly> Preview(DateOnly due, int count)

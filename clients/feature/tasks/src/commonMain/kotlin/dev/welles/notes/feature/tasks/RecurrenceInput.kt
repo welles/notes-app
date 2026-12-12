@@ -2,7 +2,9 @@ package dev.welles.notes.feature.tasks
 
 import kotlinx.datetime.DatePeriod
 import kotlinx.datetime.LocalDate
+import kotlinx.datetime.isoDayNumber
 import kotlinx.datetime.minus
+import kotlinx.datetime.plus
 
 /**
  * Recognises a recurrence in the quick entry ("jeden ersten Donnerstag", "alle 2 Wochen montags ab 4.1.", "werktags
@@ -82,6 +84,22 @@ object RecurrenceInput {
     )
     private val fromOrUntil = Regex("$LEAD(?<word>ab|bis)$S", RegexOption.IGNORE_CASE)
     private val times = Regex("$LEAD(?<n>[0-9]{1,3})[ \\t\\u00A0]*(?:mal|×|x)$AFTER", RegexOption.IGNORE_CASE)
+    private val untilLead = Regex("(?:(?:zum|einschließlich|inklusive|inkl\\.)$S)?", RegexOption.IGNORE_CASE)
+    private const val YEAR = "[1-9][0-9]{3}"
+    private const val NEXT_ONE = "(?:nächsten|nächster|kommenden|kommender)"
+    /** The end of a period after "bis": "Ende des Jahres", "Monatsende", "Ende März", "15. März 2027", "Silvester". */
+    private val untilEnd = Regex(
+        "(?:" +
+            "(?<year>jahresende|ende$S(?:des|dieses)${S}jahres|ende$S(?:des$S)?(?<ny>$NEXT_ONE)${S}jahres|ende$S(?<y1>$YEAR))" +
+            "|(?<month>monatsende|ende$S(?:des|dieses)${S}monats|ende$S(?:des$S)?(?<nm>$NEXT_ONE)${S}monats)" +
+            "|(?<quarter>quartalsende|ende$S(?:des|dieses)${S}quartals)" +
+            "|(?<week>ende$S(?:der|dieser)${S}woche|ende$S(?:der$S)?(?<nw>$NEXT_ONE)${S}woche)" +
+            "|ende$S(?<mon1>$MONTH)(?:$S(?<y2>$YEAR))?" +
+            "|(?<d>[0-9]{1,2})\\.$S(?<mon2>$MONTH)(?:$S(?<y3>$YEAR))?" +
+            "|(?<eve>silvester|heiligabend)" +
+            ")$AFTER",
+        RegexOption.IGNORE_CASE,
+    )
     private val forSpan = Regex("${LEAD}für$S(?:(?<n>$NUM)$S(?<unit>tage|wochen|monate|jahre)|(?:einen|eine)$S(?<unit1>tag|woche|monat|jahr))$AFTER", RegexOption.IGNORE_CASE)
 
     private val codes = listOf("mo", "di", "mi", "do", "fr", "sa", "so")
@@ -121,6 +139,7 @@ object RecurrenceInput {
         var from: LocalDate? = null
         var until: LocalDate? = null
         var count: Int? = null
+        var untilIndex: Int? = null
         var span: Pair<String, Int>? = null
         var more = true
         while (more) {
@@ -149,18 +168,21 @@ object RecurrenceInput {
                 continue
             }
             val w = fromOrUntil.matchAt(input, end)
-            val day = w?.let { TaskInput.dayAt(input, end + it.length(), today) }
+            val isFrom = w?.g("word")?.value.equals("ab", ignoreCase = true)
+            val day = w?.let { if (isFrom) TaskInput.dayAt(input, end + it.length(), today) else untilAt(input, end + it.length(), today, from) }
             if (w != null && day != null) {
-                val isFrom = w.g("word")!!.value.equals("ab", ignoreCase = true)
                 when {
                     isFrom && from == null -> from = day.day
-                    !isFrom && until == null && span == null -> until = day.day
+                    !isFrom && until == null && span == null -> { until = day.day; untilIndex = end + w.length() }
                     else -> break
                 }
                 end = day.end
                 more = true
             }
         }
+
+        // An end of a period counts from the own start, also when "ab …" came after it.
+        untilIndex?.let { ui -> from?.let { f -> until = untilAt(input, ui, today, f)?.day ?: until } }
 
         val text = input.substring(start, end).trim()
         val forDone = done
@@ -189,6 +211,52 @@ object RecurrenceInput {
         }
         val found = build(ownFrom ?: today) ?: return null
         return Found(start, end, found, ownFrom != null, ::build)
+    }
+
+    /**
+     * The last day after "bis" at [index] ("zum 1.1.", "Ende des Jahres", "Ende März", "15. März", or any day of the
+     * quick entry), and where it ends. An end of a period ("Monatsende", "Ende März", "15. März") counts from [from] (the
+     * recurrence's own start, "ab …") or today; any other day from today.
+     */
+    fun untilAt(input: String, index: Int, today: LocalDate, from: LocalDate? = null): TaskInput.DayMatch? {
+        if (index > input.length) return null
+        val at = index + (untilLead.matchAt(input, index)?.length() ?: 0)
+        val m = (if (at < input.length) untilEnd.matchAt(input, at) else null) ?: return TaskInput.dayAt(input, at, today)
+        return endOf(m, if (from != null && from > today) from else today)?.let { TaskInput.DayMatch(it, m.range.last + 1) }
+    }
+
+    private fun endOf(m: MatchResult, since: LocalDate): LocalDate? {
+        fun yearOf(group: String) = m.g(group)?.value?.toInt()
+        fun monthOf(group: String) = months.indexOf(m.g(group)!!.value.lowercase()) + 1
+        fun lastOf(year: Int, month: Int) = if (year in 1..9999) LocalDate(year, month, RecurrenceRule.daysInMonth(year, month)) else null
+        // The day in the given year; without one the next such day from the start on (29 February: up to eight years away).
+        fun on(month: Int, day: Int, year: Int?): LocalDate? {
+            for (y in (year ?: since.year)..(year ?: minOf(since.year + 8, 9999))) {
+                if (day < 1 || day > RecurrenceRule.daysInMonth(y, month)) continue
+                val date = LocalDate(y, month, day)
+                if (year != null || date >= since) return date
+            }
+            return null
+        }
+        val thisMonth = since.month.ordinal + 1
+
+        if (m.g("year") != null) return lastOf(yearOf("y1") ?: (since.year + if (m.g("ny") != null) 1 else 0), 12)
+        if (m.g("month") != null) {
+            return if (m.g("nm") == null) lastOf(since.year, thisMonth)
+            else if (thisMonth == 12) lastOf(since.year + 1, 1) else lastOf(since.year, thisMonth + 1)
+        }
+        if (m.g("quarter") != null) return lastOf(since.year, (thisMonth - 1) / 3 * 3 + 3)
+        // A week ends on Sunday.
+        if (m.g("week") != null) {
+            val days = 7 - since.dayOfWeek.isoDayNumber + if (m.g("nw") != null) 7 else 0
+            return RecurrenceRule.valid(since.plus(DatePeriod(days = days)))
+        }
+        m.g("eve")?.let { return on(12, if (it.value.equals("silvester", ignoreCase = true)) 31 else 24, null) }
+        if (m.g("mon1") != null) {
+            val month = monthOf("mon1")
+            return lastOf(yearOf("y2") ?: if (month >= thisMonth) since.year else since.year + 1, month)
+        }
+        return on(monthOf("mon2"), m.g("d")!!.value.toInt(), yearOf("y3"))
     }
 
     private fun number(text: String): Int = when (text.lowercase()) {

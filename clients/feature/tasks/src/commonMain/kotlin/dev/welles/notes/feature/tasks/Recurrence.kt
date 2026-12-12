@@ -33,6 +33,9 @@ class RecurrenceRule private constructor(
     /** Only an interval ("jede Woche"), no day it is anchored to: the only kind that may count from the day it was done. */
     val isPlainInterval: Boolean get() = byDay.isEmpty() && byMonthDay.isEmpty() && byMonth.isEmpty() && bySetPos.isEmpty()
 
+    /** The same rule ending on [until] (null = no end). */
+    fun withUntil(until: LocalDate?): RecurrenceRule = RecurrenceRule(frequency, interval, byDay, byMonthDay, byMonth, bySetPos, until)
+
     /** Normalised: fixed order of the parts, upper case, INTERVAL only when not 1, no WKST. */
     override fun toString(): String = buildString {
         append("FREQ=").append(frequency.name.uppercase())
@@ -305,6 +308,18 @@ data class TaskRecurrence(val rule: String, val from: String, val start: LocalDa
 
     /** A new recurrence made on [start]: anchored on its first day (unchanged if it has none). */
     fun anchored(): TaskRecurrence = first()?.let { copy(start = it) } ?: this
+
+    /**
+     * The same recurrence ending on [until] (null = no end); unchanged if the rule is not understood. The words it was
+     * recognised from stay only if they name no end (one set here does not count).
+     */
+    fun withUntil(until: LocalDate?): TaskRecurrence = understood?.let { r ->
+        copy(rule = r.withUntil(until).toString(), input = if (r.until == null || wordsNameNoEnd()) input else null)
+    } ?: this
+
+    private fun wordsNameNoEnd(): Boolean = input?.let { words ->
+        RecurrenceInput.find(words, start)?.takeIf { it.start == 0 && it.end == words.length }?.recurrence?.understood?.let { it.until == null }
+    } == true
 
     /** The next [count] days after [due] as if done each time on its day (editor preview). */
     fun preview(due: LocalDate, count: Int): List<LocalDate> {

@@ -89,6 +89,24 @@
                             <span>Ohne Datum entfällt die Wiederholung.</span>
                         }
                     </div>
+                    @if (r.Understood is { } understood)
+                    {
+                        var until = understood.Until;
+                        <div class="tasks-dates tasks-repeat-end" role="radiogroup" aria-label="Endet">
+                            <span class="tasks-repeat-end-label">Endet</span>
+                            <button type="button" role="radio" aria-checked="@(until is null ? "true" : "false")" class="tasks-chip @(until is null ? "selected" : "")"
+                                    @onclick="() => SetUntil(null)">Nie</button>
+                            <button type="button" role="radio" aria-checked="@(until is not null ? "true" : "false")" class="tasks-chip @(until is not null ? "selected" : "")"
+                                    @onclick="() => _untilPicker!.OpenAsync()">
+                                <svg viewBox="0 0 24 24" aria-hidden="true">@((MarkupString)Icons.Material.Outlined.EventBusy)</svg>
+                                @(until is { } u ? "Am " + u.ToString("dd.MM.yyyy", German) : "Am …")
+                            </button>
+                            <MudDatePicker @ref="_untilPicker" Class="tasks-date-picker" PickerVariant="PickerVariant.Inline" AnchorOrigin="Origin.BottomLeft" TransformOrigin="Origin.TopLeft"
+                                           MinDate="@UntilMin.ToDateTime(TimeOnly.MinValue)" Date="@(until?.ToDateTime(TimeOnly.MinValue))"
+                                           DateChanged="d => SetUntil(d is { } v ? DateOnly.FromDateTime(v) : null)"
+                                           FirstDayOfWeek="DayOfWeek.Monday" Culture="@German" aria-hidden="true" />
+                        </div>
+                    }
                 }
                 else if (Item.RecurrenceJson is not null && !_recurrenceEdited)
                 {
@@ -215,6 +233,19 @@
         if (_recurrence is not { } r) return;
         var start = _due ?? Calendar.Today;
         _recurrence = (r with { From = afterDone ? TaskRecurrence.FromDone : TaskRecurrence.FromDue, Start = start }).Anchored();
+        _recurrenceEdited = true;
+    }
+
+    private MudDatePicker? _untilPicker;
+
+    /// <summary>The earliest end: the task's day (at least today); the recurrence would end before it otherwise.</summary>
+    private DateOnly UntilMin => _due is { } d && d > Calendar.Today ? d : Calendar.Today;
+
+    /// <summary>"Endet": the last day the recurrence may fall on (null = never).</summary>
+    private void SetUntil(DateOnly? until)
+    {
+        if (_recurrence is not { } r) return;
+        _recurrence = r.WithUntil(until);
         _recurrenceEdited = true;
     }
 

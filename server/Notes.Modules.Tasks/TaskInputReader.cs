@@ -57,8 +57,8 @@ public sealed class TaskInputReader(
           FREQ (DAILY, WEEKLY, MONTHLY, YEARLY), INTERVAL, BYDAY (bei MONTHLY/YEARLY auch mit Platz: 1TH, -1FR), BYMONTHDAY
           (-1 = letzter Tag), BYMONTH, BYSETPOS, UNTIL (yyyyMMdd) und COUNT (wie oft insgesamt). Werktags =
           FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR, jedes Wochenende = FREQ=WEEKLY;BYDAY=SA, jeden zweiten Montag =
-          FREQ=WEEKLY;INTERVAL=2;BYDAY=MO, jeden zweiten Montag im Monat = FREQ=MONTHLY;BYDAY=2MO. "bis 31.3." und "für 3 Wochen" = UNTIL
-          (der letzte Tag), "5 mal" = COUNT=5. Uhrzeiten, Feiertage und
+          FREQ=WEEKLY;INTERVAL=2;BYDAY=MO, jeden zweiten Montag im Monat = FREQ=MONTHLY;BYDAY=2MO. "bis 31.3.", "bis zum 1.1.", "bis Ende des Jahres", "bis Ende März" und "für 3 Wochen" = UNTIL
+          (der letzte Tag, einschließlich; ein Tag ohne Jahr ist der nächste ab dem Eingabetag), "5 mal" = COUNT=5. Uhrzeiten, Feiertage und
           mehrmals am Tag gibt es nicht. Ohne Wiederholung leer. Ihre Wörter gehören nicht in den Titel.
         - recurrenceFrom: "done", wenn nur ein Abstand genannt ist ("jede Woche", "alle 30 Tage", "monatlich", "alle paar
           Wochen"): dann zählt er ab dem Abhaken. "due" bei einem festen Tag (Wochentag, Tag im Monat, Datum), bei "ab …" oder
