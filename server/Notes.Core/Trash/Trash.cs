@@ -26,6 +26,9 @@ public interface ITrashSource
     /// <summary>Deleted entities of this type deleted at or after <paramref name="since"/>, not tracked.</summary>
     Task<IReadOnlyList<(SyncEntity Entity, TrashEntry Entry)>> ListAsync(NotesDbContext db, DateTime since, CancellationToken ct);
 
+    /// <summary>Whether the deleted <paramref name="entity"/> is one the trash shows (the <c>include</c> filter).</summary>
+    bool Shows(SyncEntity entity);
+
     /// <summary>Why the deleted <paramref name="entity"/> cannot come back now (shown to the user), or null. Runs under the sync write lock.</summary>
     Task<string?> BlockedAsync(NotesDbContext db, SyncEntity entity, CancellationToken ct);
 }
@@ -48,10 +51,15 @@ public sealed class TrashSource<T>(
     {
         var query = db.Set<T>().AsNoTracking().Where(e => e.DeletedAt != null && e.DeletedAt >= since);
         if (include is not null) query = query.Where(include);
-        return (await query.ToListAsync(ct))
+        // Again in memory: the database may judge a condition (e.g. Trim) slightly differently than .NET.
+        return (await query.ToListAsync(ct)).Where(Shows)
             .Select(e => ((SyncEntity)e, new TrashEntry(new EntityRef(EntityType, e.Id), kind, title(e), detail?.Invoke(e), null, icon?.Invoke(e), e.DeletedAt!.Value)))
             .ToList();
     }
+
+    private readonly Func<T, bool>? _includes = include?.Compile();
+
+    public bool Shows(SyncEntity entity) => _includes?.Invoke((T)entity) ?? true;
 
     public Task<string?> BlockedAsync(NotesDbContext db, SyncEntity entity, CancellationToken ct) =>
         blocked is null ? Task.FromResult<string?>(null) : blocked(db, (T)entity, ct);
@@ -153,7 +161,7 @@ public sealed class TrashService(
         {
             await using var db = await dbFactory.CreateDbContextAsync(c);
             var entity = await handler.FindAsync(db, reference.Id, c);
-            if (entity is not { DeletedAt: { } deletedAt } || deletedAt < SyncTime.Now(time) - Retention)
+            if (entity is not { DeletedAt: { } deletedAt } || deletedAt < SyncTime.Now(time) - Retention || source?.Shows(entity) == false)
             {
                 early = new(TrashRestoreStatus.NotInTrash);
                 return [];
