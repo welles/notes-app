@@ -67,6 +67,9 @@ public static partial class TaskInput
     /// <summary>A recognised part by its kind and words, to find it again in an edited title.</summary>
     private static string Key(string input, Span s) => $"{s.Kind}:{Spaces().Replace(input[s.Start..s.End], " ").ToLowerInvariant()}";
 
+    /// <summary>A day by the day it means: "Montag" and "am Montag" are the same.</summary>
+    private static string DayKey(DateOnly day) => "Day:" + day.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+
     /// <summary>Keys of everything that could be recognised in <paramref name="input"/>, not only the first of each kind.</summary>
     private static HashSet<string> Recognizable(string input, DateOnly today)
     {
@@ -79,7 +82,7 @@ public static partial class TaskInput
             taken.Add((found.Start, found.End));
         }
         foreach (Match m in DatePattern().Matches(input))
-            if (Day(m, today) is not null) keys.Add(Key(input, new(m.Index, m.Index + m.Length, Kind.Date)));
+            if (Day(m, today) is { } day) keys.Add(DayKey(day));
         return keys;
     }
 
@@ -115,7 +118,7 @@ public static partial class TaskInput
             if (Overlaps(m.Index, m.Index + m.Length)) continue;
             if (Day(m, today) is not { } day) continue;
             var span = new Span(m.Index, m.Index + m.Length, Kind.Date);
-            if (Old(span)) continue;
+            if (known is not null && known.Contains(DayKey(day))) continue;
             due = day;
             spans.Add(span);
             break;

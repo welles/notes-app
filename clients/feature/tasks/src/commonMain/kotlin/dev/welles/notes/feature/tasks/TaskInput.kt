@@ -71,6 +71,9 @@ object TaskInput {
     /** A recognised part by its kind and words, to find it again in an edited title. */
     private fun key(input: String, s: Span) = "${s.kind}:${input.substring(s.start, s.end).replace(SPACES, " ").lowercase()}"
 
+    /** A day by the day it means: "Montag" and "am Montag" are the same. */
+    private fun dayKey(day: LocalDate) = "Day:$day"
+
     /** Keys of everything that could be recognised in [input], not only the first of each kind. */
     private fun recognizable(input: String, today: LocalDate): Set<String> = buildSet {
         for (p in priorityPattern.findAll(input)) add(key(input, Span(p.range.first, p.range.last + 1, Kind.Priority)))
@@ -80,7 +83,7 @@ object TaskInput {
             add(key(input, Span(found.start, found.end, Kind.Recurrence)))
             taken += found.start until found.end
         }
-        for (m in datePattern.findAll(input)) if (day(m, today) != null) add(key(input, Span(m.range.first, m.range.last + 1, Kind.Date)))
+        for (m in datePattern.findAll(input)) day(m, today)?.let { add(dayKey(it)) }
     }
 
     /** Spans sorted by start; parts whose [key] is in [known] stay text. */
@@ -112,7 +115,7 @@ object TaskInput {
             if (overlaps(m.range.first, m.range.last + 1)) continue
             val day = day(m, today) ?: continue
             val span = Span(m.range.first, m.range.last + 1, Kind.Date)
-            if (old(span)) continue
+            if (known != null && dayKey(day) in known) continue
             due = day
             spans += span
             break
