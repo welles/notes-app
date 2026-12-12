@@ -129,7 +129,7 @@ public static class RecurrenceInput
                 (span, end, more) = ((fo.Groups["unit"].Value.ToLowerInvariant(), fo.Groups["n"].Success ? Number(fo.Groups["n"].Value) : 1), end + fo.Length, true);
             else if (FromOrUntil.Match(input, end) is { Success: true } w
                 && w.Groups["word"].Value.Equals("ab", StringComparison.OrdinalIgnoreCase) is var isFrom
-                && (isFrom ? TaskInput.DayAt(input, end + w.Length, today) : UntilAt(input, end + w.Length, today)) is { } day)
+                && (isFrom ? TaskInput.DayAt(input, end + w.Length, today) : UntilAt(input, end + w.Length, today, from)) is { } day)
             {
                 if (isFrom && from is null) from = day.Day;
                 else if (!isFrom && until is null && span is null) until = day.Day;
@@ -160,16 +160,17 @@ public static class RecurrenceInput
 
     /// <summary>
     /// The last day after "bis" at <paramref name="index"/> ("zum 1.1.", "Ende des Jahres", "Ende März", "15. März", or any
-    /// day of the quick entry), and where it ends. A day without a year is the next such day from today on.
+    /// day of the quick entry), and where it ends. An end of a period ("Monatsende", "Ende März", "15. März") counts from
+    /// <paramref name="from"/> (the recurrence's own start, "ab …") or today; any other day from today.
     /// </summary>
-    public static TaskInput.DayMatch? UntilAt(string input, int index, DateOnly today)
+    public static TaskInput.DayMatch? UntilAt(string input, int index, DateOnly today, DateOnly? from = null)
     {
         if (index > input.Length) return null;
         var at = index + UntilLead.Match(input, index).Length;
         if (UntilEnd.Match(input, at) is not { Success: true } m) return TaskInput.DayAt(input, at, today);
         try
         {
-            return EndOf(m, today) is { } day ? new(day, m.Index + m.Length) : null;
+            return EndOf(m, from is { } f && f > today ? f : today) is { } day ? new(day, m.Index + m.Length) : null;
         }
         catch (ArgumentOutOfRangeException)
         {
@@ -177,34 +178,33 @@ public static class RecurrenceInput
         }
     }
 
-    private static DateOnly? EndOf(Match m, DateOnly today)
+    private static DateOnly? EndOf(Match m, DateOnly since)
     {
         int? YearOf(string group) => m.Groups[group].Success ? int.Parse(m.Groups[group].Value, CultureInfo.InvariantCulture) : null;
         int MonthOf(string group) => Array.IndexOf(Months, m.Groups[group].Value.ToLowerInvariant()) + 1;
         static DateOnly LastOf(int year, int month) => new(year, month, DateTime.DaysInMonth(year, month));
-        // The day in the given year; without one this year, or next year if it has passed.
+        // The day in the given year; without one the next such day from the start on (29 February: up to eight years away).
         DateOnly? On(int month, int day, int? year)
         {
-            var y = year ?? today.Year;
-            if (day < 1 || day > DateTime.DaysInMonth(y, month)) return year is null && y == today.Year ? On(month, day, y + 1) : null;
-            var date = new DateOnly(y, month, day);
-            return year is null && date < today ? On(month, day, y + 1) : date;
+            for (var y = year ?? since.Year; y <= (year ?? Math.Min(since.Year + 8, 9999)); y++)
+                if (day >= 1 && day <= DateTime.DaysInMonth(y, month) && new DateOnly(y, month, day) is var date && (year is not null || date >= since)) return date;
+            return null;
         }
 
-        if (m.Groups["year"].Success) return LastOf(YearOf("y1") ?? today.Year + (m.Groups["ny"].Success ? 1 : 0), 12);
+        if (m.Groups["year"].Success) return LastOf(YearOf("y1") ?? since.Year + (m.Groups["ny"].Success ? 1 : 0), 12);
         if (m.Groups["month"].Success)
         {
-            var month = new DateOnly(today.Year, today.Month, 1).AddMonths(m.Groups["nm"].Success ? 1 : 0);
+            var month = new DateOnly(since.Year, since.Month, 1).AddMonths(m.Groups["nm"].Success ? 1 : 0);
             return LastOf(month.Year, month.Month);
         }
-        if (m.Groups["quarter"].Success) return LastOf(today.Year, (today.Month - 1) / 3 * 3 + 3);
+        if (m.Groups["quarter"].Success) return LastOf(since.Year, (since.Month - 1) / 3 * 3 + 3);
         // A week ends on Sunday.
-        if (m.Groups["week"].Success) return today.AddDays((7 - (int)today.DayOfWeek) % 7 + (m.Groups["nw"].Success ? 7 : 0));
+        if (m.Groups["week"].Success) return since.AddDays((7 - (int)since.DayOfWeek) % 7 + (m.Groups["nw"].Success ? 7 : 0));
         if (m.Groups["eve"].Success) return On(12, m.Groups["eve"].Value.Equals("silvester", StringComparison.OrdinalIgnoreCase) ? 31 : 24, null);
         if (m.Groups["mon1"].Success)
         {
             var month = MonthOf("mon1");
-            return LastOf(YearOf("y2") ?? (month >= today.Month ? today.Year : today.Year + 1), month);
+            return LastOf(YearOf("y2") ?? (month >= since.Month ? since.Year : since.Year + 1), month);
         }
         return On(MonthOf("mon2"), int.Parse(m.Groups["d"].Value, CultureInfo.InvariantCulture), YearOf("y3"));
     }

@@ -168,7 +168,7 @@ object RecurrenceInput {
             }
             val w = fromOrUntil.matchAt(input, end)
             val isFrom = w?.g("word")?.value.equals("ab", ignoreCase = true)
-            val day = w?.let { if (isFrom) TaskInput.dayAt(input, end + it.length(), today) else untilAt(input, end + it.length(), today) }
+            val day = w?.let { if (isFrom) TaskInput.dayAt(input, end + it.length(), today) else untilAt(input, end + it.length(), today, from) }
             if (w != null && day != null) {
                 when {
                     isFrom && from == null -> from = day.day
@@ -211,44 +211,46 @@ object RecurrenceInput {
 
     /**
      * The last day after "bis" at [index] ("zum 1.1.", "Ende des Jahres", "Ende März", "15. März", or any day of the
-     * quick entry), and where it ends. A day without a year is the next such day from today on.
+     * quick entry), and where it ends. An end of a period ("Monatsende", "Ende März", "15. März") counts from [from] (the
+     * recurrence's own start, "ab …") or today; any other day from today.
      */
-    fun untilAt(input: String, index: Int, today: LocalDate): TaskInput.DayMatch? {
+    fun untilAt(input: String, index: Int, today: LocalDate, from: LocalDate? = null): TaskInput.DayMatch? {
         if (index > input.length) return null
         val at = index + (untilLead.matchAt(input, index)?.length() ?: 0)
         val m = (if (at < input.length) untilEnd.matchAt(input, at) else null) ?: return TaskInput.dayAt(input, at, today)
-        return endOf(m, today)?.let { TaskInput.DayMatch(it, m.range.last + 1) }
+        return endOf(m, if (from != null && from > today) from else today)?.let { TaskInput.DayMatch(it, m.range.last + 1) }
     }
 
-    private fun endOf(m: MatchResult, today: LocalDate): LocalDate? {
+    private fun endOf(m: MatchResult, since: LocalDate): LocalDate? {
         fun yearOf(group: String) = m.g(group)?.value?.toInt()
         fun monthOf(group: String) = months.indexOf(m.g(group)!!.value.lowercase()) + 1
         fun lastOf(year: Int, month: Int) = if (year in 1..9999) LocalDate(year, month, RecurrenceRule.daysInMonth(year, month)) else null
-        // The day in the given year; without one this year, or next year if it has passed.
+        // The day in the given year; without one the next such day from the start on (29 February: up to eight years away).
         fun on(month: Int, day: Int, year: Int?): LocalDate? {
-            val y = year ?: today.year
-            if (y !in 1..9999) return null
-            if (day < 1 || day > RecurrenceRule.daysInMonth(y, month)) return if (year == null) on(month, day, y + 1) else null
-            val date = LocalDate(y, month, day)
-            return if (year == null && date < today) on(month, day, y + 1) else date
+            for (y in (year ?: since.year)..(year ?: minOf(since.year + 8, 9999))) {
+                if (day < 1 || day > RecurrenceRule.daysInMonth(y, month)) continue
+                val date = LocalDate(y, month, day)
+                if (year != null || date >= since) return date
+            }
+            return null
         }
-        val thisMonth = today.month.ordinal + 1
+        val thisMonth = since.month.ordinal + 1
 
-        if (m.g("year") != null) return lastOf(yearOf("y1") ?: (today.year + if (m.g("ny") != null) 1 else 0), 12)
+        if (m.g("year") != null) return lastOf(yearOf("y1") ?: (since.year + if (m.g("ny") != null) 1 else 0), 12)
         if (m.g("month") != null) {
-            return if (m.g("nm") == null) lastOf(today.year, thisMonth)
-            else if (thisMonth == 12) lastOf(today.year + 1, 1) else lastOf(today.year, thisMonth + 1)
+            return if (m.g("nm") == null) lastOf(since.year, thisMonth)
+            else if (thisMonth == 12) lastOf(since.year + 1, 1) else lastOf(since.year, thisMonth + 1)
         }
-        if (m.g("quarter") != null) return lastOf(today.year, (thisMonth - 1) / 3 * 3 + 3)
+        if (m.g("quarter") != null) return lastOf(since.year, (thisMonth - 1) / 3 * 3 + 3)
         // A week ends on Sunday.
         if (m.g("week") != null) {
-            val days = 7 - today.dayOfWeek.isoDayNumber + if (m.g("nw") != null) 7 else 0
-            return RecurrenceRule.valid(today.plus(DatePeriod(days = days)))
+            val days = 7 - since.dayOfWeek.isoDayNumber + if (m.g("nw") != null) 7 else 0
+            return RecurrenceRule.valid(since.plus(DatePeriod(days = days)))
         }
         m.g("eve")?.let { return on(12, if (it.value.equals("silvester", ignoreCase = true)) 31 else 24, null) }
         if (m.g("mon1") != null) {
             val month = monthOf("mon1")
-            return lastOf(yearOf("y2") ?: if (month >= thisMonth) today.year else today.year + 1, month)
+            return lastOf(yearOf("y2") ?: if (month >= thisMonth) since.year else since.year + 1, month)
         }
         return on(monthOf("mon2"), m.g("d")!!.value.toInt(), yearOf("y3"))
     }

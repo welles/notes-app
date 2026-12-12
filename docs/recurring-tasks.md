@@ -172,7 +172,7 @@ Legende: **S** = statischer Parser, **K** = nur KI. Die KI kann natürlich auch 
 | bis Ende des Jahres, bis zum Jahresende, bis Ende nächsten Jahres, bis Ende 2027 | `UNTIL` = 31.12. | S |
 | bis Monatsende, bis Ende des (nächsten) Monats, bis Quartalsende | `UNTIL` = letzter Tag des Monats bzw. Quartals | S |
 | bis Ende der Woche, bis Ende nächster Woche | `UNTIL` = Sonntag | S |
-| bis Ende März (2027), bis 15. März, bis Silvester, bis Heiligabend | `UNTIL`; ohne Jahr der nächste solche Tag ab heute | S |
+| bis Ende März (2027), bis 15. März, bis Silvester, bis Heiligabend | `UNTIL`; ohne Jahr der nächste solche Tag ab dem Beginn („ab …“) bzw. heute | S |
 | bis März, bis Ostern, bis zu den Ferien | `UNTIL` | K |
 | 5 mal, 5×, für 3 Wochen | `remaining = 5` bzw. `UNTIL` = Start + 3 Wochen | S |
 | nach Erledigung, nach dem Abhaken, seit dem letzten Mal | `from = done` (nur bei reinem Intervall) | S |
