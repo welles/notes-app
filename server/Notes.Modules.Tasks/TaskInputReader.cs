@@ -190,7 +190,9 @@ public sealed class TaskInputReader(
         log.LogInformation("AI read a task input: priority {Priority}, day {Day}", priority?.ToString(CultureInfo.InvariantCulture) ?? "-", due?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) ?? "-");
         var reminders = RemindersOf(answer, task, places);
         // A time is a reminder on the task's day: one without a day gets the one recognised offline (or the day typed).
-        if (due is null && reminders.Any(r => r is DueReminder)) due = task.DueDate ?? typed;
+        // As offline: a time already past when it was typed is tomorrow.
+        if (due is null && reminders.OfType<DueReminder>().FirstOrDefault() is { } at)
+            due = task.DueDate ?? (at.Time <= calendar.TimeOf(task.CreatedAt) ? typed.AddDays(1) : typed);
         return new Reading(title.Length > 0 ? title : task.Title, priority, due, recurrence, keeps, reminders);
     }
 

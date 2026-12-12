@@ -19,8 +19,9 @@ public static partial class ReminderInput
 
     private const string S = @"[ \t ]+";
 
-    // "um 15 Uhr", "15 Uhr", "15:30 Uhr", "15.30 Uhr", "um 15:30", "um 9", "15:30".
-    [GeneratedRegex(@"(?<![\p{L}\p{N}.:])(?:(?:um[ \t ]+)?(?<h>[01]?[0-9]|2[0-3])(?:[:.](?<m>[0-5][0-9]))?[ \t ]+uhr|um[ \t ]+(?<h>[01]?[0-9]|2[0-3])(?::(?<m>[0-5][0-9]))?|(?<h>[01]?[0-9]|2[0-3]):(?<m>[0-5][0-9]))(?![\p{L}\p{N}]|[.:][0-9])",
+    // "um 15 Uhr", "15 Uhr", "15:30 Uhr", "15.30 Uhr", "um 15:30", "15:30", and "um 9" only at the end or before a comma and
+    // the like ("um 2 Wochen verschieben", "um 8 Brötchen" are no times).
+    [GeneratedRegex(@"(?<![\p{L}\p{N}.:])(?:(?:um[ \t ]+)?(?<h>[01]?[0-9]|2[0-3])(?:[:.](?<m>[0-5][0-9]))?[ \t ]+uhr|um[ \t ]+(?<h>[01]?[0-9]|2[0-3]):(?<m>[0-5][0-9])|um[ \t ]+(?<h>[01]?[0-9]|2[0-3])(?=[ \t ]*(?:$|[,;!?]))|(?<h>[01]?[0-9]|2[0-3]):(?<m>[0-5][0-9]))(?![\p{L}\p{N}]|[.:][0-9])",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex TimePattern();
 
