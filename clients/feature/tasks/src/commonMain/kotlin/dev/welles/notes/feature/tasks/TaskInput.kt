@@ -53,7 +53,7 @@ object TaskInput {
      * "Guten Morgen sagen" does not make it a task for tomorrow.
      */
     fun parse(input: String, today: LocalDate, previous: String? = null): Parsed {
-        val known = previous?.let { p -> recognize(p, today, null).spans.map { key(p, it) }.toSet() }
+        val known = previous?.let { recognizable(it, today) }
         val r = recognize(input, today, known)
         val spans = r.spans
         val title = clean(buildString {
@@ -71,6 +71,18 @@ object TaskInput {
     /** A recognised part by its kind and words, to find it again in an edited title. */
     private fun key(input: String, s: Span) = "${s.kind}:${input.substring(s.start, s.end).replace(SPACES, " ").lowercase()}"
 
+    /** Keys of everything that could be recognised in [input], not only the first of each kind. */
+    private fun recognizable(input: String, today: LocalDate): Set<String> = buildSet {
+        for (p in priorityPattern.findAll(input)) add(key(input, Span(p.range.first, p.range.last + 1, Kind.Priority)))
+        val taken = mutableListOf<IntRange>()
+        while (true) {
+            val found = RecurrenceInput.find(input, today, taken) ?: break
+            add(key(input, Span(found.start, found.end, Kind.Recurrence)))
+            taken += found.start until found.end
+        }
+        for (m in datePattern.findAll(input)) if (day(m, today) != null) add(key(input, Span(m.range.first, m.range.last + 1, Kind.Date)))
+    }
+
     /** Spans sorted by start; parts whose [key] is in [known] stay text. */
     private fun recognize(input: String, today: LocalDate, known: Set<String>?): Recognized {
         val spans = mutableListOf<Span>()
@@ -87,10 +99,13 @@ object TaskInput {
             break
         }
         // A recurrence ("jeden Montag") before a single day, whose words it may contain.
-        var found = RecurrenceInput.find(input, today, spans.map { it.start until it.end } + kept)
-        if (found != null) {
-            val span = Span(found.start, found.end, Kind.Recurrence)
-            if (old(span)) { kept += span.start until span.end; found = null } else spans += span
+        // One the previous title had too stays text; the search goes on after it.
+        var found: RecurrenceInput.Found? = null
+        while (true) {
+            val next = RecurrenceInput.find(input, today, spans.map { it.start until it.end } + kept) ?: break
+            val span = Span(next.start, next.end, Kind.Recurrence)
+            if (!old(span)) { found = next; spans += span; break }
+            kept += span.start until span.end
         }
         var due: LocalDate? = null
         for (m in datePattern.findAll(input)) {

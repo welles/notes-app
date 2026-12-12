@@ -49,7 +49,7 @@ public static partial class TaskInput
     /// </summary>
     public static Parsed Parse(string input, DateOnly today, string? previous = null)
     {
-        var known = previous is null ? null : Recognize(previous, today, null).Spans.Select(s => Key(previous, s)).ToHashSet();
+        var known = previous is null ? null : Recognizable(previous, today);
         var (spans, priority, due, recurrence) = Recognize(input, today, known);
         var rest = new System.Text.StringBuilder();
         var at = 0;
@@ -66,6 +66,22 @@ public static partial class TaskInput
 
     /// <summary>A recognised part by its kind and words, to find it again in an edited title.</summary>
     private static string Key(string input, Span s) => $"{s.Kind}:{Spaces().Replace(input[s.Start..s.End], " ").ToLowerInvariant()}";
+
+    /// <summary>Keys of everything that could be recognised in <paramref name="input"/>, not only the first of each kind.</summary>
+    private static HashSet<string> Recognizable(string input, DateOnly today)
+    {
+        var keys = new HashSet<string>();
+        foreach (Match p in PriorityPattern().Matches(input)) keys.Add(Key(input, new(p.Index, p.Index + p.Length, Kind.Priority)));
+        var taken = new List<(int Start, int End)>();
+        while (RecurrenceInput.Find(input, today, taken) is { } found)
+        {
+            keys.Add(Key(input, new(found.Start, found.End, Kind.Recurrence)));
+            taken.Add((found.Start, found.End));
+        }
+        foreach (Match m in DatePattern().Matches(input))
+            if (Day(m, today) is not null) keys.Add(Key(input, new(m.Index, m.Index + m.Length, Kind.Date)));
+        return keys;
+    }
 
     /// <summary>Spans sorted by start; parts whose <see cref="Key"/> is in <paramref name="known"/> stay text.</summary>
     private static (List<Span> Spans, int? Priority, DateOnly? Due, TaskRecurrence? Recurrence) Recognize(string input, DateOnly today, HashSet<string>? known)
@@ -85,12 +101,13 @@ public static partial class TaskInput
             break;
         }
         // A recurrence ("jeden Montag") before a single day, whose words it may contain.
-        var found = RecurrenceInput.Find(input, today, [.. spans.Select(s => (s.Start, s.End)), .. kept]);
-        if (found is not null)
+        // One the previous title had too stays text; the search goes on after it.
+        RecurrenceInput.Found? found;
+        while ((found = RecurrenceInput.Find(input, today, [.. spans.Select(s => (s.Start, s.End)), .. kept])) is not null)
         {
             var span = new Span(found.Start, found.End, Kind.Recurrence);
-            if (Old(span)) { kept.Add((span.Start, span.End)); found = null; }
-            else spans.Add(span);
+            if (!Old(span)) { spans.Add(span); break; }
+            kept.Add((span.Start, span.End));
         }
         DateOnly? due = null;
         foreach (Match m in DatePattern().Matches(input))

@@ -28,7 +28,7 @@ class TaskInputTest {
             val spans = c["spans"]!!.jsonArray.map { s ->
                 val o = s.jsonObject
                 TaskInput.Span(o["start"]!!.jsonPrimitive.int, o["end"]!!.jsonPrimitive.int,
-                    if (o["kind"]!!.jsonPrimitive.content == "priority") TaskInput.Kind.Priority else TaskInput.Kind.Date)
+                    when (o["kind"]!!.jsonPrimitive.content) { "priority" -> TaskInput.Kind.Priority; "recurrence" -> TaskInput.Kind.Recurrence; else -> TaskInput.Kind.Date })
             }
             assertEquals(spans, parsed.spans, "spans of '$input'")
         }

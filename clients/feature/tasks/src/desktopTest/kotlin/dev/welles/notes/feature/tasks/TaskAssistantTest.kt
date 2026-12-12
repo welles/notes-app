@@ -89,12 +89,22 @@ class TaskAssistantTest {
     @Test
     fun day_and_priority_in_the_title_count() = runTest {
         contexts.ensureDefaultContext()
+        // One fixed day for the assistant and the expectation (no midnight in between).
+        val fixed = object : kotlin.time.Clock { override fun now() = kotlin.time.Instant.parse("2026-12-08T12:00:00Z") }
+        val assistant = TaskAssistant(repo, contexts, TaskDates(fixed) { kotlinx.datetime.TimeZone.UTC })
         val t = assistant.create("Zahnarzt anrufen morgen p2", null, null)
         assertEquals("Zahnarzt anrufen", t.title)
-        assertEquals(TaskDates().tomorrow, t.dueDate)
+        assertEquals(kotlinx.datetime.LocalDate(2026, 12, 9), t.dueDate)
         assertEquals(2, t.priority)
-        // A priority given apart wins over one in the title.
-        assertEquals(1, assistant.create("Steuer P3", 1, null).priority)
+        // The server's AI reads it once more.
+        assertEquals("Zahnarzt anrufen morgen p2", t.input)
+        assertTrue(t.inputPending)
+        // A priority given apart wins over one in the title, also in what the AI reads.
+        val s = assistant.create("Steuer P3", 1, null)
+        assertEquals(1, s.priority)
+        assertEquals("Steuer", s.title)
+        assertEquals("P1 Steuer", s.input)
+        assertFailsWith<AssistantException> { assistant.create(" ", 1, null) }
     }
 
     @Test
