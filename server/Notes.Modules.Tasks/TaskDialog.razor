@@ -4,6 +4,7 @@
 @inject IJSRuntime JS
 @inject ISnackbar Snackbar
 @inject TaskCalendar Calendar
+@inject TaskPlacesService Places
 @implements IDisposable
 
 <MudDialog>
@@ -98,6 +99,7 @@
                     <div class="tasks-repeat-info">Zuletzt erledigt am @Calendar.DayOf(last).ToString("dd.MM.yyyy", German)</div>
                 }
             </div>
+            <TaskReminderEditor @bind-Reminders="_reminders" Due="StoredDue" Places="_places" />
             <div class="tasks-description">
                 @if (_editing)
                 {
@@ -241,7 +243,7 @@
         : null;
 
     /// <summary>The dialog's values; a day, priority or recurrence written into the title wins over the chips.</summary>
-    private TaskEdit Edit => TaskEditorTitle.Merge(new(_title ?? "", _description, _priority, _due, _recurrence, _recurrenceEdited), Recognised);
+    private TaskEdit Edit => TaskEditorTitle.Merge(new(_title ?? "", _description, _priority, _due, _recurrence, _recurrenceEdited, _reminders), Recognised);
 
     private static readonly System.Globalization.CultureInfo German = System.Globalization.CultureInfo.GetCultureInfo("de-DE");
 
@@ -251,6 +253,14 @@
     /// <summary>"Heute", "Morgen" and none; any other day through the picker (no past days).</summary>
     private (DateOnly? Day, string Label)[] QuickDays => [(Calendar.Today, "Heute"), (Calendar.Today.AddDays(1), "Morgen"), (null, "Ohne")];
 
+    private IReadOnlyList<TaskReminder> _reminders = [];
+    private IReadOnlyList<TaskPlace> _places = [];
+
+    /// <summary>The day reminders count from: the stored one while the dialog shows it (a past day is shown as today), else the new one.</summary>
+    private DateOnly? StoredDue => _due == Calendar.Effective(Item.DueDate) ? Item.DueDate : _due;
+
+    protected override async Task OnInitializedAsync() => _places = await Places.ListAsync();
+
     protected override void OnInitialized()
     {
         _icon = Item.Icon;
@@ -259,6 +269,7 @@
         // A past day is shown (and saved) as today.
         _due = Calendar.Effective(Item.DueDate);
         _recurrence = Item.Recurrence;
+        _reminders = Item.Reminders;
         _description = Item.Description ?? "";
         // Nothing to preview: the editor right away (the title keeps the focus).
         if (_description.Length == 0) StartEditing(focus: false);

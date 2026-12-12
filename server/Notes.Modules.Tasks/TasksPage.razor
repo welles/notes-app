@@ -7,6 +7,7 @@
 @inject ISnackbar Snackbar
 @inject IJSRuntime JS
 @inject TaskCalendar Calendar
+@inject TaskPlacesService Places
 
 <PageTitle>Aufgaben · Notes</PageTitle>
 <h1 class="visually-hidden" tabindex="-1">Aufgaben</h1>
@@ -33,6 +34,7 @@
                              OnClick="() => SetViewAsync(_view with { Sort = sort })">@label</MudMenuItem>
             }
         </MudMenu>
+        <MudIconButton Icon="@Icons.Material.Outlined.Place" Href="/tasks/places" aria-label="Orte" title="Orte" />
         <MudIconButton Icon="@Icons.Material.Outlined.TaskAlt" Href="/tasks/done" aria-label="Erledigt" title="Erledigt" />
     </div>
 
@@ -142,13 +144,13 @@
 
     private RenderFragment Row(TaskItem task) => __builder =>
     {
-        <TaskRow @key="task.Id" Item="task" Done="_lingering.ContainsKey(task.Id)" OnToggle="v => SetDoneAsync(task, v)" OnOpen="() => EditAsync(task)" />
+        <TaskRow @key="task.Id" Item="task" Done="_lingering.ContainsKey(task.Id)" OnToggle="v => SetDoneAsync(task, v)" OnOpen="() => EditAsync(task)" PlaceNames="_placeNames" />
     };
 
     protected override async Task OnInitializedAsync()
     {
         Active.Changed += OnContextChanged;
-        _subscription = Events.Subscribe(new HashSet<string> { TaskItem.TypeName }, _ => InvokeAsync(ReloadAsync));
+        _subscription = Events.Subscribe(new HashSet<string> { TaskItem.TypeName, TaskPlace.TypeName }, _ => InvokeAsync(ReloadAsync));
         // "Heute" and the day labels turn at midnight, also without any change to the tasks.
         _newDay = Calendar.EveryNewDay(() => _ = InvokeAsync(() => { StateHasChanged(); _container?.Refresh(); }));
         _contextId = Active.IdOf(TaskContext.TypeName);
@@ -172,9 +174,12 @@
         await LoadViewAsync();
     });
 
+    private IReadOnlyDictionary<Guid, string> _placeNames = new Dictionary<Guid, string>();
+
     private async Task ReloadAsync()
     {
         _open = (await Tasks.ListOpenAsync(_contextId)).ToList();
+        _placeNames = await Places.NamesAsync();
         StateHasChanged();
         _container?.Refresh();
     }

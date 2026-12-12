@@ -1,0 +1,152 @@
+@* "Erinnerungen" in the task dialog: the reminders as chips (× removes one), and a row to add one of each kind. Only
+   Android notifies; here they are only set. *@
+@inject TaskCalendar Calendar
+
+<div class="tasks-reminders" role="group" aria-label="Erinnerungen">
+    <div class="tasks-repeat-chips">
+        @foreach (var r in Reminders)
+        {
+            var label = TaskReminders.Label(r, Calendar.Today, PlaceName);
+            <span class="tasks-chip tasks-reminder @(TaskReminders.IsPast(r, Due, Calendar.Now) ? "past" : "")" title="@(Rests(r) is { } why ? $"{label} – {why}" : label)">
+                <svg viewBox="0 0 24 24" aria-hidden="true">@((MarkupString)(r is PlaceReminder ? Icons.Material.Outlined.Place : Icons.Material.Outlined.NotificationsNone))</svg>
+                @label
+                <button type="button" class="tasks-reminder-remove" aria-label="@($"{label} entfernen")" @onclick="() => Remove(r)">
+                    <svg viewBox="0 0 24 24" aria-hidden="true">@((MarkupString)Icons.Material.Filled.Close)</svg>
+                </button>
+            </span>
+        }
+        @foreach (var (kind, label) in Kinds)
+        {
+            var selected = _adding == kind;
+            <button type="button" aria-pressed="@(selected ? "true" : "false")" class="tasks-chip @(selected ? "selected" : "")"
+                    disabled="@(Reminders.Count >= TaskReminders.MaxCount)" @onclick="() => StartAdding(kind)">
+                <svg viewBox="0 0 24 24" aria-hidden="true">@((MarkupString)Icons.Material.Filled.Add)</svg>
+                @label
+            </button>
+        }
+    </div>
+    @if (_adding is { } adding)
+    {
+        <div class="tasks-reminder-add">
+            @switch (adding)
+            {
+                case Kind.Due:
+                    <input type="time" class="notes-inline-input" aria-label="Uhrzeit" value="@_time" @onchange="e => _time = e.Value as string" />
+                    <select class="notes-inline-input" aria-label="Wann" value="@_daysBefore" @onchange="e => _daysBefore = int.TryParse(e.Value as string, out var n) ? n : 0">
+                        @foreach (var (days, text) in DaysBeforeChoices)
+                        {
+                            <option value="@days">@text</option>
+                        }
+                    </select>
+                    break;
+                case Kind.At:
+                    <input type="datetime-local" class="notes-inline-input" aria-label="Datum und Uhrzeit" value="@_at" @onchange="e => _at = e.Value as string" />
+                    break;
+                case Kind.Place:
+                    @if (Places.Count == 0)
+                    {
+                        <span class="tasks-repeat-info">Noch keine Orte.</span>
+                    }
+                    else
+                    {
+                        <select class="notes-inline-input" aria-label="Ort" value="@_place" @onchange="e => _place = Guid.TryParse(e.Value as string, out var g) ? g : null">
+                            @foreach (var p in Places)
+                            {
+                                <option value="@p.Id">@p.Name@(p.IsSet ? "" : " (nicht festgelegt)")</option>
+                            }
+                        </select>
+                        <select class="notes-inline-input" aria-label="Wann" value="@_on" @onchange="e => _on = e.Value as string ?? PlaceReminder.Arrive">
+                            <option value="@PlaceReminder.Arrive">Beim Ankommen</option>
+                            <option value="@PlaceReminder.Leave">Beim Verlassen</option>
+                        </select>
+                    }
+                    break;
+            }
+            <MudButton Variant="Variant.Text" Color="Color.Primary" Size="Size.Small" Disabled="New is null" OnClick="Add">Hinzufügen</MudButton>
+            @if (adding == Kind.Place)
+            {
+                <a class="tasks-reminder-link" href="/tasks/places">Orte verwalten</a>
+            }
+        </div>
+        @if (adding == Kind.Due && Due is null)
+        {
+            <div class="tasks-repeat-info">Ruht, solange die Aufgabe kein Datum hat.</div>
+        }
+    }
+    @if (Reminders.Count > 0)
+    {
+        <div class="tasks-repeat-info">Erinnert wird auf Android.</div>
+    }
+</div>
+
+@code {
+    public enum Kind { Due, At, Place }
+
+    private static readonly (Kind, string)[] Kinds = [(Kind.Due, "Am Tag"), (Kind.At, "Datum & Uhrzeit"), (Kind.Place, "Ort")];
+
+    private static readonly (int, string)[] DaysBeforeChoices = [(0, "am Tag"), (1, "1 Tag vorher"), (2, "2 Tage vorher"), (7, "1 Woche vorher")];
+
+    [Parameter, EditorRequired] public required IReadOnlyList<TaskReminder> Reminders { get; set; }
+    [Parameter] public EventCallback<IReadOnlyList<TaskReminder>> RemindersChanged { get; set; }
+
+    /// <summary>The task's day as the dialog has it now.</summary>
+    [Parameter] public DateOnly? Due { get; set; }
+
+    /// <summary>Places that are not deleted.</summary>
+    [Parameter] public IReadOnlyList<TaskPlace> Places { get; set; } = [];
+
+    private Kind? _adding;
+    private string? _time;
+    private int _daysBefore;
+    private string? _at;
+    private Guid? _place;
+    private string _on = PlaceReminder.Arrive;
+
+    private string? PlaceName(Guid id) => Places.FirstOrDefault(p => p.Id == id)?.Name;
+
+    /// <summary>Why a reminder will not come, null if it will.</summary>
+    private string? Rests(TaskReminder r) => r switch
+    {
+        DueReminder when Due is null => "ruht ohne Datum",
+        PlaceReminder p when Places.FirstOrDefault(x => x.Id == p.PlaceId) is not { } place => "der Ort ist gelöscht",
+        PlaceReminder p when Places.First(x => x.Id == p.PlaceId) is { IsSet: false } => "der Ort ist noch nicht festgelegt",
+        _ when TaskReminders.IsPast(r, Due, Calendar.Now) => "vorbei",
+        _ => null,
+    };
+
+    private void StartAdding(Kind kind)
+    {
+        if (_adding == kind)
+        {
+            _adding = null;
+            return;
+        }
+        _adding = kind;
+        _time = "09:00";
+        _daysBefore = 0;
+        // Tomorrow 9:00, or 9:00 on the task's day if that is later.
+        var day = Due is { } d && d > Calendar.Today ? d : Calendar.Today.AddDays(1);
+        _at = day.ToDateTime(new TimeOnly(9, 0)).ToString("yyyy-MM-dd'T'HH:mm", System.Globalization.CultureInfo.InvariantCulture);
+        _place = Places.FirstOrDefault()?.Id;
+        _on = PlaceReminder.Arrive;
+    }
+
+    /// <summary>The reminder the add row describes, null while it is incomplete.</summary>
+    private TaskReminder? New => _adding switch
+    {
+        Kind.Due when TimeOnly.TryParse(_time, System.Globalization.CultureInfo.InvariantCulture, out var t) => new DueReminder(t, _daysBefore),
+        Kind.At when DateTime.TryParse(_at, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var at) => new AtReminder(at),
+        Kind.Place when _place is { } p => new PlaceReminder(p, _on),
+        _ => null,
+    };
+
+    private async Task Add()
+    {
+        if (New is not { } r) return;
+        _adding = null;
+        if (Reminders.Contains(r)) return;
+        await RemindersChanged.InvokeAsync([.. Reminders, r]);
+    }
+
+    private Task Remove(TaskReminder r) => RemindersChanged.InvokeAsync(Reminders.Where(x => x != r).ToList());
+}

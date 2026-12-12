@@ -117,6 +117,16 @@ public sealed class TaskCalendar(TimeProvider time, TimeZoneInfo zone)
 
     public DateOnly Today => DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(time.GetUtcNow(), zone).DateTime);
 
+    /// <summary>Wall-clock time here, to the minute (reminders are wall-clock times).</summary>
+    public DateTime Now
+    {
+        get
+        {
+            var now = TimeZoneInfo.ConvertTime(time.GetUtcNow(), zone).DateTime;
+            return new DateTime(now.Year, now.Month, now.Day, now.Hour, now.Minute, 0, DateTimeKind.Unspecified);
+        }
+    }
+
     /// <summary>The day a moment (UTC) falls on here.</summary>
     public DateOnly DayOf(DateTime utc) =>
         DateOnly.FromDateTime(TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(utc, DateTimeKind.Utc), zone));
