@@ -10,6 +10,10 @@ import dev.welles.notes.feature.tasks.TaskDates
 import dev.welles.notes.feature.tasks.TaskRecurrence
 import dev.welles.notes.feature.tasks.TaskReminder
 import dev.welles.notes.feature.tasks.TaskReminders
+import dev.welles.notes.feature.tasks.PlaceName
+import kotlinx.datetime.LocalTime
+import kotlinx.datetime.TimeZone
+import kotlinx.datetime.toLocalDateTime
 import dev.welles.notes.core.model.NotesJson
 import kotlin.math.abs
 import kotlin.time.Clock
@@ -48,7 +52,8 @@ data class TaskEdit(
 data class TaskTick(val id: String, val next: LocalDate?, val previousDue: String?, val previousLastDone: JsonElement, val previousRecurrence: JsonElement?)
 
 /** Task operations. Every write goes through [LocalStore] (raw JSON merge + outbox). */
-class TaskRepository(private val dao: TaskDao, private val store: LocalStore, private val clock: Clock = Clock.System) {
+/** [places]: for the quick entry's place reminders ("wenn ich zuhause bin"); without it none are recognised. */
+class TaskRepository(private val dao: TaskDao, private val store: LocalStore, private val clock: Clock = Clock.System, private val places: PlaceDao? = null) {
 
     fun open(contextId: String): Flow<List<Task>> = dao.observeOpen(contextId).map { l -> l.map { it.toModel() } }
 
@@ -74,11 +79,17 @@ class TaskRepository(private val dao: TaskDao, private val store: LocalStore, pr
         return store.create(TASK_TYPE, data)
     }
 
+    /** The places the quick entry can name. */
+    suspend fun placeNames(): List<PlaceName> = places?.all().orEmpty().map { PlaceName(it.id, it.name) }
+
+    /** This device's wall-clock time, to the minute (a time already past today means tomorrow in the quick entry). */
+    fun nowTime(): LocalTime = clock.now().toLocalDateTime(TimeZone.currentSystemDefault()).time.let { LocalTime(it.hour, it.minute) }
+
     /** From the quick entry: what [TaskInput] recognises in [input]; without a day in it, [dueDate]. */
     suspend fun capture(contextId: String, input: String, today: LocalDate, dueDate: LocalDate? = null): String? {
         val text = input.trim().take(MAX_INPUT)
-        val parsed = TaskInput.parse(text, today)
-        return create(contextId, parsed.title, parsed.priority, dueDate = parsed.dueDate ?: dueDate, input = text, recurrence = parsed.recurrence)
+        val parsed = TaskInput.parse(text, today, now = nowTime(), places = placeNames())
+        return create(contextId, parsed.title, parsed.priority, dueDate = parsed.dueDate ?: dueDate, input = text, recurrence = parsed.recurrence, reminders = parsed.reminders)
     }
 
     suspend fun newData(contextId: String, title: String, priority: Int? = null, description: String? = null, dueDate: LocalDate? = null, input: String? = null, recurrence: TaskRecurrence? = null, reminders: List<TaskReminder> = emptyList()): JsonObject? {
@@ -257,7 +268,7 @@ class TaskRepository(private val dao: TaskDao, private val store: LocalStore, pr
         const val MAX_TITLE = 500
         const val MAX_INPUT = 1000
 
-        private val DECIDED = setOf("title", "priority", "dueDate", "recurrence")
+        private val DECIDED = setOf("title", "priority", "dueDate", "recurrence", "reminders")
 
         /** One line, trimmed (titles are single-line), at most [MAX_TITLE] characters. */
         fun cleanTitle(title: String) = title.replace(Regex("\\s+"), " ").trim().take(MAX_TITLE).trim()
@@ -275,8 +286,8 @@ class TaskCaptureTarget(private val repository: TaskRepository) : CaptureTarget 
         content.title?.takeIf { it.isNotBlank() }?.let { return repository.newData(contextId, it, description = description.ifBlank { null })!! }
         // Typed in one go like the quick entry: day and priority in the first line count.
         val typed = lines.first().trim().take(TaskRepository.MAX_INPUT)
-        val parsed = TaskInput.parse(typed, TaskDates().today)
+        val parsed = TaskInput.parse(typed, TaskDates().today, now = repository.nowTime(), places = repository.placeNames())
         return repository.newData(contextId, parsed.title.ifBlank { "Aufgabe" }, parsed.priority, description.ifBlank { null }, parsed.dueDate,
-            input = typed.takeIf { it.isNotBlank() }, recurrence = parsed.recurrence)!!
+            input = typed.takeIf { it.isNotBlank() }, recurrence = parsed.recurrence, reminders = parsed.reminders)!!
     }
 }

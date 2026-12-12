@@ -1,6 +1,6 @@
 # Erinnerungen für Aufgaben – Entwurf
 
-Stand: 2026-12-12. Umgesetzt: Schritt 1 (Server-Kern), 2 (Web), 3a (Apps: Editor und Orte) und 3b (Android-Benachrichtigungen). Entscheidungen im Kurzformat: `docs/decisions.md`, „Erinnerungen“.
+Stand: 2026-12-12. Umgesetzt: alle Schritte (1 Server-Kern, 2 Web, 3a Apps: Editor und Orte, 3b Android-Benachrichtigungen, 4 Schnelleingabe und KI). Entscheidungen im Kurzformat: `docs/decisions.md`, „Erinnerungen“.
 
 ## Was es gibt
 
@@ -57,7 +57,7 @@ Eigener Sync-Typ, nicht an einen Kontext gebunden (ein Ort gilt für alle Kontex
 
 ## Schnelleingabe (Schritt 4)
 
-„morgen 15 Uhr Zahnarzt anrufen“ → morgen, Erinnerung am Tag um 15:00. „um 9:30“ ohne Tag → heute. „jeden Montag um 19 Uhr“ → Wiederholung mit Erinnerung am Tag. „wenn ich zuhause bin“, „bei der Arbeit“, „beim Verlassen der Arbeit“ → Ort nach Name. C# und Kotlin mit gemeinsamen Fällen, die KI liest mit.
+„morgen 15 Uhr Zahnarzt anrufen“ → morgen, Erinnerung am Tag um 15:00. „um 9:30“ ohne Tag → heute, ist die Zeit schon vorbei: morgen. „jeden Montag um 19 Uhr“ → Wiederholung mit Erinnerung am Tag. „wenn ich zuhause bin“, „wenn ich bei der Arbeit bin“, „bei Ankunft im Büro“, „wenn ich die Arbeit verlasse“, „beim Verlassen von Zuhause“, „wenn ich von der Arbeit losfahre“, „wenn ich nach Hause komme“ → Ort nach Name (nur vorhandene Orte; „Zuhause“ auch als zuhause, zu Hause, daheim). `ReminderInput` in C# und Kotlin mit gemeinsamen Fällen (`api/task-reminder-input-cases.json`), die KI liest mit (`reminderTime`, `reminderPlace`, `reminderOn`).
 
 ## Schritte
 
