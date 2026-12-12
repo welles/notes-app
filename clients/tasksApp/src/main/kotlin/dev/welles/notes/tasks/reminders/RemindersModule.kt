@@ -14,6 +14,7 @@ import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import org.koin.core.Koin
 import org.koin.dsl.bind
@@ -41,7 +42,15 @@ private fun ReminderWatcher.watch(koin: Koin) {
     CoroutineScope(SupervisorJob() + Dispatchers.Default + handler).launch {
         runCatching {
             val reminders = koin.get<Reminders>()
-            combine(koin.get<TaskDao>().observeChangeMarker(), koin.get<PlaceDao>().observeAll(), koin.get<LocalSettingsDao>().observe(Reminders.KEY_MORNING)) { a, b, c -> Triple(a, b, c) }
+            // Play services drops geofences in several cases (location switched off, its data cleared): a new process
+            // registers them anew.
+            reminders.forgetGeofences()
+            // Distinct: Room queries emit again on any write to their table, also one that changes nothing here.
+            combine(
+                koin.get<TaskDao>().observeChangeMarker().distinctUntilChanged(),
+                koin.get<PlaceDao>().observeAll().distinctUntilChanged(),
+                koin.get<LocalSettingsDao>().observe(Reminders.KEY_MORNING).distinctUntilChanged(),
+            ) { a, b, c -> Triple(a, b, c) }
                 .debounce(1.seconds)
                 .collect { runCatching { reminders.check() }.onFailure { Log.w(TAG, "Check failed", it) } }
         }.onFailure { Log.w(TAG, "Reminder watcher stopped", it) }

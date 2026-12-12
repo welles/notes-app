@@ -81,13 +81,14 @@ class RemindersSection(private val reminders: Reminders) : SettingsSection {
         var picking by remember { mutableStateOf(false) }
         // Read again when coming back from the system settings.
         var refresh by remember { mutableIntStateOf(0) }
-        LifecycleResumeEffect(Unit) { refresh++; onPauseOrDispose {} }
+        // Back from the system settings: a permission given there takes effect (geofences, the alarm) right away.
+        LifecycleResumeEffect(Unit) { refresh++; scope.launch { reminders.check() }; onPauseOrDispose {} }
         val notify = remember(refresh) { ReminderPermissions.notifications(context) }
         val exact = remember(refresh) { ReminderPermissions.exactAlarms(context) }
         val precise = remember(refresh) { ReminderPermissions.preciseLocation(context) }
         val background = remember(refresh) { ReminderPermissions.backgroundLocation(context) }
-        val askNotify = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { refresh++ }
-        val askLocation = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { refresh++ }
+        val askNotify = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { refresh++; scope.launch { reminders.check() } }
+        val askLocation = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { refresh++; scope.launch { reminders.check() } }
 
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -174,10 +175,13 @@ fun ReminderPermissionPrompts() {
     }.collectAsState(false to false)
     val (wantsNotifications, wantsLocation) = kinds
     var explainLocation by remember { mutableStateOf(false) }
-    val askNotify = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
-    val askBackground = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
+    val scope = rememberCoroutineScope()
+    // A permission given now takes effect right away (geofences are only registered with it).
+    val recheck = { scope.launch { runCatching { koin.getOrNull<Reminders>()?.check() } }; Unit }
+    val askNotify = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { recheck() }
+    val askBackground = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { recheck() }
     val askPrecise = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        if (granted) askBackground.launch(Manifest.permission.ACCESS_BACKGROUND_LOCATION)
+        if (granted) askBackground.launch(Manifest.permission.ACCESS_BACKGROUND_LOCATION) else recheck()
     }
 
     LaunchedEffect(wantsNotifications) {
