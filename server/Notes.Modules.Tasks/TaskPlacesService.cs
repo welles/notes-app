@@ -55,7 +55,8 @@ public sealed class TaskPlacesService(IDbContextFactory<NotesDbContext> dbFactor
     }
 
     /// <summary>Sets the coordinates (rounded to about 1 m), or removes them (null): then the place is not set.</summary>
-    public Task SetLocationAsync(Guid id, (double Latitude, double Longitude)? location, CancellationToken ct = default) =>
+    /// <returns>False when the place is gone (deleted, also on another device).</returns>
+    public Task<bool> SetLocationAsync(Guid id, (double Latitude, double Longitude)? location, CancellationToken ct = default) =>
         PushAsync(id, new JsonObject
         {
             ["latitude"] = location is { } l ? Math.Round(Math.Clamp(l.Latitude, -90, 90), 6) : null,
@@ -90,9 +91,11 @@ public sealed class TaskPlacesService(IDbContextFactory<NotesDbContext> dbFactor
         return await db.Set<TaskPlace>().AsNoTracking().FirstOrDefaultAsync(p => p.Id == id, ct);
     }
 
-    private async Task PushAsync(Guid id, JsonObject data, CancellationToken ct)
+    /// <summary>A change on the stored version; false when the place is gone or the change was not taken.</summary>
+    private async Task<bool> PushAsync(Guid id, JsonObject data, CancellationToken ct)
     {
-        if (await GetAsync(id, ct) is not { DeletedAt: null } place) return;
-        await sync.PushAsync([new PushEnvelope(TaskPlace.TypeName, id, place.Version, SyncTime.Now(time), false, data)], PushOrigin.Local, ct: ct);
+        if (await GetAsync(id, ct) is not { DeletedAt: null } place) return false;
+        var result = await sync.PushAsync([new PushEnvelope(TaskPlace.TypeName, id, place.Version, SyncTime.Now(time), false, data)], PushOrigin.Local, ct: ct);
+        return result.Results[0].Status == PushStatus.Accepted;
     }
 }
