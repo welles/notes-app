@@ -414,6 +414,14 @@
           "kind": "recurrence"
         }
       ]
+    },
+    {
+      "previous": "Anruf am Montag",
+      "input": "Anruf Montag",
+      "title": "Anruf Montag",
+      "priority": null,
+      "dueDate": null,
+      "spans": []
     }
   ]
 }

@@ -105,6 +105,10 @@ class TaskAssistantTest {
         assertEquals("Steuer", s.title)
         assertEquals("P1 Steuer", s.input)
         assertFailsWith<AssistantException> { assistant.create(" ", 1, null) }
+        // Nothing left as a title: the priority given is not lost.
+        val m = assistant.create("Morgen", 1, null)
+        assertEquals("Morgen", m.title)
+        assertEquals(1, m.priority)
     }
 
     @Test

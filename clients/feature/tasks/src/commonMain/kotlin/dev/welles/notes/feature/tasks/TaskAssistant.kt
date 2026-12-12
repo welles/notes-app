@@ -24,7 +24,10 @@ class TaskAssistant(private val repository: TaskRepository, private val contexts
         val context = context(contextName)
         // Read like the quick entry (the server's AI reads it once more and repairs what the rules got wrong). A priority
         // given apart goes into the input, in place of one in the title, so the AI sees it too.
-        val id = repository.capture(context.id, input(title.trim(), priority), dates.today)
+        val typed = input(title.trim(), priority)
+        val id = (if (priority == null || TaskInput.parse(typed, dates.today).priority == priority) repository.capture(context.id, typed, dates.today)
+            // The rules would lose the priority given (nothing left as a title): the title as said, the AI still reads the input.
+            else repository.create(context.id, title, priority, input = typed.take(TaskRepository.MAX_INPUT)))
             ?: throw AssistantException("Empty title", notFound = false)
         return repository.get(id) ?: throw AssistantException("Task not created", notFound = true)
     }
