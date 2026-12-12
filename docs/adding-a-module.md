@@ -60,6 +60,7 @@ public sealed class TodoContextSyncHandler() : ContextSyncHandler<TodoContext>(T
    Vorlage: `feature/stickies/.../data/Sticky.kt`.
 3. **`LocalEntityHandler`** `TodoHandler`: `put` liest Felder tolerant aus dem Roh-JSON und speichert es vollständig; `export` für „Umwandeln in …“.
 4. **Repository**: alle Schreibzugriffe über `LocalStore.create/change/delete` bzw. `batch { }` (JSON-Patches, Outbox).
+   Papierkorb: im Handler `deletedSince` (DAO-Abfrage `deletedAt >= :since`, mit `asDeletedRecords`) und im Koin-Modul `single(named("trash:todos.todo")) { TrashSource("todos.todo", "Todo", { it.str("title") ?: "" }) }` – dieselben Regeln wie `AddTrash` auf dem Server.
    Vorlage: `StickyRepository.kt`.
 5. **Capture-Ziel** `CaptureTarget` (optional).
 6. **UI**: `ClientFeature` (Key, Titel, Icon, Start-Route, `routes`) und Screens; ViewModels lesen den aktiven Kontext aus `ContextRepository.active`.

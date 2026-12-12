@@ -8,6 +8,9 @@ import dev.welles.notes.core.model.SyncEnvelope
 import dev.welles.notes.core.model.SyncTime
 import kotlin.time.Clock
 import kotlin.time.Duration.Companion.milliseconds
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
@@ -36,9 +39,18 @@ interface LocalEntityHandler {
     suspend fun idsInContext(contextId: String): List<String>
     /** Full resync: drop everything except entities with pending local changes. */
     suspend fun deleteAllExcept(keep: List<String>)
+    /**
+     * Deleted entities whose `deletedAt` is at or after [since] (ISO, as synced), live: what the trash can show. Empty for
+     * types without a trash.
+     */
+    fun deletedSince(since: String): Flow<List<LocalRecord>> = flowOf(emptyList())
     /** Neutral content for "convert to …", null if not exportable. */
     fun export(data: JsonObject): CaptureContent? = null
 }
+
+/** Rows read from a deleted-since query as [LocalRecord]s (for [LocalEntityHandler.deletedSince]). */
+fun <E> Flow<List<E>>.asDeletedRecords(id: (E) -> String, version: (E) -> Long, raw: (E) -> String): Flow<List<LocalRecord>> =
+    map { rows -> rows.map { LocalRecord(id(it), version(it), true, NotesJson.decodeFromString(JsonObject.serializer(), raw(it))) } }
 
 /** Runs a block in one local database transaction (implemented with Room in the app composition). */
 interface TransactionRunner {

@@ -53,6 +53,16 @@ import dev.welles.notes.feature.shopping.ui.ShoppingViewModel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
 import org.koin.compose.getKoin
+import dev.welles.notes.core.data.TrashSource
+import dev.welles.notes.core.data.str
+import dev.welles.notes.feature.shopping.data.ITEM_TYPE
+import dev.welles.notes.feature.shopping.data.PRODUCT_TYPE
+import dev.welles.notes.feature.shopping.data.STORE_TYPE
+import dev.welles.notes.feature.shopping.data.ShoppingItemDao
+import org.koin.core.qualifier.named
+import androidx.compose.material.icons.outlined.Delete
+import dev.welles.notes.core.ui.ROUTE_TRASH
+import dev.welles.notes.core.ui.TrashScreen
 import org.koin.core.module.dsl.viewModelOf
 import org.koin.dsl.bind
 import org.koin.dsl.module
@@ -65,6 +75,9 @@ val shoppingModule = module {
     single { ShoppingItemHandler(get()) } bind LocalEntityHandler::class
     single { ShoppingProductHandler(get()) } bind LocalEntityHandler::class
     single { ShoppingStoreHandler(get()) } bind LocalEntityHandler::class
+    single(named("trash:$ITEM_TYPE")) { shoppingItemTrash(get()) }
+    single(named("trash:$PRODUCT_TYPE")) { TrashSource(PRODUCT_TYPE, "Produkt", { it.str("name") ?: "" }) }
+    single(named("trash:$STORE_TYPE")) { TrashSource(STORE_TYPE, "Laden", { it.str("name") ?: "" }) }
     single { ShoppingRepository(get(), get(), get(), get()) }
     single { CheckOffs(get()) }
     viewModelOf(::ShoppingViewModel)
@@ -105,6 +118,7 @@ private fun ShoppingShell(addRequests: Flow<Unit>) {
     val title = when {
         path == ROUTE_SETTINGS -> "Einstellungen"
         path == ROUTE_PRODUCTS -> "Produkte"
+        path == ROUTE_TRASH -> "Papierkorb"
         section != null -> section.title
         else -> "Einkauf"
     }
@@ -119,6 +133,7 @@ private fun ShoppingShell(addRequests: Flow<Unit>) {
                         topBarActions.forEach { it.Content(nav) }
                         if (path == ROUTE_LIST) {
                             ToolButton(Icons.AutoMirrored.Outlined.List, "Produkte", { nav.navigate(ROUTE_PRODUCTS) })
+                            ToolButton(Icons.Outlined.Delete, "Papierkorb", { nav.navigate(ROUTE_TRASH) })
                             ToolButton(Icons.Outlined.Settings, "Einstellungen", { nav.navigate(ROUTE_SETTINGS) })
                         }
                     },
@@ -131,6 +146,7 @@ private fun ShoppingShell(addRequests: Flow<Unit>) {
                 when {
                     path == ROUTE_LIST -> ShoppingScreen(focusInput = focusInput, onInputFocused = { focusInput = false })
                     path == ROUTE_PRODUCTS -> ProductsScreen()
+                    path == ROUTE_TRASH -> TrashScreen()
                     path == ROUTE_SETTINGS -> FormColumn {
                         for (s in sections) {
                             val status = s.status()
@@ -152,3 +168,19 @@ private fun ShoppingShell(addRequests: Flow<Unit>) {
 
 private const val ROUTE_LIST = "shopping"
 private const val ROUTE_PRODUCTS = "products"
+
+/**
+ * Shopping entries in the trash, as on the server: a checked entry that left the list was bought, not deleted; and
+ * since the list holds a product once, an entry whose product is waiting again stays in the trash.
+ */
+fun shoppingItemTrash(items: ShoppingItemDao) = TrashSource(
+    ITEM_TYPE, "Eintrag",
+    title = { it.str("name") ?: "" },
+    include = { it.str("checkedAt") == null },
+    detail = { it.str("quantity") },
+    blocked = { d ->
+        val name = d.str("name") ?: ""
+        val id = ShoppingText.productId(name)
+        if (items.all().any { it.checkedAt == null && ShoppingText.productId(it.name) == id }) "$name steht schon auf der Liste" else null
+    },
+)

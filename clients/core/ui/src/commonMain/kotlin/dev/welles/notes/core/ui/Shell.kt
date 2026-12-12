@@ -27,6 +27,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.outlined.Label
+import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
@@ -71,6 +72,7 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.welles.notes.core.data.NotesContext
+import dev.welles.notes.core.data.Trash
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.launch
@@ -105,6 +107,7 @@ fun NotesShell(
     val features = remember { koin.getAll<ClientFeature>().sortedBy { it.key } }
     val topBarActions = remember { koin.getAll<TopBarAction>() }
     val sections = remember { koin.getAll<SettingsSection>().sortedBy { it.order } }
+    val trash = remember { koin.get<Trash>() }
     val shell: ShellViewModel = koinViewModel()
     val active by shell.active.collectAsStateCompat()
     val contexts by shell.contextList.collectAsStateCompat()
@@ -171,6 +174,7 @@ fun NotesShell(
     val pageTitle = when {
         path == ROUTE_SETTINGS -> "Einstellungen"
         path == ROUTE_CONTEXTS -> "Kontexte"
+        path == ROUTE_TRASH -> "Papierkorb"
         section != null -> section.title
         else -> null
     }
@@ -210,6 +214,7 @@ fun NotesShell(
                         actions = {
                             currentFeature?.TopBarActions(nav)
                             topBarActions.forEach { it.Content(nav) }
+                            if (currentFeature != null && trash.available) ToolButton(Icons.Outlined.Delete, "Papierkorb", { nav.navigate(ROUTE_TRASH) })
                             if (pageTitle == null) ToolButton(Icons.Outlined.Settings, "Einstellungen", { nav.navigate(ROUTE_SETTINGS) })
                         },
                         colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
@@ -237,6 +242,7 @@ fun NotesShell(
                 when {
                     path == ROUTE_SETTINGS -> SettingsScreen(sections, contexts.size, nav)
                     path == ROUTE_CONTEXTS -> ContextsScreen()
+                    path == ROUTE_TRASH -> TrashScreen()
                     section != null -> section.Content(nav)
                     else -> routes.screens[path]?.invoke(routeArgs(nav.current), nav) ?: LaunchedEffect(path) { nav.resetTo(features.first().route) }
                 }

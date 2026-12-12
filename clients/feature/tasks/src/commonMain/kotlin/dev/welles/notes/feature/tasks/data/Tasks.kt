@@ -9,6 +9,7 @@ import androidx.room.Query
 import androidx.room.Upsert
 import dev.welles.notes.core.data.LocalEntityHandler
 import dev.welles.notes.core.data.LocalRecord
+import dev.welles.notes.core.data.asDeletedRecords
 import dev.welles.notes.core.data.double
 import dev.welles.notes.core.data.str
 import dev.welles.notes.core.model.CaptureContent
@@ -61,6 +62,9 @@ data class TaskEntity(
 
 @Dao
 interface TaskDao {
+    @Query("SELECT * FROM tasks_task WHERE deletedAt IS NOT NULL AND deletedAt >= :since")
+    fun observeDeletedSince(since: String): Flow<List<TaskEntity>>
+
     @Query("SELECT * FROM tasks_task WHERE contextId = :contextId AND deletedAt IS NULL AND completedAt IS NULL")
     fun observeOpen(contextId: String): Flow<List<TaskEntity>>
 
@@ -152,6 +156,7 @@ class TaskHandler(private val dao: TaskDao) : LocalEntityHandler {
     override val contextScoped = true
     override val contextType = TasksContextKind.type
 
+    override fun deletedSince(since: String) = dao.observeDeletedSince(since).asDeletedRecords({ it.id }, { it.version }, { it.rawData })
     override suspend fun get(id: String) = dao.get(id)?.let {
         LocalRecord(it.id, it.version, it.deletedAt != null, NotesJson.decodeFromString(JsonObject.serializer(), it.rawData))
     }

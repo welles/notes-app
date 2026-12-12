@@ -8,6 +8,7 @@ import androidx.room.Query
 import androidx.room.Upsert
 import dev.welles.notes.core.data.LocalEntityHandler
 import dev.welles.notes.core.data.LocalRecord
+import dev.welles.notes.core.data.asDeletedRecords
 import dev.welles.notes.core.data.double
 import dev.welles.notes.core.data.long
 import dev.welles.notes.core.data.str
@@ -86,6 +87,9 @@ data class ShoppingStoreEntity(
 
 @Dao
 interface ShoppingItemDao {
+    @Query("SELECT * FROM shopping_item WHERE deletedAt IS NOT NULL AND deletedAt >= :since")
+    fun observeDeletedSince(since: String): Flow<List<ShoppingItemEntity>>
+
     @Query("SELECT * FROM shopping_item WHERE deletedAt IS NULL ORDER BY createdAt")
     fun observeAll(): Flow<List<ShoppingItemEntity>>
 
@@ -104,6 +108,9 @@ interface ShoppingItemDao {
 
 @Dao
 interface ShoppingProductDao {
+    @Query("SELECT * FROM shopping_product WHERE deletedAt IS NOT NULL AND deletedAt >= :since")
+    fun observeDeletedSince(since: String): Flow<List<ShoppingProductEntity>>
+
     @Query("SELECT * FROM shopping_product WHERE deletedAt IS NULL")
     fun observeAll(): Flow<List<ShoppingProductEntity>>
 
@@ -122,6 +129,9 @@ interface ShoppingProductDao {
 
 @Dao
 interface ShoppingStoreDao {
+    @Query("SELECT * FROM shopping_store WHERE deletedAt IS NOT NULL AND deletedAt >= :since")
+    fun observeDeletedSince(since: String): Flow<List<ShoppingStoreEntity>>
+
     @Query("SELECT * FROM shopping_store WHERE deletedAt IS NULL ORDER BY position, createdAt")
     fun observeAll(): Flow<List<ShoppingStoreEntity>>
 
@@ -177,6 +187,7 @@ abstract class ShoppingHandler : LocalEntityHandler {
 
 class ShoppingItemHandler(private val dao: ShoppingItemDao) : ShoppingHandler() {
     override val entityType = ITEM_TYPE
+    override fun deletedSince(since: String) = dao.observeDeletedSince(since).asDeletedRecords({ it.id }, { it.version }, { it.rawData })
     override suspend fun get(id: String) = dao.get(id)?.let { LocalRecord(it.id, it.version, it.deletedAt != null, it.rawData.json()) }
     override suspend fun deleteAllExcept(keep: List<String>) = dao.deleteAllExcept(keep)
     override suspend fun put(record: LocalRecord) {
@@ -201,6 +212,7 @@ class ShoppingItemHandler(private val dao: ShoppingItemDao) : ShoppingHandler() 
 
 class ShoppingProductHandler(private val dao: ShoppingProductDao) : ShoppingHandler() {
     override val entityType = PRODUCT_TYPE
+    override fun deletedSince(since: String) = dao.observeDeletedSince(since).asDeletedRecords({ it.id }, { it.version }, { it.rawData })
     override suspend fun get(id: String) = dao.get(id)?.let { LocalRecord(it.id, it.version, it.deletedAt != null, it.rawData.json()) }
     override suspend fun deleteAllExcept(keep: List<String>) = dao.deleteAllExcept(keep)
     override suspend fun put(record: LocalRecord) {
@@ -226,6 +238,7 @@ class ShoppingProductHandler(private val dao: ShoppingProductDao) : ShoppingHand
 
 class ShoppingStoreHandler(private val dao: ShoppingStoreDao) : ShoppingHandler() {
     override val entityType = STORE_TYPE
+    override fun deletedSince(since: String) = dao.observeDeletedSince(since).asDeletedRecords({ it.id }, { it.version }, { it.rawData })
     override suspend fun get(id: String) = dao.get(id)?.let { LocalRecord(it.id, it.version, it.deletedAt != null, it.rawData.json()) }
     override suspend fun deleteAllExcept(keep: List<String>) = dao.deleteAllExcept(keep)
     override suspend fun put(record: LocalRecord) {
