@@ -384,6 +384,36 @@
           "kind": "date"
         }
       ]
+    },
+    {
+      "previous": "Montag bis Freitag Urlaub",
+      "input": "Montag bis Freitag Urlaub!",
+      "title": "Montag bis Freitag Urlaub!",
+      "priority": null,
+      "dueDate": null,
+      "spans": []
+    },
+    {
+      "previous": "P1 und P2 vergleichen",
+      "input": "P1 und P2 vergleichen!",
+      "title": "P1 und P2 vergleichen!",
+      "priority": null,
+      "dueDate": null,
+      "spans": []
+    },
+    {
+      "previous": "Wöchentlich Bericht",
+      "input": "Wöchentlich Bericht jeden Montag",
+      "title": "Wöchentlich Bericht",
+      "priority": null,
+      "dueDate": "2026-12-14",
+      "spans": [
+        {
+          "start": 20,
+          "end": 32,
+          "kind": "recurrence"
+        }
+      ]
     }
   ]
 }

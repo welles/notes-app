@@ -20,12 +20,19 @@ class TaskAssistant(private val repository: TaskRepository, private val contexts
     suspend fun create(title: String, priority: Int?, contextName: String?): Task {
         val priority = priority?.takeIf { it != 0 } // 0 = none, as the list reports it
         if (priority != null && priority !in PRIORITIES) throw AssistantException("Priority must be 1, 2 or 3", notFound = false)
+        if (title.isBlank()) throw AssistantException("Empty title", notFound = false)
         val context = context(contextName)
-        // A day, priority or recurrence said in the title counts as in the quick entry; a priority given apart wins.
-        val parsed = TaskInput.parse(title.trim(), dates.today)
-        val id = repository.create(context.id, parsed.title, priority ?: parsed.priority, dueDate = parsed.dueDate, recurrence = parsed.recurrence)
+        // Read like the quick entry (the server's AI reads it once more and repairs what the rules got wrong). A priority
+        // given apart goes into the input, in place of one in the title, so the AI sees it too.
+        val id = repository.capture(context.id, input(title.trim(), priority), dates.today)
             ?: throw AssistantException("Empty title", notFound = false)
         return repository.get(id) ?: throw AssistantException("Task not created", notFound = true)
+    }
+
+    private fun input(title: String, priority: Int?): String {
+        if (priority == null) return title
+        val own = TaskInput.parse(title, dates.today).spans.firstOrNull { it.kind == TaskInput.Kind.Priority }
+        return "P$priority " + (own?.let { title.removeRange(it.start, it.end).trim() } ?: title)
     }
 
     /** Open tasks in the named context, else in the active one, in the order of the app's manual list. */
