@@ -48,6 +48,7 @@ import dev.welles.notes.feature.tasks.TaskReminder
 import dev.welles.notes.feature.tasks.TaskReminders
 import dev.welles.notes.feature.tasks.data.TaskDao
 import dev.welles.notes.feature.tasks.data.toModel
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.datetime.LocalTime
@@ -175,9 +176,11 @@ fun ReminderPermissionPrompts() {
     val dao = koin.getOrNull<TaskDao>() ?: return
     val prefs = remember { context.getSharedPreferences("reminders", Context.MODE_PRIVATE) }
     val kinds by remember {
-        dao.observeAllOpen().map { list ->
+        // The morning summary needs notifications only while it is on (it shows tasks with a day).
+        val morningOn = koin.getOrNull<Reminders>()?.observeMorning()?.map { it != "off" } ?: kotlinx.coroutines.flow.flowOf(false)
+        combine(dao.observeAllOpen(), morningOn) { list, morning ->
             val reminders = list.flatMap { it.toModel().reminders }
-            (reminders.isNotEmpty() || list.any { it.dueDate != null }) to reminders.any { it is TaskReminder.Place }
+            (reminders.isNotEmpty() || (morning && list.any { it.dueDate != null })) to reminders.any { it is TaskReminder.Place }
         }
     }.collectAsState(false to false)
     val (wantsNotifications, wantsLocation) = kinds

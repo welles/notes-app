@@ -66,6 +66,9 @@ object ReminderPlanner {
                 val at = TaskReminders.time(r, task.dueDate) ?: continue
                 later(at)
                 if (at > now || at <= earliest) continue
+                // A task of a past day: the server moves it to yesterday every night, which gives a reminder on its day
+                // a new time. Only what came due since the last check counts then, not what is merely new.
+                if (r is TaskReminder.Due && task.dueDate != null && task.dueDate < now.date && lastCheck != null && at <= lastCheck) continue
                 val key = key(task.id, at)
                 nowShown += key
                 if (shown == null || key in shown) continue
@@ -82,6 +85,8 @@ object ReminderPlanner {
             morningDue = lastCheck != null && today > maxOf(lastCheck, earliest) && today <= now
             later(if (today > now) today else now.date.plus(DatePeriod(days = 1)).atTime(morning))
         }
+        // Kept for the window as well: a task completed and reopened, or the clock set back, does not bring them again.
+        shown?.filterTo(nowShown) { k -> k.substringAfter('|').let(TaskReminders::parseAt)?.let { it > earliest } == true }
         return Plan(due, morningDue, next, nowShown)
     }
 
