@@ -150,6 +150,9 @@ public sealed class TaskReminderTests
 
         Assert.Equal(new DateTime(2026, 12, 13, 18, 0, 0), reminder.On(new DateOnly(2026, 12, 14)));
         Assert.Null(reminder.On(null));
+        Assert.Null(reminder.On(DateOnly.MinValue));
+        Assert.Null(TaskReminders.Check(JsonNode.Parse("[]")));
+        Assert.NotNull(TaskReminders.Check(new JsonArray(new JsonObject { ["type"] = "note", ["text"] = new string('ä', 1900) })));
     }
 
     [Fact]
