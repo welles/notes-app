@@ -58,6 +58,7 @@ namespace Notes.Server.Data.Migrations
                 {
                     Id = table.Column<Guid>(type: "TEXT", nullable: false),
                     IdeaId = table.Column<Guid>(type: "TEXT", nullable: false),
+                    Seq = table.Column<int>(type: "INTEGER", nullable: false),
                     CreatedAt = table.Column<DateTime>(type: "TEXT", nullable: false),
                     UpdatedAt = table.Column<DateTime>(type: "TEXT", nullable: false),
                     Author = table.Column<string>(type: "TEXT", nullable: false),
@@ -97,9 +98,10 @@ namespace Notes.Server.Data.Migrations
                 column: "Version");
 
             migrationBuilder.CreateIndex(
-                name: "IX_ideas_revision_IdeaId_CreatedAt",
+                name: "IX_ideas_revision_IdeaId_Seq",
                 table: "ideas_revision",
-                columns: new[] { "IdeaId", "CreatedAt" });
+                columns: new[] { "IdeaId", "Seq" },
+                unique: true);
         }
 
         /// <inheritdoc />

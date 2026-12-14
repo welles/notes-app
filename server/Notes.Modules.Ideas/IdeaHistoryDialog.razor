@@ -16,11 +16,11 @@
         {
             <div class="ideas-history">
                 <div class="ideas-history-list" role="listbox" aria-label="Versionen">
-                    @foreach (var (revision, i) in _revisions.Select((r, i) => (r, i)))
+                    @foreach (var revision in _revisions)
                     {
                         var selected = revision.Id == _selected?.Id;
                         <button type="button" role="option" aria-selected="@(selected ? "true" : "false")"
-                                class="ideas-history-item @(selected ? "selected" : "")" @onclick="() => _selected = revision">
+                                class="ideas-history-item @(selected ? "selected" : "")" @onclick="() => Select(revision)">
                             <span class="ideas-history-when">@When(revision.UpdatedAt)</span>
                             <span class="ideas-history-who">
                                 @Author(revision.Author)
@@ -28,7 +28,7 @@
                                 {
                                     <span class="ideas-history-lost">überschrieben</span>
                                 }
-                                else if (i == 0)
+                                else if (IsCurrent(revision))
                                 {
                                     <span class="ideas-history-now">aktuell</span>
                                 }
@@ -38,7 +38,7 @@
                 </div>
                 @if (_selected is { } shown)
                 {
-                    var before = Before(shown);
+                    var before = _before;
                     <div class="ideas-history-view">
                         @if (shown.Title != before?.Title)
                         {
@@ -55,7 +55,7 @@
                             <div class="ideas-diff-title">@title</div>
                         }
                         <div class="ideas-diff">
-                            @foreach (var line in LineDiff.Compare(before?.Content ?? "", shown.Content))
+                            @foreach (var line in _diff)
                             {
                                 <div class="ideas-diff-@line.Kind.ToString().ToLowerInvariant()">@(line.Text.Length == 0 ? " " : line.Text)</div>
                             }
@@ -81,13 +81,24 @@
 
     private IReadOnlyList<IdeaRevision>? _revisions;
     private IdeaRevision? _selected;
+    private IdeaRevision? _before;
+    private IReadOnlyList<LineDiff.Line> _diff = [];
     private TimeZoneInfo _zone = TimeZoneInfo.Utc;
 
     protected override async Task OnInitializedAsync()
     {
         _zone = TimeZoneInfo.FindSystemTimeZoneById(Config["Notes:TimeZone"] is { Length: > 0 } z ? z : "Europe/Berlin");
         _revisions = await Ideas.RevisionsAsync(IdeaId);
-        _selected = _revisions.FirstOrDefault();
+        if (_revisions.FirstOrDefault() is { } newest) Select(newest);
+    }
+
+    /// <summary>Compared once per choice, not on every render.</summary>
+    private void Select(IdeaRevision revision)
+    {
+        if (revision == _selected) return;
+        _selected = revision;
+        _before = Before(revision);
+        _diff = LineDiff.Compare(_before?.Content ?? "", revision.Content);
     }
 
     /// <summary>The newest version that was stored before <paramref name="revision"/> (a lost change compares to what it lost against).</summary>

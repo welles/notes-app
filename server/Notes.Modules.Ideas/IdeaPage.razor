@@ -40,7 +40,7 @@
         <div class="ideas-doc" @key="_editorKey">
             <div class="notes-editor">
                 <div class="notes-editor-highlight md-source" aria-hidden="true"></div>
-                <textarea id="@_inputId" class="notes-editor-input" aria-label="Idee" spellcheck="true" @oninput="OnTextInput">@_initialText</textarea>
+                <textarea id="@_inputId" class="notes-editor-input" aria-label="Idee" spellcheck="true" maxlength="@IdeaSyncHandler.MaxContentLength" @oninput="OnTextInput">@_initialText</textarea>
             </div>
         </div>
         <div class="ideas-tools">
@@ -76,10 +76,12 @@
     private IDisposable? _subscription;
     private DotNetObjectReference<IdeaPage>? _self;
 
+    private Guid _ideaId;     // the idea shown (Id may change while the page stays)
     private bool _loaded;
     private bool _missing;
     private bool _finished;   // deleted or left: nothing more to save
     private bool _disposed;
+    private bool _rejectedShown;
 
     // The textarea's content is only set when the idea is (re)loaded: re-rendering it would lose keystrokes typed meanwhile.
     private string _initialText = "";
@@ -97,13 +99,28 @@
 
     private State Current => new(_title, _text);
 
-    protected override async Task OnInitializedAsync()
-    {
+    protected override void OnInitialized() =>
         _subscription = Events.Subscribe(new HashSet<string> { Idea.TypeName }, changes =>
         {
-            if (changes.Any(c => c.Ref.Id == Id)) _ = InvokeAsync(OnChangedElsewhereAsync);
+            if (changes.Any(c => c.Ref.Id == _ideaId)) _ = InvokeAsync(OnChangedElsewhereAsync);
         });
-        await LoadAsync();
+
+    /// <summary>Another idea in the same page (a link from one idea to another): the one shown so far is saved first.</summary>
+    protected override async Task OnParametersSetAsync()
+    {
+        if (Id == _ideaId) return;
+        if (_ideaId != default) await FlushAsync();
+        await _saving.WaitAsync();
+        try
+        {
+            (_ideaId, _loaded, _missing, _finished, _rejectedShown) = (Id, false, false, false, false);
+            await LoadAsync();
+            _editorKey++;
+        }
+        finally
+        {
+            _saving.Release();
+        }
     }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
@@ -116,7 +133,7 @@
 
     private async Task LoadAsync()
     {
-        if (await Ideas.GetAsync(Id) is not { DeletedAt: null } idea)
+        if (await Ideas.GetAsync(_ideaId) is not { DeletedAt: null } idea)
         {
             _missing = true;
             _loaded = true;
@@ -135,29 +152,35 @@
     }
 
     /// <summary>
-    /// Changed elsewhere (an app, another tab, the AI): what is not typed here is shown right away; with unsaved typing here
-    /// the next save decides (the losing text stays in the history).
+    /// Changed elsewhere (an app, another tab, the AI): shown right away unless something is typed here. Then only icon and
+    /// state follow, and the version stays the one the typing started from if the text changed elsewhere: the next save
+    /// is a conflict, so the other text stays a version of its own in the history. Deleted elsewhere while typing: the
+    /// save brings it back (an edit wins over a deletion).
     /// </summary>
     private async Task OnChangedElsewhereAsync()
     {
-        if (_finished || _disposed) return;
+        if (_finished || _disposed || !_loaded) return;
         await _saving.WaitAsync();
         try
         {
-            if (await Ideas.GetAsync(Id) is not { } idea) return;
+            if (_missing || await Ideas.GetAsync(_ideaId) is not { } idea || idea.Version == _version) return;
+            var typing = Current != _saved;
             if (idea.DeletedAt is not null)
             {
-                _missing = true;
+                if (typing) ScheduleSave();
+                else _missing = true;
                 StateHasChanged();
                 return;
             }
-            if (idea.Version == _version) return;
-            var typing = Current != _saved;
-            var (title, shown) = (_title, _text);
-            Show(idea);
-            if (typing) (_title, _text) = (title, shown); // keep what is typed; only icon, state and version follow
+            if (typing)
+            {
+                (_icon, _state, _contextId) = (idea.Icon, idea.State, idea.ContextId);
+                if (_saved == new State(idea.Title ?? "", idea.Content)) _version = idea.Version;
+            }
             else
             {
+                var shown = _text;
+                Show(idea);
                 _saved = Current;
                 if (_text != shown)
                 {
@@ -190,7 +213,19 @@
         _debounce?.Cancel();
         _debounce = new CancellationTokenSource();
         var token = _debounce.Token;
-        _ = Task.Delay(600, token).ContinueWith(_ => InvokeAsync(SaveAsync), token, TaskContinuationOptions.OnlyOnRanToCompletion, TaskScheduler.Default);
+        _ = Task.Delay(600, token).ContinueWith(_ => InvokeAsync(SaveInBackgroundAsync), token, TaskContinuationOptions.OnlyOnRanToCompletion, TaskScheduler.Default);
+    }
+
+    private async Task SaveInBackgroundAsync()
+    {
+        try
+        {
+            await SaveAsync();
+        }
+        catch (Exception) when (!_disposed)
+        {
+            Snackbar.Add("Nicht gespeichert · bitte nochmal tippen", Severity.Error);
+        }
     }
 
     private async Task SaveAsync()
@@ -201,22 +236,36 @@
             if (_finished || _missing || !_loaded) return;
             var state = Current;
             if (state == _saved) return;
-            var result = await Ideas.SaveAsync(Id, _version, state.Title, state.Text);
-            _saved = state;
-            if (result.Status == PushStatus.Conflict && result.Winner == ConflictWinner.Server && !_disposed)
+            var result = await Ideas.SaveAsync(_ideaId, _version, state.Title, state.Text);
+            if (result.Status == PushStatus.Rejected)
             {
-                Snackbar.Add("Woanders geändert · deine Fassung liegt im Verlauf", Severity.Warning);
-                if (await Ideas.GetAsync(Id) is { } idea)
-                {
-                    Show(idea);
-                    _saved = Current;
-                    _initialText = _text;
-                    _editorKey++;
-                    StateHasChanged();
-                }
+                // Nothing stored: stays unsaved (saved again on the next keystroke and on leaving), and says so once.
+                if (!_rejectedShown && !_disposed)
+                    Snackbar.Add("Nicht gespeichert", Severity.Error, o => o.RequireInteraction = true);
+                _rejectedShown = true;
                 return;
             }
-            if (await Ideas.GetAsync(Id) is { } stored) _version = stored.Version;
+            _rejectedShown = false;
+            _saved = state;
+            if (result.Server is not { } stored) return;
+            _version = stored.Version;
+            if (result.Status != PushStatus.Conflict || result.Winner != ConflictWinner.Server || _disposed) return;
+            if (Current != state)
+            {
+                // Typed on while saving: the newest typing goes on from the other text's version (that one stays in the history).
+                _saved = null;
+                ScheduleSave();
+                return;
+            }
+            Snackbar.Add("Woanders geändert · deine Fassung liegt im Verlauf", Severity.Warning);
+            if (await Ideas.GetAsync(_ideaId) is { DeletedAt: null } idea)
+            {
+                Show(idea);
+                _saved = Current;
+                _initialText = _text;
+                _editorKey++;
+                StateHasChanged();
+            }
         }
         finally
         {
@@ -227,14 +276,14 @@
     private async Task SetStateAsync(string? state)
     {
         await FlushAsync();
-        await Ideas.SetStateAsync(Id, state);
+        await Ideas.SetStateAsync(_ideaId, state);
         if (state is null) return;
         Snackbar.Add(state == IdeaStates.Implemented ? "Umgesetzt · im Archiv" : "Losgelassen · im Archiv", Severity.Normal, o =>
         {
             o.Action = "Rückgängig";
             o.ActionColor = Color.Primary;
             o.VisibleStateDuration = 5000;
-            o.OnClick = async _ => await Ideas.SetStateAsync(Id, null);
+            o.OnClick = async _ => await Ideas.SetStateAsync(_ideaId, null);
         });
         _finished = true;
         Navigation.NavigateTo("/ideas");
@@ -249,14 +298,14 @@
     private async Task OpenHistoryAsync()
     {
         await FlushAsync();
-        await IdeaHistoryDialog.OpenAsync(Dialogs, Id);
+        await IdeaHistoryDialog.OpenAsync(Dialogs, _ideaId);
     }
 
     private async Task MoveAsync()
     {
         await FlushAsync();
         if (await MoveToContextDialog.PickAsync(Dialogs, _contextId, contextType: IdeaContext.TypeName) is not { } target) return;
-        var item = new EntityRef(Idea.TypeName, Id);
+        var item = new EntityRef(Idea.TypeName, _ideaId);
         var from = _contextId;
         await Actions.MoveToContextAsync(item, target);
         Snackbar.Add("Idee verschoben", Severity.Normal, o =>
@@ -271,13 +320,13 @@
     private async Task DeleteAsync()
     {
         await FlushAsync();
-        if (!await Ideas.DeleteAsync(Id))
+        if (!await Ideas.DeleteAsync(_ideaId))
         {
             Snackbar.Add("Woanders geändert · nicht gelöscht", Severity.Warning);
             return;
         }
         _finished = true;
-        var id = Id;
+        var id = _ideaId;
         Snackbar.Add("Idee gelöscht", Severity.Normal, o =>
         {
             o.Action = "Rückgängig";

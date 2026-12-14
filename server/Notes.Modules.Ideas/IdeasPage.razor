@@ -14,7 +14,7 @@
     <div class="ideas-bar">
         <div class="notes-page-capture">
             @* Enter is handled in JS (read + clear at once) so fast typing never mixes two ideas. Shift+Enter opens the new idea. *@
-            <MudTextField T="string" InputId="ideas-input" Placeholder="Neue Idee" Variant="Variant.Outlined" Margin="Margin.Dense"
+            <MudTextField T="string" InputId="ideas-input" MaxLength="IdeaSyncHandler.MaxContentLength" Placeholder="Neue Idee" Variant="Variant.Outlined" Margin="Margin.Dense"
                           Adornment="Adornment.End" AdornmentIcon="@Icons.Material.Filled.Add"
                           OnAdornmentClick="SubmitAsync" AdornmentAriaLabel="Hinzufügen" />
         </div>

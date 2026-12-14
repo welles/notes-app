@@ -18,6 +18,8 @@ public sealed class IdeasTests
         return app;
     }
 
+    private static readonly SyncAuthor Claude = new(SyncAuthor.Claude);
+
     private static IdeasService Ideas(TestApp app) => app.Services.GetRequiredService<IdeasService>();
 
     private static async Task<Idea> GetAsync(TestApp app, Guid id) => (await Ideas(app).GetAsync(id))!;
@@ -75,17 +77,13 @@ public sealed class IdeasTests
         await using var app = await CreateAsync();
         var ideas = Ideas(app);
         var id = await ideas.CaptureAsync(IdeaContext.DefaultId, "roh");
-        using (SyncAuthor.As(SyncAuthor.Claude))
-        {
-            await ideas.SaveAsync(id, (await GetAsync(app, id)).Version, null, "geordnet");
-            await ideas.SaveAsync(id, (await GetAsync(app, id)).Version, null, "noch besser geordnet");
-        }
+        await ideas.SaveAsync(id, (await GetAsync(app, id)).Version, null, "geordnet", author: Claude);
+        await ideas.SaveAsync(id, (await GetAsync(app, id)).Version, null, "noch besser geordnet", author: Claude);
         var idea = await GetAsync(app, id);
         await AppPushAsync(app, id, idea.Version, idea.ModifiedAt.AddSeconds(1), new JsonObject { ["content"] = "vom Handy" });
 
         Assert.Equal([(SyncAuthor.App, "vom Handy"), (SyncAuthor.Claude, "noch besser geordnet"), (SyncAuthor.Claude, "geordnet"), (SyncAuthor.Web, "roh")],
             (await ideas.RevisionsAsync(id)).Select(r => (r.Author, r.Content)));
-        Assert.Null(SyncAuthor.Current);
     }
 
     [Fact]
@@ -133,12 +131,87 @@ public sealed class IdeasTests
     }
 
     [Fact]
+    public async Task A_stale_change_that_wins_never_merges_into_the_version_it_replaces()
+    {
+        await using var app = await CreateAsync();
+        var ideas = Ideas(app);
+        var t0 = app.Time.GetUtcNow().UtcDateTime;
+        var id = Guid.CreateVersion7();
+        await AppPushAsync(app, id, null, t0, NewIdea("Anfang"));
+        var shown = await GetAsync(app, id);
+        app.Time.Advance(TimeSpan.FromMinutes(20));
+
+        // The phone edits, then the tablet (same author "app", on the old version, later): the phone's text stays a version.
+        await AppPushAsync(app, id, shown.Version, t0.AddMinutes(20), new JsonObject { ["content"] = "Handy: langer Text" });
+        app.Time.Advance(TimeSpan.FromMinutes(3));
+        var result = (await AppPushAsync(app, id, shown.Version, t0.AddMinutes(23), new JsonObject { ["content"] = "Tablet: anderer Text" })).Results[0];
+
+        Assert.Equal((PushStatus.Conflict, ConflictWinner.Client), (result.Status, result.Winner));
+        Assert.Equal(["Tablet: anderer Text", "Handy: langer Text", "Anfang"], (await ideas.RevisionsAsync(id)).Select(r => r.Content));
+
+        // Going on from the winner merges as usual.
+        app.Time.Advance(TimeSpan.FromMinutes(1));
+        await AppPushAsync(app, id, (await GetAsync(app, id)).Version, t0.AddMinutes(24), new JsonObject { ["content"] = "Tablet: weiter" });
+        Assert.Equal(["Tablet: weiter", "Handy: langer Text", "Anfang"], (await ideas.RevisionsAsync(id)).Select(r => r.Content));
+    }
+
+    [Fact]
+    public async Task The_history_keeps_the_order_it_was_written_in_whatever_the_device_clocks_say()
+    {
+        await using var app = await CreateAsync();
+        var ideas = Ideas(app);
+        var id = await ideas.CaptureAsync(IdeaContext.DefaultId, "im Web");
+        var idea = await GetAsync(app, id);
+        app.Time.Advance(TimeSpan.FromMinutes(1));
+
+        // A phone whose clock is a day behind: accepted (made on the stored version), and the newest version.
+        await AppPushAsync(app, id, idea.Version, idea.ModifiedAt.AddDays(-1), new JsonObject { ["content"] = "vom Handy" });
+
+        Assert.Equal(["vom Handy", "im Web"], (await ideas.RevisionsAsync(id)).Select(r => r.Content));
+        Assert.Equal(app.Time.GetUtcNow().UtcDateTime, (await GetAsync(app, id)).TouchedAt, TimeSpan.FromMilliseconds(1));
+    }
+
+    [Fact]
+    public async Task A_save_that_is_too_long_is_rejected_and_stores_nothing()
+    {
+        await using var app = await CreateAsync();
+        var ideas = Ideas(app);
+        var id = await ideas.CaptureAsync(IdeaContext.DefaultId, "kurz");
+
+        var result = await ideas.SaveAsync(id, (await GetAsync(app, id)).Version, null, new string('x', IdeaSyncHandler.MaxContentLength + 1));
+
+        Assert.Equal(PushStatus.Rejected, result.Status);
+        Assert.Equal("kurz", (await GetAsync(app, id)).Content);
+        Assert.Single(await ideas.RevisionsAsync(id));
+    }
+
+    [Fact]
+    public async Task Bringing_back_a_version_never_overwrites_a_recent_edit_of_the_same_author()
+    {
+        await using var app = await CreateAsync();
+        var ideas = Ideas(app);
+        var id = await ideas.CaptureAsync(IdeaContext.DefaultId, "erste Fassung");
+        app.Time.Advance(TimeSpan.FromMinutes(20));
+        await ideas.SaveAsync(id, (await GetAsync(app, id)).Version, null, "fünf Minuten Arbeit");
+        app.Time.Advance(TimeSpan.FromMinutes(2));
+        var first = (await ideas.RevisionsAsync(id)).Single(r => r.Content == "erste Fassung");
+
+        await ideas.RestoreRevisionAsync(id, first.Id);
+        Assert.Equal(["erste Fassung", "fünf Minuten Arbeit", "erste Fassung"], (await ideas.RevisionsAsync(id)).Select(r => r.Content));
+
+        // Typing on after it merges into the restored version, as any edit of the same author.
+        app.Time.Advance(TimeSpan.FromMinutes(1));
+        await ideas.SaveAsync(id, (await GetAsync(app, id)).Version, null, "erste Fassung, ergänzt");
+        Assert.Equal(["erste Fassung, ergänzt", "fünf Minuten Arbeit", "erste Fassung"], (await ideas.RevisionsAsync(id)).Select(r => r.Content));
+    }
+
+    [Fact]
     public async Task An_old_version_comes_back_as_a_new_one()
     {
         await using var app = await CreateAsync();
         var ideas = Ideas(app);
         var id = await ideas.CaptureAsync(IdeaContext.DefaultId, "erste Fassung");
-        using (SyncAuthor.As(SyncAuthor.Claude)) await ideas.SaveAsync(id, (await GetAsync(app, id)).Version, "Titel", "umgeschrieben");
+        await ideas.SaveAsync(id, (await GetAsync(app, id)).Version, "Titel", "umgeschrieben", author: Claude);
         var first = (await ideas.RevisionsAsync(id)).Single(r => r.Content == "erste Fassung");
 
         await ideas.RestoreRevisionAsync(id, first.Id);

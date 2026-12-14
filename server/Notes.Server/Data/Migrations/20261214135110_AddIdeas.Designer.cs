@@ -11,7 +11,7 @@ using Notes.Core.Data;
 namespace Notes.Server.Data.Migrations
 {
     [DbContext(typeof(NotesDbContext))]
-    [Migration("20261214133457_AddIdeas")]
+    [Migration("20261214135110_AddIdeas")]
     partial class AddIdeas
     {
         /// <inheritdoc />
@@ -266,6 +266,9 @@ namespace Notes.Server.Data.Migrations
                     b.Property<bool>("Lost")
                         .HasColumnType("INTEGER");
 
+                    b.Property<int>("Seq")
+                        .HasColumnType("INTEGER");
+
                     b.Property<string>("Title")
                         .HasColumnType("TEXT");
 
@@ -274,7 +277,8 @@ namespace Notes.Server.Data.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("IdeaId", "CreatedAt");
+                    b.HasIndex("IdeaId", "Seq")
+                        .IsUnique();
 
                     b.ToTable("ideas_revision", (string)null);
                 });

@@ -76,12 +76,14 @@ public sealed class SyncService(
     /// (so "move everything out, then delete the context" works in one push).
     /// With <paramref name="atomic"/> the whole push is rolled back unless every entry is accepted.
     /// </summary>
-    public async Task<PushResponse> PushAsync(IReadOnlyList<PushEnvelope> entries, PushOrigin origin, bool atomic = false, CancellationToken ct = default)
+    /// <param name="author">Who makes it, for types that record that (default: by <paramref name="origin"/>).</param>
+    public async Task<PushResponse> PushAsync(IReadOnlyList<PushEnvelope> entries, PushOrigin origin, bool atomic = false, CancellationToken ct = default,
+        SyncAuthor? author = null)
     {
         await _writeLock.WaitAsync(ct);
         try
         {
-            return await PushLockedAsync(entries, origin, atomic, ct);
+            return await PushLockedAsync(entries, origin, atomic, author ?? SyncAuthor.Of(origin), ct);
         }
         finally
         {
@@ -94,13 +96,14 @@ public sealed class SyncService(
     /// entries, and nothing else is written in between (no stale snapshot can overwrite a newer edit or a deletion).
     /// <paramref name="build"/> runs under the write lock: it must only read, never push itself (that would deadlock).
     /// </summary>
-    public async Task<PushResponse> PushCurrentAsync(Func<CancellationToken, Task<IReadOnlyList<PushEnvelope>>> build, CancellationToken ct = default)
+    public async Task<PushResponse> PushCurrentAsync(Func<CancellationToken, Task<IReadOnlyList<PushEnvelope>>> build, CancellationToken ct = default,
+        SyncAuthor? author = null)
     {
         await _writeLock.WaitAsync(ct);
         try
         {
             var entries = await build(ct);
-            return entries.Count == 0 ? new PushResponse([]) : await PushLockedAsync(entries, PushOrigin.Local, false, ct);
+            return entries.Count == 0 ? new PushResponse([]) : await PushLockedAsync(entries, PushOrigin.Local, false, author ?? SyncAuthor.Of(PushOrigin.Local), ct);
         }
         finally
         {
@@ -108,7 +111,7 @@ public sealed class SyncService(
         }
     }
 
-    private async Task<PushResponse> PushLockedAsync(IReadOnlyList<PushEnvelope> entries, PushOrigin origin, bool atomic, CancellationToken ct)
+    private async Task<PushResponse> PushLockedAsync(IReadOnlyList<PushEnvelope> entries, PushOrigin origin, bool atomic, SyncAuthor author, CancellationToken ct)
     {
         await using var db = await dbFactory.CreateDbContextAsync(ct);
         await using var tx = await db.Database.BeginTransactionAsync(ct);
@@ -116,7 +119,7 @@ public sealed class SyncService(
         var outcomes = new Outcome[entries.Count];
         foreach (var i in Enumerable.Range(0, entries.Count).OrderBy(i => Phase(entries[i])))
         {
-            outcomes[i] = await ApplyAsync(db, entries[i], origin, ct);
+            outcomes[i] = await ApplyAsync(db, entries[i], origin, author, ct);
             await db.SaveChangesAsync(ct);
         }
 
@@ -166,7 +169,7 @@ public sealed class SyncService(
         return isCore ? (e.Deleted ? 2 : 0) : 1;
     }
 
-    private async Task<Outcome> ApplyAsync(NotesDbContext db, PushEnvelope env, PushOrigin origin, CancellationToken ct)
+    private async Task<Outcome> ApplyAsync(NotesDbContext db, PushEnvelope env, PushOrigin origin, SyncAuthor author, CancellationToken ct)
     {
         if (handlers.Find(env.EntityType) is not { } handler)
             return Outcome.Rejected(RejectReasons.UnknownType);
@@ -254,7 +257,7 @@ public sealed class SyncService(
         }
 
         if (outcome.Status != PushStatus.Rejected && outcome.Entity is { } stored)
-            await handler.AppliedAsync(db, stored, outcome.Lost, origin, ct);
+            await handler.AppliedAsync(db, stored, outcome.Lost, author, ct);
 
         if (origin == PushOrigin.Client && outcome.Status != PushStatus.Rejected)
             db.SyncPushLog.Add(new SyncPushLogEntry

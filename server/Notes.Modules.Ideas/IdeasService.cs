@@ -54,10 +54,12 @@ public sealed class IdeasService(IDbContextFactory<NotesDbContext> dbFactory, Sy
 
     /// <summary>
     /// Saves title and text as edited. <paramref name="baseVersion"/> is the version the editor showed; a mismatch is
-    /// resolved like a sync conflict (the losing text stays in the history).
+    /// resolved like a sync conflict (the losing text stays in the history). <paramref name="author"/>: who edits, if
+    /// not the user in the web (the AI).
     /// </summary>
-    public async Task<PushEntryResult> SaveAsync(Guid id, long baseVersion, string? title, string content, CancellationToken ct = default) =>
-        await PushAsync(id, baseVersion, new JsonObject { ["title"] = string.IsNullOrWhiteSpace(title) ? null : title.Trim(), ["content"] = content }, ct);
+    public async Task<PushEntryResult> SaveAsync(Guid id, long baseVersion, string? title, string content, CancellationToken ct = default,
+        SyncAuthor? author = null) =>
+        await PushAsync(id, baseVersion, new JsonObject { ["title"] = string.IsNullOrWhiteSpace(title) ? null : title.Trim(), ["content"] = content }, ct, author);
 
     /// <summary>Archives (implemented or released) or brings back (null).</summary>
     public async Task SetStateAsync(Guid id, string? state, CancellationToken ct = default)
@@ -85,7 +87,7 @@ public sealed class IdeasService(IDbContextFactory<NotesDbContext> dbFactory, Sy
     {
         await using var db = await dbFactory.CreateDbContextAsync(ct);
         return await db.Set<IdeaRevision>().AsNoTracking().Where(r => r.IdeaId == id)
-            .OrderByDescending(r => r.UpdatedAt).ThenByDescending(r => r.CreatedAt).ToListAsync(ct);
+            .OrderByDescending(r => r.Seq).ToListAsync(ct);
     }
 
     /// <summary>Brings back an old version as a new change (a version of its own: nothing is wound back).</summary>
@@ -95,11 +97,12 @@ public sealed class IdeasService(IDbContextFactory<NotesDbContext> dbFactory, Sy
         await using (var db = await dbFactory.CreateDbContextAsync(ct))
             revision = await db.Set<IdeaRevision>().AsNoTracking().FirstOrDefaultAsync(r => r.Id == revisionId && r.IdeaId == id, ct);
         if (revision is null || await GetAsync(id, ct) is not { } current) return;
-        await PushAsync(id, current.Version, new JsonObject { ["title"] = revision.Title, ["content"] = revision.Content }, ct);
+        await PushAsync(id, current.Version, new JsonObject { ["title"] = revision.Title, ["content"] = revision.Content }, ct,
+            new SyncAuthor(SyncAuthor.Web, NewVersion: true));
     }
 
-    private async Task<PushEntryResult> PushAsync(Guid id, long baseVersion, JsonObject data, CancellationToken ct) =>
-        (await sync.PushAsync([new PushEnvelope(Idea.TypeName, id, baseVersion, SyncTime.Now(time), false, data)], PushOrigin.Local, ct: ct)).Results[0];
+    private async Task<PushEntryResult> PushAsync(Guid id, long baseVersion, JsonObject data, CancellationToken ct, SyncAuthor? author = null) =>
+        (await sync.PushAsync([new PushEnvelope(Idea.TypeName, id, baseVersion, SyncTime.Now(time), false, data)], PushOrigin.Local, ct: ct, author: author)).Results[0];
 }
 
 /// <summary>"Umwandeln in … Idee": the heading becomes the title, the text the idea.</summary>
