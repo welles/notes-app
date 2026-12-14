@@ -14,7 +14,8 @@ internal class ClickDetector(
     private val intervalMillis: Long,
     private val onClick: () -> Unit,
     private val onDoubleClick: () -> Unit,
-    private val now: () -> Long = System::currentTimeMillis,
+    // Monotonic: a clock set back must not keep the quiet time after a double click going.
+    private val now: () -> Long = { System.nanoTime() / 1_000_000 },
     private val schedule: (delayMillis: Long, action: () -> Unit) -> () -> Unit = ::swingTimer,
 ) {
     private var cancelPending: (() -> Unit)? = null
