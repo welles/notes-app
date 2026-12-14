@@ -167,6 +167,12 @@ fun TaskEditorDialog(id: String?, onClose: () -> Unit, initialTitle: String = ""
         if (id == null) runCatching { focus.requestFocus() }
     }
 
+    // "Heute" turned on while a new task is open (a widget's "+" does that, but is ignored while this editor is open):
+    // without a day it would vanish from the list on saving, so it takes today.
+    LaunchedEffect(id) {
+        if (id == null) vm.todayOnly.collect { on -> if (on && due == null) due = dates.today }
+    }
+
     // Changed elsewhere while open (the server's AI reading the quick entry): fields not touched here follow.
     LaunchedEffect(live?.title, live?.priority, live?.dueDate, live?.reminders) {
         val t = live ?: return@LaunchedEffect
