@@ -76,6 +76,12 @@ interface NotesApi {
      * answer ([JsonNull] for none), null when not found; other errors as [ApiException.Http].
      */
     suspend fun postJson(path: String, body: JsonElement, timeoutMillis: Long = 60_000): JsonElement? = throw UnsupportedOperationException(path)
+
+    /**
+     * POST [body] as JSON to a module's endpoint that answers with server-sent events (e.g. Claude's answer, streamed):
+     * event name to data, until the server ends the stream. Errors before the stream as [ApiException.Http] (404 too).
+     */
+    fun postEvents(path: String, body: JsonElement, timeoutMillis: Long = 300_000): Flow<Pair<String, String>> = throw UnsupportedOperationException(path)
 }
 
 /** Ktor implementation. Redirects are not followed: Cloudflare's login redirect must surface as [ApiException.Unauthorized]. */
@@ -172,6 +178,36 @@ class KtorNotesApi(private val config: ServerConfig, private val client: ClientI
         if (text.isBlank()) return JsonNull
         if (!response.headers["Content-Type"].orEmpty().contains("json")) throw ApiException.Unauthorized("Antwort ist kein JSON (Cloudflare-Login?)")
         return NotesJson.parseToJsonElement(text)
+    }
+
+    override fun postEvents(path: String, body: JsonElement, timeoutMillis: Long): Flow<Pair<String, String>> = flow {
+        try {
+            http.sse("$base$path", request = {
+                method = io.ktor.http.HttpMethod.Post
+                json()
+                setBody(body)
+                // Between two events Claude may search the web for a while.
+                timeout { requestTimeoutMillis = timeoutMillis; socketTimeoutMillis = 120_000 }
+            }) {
+                incoming.collect { event -> emit((event.event ?: "message") to (event.data ?: "")) }
+            }
+        } catch (e: io.ktor.client.plugins.sse.SSEClientException) {
+            val status = e.response?.status?.value
+            throw when {
+                status == null -> ApiException.Network(e, timedOut = e.cause is HttpRequestTimeoutException)
+                status == 401 || status == 403 || status in 300..399 -> ApiException.Unauthorized("HTTP $status")
+                status == 426 -> ApiException.ProtocolUnsupported()
+                // A login page instead of the stream (Cloudflare) comes as 200 with another content type.
+                status == 200 -> ApiException.Unauthorized("Antwort ist kein Ereignisstrom (Cloudflare-Login?)")
+                else -> ApiException.Http(status, "")
+            }
+        } catch (e: ApiException) {
+            throw e
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            throw ApiException.Network(e, timedOut = e is HttpRequestTimeoutException)
+        }
     }
 
     private fun HttpRequestBuilder.json() = contentType(ContentType.Application.Json)

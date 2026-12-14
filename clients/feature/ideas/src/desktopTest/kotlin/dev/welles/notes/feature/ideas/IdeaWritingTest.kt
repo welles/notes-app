@@ -11,6 +11,9 @@ import dev.welles.notes.core.sync.ServerCalls
 import dev.welles.notes.core.sync.ServerConfig
 import dev.welles.notes.feature.ideas.data.IdeaWriting
 import dev.welles.notes.feature.ideas.data.WriteOutcome
+import dev.welles.notes.feature.ideas.data.ChatEnd
+import dev.welles.notes.feature.ideas.data.ChatEvent
+import kotlinx.coroutines.flow.toList
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlinx.coroutines.test.runTest
@@ -34,6 +37,9 @@ class IdeaWritingTest {
         override suspend fun meta(): MetaResponse = error("not used")
         override suspend fun pull(since: Long, limit: Int, types: Set<String>?): PullResponse = error("not used")
         override suspend fun push(changes: List<PushEnvelope>): PushResponse = error("not used")
+        var events: (String, JsonElement) -> kotlinx.coroutines.flow.Flow<Pair<String, String>> = { _, _ -> kotlinx.coroutines.flow.emptyFlow() }
+        override fun postEvents(path: String, body: JsonElement, timeoutMillis: Long) = events(path, body)
+
         override suspend fun postJson(path: String, body: JsonElement, timeoutMillis: Long): JsonElement? {
             sent += path to body
             timeouts += timeoutMillis
@@ -103,5 +109,34 @@ class IdeaWritingTest {
         assertEquals(WriteOutcome.NotCreated, writing.makeTask("i1", "x"))
         api.reply = { _, _ -> null }
         assertEquals(WriteOutcome.Gone, writing.makeTask("i1", "x"))
+    }
+
+    @Test
+    fun a_conversation_streams_and_always_ends() = runTest {
+        var sent: Pair<String, String>? = null
+        api.events = { path, body ->
+            sent = path to body.toString()
+            kotlinx.coroutines.flow.flowOf(
+                "search" to "{\"query\":null}",
+                "text" to "{\"text\":\"Gibt \\u0022es\\u0022\"}",
+                "source" to "{\"url\":\"javascript:alert(1)\",\"title\":\"böse\"}",
+                "source" to "{\"url\":\"https://example.com\",\"title\":\"\"}",
+                "end" to "{\"reason\":\"done\"}",
+                "text" to "{\"text\":\"danach\"}",
+            )
+        }
+        val events = writing.chat("i1", listOf(dev.welles.notes.feature.ideas.data.ChatMessage(true, "Gibt es das?"))).toList()
+        assertEquals(
+            listOf(ChatEvent.Searching(null), ChatEvent.Text("Gibt \"es\""), ChatEvent.Source("https://example.com", "https://example.com"), ChatEvent.End(ChatEnd.Done)),
+            events,
+        )
+        assertEquals("/api/ideas/i1/chat" to "{\"messages\":[{\"role\":\"user\",\"text\":\"Gibt es das?\"}]}", sent)
+
+        api.events = { _, _ -> kotlinx.coroutines.flow.flow { throw ApiException.Http(503, "") } }
+        assertEquals(listOf<ChatEvent>(ChatEvent.End(ChatEnd.Unavailable)), writing.chat("i1", emptyList()).toList())
+        api.events = { _, _ -> kotlinx.coroutines.flow.flow { emit("text" to "{\"text\":\"Halb\"}"); throw ApiException.Network(RuntimeException("weg")) } }
+        assertEquals(listOf(ChatEvent.Text("Halb"), ChatEvent.End(ChatEnd.Offline)), writing.chat("i1", emptyList()).toList())
+        api.events = { _, _ -> kotlinx.coroutines.flow.flowOf("text" to "{\"text\":\"Ohne Ende\"}") }
+        assertEquals(listOf(ChatEvent.Text("Ohne Ende"), ChatEvent.End(ChatEnd.Cut)), writing.chat("i1", emptyList()).toList())
     }
 }

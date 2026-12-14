@@ -7,6 +7,7 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.outlined.Lightbulb
 import androidx.compose.material.icons.outlined.AddTask
+import androidx.compose.material.icons.outlined.Forum
 import dev.welles.notes.core.ui.serverHas
 import dev.welles.notes.core.model.ItemLink
 import androidx.compose.material3.AssistChip
@@ -126,6 +127,8 @@ fun IdeaEditorDialog(id: String?, onClose: () -> Unit, initialText: String = "",
     var working by remember { mutableStateOf(false) }
     var questions by remember { mutableStateOf<List<String>?>(null) }
     var tasking by remember { mutableStateOf(false) }
+    var chatting by remember { mutableStateOf(false) }
+    DisposableEffect(Unit) { onDispose { vm.endChat() } }
     val tasks = serverHas("tasks")
     // What was there before Claude's work ("Rückgängig").
     var before by remember { mutableStateOf("" to "") }
@@ -255,6 +258,11 @@ fun IdeaEditorDialog(id: String?, onClose: () -> Unit, initialText: String = "",
         snackbar.showSnackbar(if (outcome == WriteOutcome.Done) "Aufgabe angelegt" else outcome.message, duration = SnackbarDuration.Short)
     }
 
+    fun adopt(messages: List<dev.welles.notes.feature.ideas.data.ChatMessage>) = startWork { shown ->
+        val outcome = try { vm.adopt(shown, messages) } finally { working = false }
+        report(shown, outcome, "Übernommen")
+    }
+
     fun elaborate() = startWork { shown ->
         val (outcome, asked) = try { vm.questions(shown) } catch (e: Throwable) { working = false; throw e }
         if (outcome != WriteOutcome.Done) {
@@ -348,6 +356,7 @@ fun IdeaEditorDialog(id: String?, onClose: () -> Unit, initialText: String = "",
                     if (ideaId != null && ai) {
                         ToolButton(Icons.Outlined.AutoFixHigh, "Ordnen", ::arrange, enabled = !working && field.text.isNotBlank())
                         ToolButton(Icons.Outlined.QuestionAnswer, "Ausarbeiten", ::elaborate, enabled = !working && (field.text.isNotBlank() || title.isNotBlank()))
+                        ToolButton(Icons.Outlined.Forum, "Gespräch", { scope.launch { save(); chatting = true } })
                     }
                     Spacer(Modifier.weight(1f))
                     if (ideaId != null && !IdeaStates.archived(state)) {
@@ -423,6 +432,16 @@ fun IdeaEditorDialog(id: String?, onClose: () -> Unit, initialText: String = "",
             onDismiss = { questions = null; working = false },
         )
     }
+
+    if (chatting && shown != null) IdeaChatDialog(
+        vm.chat(shown), busy = working,
+        onAdopt = {
+            val messages = vm.chat(shown).conversation()
+            chatting = false
+            adopt(messages)
+        },
+        onClose = { chatting = false },
+    )
 
     if (tasking && shown != null) IdeaTaskDialog(
         initial = title.trim().ifEmpty { ItemLink.titleFrom(field.text) },
