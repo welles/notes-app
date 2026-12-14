@@ -100,7 +100,7 @@
         }
         catch (SyncRejectedException)
         {
-            Snackbar.Add("Gerade woanders geändert · bitte nochmal", Severity.Warning);
+            Snackbar.Add("Nicht gespeichert", Severity.Warning);
             await ReloadAsync();
         }
         finally

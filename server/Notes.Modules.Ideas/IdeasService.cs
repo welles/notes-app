@@ -73,7 +73,8 @@ public sealed class IdeasService(IDbContextFactory<NotesDbContext> dbFactory, Sy
     {
         if (await GetAsync(id, ct) is not { DeletedAt: null } current) return false;
         var result = (await sync.PushAsync([new PushEnvelope(Idea.TypeName, id, current.Version, SyncTime.Now(time), true, null)], PushOrigin.Local, ct: ct)).Results[0];
-        return result.Status == PushStatus.Accepted;
+        // A delete on an older version still wins by last write (StaleDeleteByLastWrite).
+        return result.Status == PushStatus.Accepted || result is { Status: PushStatus.Conflict, Winner: ConflictWinner.Client };
     }
 
     public async Task RestoreAsync(Guid id, CancellationToken ct = default)

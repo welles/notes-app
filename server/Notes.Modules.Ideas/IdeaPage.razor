@@ -97,7 +97,8 @@
     private long _version;
     private State? _saved;
 
-    private State Current => new(_title, _text);
+    /// <summary>The title as stored (trimmed), so a remote change is compared with what was saved, not with stray spaces.</summary>
+    private State Current => new(_title.Trim(), _text);
 
     protected override void OnInitialized() =>
         _subscription = Events.Subscribe(new HashSet<string> { Idea.TypeName }, changes =>
@@ -249,6 +250,9 @@
             _saved = state;
             if (result.Server is not { } stored) return;
             _version = stored.Version;
+            // A new title clears the icon on the server (drawn anew); the placeholder follows the first line.
+            _icon = stored.Data["icon"]?.GetValue<string>();
+            _titlePlaceholder = stored.Data["title"] is null && TrashExtensions.FirstLine(state.Text) is { Length: > 0 } first ? first : "Titel";
             if (result.Status != PushStatus.Conflict || result.Winner != ConflictWinner.Server || _disposed) return;
             if (Current != state)
             {
