@@ -44,7 +44,7 @@ Eigener Kontexttyp wie `tasks.context` (siehe `adding-a-module.md`, „Eigener K
 - `content`: Markdown wie Stickies und Aufgabenbeschreibungen (derselbe Parser, Bilder inklusive). Ohne Längengrenze im Rahmen des Sync-Limits.
 - `state`: `null` = lebt, `implemented` = umgesetzt, `released` = losgelassen. Andere Werte bleiben erhalten und gelten als `null`. Beide Endzustände landen im Archiv. Es gibt keinen Zustand dazwischen.
 - `icon`: Opus-Piktogramm über `IconPainter` (Stil wie Einkauf und Aufgaben), gezeichnet aus Titel und Anfang des Texts, neu bei neuem Titel. Eigenes Tageslimit `Notes:Ai:IdeaIconsPerDay`.
-- `suggestions`: Pflege-Hinweise der KI (Stufe 4), weggelassen wenn leer. Unbekannte Arten bleiben erhalten.
+- `suggestions`: Pflege-Hinweise der KI (Stufe 4), `null` wenn keine. Unbekannte Arten bleiben erhalten.
 - Sortierung: **zuletzt angefasst** (letzte inhaltliche Änderung an Titel oder Text, nicht Icon oder Hinweise). Dafür ein eigenes Feld `touchedAt`, weil `modifiedAt` auch bei Icon und Hinweisen steigt.
 - LWW ohne Konfliktkopien: Die überschriebene Fassung liegt im Verlauf (siehe unten).
 

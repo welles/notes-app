@@ -99,7 +99,7 @@
                                 <span class="ideas-hint-reason">@hint.Reason</span>
                             }
                         </div>
-                        <MudButton Variant="Variant.Text" Size="Size.Small" Disabled="@_working" OnClick="() => AcceptAsync(hint)">@HintAction(hint.Type)</MudButton>
+                        <MudButton Variant="Variant.Text" Size="Size.Small" Disabled="@(_working || (hint.Type == IdeaSuggestions.Merge && !Writer.Available))" OnClick="() => AcceptAsync(hint)">@HintAction(hint.Type)</MudButton>
                         <MudIconButton Icon="@Icons.Material.Outlined.Close" Size="Size.Small" aria-label="Ausblenden" title="Ausblenden"
                                        OnClick="() => DismissAsync(hint)" />
                     </li>
@@ -323,7 +323,7 @@
                 if (await StartWorkAsync() is not { } before) return;
                 try
                 {
-                    await ReportAsync(await Writer.MergeAsync(_ideaId, _version, hint.Other.Id), "Zusammengeführt", before);
+                    await ReportAsync(await Writer.MergeAsync(_ideaId, _version, hint.Other.Id), "Zusammengeführt", before, undo: false);
                 }
                 finally
                 {
@@ -612,7 +612,8 @@
         if (!_disposed) StateHasChanged();
     }
 
-    private async Task ReportAsync(IdeaWriteStatus status, string? done, State before)
+    /// <summary><paramref name="undo"/>: false for a merge (it also lets the other idea go; the history and the archive keep both).</summary>
+    private async Task ReportAsync(IdeaWriteStatus status, string? done, State before, bool undo = true)
     {
         if (_disposed) return;
         var id = _ideaId;
@@ -620,6 +621,9 @@
         var result = status == IdeaWriteStatus.Done && await Ideas.GetAsync(id) is { } written ? written : null;
         switch (status)
         {
+            case IdeaWriteStatus.Done when done is not null && !undo:
+                Snackbar.Add(done, Severity.Normal);
+                break;
             case IdeaWriteStatus.Done when done is not null:
                 Snackbar.Add(done, Severity.Normal, o =>
                 {
@@ -633,6 +637,9 @@
                         else Snackbar.Add("Inzwischen geändert · die vorige Fassung liegt im Verlauf", Severity.Warning);
                     };
                 });
+                break;
+            case IdeaWriteStatus.NotFound:
+                Snackbar.Add("Nicht mehr da", Severity.Warning);
                 break;
             case IdeaWriteStatus.Changed:
                 Snackbar.Add("Woanders geändert · bitte nochmal", Severity.Warning);

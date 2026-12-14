@@ -95,7 +95,8 @@ public sealed class IdeasService(IDbContextFactory<NotesDbContext> dbFactory, Sy
                     if (content.Length > IdeaSyncHandler.MaxContentLength) return [];
                     data["content"] = content;
                 }
-                entries.Add(new PushEnvelope(Idea.TypeName, idea.Id, idea.Version, SyncTime.Now(time), false, data));
+                // Only the hints: the idea's own time, so an edit made before it elsewhere (even offline) still wins.
+                entries.Add(new PushEnvelope(Idea.TypeName, idea.Id, idea.Version, data.ContainsKey("content") ? SyncTime.Now(time) : idea.ModifiedAt, false, data));
             }
             linked = true;
             return entries;
@@ -120,11 +121,27 @@ public sealed class IdeasService(IDbContextFactory<NotesDbContext> dbFactory, Sy
             ? new IdeaHint(IdeaSuggestions.TypeOf(h)!, other, IdeaSuggestions.ReasonOf(h)) : null).OfType<IdeaHint>()];
     }
 
-    /// <summary>Hides the hint of <paramref name="type"/> about <paramref name="other"/> for good (as a client does through the sync).</summary>
+    /// <summary>
+    /// Hides the hint of <paramref name="type"/> about <paramref name="other"/> for good (as a client does through the
+    /// sync), and its mirror on the other idea (related, merge). Each idea keeps its own time: a hint is no edit.
+    /// </summary>
     public async Task DismissAsync(Guid id, string type, Guid other, CancellationToken ct = default)
     {
-        if (await GetAsync(id, ct) is not { DeletedAt: null } idea) return;
-        await PushAsync(id, idea.Version, new JsonObject { ["suggestions"] = new JsonArray([.. IdeaSuggestions.Dismissed(idea.Suggestions, type, other)]) }, ct);
+        await sync.PushCurrentAsync(async token =>
+        {
+            await using var db = await dbFactory.CreateDbContextAsync(token);
+            var ideas = await db.Set<Idea>().AsNoTracking().Where(i => (i.Id == id || i.Id == other) && i.DeletedAt == null).ToListAsync(token);
+            var entries = new List<PushEnvelope>();
+            foreach (var idea in ideas)
+            {
+                var (t, about) = idea.Id == id ? (type, other) : (IdeaSuggestions.IsMirrored(type) ? type : null, id);
+                if (t is null) continue;
+                var next = IdeaSuggestions.Dismissed(idea.Suggestions, t, about);
+                if (IdeaSuggestions.Store(next) == IdeaSuggestions.Store(IdeaSuggestions.Of(idea.Suggestions))) continue;
+                entries.Add(new PushEnvelope(Idea.TypeName, idea.Id, idea.Version, idea.ModifiedAt, false, new JsonObject { ["suggestions"] = new JsonArray([.. next]) }));
+            }
+            return entries;
+        }, ct, new SyncAuthor(SyncAuthor.Web));
     }
 
     /// <summary>What the links of a text into other modules (tasks …) point to, in order.</summary>

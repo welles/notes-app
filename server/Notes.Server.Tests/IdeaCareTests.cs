@@ -3,6 +3,7 @@ using System.Net.Http.Json;
 using System.Text.Json.Nodes;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Notes.Core;
 using Notes.Core.Ai;
 using Notes.Core.Sync;
 using Notes.Core.Web;
@@ -101,8 +102,42 @@ public sealed class IdeaCareTests
         Assert.True(await Care(app).RunAsync() > 0);
         Assert.Equal(2, ai.Inputs.Count(i => i.StartsWith("Ideen:")));
         Assert.Equal([(IdeaSuggestions.Merge, herbs, true)], CareHints(await GetAsync(app, balcony)));
-        Assert.Equal([(IdeaSuggestions.Merge, balcony, false)], CareHints(await GetAsync(app, herbs)));
+        // Dismissed on one side (the app's): not written on the other side either.
+        Assert.Empty(CareHints(await GetAsync(app, herbs)));
         Assert.Empty(CareHints(await GetAsync(app, old)));
+    }
+
+    [Fact]
+    public async Task Web_dismissal_covers_both_sides_keeps_the_time_and_a_moved_idea_is_looked_at_again()
+    {
+        var ai = new ScriptedAi(_ => null);
+        await using var app = await CreateAsync(ai);
+        var a = await NewAsync(app, "Balkon");
+        var b = await NewAsync(app, "Kräuter");
+        ai.Answer = schema => IsCare(schema) ? CareAnswer(related: [[1, 2]]) : null;
+        app.Time.Advance(IdeaCare.Settle);
+        Assert.True(await Care(app).RunAsync() > 0);
+        var modified = (await GetAsync(app, a)).ModifiedAt;
+
+        app.Time.Advance(TimeSpan.FromMinutes(1));
+        await Ideas(app).DismissAsync(a, IdeaSuggestions.Related, b);
+        Assert.Equal([(IdeaSuggestions.Related, b, true)], CareHints(await GetAsync(app, a)));
+        Assert.Equal([(IdeaSuggestions.Related, a, true)], CareHints(await GetAsync(app, b)));
+        // A hint is no edit: an older offline edit of the text still wins.
+        Assert.True((await GetAsync(app, a)).ModifiedAt - modified < TimeSpan.FromSeconds(1)); // its own (the sync adds a millisecond)
+
+        // An idea moved in from another context: looked at again without a newer touch (after Every).
+        var other = await app.AllContexts.For(IdeaContext.TypeName).CreateAsync("Arbeit");
+        var c = await NewAsync(app, "Kräuterspirale");
+        await app.Actions.MoveToContextAsync(new EntityRef(Idea.TypeName, c), other);
+        app.Time.Advance(IdeaCare.Every);
+        ai.Answer = schema => IsCare(schema) ? CareAnswer() : null;
+        await Care(app).RunAsync();
+        var asked = ai.Inputs.Count(i => i.StartsWith("Ideen:"));
+        await app.Actions.MoveToContextAsync(new EntityRef(Idea.TypeName, c), IdeaContext.DefaultId);
+        app.Time.Advance(IdeaCare.Every);
+        await Care(app).RunAsync();
+        Assert.True(ai.Inputs.Count(i => i.StartsWith("Ideen:")) > asked);
     }
 
     [Fact]

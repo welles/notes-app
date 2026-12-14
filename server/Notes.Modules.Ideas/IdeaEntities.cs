@@ -119,6 +119,9 @@ public static class IdeaAssist
 /// </summary>
 public static class IdeaSuggestions
 {
+    /// <summary>Kinds written on both ideas of a pair: dismissing one side dismisses the other.</summary>
+    public static bool IsMirrored(string? type) => type is Related or Merge;
+
     /// <summary>Belongs with the other idea: "Verknüpfen" sets links both ways.</summary>
     public const string Related = "related";
 
