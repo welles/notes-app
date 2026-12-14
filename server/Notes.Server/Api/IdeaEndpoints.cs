@@ -1,3 +1,5 @@
+using System.Text.Json.Nodes;
+using Notes.Core.Ai;
 using Notes.Core.Sync;
 using Notes.Modules.Ideas;
 
@@ -25,6 +27,15 @@ public sealed record IdeaAnswersRequest(long Version, IReadOnlyList<IdeaAnswer> 
 public sealed record IdeaTaskRequest(string Title, Guid? ContextId = null);
 
 public sealed record IdeaTaskResponse(Guid TaskId);
+
+/// <summary>One message of a conversation: role <c>user</c> or <c>assistant</c>.</summary>
+public sealed record IdeaChatMessage(string Role, string Text);
+
+/// <summary>The conversation so far (kept by the app, never stored), ending with the person's new message.</summary>
+public sealed record IdeaChatRequest(IReadOnlyList<IdeaChatMessage> Messages);
+
+/// <summary>"Ins Dokument übernehmen": the conversation and the version of the idea the person sees.</summary>
+public sealed record IdeaAdoptRequest(long Version, IReadOnlyList<IdeaChatMessage> Messages);
 
 /// <summary>
 /// The history of an idea, outside the sync (online only): the apps show it and bring back an old version. Bringing one
@@ -75,6 +86,30 @@ public static class IdeaEndpoints
             .WithName("AnswerIdeaQuestions")
             .WithSummary("Claude writes the answers to its questions into the idea (a version of its own by claude). Answers left empty are skipped; 422 if none is given. Statuses as arrange.");
 
+        // The conversation itself is not stored: the app keeps it while it is shown and sends it whole.
+        app.MapPost("/api/ideas/{id:guid}/chat", async (Guid id, IdeaChatRequest request, IdeaWriter writer, HttpContext http, CancellationToken ct) =>
+            {
+                if (Messages(request.Messages) is not { } messages) return Results.UnprocessableEntity();
+                var (status, answer) = await writer.ChatAsync(id, messages, ct);
+                if (answer is null) return Result(status, Results.NoContent());
+                await StreamAsync(http, answer, ct);
+                return Results.Empty;
+            })
+            .Produces(StatusCodes.Status200OK, contentType: "text/event-stream")
+            .Produces(StatusCodes.Status404NotFound)
+            .Produces(StatusCodes.Status422UnprocessableEntity)
+            .Produces(StatusCodes.Status503ServiceUnavailable)
+            .WithTags("Ideas")
+            .WithName("ChatAboutIdea")
+            .WithSummary("Claude answers in a conversation about the idea (with web search), streamed as server-sent events: text {text}, search {query}, source {url, title}, end {reason: done|cut|refused|failed|unavailable}. Nothing is stored or written. The messages alternate as the app keeps them (role user|assistant, at most 40, each at most 10000 characters), first and last by the user; an assistant message should carry its sources as Markdown links. 404: no idea; 422: invalid conversation or idea too long; 503: no AI or today's cap reached.");
+
+        app.MapPost("/api/ideas/{id:guid}/chat/adopt", async (Guid id, IdeaAdoptRequest request, IdeaWriter writer, IHostApplicationLifetime lifetime) =>
+                Messages(request.Messages) is not { } messages ? Results.UnprocessableEntity()
+                    : Result(await writer.AdoptAsync(id, request.Version, messages, lifetime.ApplicationStopping), Results.NoContent()))
+            .WithAssistStatuses()
+            .WithName("AdoptIdeaChat")
+            .WithSummary("\"Ins Dokument übernehmen\": Claude writes what came out of the conversation into the idea (a version of its own by claude). Statuses as arrange; 422 also for an invalid conversation.");
+
         app.MapPost("/api/ideas/{id:guid}/task", async (Guid id, IdeaTaskRequest request, IdeasService ideas, CancellationToken ct) =>
                 !ideas.TasksAvailable ? Results.StatusCode(StatusCodes.Status503ServiceUnavailable)
                 : string.IsNullOrWhiteSpace(request.Title) || request.Title.Trim().Length > IdeasService.MaxTaskTitleLength ? Results.UnprocessableEntity()
@@ -88,6 +123,37 @@ public static class IdeaEndpoints
             .WithTags("Ideas")
             .WithName("MakeTaskFromIdea")
             .WithSummary("\"Daraus Aufgabe machen\": a task (its description links to the idea) in the given or default context of tasks; the idea gets a line linking to the task. Both arrive with the next pull. 404: no such idea; 422: no title, longer than 200 characters, or the line would make the idea too long; 503: no tasks module.");
+    }
+
+    /// <summary>Null if a role is neither user nor assistant.</summary>
+    private static IReadOnlyList<ChatMessage>? Messages(IReadOnlyList<IdeaChatMessage>? messages) =>
+        messages?.Any(m => m is null || m.Role is not ("user" or "assistant")) != false ? null
+            : messages.Select(m => new ChatMessage(m.Role == "user", m.Text ?? "")).ToList();
+
+    /// <summary>
+    /// The answer as server-sent events: <c>text</c> {"text"} pieces of Markdown, <c>search</c> {"query"} (may be null),
+    /// <c>source</c> {"url","title"}, at last <c>end</c> {"reason": done, cut, refused, failed or unavailable}.
+    /// </summary>
+    private static async Task StreamAsync(HttpContext http, IAsyncEnumerable<ChatEvent> answer, CancellationToken ct)
+    {
+        http.Response.ContentType = "text/event-stream";
+        http.Response.Headers.CacheControl = "no-cache";
+        http.Response.Headers["X-Accel-Buffering"] = "no";
+        http.Features.Get<Microsoft.AspNetCore.Http.Features.IHttpResponseBodyFeature>()?.DisableBuffering();
+        await foreach (var e in answer.WithCancellation(ct))
+        {
+            var (name, data) = e switch
+            {
+                ChatEvent.Text t => ("text", new JsonObject { ["text"] = t.Delta }),
+                ChatEvent.Searching q => ("search", new JsonObject { ["query"] = q.Query }),
+                ChatEvent.Source source => ("source", new JsonObject { ["url"] = source.Url, ["title"] = source.Title }),
+                ChatEvent.End end => ("end", new JsonObject { ["reason"] = end.Reason.ToString().ToLowerInvariant() }),
+                _ => (null, null),
+            };
+            if (name is null) continue;
+            await http.Response.WriteAsync($"event: {name}\ndata: {data!.ToJsonString()}\n\n", ct);
+            await http.Response.Body.FlushAsync(ct);
+        }
     }
 
     private static IResult Result(IdeaWriteStatus status, IResult done) => status switch

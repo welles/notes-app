@@ -42,6 +42,8 @@ public sealed class IdeaWriter(
     IDbContextFactory<NotesDbContext> dbFactory,
     SyncService sync,
     IStructuredAi ai,
+    IChatAi chat,
+    IdeasService ideas,
     TimeProvider time,
     ILogger<IdeaWriter> log,
     IConfiguration? config = null)
@@ -86,6 +88,34 @@ public sealed class IdeaWriter(
         - Dezentes Markdown, keine Emojis. Links und Bilder unverändert übernehmen.
         """;
 
+    /// <summary>Opus for the conversation, with web search; a short answer, streamed.</summary>
+    public static readonly AiOptions ChatOptions = new("claude-opus-5-5", AiEffort.Medium, TimeSpan.FromMinutes(3), 8_000);
+
+    public const int MaxChatMessages = 40;
+    public const int MaxChatMessageLength = 10_000;
+
+    internal const string ChatInstructions = """
+        Du sprichst mit jemandem über eine seiner Ideen. Unten stehen die Idee (Titel und Text), die Ideen, mit denen sie
+        verknüpft ist, und die Titel der anderen Ideen im selben Kontext.
+        - Denk mit: Rückfragen, Einwände, Möglichkeiten, nächste Schritte. Nicht loben und nicht wiederholen, was im Text
+          schon steht.
+        - Knapp und im Gesprächston, in der Sprache der Person, Du-Form. Sparsames Markdown, keine Emojis.
+        - Bei Fakten, die du nicht sicher weißt (etwa „Gibt es das schon?“, Preise, Anbieter, Aktuelles), such im Web und
+          sag, woher du es hast.
+        - Du änderst den Text der Idee nicht. Das Ergebnis des Gesprächs kann die Person danach einarbeiten lassen.
+        """;
+
+    internal const string AdoptInstructions = """
+        Du arbeitest das Ergebnis eines Gesprächs in eine Idee ein. Du bekommst Titel und Text der Idee (Markdown) und das
+        Gespräch darüber zwischen der Person und Claude. Gib den ganzen Text zurück, ergänzt um das, was dabei
+        herausgekommen ist: Entscheidungen, neue Gedanken, Antworten, gefundene Fakten mit ihren Links.
+        - Der bisherige Text bleibt, wie er ist, bis auf das, was das Gespräch ergänzt oder ändert.
+        - Nur, was die Person gesagt, gewählt oder bestätigt hat, und gefundene Fakten. Vorschläge, die sie abgelehnt
+          oder nicht aufgegriffen hat, fallen weg; was offen geblieben ist, kommt als offene Frage hinein.
+        - Kein Protokoll und keine Gesprächsform („im Gespräch kam heraus …“), sondern im Stil des Texts.
+        - Dezentes Markdown, keine Emojis. Links und Bilder unverändert übernehmen.
+        """;
+
     private readonly Lock _countLock = new();
     private DateOnly _day;
     private int _askedToday;
@@ -110,6 +140,64 @@ public sealed class IdeaWriter(
         var title = idea.Title is null && Text(answer, "title")?.Trim().Trim('"', '„', '“').TrimEnd('.') is { Length: > 0 and <= 80 } t ? t : null;
         log.LogInformation("Claude arranged an idea");
         return await WriteAsync(idea, title, content, ct);
+    }
+
+    /// <summary>AI configured for conversations and not paused.</summary>
+    public bool ChatAvailable => chat.IsAvailable(ChatOptions);
+
+    /// <summary>
+    /// Claude's answer in a conversation about the idea (nothing is written; the conversation is kept by whoever shows
+    /// it). Claude knows the idea as it is now, the ideas it is linked with and the titles of the others in its context.
+    /// Checked before anything is streamed: a status other than <see cref="IdeaWriteStatus.Done"/> comes without answer.
+    /// </summary>
+    public async Task<(IdeaWriteStatus Status, IAsyncEnumerable<ChatEvent>? Answer)> ChatAsync(Guid id, IReadOnlyList<ChatMessage> messages, CancellationToken ct = default)
+    {
+        if (!ValidConversation(messages) || !messages[^1].FromUser) return (IdeaWriteStatus.Unsuitable, null);
+        Idea? idea;
+        await using (var db = await dbFactory.CreateDbContextAsync(ct))
+            idea = await db.Set<Idea>().AsNoTracking().FirstOrDefaultAsync(i => i.Id == id && i.DeletedAt == null, ct);
+        if (idea is null) return (IdeaWriteStatus.NotFound, null);
+        if (idea.Content.Length > MaxLength) return (IdeaWriteStatus.Unsuitable, null);
+        if (!chat.IsAvailable(ChatOptions) || !CountToday()) return (IdeaWriteStatus.Unavailable, null);
+        var context = await ChatContextAsync(idea, ct);
+        log.LogInformation("Claude talks about an idea ({Count} messages)", messages.Count);
+        return (IdeaWriteStatus.Done, chat.ChatAsync(ChatInstructions + "\n\n" + context, messages, ChatOptions, webSearch: true, ct));
+    }
+
+    /// <summary>Claude writes what came out of the conversation into the text (as <see cref="AnswerAsync"/>).</summary>
+    public async Task<IdeaWriteStatus> AdoptAsync(Guid id, long version, IReadOnlyList<ChatMessage> messages, CancellationToken ct = default)
+    {
+        if (!ValidConversation(messages)) return IdeaWriteStatus.Unsuitable;
+        var (status, idea) = await CheckAsync(id, version, ct, allowEmpty: true);
+        if (idea is null) return status;
+        var input = Input(idea) + "\n\nGespräch:\n" + string.Join("\n\n", messages.Select(m => (m.FromUser ? "Person: " : "Claude: ") + m.Text.Trim()));
+        var answer = await ai.AskAsync(AdoptInstructions, input, Schema(new JsonObject { ["content"] = new JsonObject { ["type"] = "string" } }), Options, ct);
+        if (answer is null) return IdeaWriteStatus.Failed;
+        if (Text(answer, "content")?.Trim() is not { Length: > 0 } content || content.Length < idea.Content.Trim().Length * 2 / 5) return IdeaWriteStatus.Failed;
+        log.LogInformation("Claude wrote a conversation into an idea");
+        return await WriteAsync(idea, null, content, ct);
+    }
+
+    /// <summary>Starts with the person, at most <see cref="MaxChatMessages"/> messages that are not empty and not too long.</summary>
+    private static bool ValidConversation(IReadOnlyList<ChatMessage>? messages) =>
+        messages is { Count: > 0 and <= MaxChatMessages } && messages[0].FromUser
+        && messages.All(m => m is { Text: { } text } && text.Trim().Length > 0 && text.Length <= MaxChatMessageLength);
+
+    /// <summary>What Claude knows in a conversation, besides the conversation.</summary>
+    private async Task<string> ChatContextAsync(Idea idea, CancellationToken ct)
+    {
+        const int linkedChars = 3_000, maxLinked = 5, maxTitles = 150;
+        var text = new System.Text.StringBuilder("Die Idee:\n").Append(Input(idea));
+        var linked = (await ideas.LinkedAsync(idea.Id, idea.Content, ct)).Take(maxLinked).ToList();
+        foreach (var other in linked)
+        {
+            var content = other.Content.Length <= linkedChars ? other.Content : other.Content[..linkedChars] + " …";
+            text.Append($"\n\nVerknüpfte Idee „{other.DisplayTitle}“{(other.IsArchived ? " (archiviert)" : "")}:\n{content}");
+        }
+        var skip = linked.Select(l => l.Id).Append(idea.Id).ToHashSet();
+        var titles = (await ideas.ListLivingAsync(idea.ContextId, ct)).Where(i => !skip.Contains(i.Id)).Take(maxTitles).Select(i => "- " + i.DisplayTitle).ToList();
+        if (titles.Count > 0) text.Append("\n\nAndere Ideen im selben Kontext:\n").AppendJoin('\n', titles);
+        return text.ToString();
     }
 
     /// <summary>Two to four questions that take the idea further (nothing is written).</summary>

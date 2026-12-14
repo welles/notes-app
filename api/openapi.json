@@ -501,6 +501,100 @@
         }
       }
     },
+    "/api/ideas/{id}/chat": {
+      "post": {
+        "tags": [
+          "Ideas"
+        ],
+        "summary": "Claude answers in a conversation about the idea (with web search), streamed as server-sent events: text {text}, search {query}, source {url, title}, end {reason: done|cut|refused|failed|unavailable}. Nothing is stored or written. The messages alternate as the app keeps them (role user|assistant, at most 40, each at most 10000 characters), first and last by the user; an assistant message should carry its sources as Markdown links. 404: no idea; 422: invalid conversation or idea too long; 503: no AI or today's cap reached.",
+        "operationId": "ChatAboutIdea",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/IdeaChatRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "422": {
+            "description": "Unprocessable Entity"
+          },
+          "503": {
+            "description": "Service Unavailable"
+          }
+        }
+      }
+    },
+    "/api/ideas/{id}/chat/adopt": {
+      "post": {
+        "tags": [
+          "Ideas"
+        ],
+        "summary": "\"Ins Dokument übernehmen\": Claude writes what came out of the conversation into the idea (a version of its own by claude). Statuses as arrange; 422 also for an invalid conversation.",
+        "operationId": "AdoptIdeaChat",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/IdeaAdoptRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "409": {
+            "description": "Conflict"
+          },
+          "422": {
+            "description": "Unprocessable Entity"
+          },
+          "502": {
+            "description": "Bad Gateway"
+          },
+          "503": {
+            "description": "Service Unavailable"
+          }
+        }
+      }
+    },
     "/api/ideas/{id}/task": {
       "post": {
         "tags": [
@@ -739,6 +833,25 @@
           }
         }
       },
+      "IdeaAdoptRequest": {
+        "required": [
+          "version",
+          "messages"
+        ],
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "messages": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/IdeaChatMessage"
+            }
+          }
+        }
+      },
       "IdeaAnswer": {
         "required": [
           "question",
@@ -782,6 +895,35 @@
           "version": {
             "type": "integer",
             "format": "int64"
+          }
+        }
+      },
+      "IdeaChatMessage": {
+        "required": [
+          "role",
+          "text"
+        ],
+        "type": "object",
+        "properties": {
+          "role": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          }
+        }
+      },
+      "IdeaChatRequest": {
+        "required": [
+          "messages"
+        ],
+        "type": "object",
+        "properties": {
+          "messages": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/IdeaChatMessage"
+            }
           }
         }
       },

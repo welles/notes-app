@@ -431,3 +431,14 @@ Entwurf: `docs/ideas.md`.
 - Aufgaben hat damit ein **Capture-Ziel**: „Umwandeln in … Aufgabe“ gibt es jetzt auch für Stickies (erste Zeile wird der Titel, der Rest die Beschreibung).
 - **Links in andere Module** löst der Core auf (`IItemLinkTarget`, je Modul eins; Aufgaben liefert Titel, Piktogramm, erledigt). Unter einer Idee stehen sie als Chips neben den verknüpften Ideen; ein `task:`-Link öffnet im Web `/tasks?task=<id>` (Kontext wird gewechselt und gemerkt, Dialog geht auf; beim ersten Besuch über einen Link fragt die Shell nicht nach dem Kontext). Die Chips folgen Änderungen der Aufgaben. In den Apps bleiben Links in andere Module vorerst nur unterstrichen: Die Ideen-App kennt keine Aufgaben, die Aufgaben-App keine Ideen.
 - Der Linktext aus Text ohne Titel ist die erste Zeile **ohne Markup** (`ItemLink.TitleFrom`), anders als der Titel im Papierkorb.
+
+## Ideen (Schritt 5: Gespräch)
+
+- **`IChatAi` im Core** neben `IStructuredAi`, von derselben Klasse umgesetzt (gleicher Schlüssel, gleiche Pausen nach Fehlern): Gespräch als Liste von Nachrichten, Antwort als Strom von Ereignissen (Text, Suche, Quelle, Ende). Keine Wiederholung bei Fehlern (ein halb gestreamtes Gespräch lässt sich nicht still neu beginnen); das Ende sagt, ob die Antwort vollständig, abgebrochen, abgelehnt oder gescheitert ist.
+- **Opus 5.5 mit Websuche** (`web_search_20260318`, höchstens 3 Suchen pro Antwort), Aufwand mittel, bis 8000 Token, 3 Minuten. Endet eine Antwort vorzeitig (Länge, `pause_turn`), gilt das Bisherige als Antwort, mit Hinweis.
+- **Claude kennt:** die Idee, wie sie gerade gespeichert ist, bis zu 5 verknüpfte Ideen (je 3000 Zeichen) und die Titel von bis zu 150 lebenden Ideen desselben Kontexts. Nichts aus anderen Kontexten.
+- **Flüchtig:** Das Gespräch liegt nur im offenen Panel (Web) bzw. in der App; der Server bekommt es mit jeder Nachricht ganz und speichert nichts. Höchstens 40 Nachrichten zu je 10 000 Zeichen. Quellen hängen als Markdown-Links an Claudes Nachricht, damit „Ins Dokument übernehmen“ sie kennt. Jede Nachricht zählt gegen `Notes:Ai:IdeaAssistPerDay`.
+- **„Ins Dokument übernehmen“** wie „Ausarbeiten“: auf der gesehenen Version, als eigene Version von Claude, Rückgängig über den Verlauf. Nur, was die Person gesagt oder bestätigt hat, und gefundene Fakten; Offenes als offene Frage.
+- **Web:** Knopf „Gespräch“ an der Idee öffnet ein Panel, auf breiten Bildschirmen neben dem Text, sonst darunter. Enter sendet, Umschalt+Enter macht eine neue Zeile, Anhalten bricht die Antwort ab. Schließen verwirft das Gespräch. Kommt keine Antwort, steht die Nachricht wieder im Feld.
+- **API für die App:** `POST /api/ideas/{id}/chat` antwortet mit Server-Sent Events (`text`, `search`, `source`, `end`); vorher geprüft, damit Fehler als Statuscode kommen (404, 422, 503). `POST /api/ideas/{id}/chat/adopt` wie `answers`.
+

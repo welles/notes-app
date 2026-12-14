@@ -1,0 +1,223 @@
+@* The conversation about an idea: kept only here, while it is shown. Claude knows the idea as it is when asked. *@
+@implements IAsyncDisposable
+@inject IdeaWriter Writer
+@inject IJSRuntime JS
+
+<aside class="ideas-chat" aria-label="Gespräch">
+    <div class="ideas-chat-head">
+        <MudText Typo="Typo.subtitle1">Gespräch</MudText>
+        <MudSpacer />
+        <MudIconButton Icon="@Icons.Material.Filled.Close" Size="Size.Small" aria-label="Gespräch schließen" title="Schließen" OnClick="OnClose" />
+    </div>
+    <div class="ideas-chat-messages" id="@_listId">
+        @foreach (var turn in _turns)
+        {
+            @if (turn.FromUser)
+            {
+                <div class="ideas-chat-user">@turn.Text</div>
+            }
+            else
+            {
+                <div class="ideas-chat-claude">
+                    @if (turn.Text.Length > 0)
+                    {
+                        <div class="md">@((MarkupString)Markdown.ToHtml(turn.Text))</div>
+                    }
+                    @if (turn.Searching is { } query && turn.Streaming)
+                    {
+                        <div class="ideas-chat-status"><MudIcon Icon="@Icons.Material.Outlined.TravelExplore" Size="Size.Small" /> @(query.Length > 0 ? $"Sucht „{query}“ …" : "Sucht im Web …")</div>
+                    }
+                    else if (turn.Streaming && turn.Text.Length == 0)
+                    {
+                        <div class="ideas-chat-status"><MudProgressCircular Indeterminate="true" Size="Size.Small" /></div>
+                    }
+                    @if (turn.Sources.Count > 0)
+                    {
+                        <div class="ideas-chat-sources">
+                            @foreach (var (url, title) in turn.Sources)
+                            {
+                                <a href="@url" target="_blank" rel="noopener noreferrer" title="@url">@title</a>
+                            }
+                        </div>
+                    }
+                    @if (turn.Note is { } note)
+                    {
+                        <div class="ideas-chat-status">@note</div>
+                    }
+                </div>
+            }
+        }
+    </div>
+    @if (_turns.Any(t => !t.FromUser && !t.Streaming && t.Text.Length > 0))
+    {
+        <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Outlined.PostAdd" Disabled="@(Busy || _streaming)" OnClick="AdoptAsync"
+                   Class="ideas-chat-adopt">Ins Dokument übernehmen</MudButton>
+    }
+    <div class="ideas-chat-input">
+        <textarea id="@_inputId" rows="1" placeholder="Nachricht an Claude" aria-label="Nachricht an Claude" maxlength="@IdeaWriter.MaxChatMessageLength"
+                  value="@_input" @oninput="e => _input = e.Value?.ToString() ?? string.Empty"></textarea>
+        @if (_streaming)
+        {
+            <MudIconButton Icon="@Icons.Material.Filled.Stop" aria-label="Anhalten" title="Anhalten" OnClick="Stop" />
+        }
+        else
+        {
+            <MudIconButton Icon="@Icons.Material.Filled.Send" aria-label="Senden" title="Senden" Color="Color.Primary"
+                           Disabled="@(_input.Trim().Length == 0 || _turns.Count >= IdeaWriter.MaxChatMessages - 1)" OnClick="SendAsync" />
+        }
+    </div>
+</aside>
+
+@code {
+    private sealed class Turn(bool fromUser, string text)
+    {
+        public bool FromUser { get; } = fromUser;
+        public string Text { get; set; } = text;
+        public List<(string Url, string Title)> Sources { get; } = [];
+        public string? Searching { get; set; }
+        public bool Streaming { get; set; }
+        public string? Note { get; set; }
+    }
+
+    [Parameter, EditorRequired] public Guid IdeaId { get; set; }
+
+    /// <summary>The idea is being worked on (Claude writes, or it is not saved yet): nothing is adopted meanwhile.</summary>
+    [Parameter] public bool Busy { get; set; }
+
+    [Parameter] public EventCallback OnClose { get; set; }
+
+    /// <summary>"Ins Dokument übernehmen", with the conversation as Claude reads it.</summary>
+    [Parameter] public EventCallback<IReadOnlyList<ChatMessage>> OnAdopt { get; set; }
+
+    private readonly string _listId = "ideas-chat-" + Guid.NewGuid().ToString("N");
+    private readonly string _inputId = "ideas-chat-input-" + Guid.NewGuid().ToString("N");
+    private readonly List<Turn> _turns = [];
+    private string _input = "";
+    private bool _streaming;
+    private CancellationTokenSource? _answering;
+    private DotNetObjectReference<IdeaChatPanel>? _self;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            _self = DotNetObjectReference.Create(this);
+            await JS.InvokeVoidAsync("notes.attachChatInput", _inputId, _self);
+        }
+        await JS.InvokeVoidAsync("notes.scrollToEnd", _listId);
+    }
+
+    [JSInvokable] public Task Send() => InvokeAsync(SendAsync);
+
+    /// <summary>The conversation as Claude reads it: answers that brought nothing are left out, sources go with their answer.</summary>
+    private IReadOnlyList<ChatMessage> Conversation() =>
+        _turns.Where(t => t.FromUser || t.Text.Trim().Length > 0)
+            .Select(t => new ChatMessage(t.FromUser, t.FromUser || t.Sources.Count == 0 ? t.Text
+                : t.Text.TrimEnd() + "\n\nQuellen:\n" + string.Join("\n", t.Sources.Select(s => $"- [{s.Title.Replace('[', '(').Replace(']', ')')}]({s.Url})"))))
+            .ToList();
+
+    private async Task SendAsync()
+    {
+        var text = _input.Trim();
+        if (text.Length == 0 || _streaming || _turns.Count >= IdeaWriter.MaxChatMessages - 1) return;
+        var question = new Turn(true, text);
+        var answer = new Turn(false, "") { Streaming = true };
+        _turns.RemoveAll(t => !t.FromUser && t.Text.Length == 0); // notes of failed attempts
+        _turns.Add(question);
+        _input = "";
+        _streaming = true;
+        _answering = new CancellationTokenSource();
+        var ct = _answering.Token;
+        StateHasChanged();
+        ChatEnd? end = null;
+        try
+        {
+            var (status, stream) = await Writer.ChatAsync(IdeaId, Conversation(), ct);
+            if (stream is null)
+            {
+                Undo(question, status switch
+                {
+                    IdeaWriteStatus.Unavailable => "Claude ist gerade nicht erreichbar",
+                    IdeaWriteStatus.NotFound => "Diese Idee gibt es nicht mehr",
+                    _ => "Zu lang für ein Gespräch",
+                });
+                return;
+            }
+            _turns.Add(answer);
+            var shown = DateTime.UtcNow;
+            await foreach (var e in stream.WithCancellation(ct))
+            {
+                switch (e)
+                {
+                    case ChatEvent.Text t:
+                        answer.Text += t.Delta;
+                        answer.Searching = null;
+                        break;
+                    case ChatEvent.Searching s:
+                        answer.Searching = s.Query ?? "";
+                        break;
+                    case ChatEvent.Source s:
+                        answer.Sources.Add((s.Url, s.Title));
+                        break;
+                    case ChatEvent.End done:
+                        end = done.Reason;
+                        break;
+                }
+                // Not on every piece: a render a few times a second is enough.
+                if (e is not ChatEvent.Text || DateTime.UtcNow - shown > TimeSpan.FromMilliseconds(80))
+                {
+                    shown = DateTime.UtcNow;
+                    StateHasChanged();
+                }
+            }
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            end = ChatEnd.Cut;
+            answer.Note = "Angehalten";
+        }
+        finally
+        {
+            answer.Streaming = false;
+            answer.Searching = null;
+            _streaming = false;
+            _answering?.Dispose();
+            _answering = null;
+        }
+        if (answer.Text.Trim().Length == 0 && answer.Note is null)
+        {
+            _turns.Remove(answer);
+            Undo(question, end switch
+            {
+                ChatEnd.Refused => "Darauf antwortet Claude nicht",
+                ChatEnd.Unavailable => "Claude ist gerade nicht erreichbar",
+                _ => "Keine Antwort · bitte nochmal",
+            });
+            return;
+        }
+        if (end == ChatEnd.Cut && answer.Note is null) answer.Note = "Antwort abgebrochen";
+        else if (end is ChatEnd.Failed or ChatEnd.Refused) answer.Note = "Antwort unvollständig";
+        StateHasChanged();
+    }
+
+    /// <summary>Nothing came: the message goes back into the field, the reason is shown.</summary>
+    private void Undo(Turn question, string note)
+    {
+        _turns.Remove(question);
+        if (_input.Length == 0) _input = question.Text;
+        _turns.Add(new Turn(false, "") { Note = note });
+        StateHasChanged();
+    }
+
+    private void Stop() => _answering?.Cancel();
+
+    private Task AdoptAsync() => OnAdopt.InvokeAsync(Conversation());
+
+    public async ValueTask DisposeAsync()
+    {
+        _answering?.Cancel();
+        try { await JS.InvokeVoidAsync("notes.detachChatInput", _inputId); }
+        catch (Exception ex) when (ex is JSDisconnectedException or TaskCanceledException) { }
+        _self?.Dispose();
+    }
+}

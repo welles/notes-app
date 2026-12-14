@@ -48,7 +48,7 @@ public sealed record AiOptions(string Model, AiEffort Effort, TimeSpan Timeout, 
 /// Claude with structured output (model and limits per question, <see cref="AiOptions"/>). Key from <c>Notes:Ai:ApiKey</c>
 /// (env <c>Notes__Ai__ApiKey</c>) or <c>ANTHROPIC_API_KEY</c>. One retry: answers are nice to have.
 /// </summary>
-public sealed class ClaudeStructuredAi : IStructuredAi
+public sealed class ClaudeStructuredAi : IStructuredAi, IChatAi
 {
     /// <summary>Pause after a key, permission or model error (needs someone to fix the configuration).</summary>
     public static readonly TimeSpan ConfigErrorPause = TimeSpan.FromHours(6);
@@ -119,37 +119,120 @@ public sealed class ClaudeStructuredAi : IStructuredAi
             var text = string.Concat(response.Content.Select(b => b.Value).OfType<TextBlock>().Select(t => t.Text));
             return JsonNode.Parse(text) as JsonObject;
         }
-        catch (AnthropicUnauthorizedException ex)
+        catch (Exception ex) when (Failed(ex, options, ct))
         {
-            Pause(AllModels, ConfigErrorPause, ex, "AI key rejected");
-        }
-        catch (Exception ex) when (ex is AnthropicForbiddenException or AnthropicNotFoundException)
-        {
-            Pause(options.Model, ConfigErrorPause, ex, $"AI configuration error (permission or model {options.Model})");
-        }
-        catch (Exception ex) when (ex is AnthropicRateLimitException or AnthropicOverloadedException or AnthropicBadRequestException)
-        {
-            Pause(options.Model, BusyPause, ex, $"AI ({options.Model}) rate limited, overloaded or refused the request");
-        }
-        catch (Exception ex) when (ex is OperationCanceledException && !ct.IsCancellationRequested)
-        {
-            // Each question has its own timeout: a slow model must not hold up the quick ones.
-            Pause(options.Model, UnreachablePause, ex, $"AI ({options.Model}) timed out");
-        }
-        catch (Exception ex) when (ex is AnthropicIOException or HttpRequestException)
-        {
-            Pause(AllModels, UnreachablePause, ex, "AI not reachable");
-        }
-        catch (AnthropicException ex)
-        {
-            // Server error: briefly, so callers can tell "no answer" (paused) from "an answer that was no use" (not).
-            Pause(options.Model, UnreachablePause, ex, $"AI ({options.Model}) request failed");
+            // paused as fits the error
         }
         catch (JsonException ex)
         {
             _log.LogWarning("AI answer was not JSON: {Error}", ex.Message);
         }
         return null;
+    }
+
+    /// <summary>Pauses as fits a failed request; false for an error that is not the API's (it is thrown on).</summary>
+    private bool Failed(Exception ex, AiOptions options, CancellationToken ct)
+    {
+        switch (ex)
+        {
+            case AnthropicUnauthorizedException:
+                Pause(AllModels, ConfigErrorPause, ex, "AI key rejected");
+                return true;
+            case AnthropicForbiddenException or AnthropicNotFoundException:
+                Pause(options.Model, ConfigErrorPause, ex, $"AI configuration error (permission or model {options.Model})");
+                return true;
+            case AnthropicRateLimitException or AnthropicOverloadedException or AnthropicBadRequestException:
+                Pause(options.Model, BusyPause, ex, $"AI ({options.Model}) rate limited, overloaded or refused the request");
+                return true;
+            // Each question has its own timeout: a slow model must not hold up the quick ones.
+            case OperationCanceledException when !ct.IsCancellationRequested:
+                Pause(options.Model, UnreachablePause, ex, $"AI ({options.Model}) timed out");
+                return true;
+            case AnthropicIOException or HttpRequestException:
+                Pause(AllModels, UnreachablePause, ex, "AI not reachable");
+                return true;
+            // Server error: briefly, so callers can tell "no answer" (paused) from "an answer that was no use" (not).
+            case AnthropicException:
+                Pause(options.Model, UnreachablePause, ex, $"AI ({options.Model}) request failed");
+                return true;
+            default:
+                return false;
+        }
+    }
+
+    public async IAsyncEnumerable<ChatEvent> ChatAsync(string instructions, IReadOnlyList<ChatMessage> messages, AiOptions options, bool webSearch,
+        [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken ct = default)
+    {
+        if (_client is null || !IsAvailable(options))
+        {
+            yield return new ChatEvent.End(ChatEnd.Unavailable);
+            yield break;
+        }
+        var client = _client.WithOptions(o => o with { Timeout = options.Timeout, MaxRetries = 0 });
+        var request = new MessageCreateParams
+        {
+            Model = options.Model,
+            MaxTokens = options.MaxTokens,
+            System = instructions,
+            Messages = [.. messages.Select(m => m.FromUser ? (MessageParam)new UserMessageParam { Content = m.Text } : new AssistantMessageParam { Content = m.Text })],
+            OutputConfig = new OutputConfig { Effort = options.Effort switch { AiEffort.Medium => Effort.Medium, AiEffort.High => Effort.High, _ => Effort.Low } },
+            Tools = webSearch ? [new WebSearchTool20260318 { MaxUses = 3 }] : null,
+        };
+        var stream = client.Messages.CreateStreaming(request, ct).GetAsyncEnumerator(ct);
+        var search = new Dictionary<long, System.Text.StringBuilder>(); // index of a web search block → its input so far
+        var sources = new HashSet<string>();
+        var end = ChatEnd.Failed;
+        try
+        {
+            while (true)
+            {
+                RawMessageStreamEvent current;
+                try
+                {
+                    if (!await stream.MoveNextAsync()) break;
+                    current = stream.Current;
+                }
+                catch (Exception ex) when (Failed(ex, options, ct))
+                {
+                    break; // end stays Failed
+                }
+                switch (current.Value)
+                {
+                    case RawContentBlockStartEvent { ContentBlock.Value: ServerToolUseBlock } start:
+                        search[start.Index] = new();
+                        break;
+                    case RawContentBlockDeltaEvent { Delta.Value: TextDelta text }:
+                        yield return new ChatEvent.Text(text.Text);
+                        break;
+                    case RawContentBlockDeltaEvent { Delta.Value: InputJsonDelta input } delta when search.TryGetValue(delta.Index, out var json):
+                        json.Append(input.PartialJson);
+                        break;
+                    case RawContentBlockDeltaEvent { Delta.Value: CitationsDelta { Citation.Value: CitationsWebSearchResultLocation location } }
+                        when location.Url is { Length: > 0 } url && sources.Add(url):
+                        yield return new ChatEvent.Source(url, string.IsNullOrWhiteSpace(location.Title) ? url : location.Title);
+                        break;
+                    case RawContentBlockStopEvent stop when search.Remove(stop.Index, out var json):
+                        yield return new ChatEvent.Searching(SearchQuery(json.ToString()));
+                        break;
+                    case RawMessageDeltaEvent { Delta.StopReason: { } reason }:
+                        end = reason == "end_turn" ? ChatEnd.Done : reason == "refusal" ? ChatEnd.Refused : ChatEnd.Cut;
+                        if (end != ChatEnd.Done) _log.LogWarning("AI chat stopped with {StopReason}", reason.ToString());
+                        break;
+                }
+            }
+        }
+        finally
+        {
+            try { await stream.DisposeAsync(); }
+            catch (Exception ex) when (ex is not OutOfMemoryException) { /* closing a broken stream */ }
+        }
+        yield return new ChatEvent.End(end);
+    }
+
+    private static string? SearchQuery(string json)
+    {
+        try { return JsonNode.Parse(json)?["query"]?.GetValue<string>(); }
+        catch (Exception ex) when (ex is JsonException or InvalidOperationException or FormatException) { return null; }
     }
 
     private void Pause(string model, TimeSpan duration, Exception ex, string message)

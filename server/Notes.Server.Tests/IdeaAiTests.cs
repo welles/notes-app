@@ -350,9 +350,116 @@ public sealed class IdeaAiTests
         Assert.Equal(HttpStatusCode.UnprocessableEntity, (await http.PostAsJsonAsync($"/api/ideas/{id}/answers", new { version, answers = Array.Empty<object>() })).StatusCode);
     }
 
-    /// <summary>Answers by the schema asked for; records what was asked.</summary>
-    private sealed class ScriptedAi(Func<JsonObject, JsonObject?> answer) : IStructuredAi
+    [Fact]
+    public async Task Claude_talks_about_an_idea_knowing_its_links_and_the_others_in_its_context()
     {
+        var ai = new ScriptedAi(_ => null)
+        {
+            Reply = [new ChatEvent.Searching("Kräuterturm kaufen"), new ChatEvent.Text("Gibt es"), new ChatEvent.Text(" schon."),
+                new ChatEvent.Source("https://example.com/turm", "Turm"), new ChatEvent.End(ChatEnd.Done)],
+        };
+        await using var app = await CreateAsync(ai);
+        var other = await Ideas(app).CaptureAsync(IdeaContext.DefaultId, "Gartenhaus bauen\nmit Fenstern");
+        await Ideas(app).CaptureAsync(IdeaContext.DefaultId, "Hochbeet");
+        var id = await Ideas(app).CaptureAsync(IdeaContext.DefaultId, $"Kräuterturm, wie [Gartenhaus](idea:{other})");
+        var hidden = await app.AllContexts.For(IdeaContext.TypeName).CreateAsync("Arbeit");
+        await Ideas(app).CaptureAsync(hidden, "Geheimprojekt");
+
+        var (status, answer) = await Writer(app).ChatAsync(id, [new(true, "Gibt es das schon?")]);
+        Assert.Equal(IdeaWriteStatus.Done, status);
+        var events = new List<ChatEvent>();
+        await foreach (var e in answer!) events.Add(e);
+        Assert.Equal(ai.Reply, events);
+        var (instructions, messages, webSearch) = Assert.Single(ai.Chats);
+        Assert.True(webSearch);
+        Assert.Equal([new ChatMessage(true, "Gibt es das schon?")], messages);
+        Assert.Contains("Kräuterturm, wie [Gartenhaus]", instructions);
+        Assert.Contains("mit Fenstern", instructions);   // the linked idea's text
+        Assert.Contains("- Hochbeet", instructions);     // titles of the others
+        Assert.DoesNotContain("Geheimprojekt", instructions);
+
+        Assert.Equal(IdeaWriteStatus.Unsuitable, (await Writer(app).ChatAsync(id, [])).Status);
+        Assert.Equal(IdeaWriteStatus.Unsuitable, (await Writer(app).ChatAsync(id, [new(false, "Hallo"), new(true, "Und?")])).Status);
+        Assert.Equal(IdeaWriteStatus.Unsuitable, (await Writer(app).ChatAsync(id, [new(true, "Gibt es das?"), new(false, "Ja.")])).Status);
+        Assert.Equal(IdeaWriteStatus.Unsuitable, (await Writer(app).ChatAsync(id, [new(true, "  ")])).Status);
+        Assert.Equal(IdeaWriteStatus.NotFound, (await Writer(app).ChatAsync(Guid.CreateVersion7(), [new(true, "Hallo")])).Status);
+    }
+
+    [Fact]
+    public async Task What_came_out_of_a_conversation_is_written_in_as_a_version_by_claude()
+    {
+        var ai = new ScriptedAi(_ => new JsonObject { ["content"] = "Kräuterturm aus Lärche, gibt es fertig bei Example." });
+        await using var app = await CreateAsync(ai);
+        var id = await Ideas(app).CaptureAsync(IdeaContext.DefaultId, "Kräuterturm");
+        var version = (await GetAsync(app, id)).Version;
+        List<ChatMessage> conversation = [new(true, "Gibt es das schon?"), new(false, "Ja, bei Example.\n\nQuellen:\n- [Turm](https://example.com/turm)"), new(true, "Dann Lärche.")];
+
+        Assert.Equal(IdeaWriteStatus.Changed, await Writer(app).AdoptAsync(id, version + 1, conversation));
+        Assert.Equal(IdeaWriteStatus.Unsuitable, await Writer(app).AdoptAsync(id, version, []));
+        Assert.Equal(IdeaWriteStatus.Done, await Writer(app).AdoptAsync(id, version, conversation));
+        Assert.Equal("Kräuterturm aus Lärche, gibt es fertig bei Example.", (await GetAsync(app, id)).Content);
+        Assert.Contains("Claude: Ja, bei Example.", ai.Inputs[^1]);
+        Assert.Contains("Person: Dann Lärche.", ai.Inputs[^1]);
+        Assert.Equal(SyncAuthor.Claude, (await Ideas(app).RevisionsAsync(id))[0].Author);
+    }
+
+    [Fact]
+    public async Task Apps_talk_with_claude_over_server_sent_events()
+    {
+        var ai = new ScriptedAi(_ => new JsonObject { ["content"] = "Kräuterturm, gibt es fertig." })
+        {
+            Reply = [new ChatEvent.Searching(null), new ChatEvent.Text("Gibt \"es\"\nschon."), new ChatEvent.Source("https://example.com", "Ex"), new ChatEvent.End(ChatEnd.Cut)],
+        };
+        await using var factory = new NotesWebFactory(ai: ai);
+        var http = factory.CreateClient();
+        var id = await factory.Services.GetRequiredService<IdeasService>().CaptureAsync(IdeaContext.DefaultId, "Kräuterturm");
+
+        var response = await http.PostAsJsonAsync($"/api/ideas/{id}/chat", new { messages = new[] { new { role = "user", text = "Gibt es das?" } } });
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal("text/event-stream", response.Content.Headers.ContentType?.MediaType);
+        Assert.Equal(
+            "event: search\ndata: {\"query\":null}\n\n" +
+            "event: text\ndata: {\"text\":\"Gibt \\u0022es\\u0022\\nschon.\"}\n\n" +
+            "event: source\ndata: {\"url\":\"https://example.com\",\"title\":\"Ex\"}\n\n" +
+            "event: end\ndata: {\"reason\":\"cut\"}\n\n",
+            await response.Content.ReadAsStringAsync());
+
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await http.PostAsJsonAsync($"/api/ideas/{id}/chat", new { messages = new[] { new { role = "system", text = "x" } } })).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await http.PostAsJsonAsync($"/api/ideas/{Guid.CreateVersion7()}/chat", new { messages = new[] { new { role = "user", text = "x" } } })).StatusCode);
+
+        var version = (await factory.Services.GetRequiredService<IdeasService>().GetAsync(id))!.Version;
+        var adopt = await http.PostAsJsonAsync($"/api/ideas/{id}/chat/adopt", new { version, messages = new[] { new { role = "user", text = "Gibt es das?" }, new { role = "assistant", text = "Ja." } } });
+        Assert.Equal(HttpStatusCode.NoContent, adopt.StatusCode);
+        Assert.Equal("Kräuterturm, gibt es fertig.", (await factory.Services.GetRequiredService<IdeasService>().GetAsync(id))!.Content);
+    }
+
+    [Fact]
+    public async Task Without_chat_ai_there_is_no_conversation()
+    {
+        await using var factory = new NotesWebFactory();
+        var http = factory.CreateClient();
+        var id = await factory.Services.GetRequiredService<IdeasService>().CaptureAsync(IdeaContext.DefaultId, "Kräuterturm");
+        Assert.False(factory.Services.GetRequiredService<IdeaWriter>().ChatAvailable);
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, (await http.PostAsJsonAsync($"/api/ideas/{id}/chat", new { messages = new[] { new { role = "user", text = "x" } } })).StatusCode);
+    }
+
+    /// <summary>Answers by the schema asked for; records what was asked.</summary>
+    private sealed class ScriptedAi(Func<JsonObject, JsonObject?> answer) : IStructuredAi, IChatAi
+    {
+        public List<ChatEvent> Reply { get; set; } = [new ChatEvent.Text("Ja."), new ChatEvent.End(ChatEnd.Done)];
+        public List<(string Instructions, IReadOnlyList<ChatMessage> Messages, bool WebSearch)> Chats { get; } = [];
+
+        public async IAsyncEnumerable<ChatEvent> ChatAsync(string instructions, IReadOnlyList<ChatMessage> messages, AiOptions options, bool webSearch,
+            [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken ct = default)
+        {
+            Chats.Add((instructions, messages, webSearch));
+            foreach (var e in Reply)
+            {
+                await Task.Yield();
+                yield return e;
+            }
+        }
+
         public Func<JsonObject, JsonObject?> Answer { get; set; } = answer;
         public List<string> Inputs { get; } = [];
         public List<JsonObject> Schemas { get; } = [];

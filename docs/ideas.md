@@ -124,7 +124,7 @@ Geschätzte Kosten: 10–25 $ im Monat bei reger Nutzung. Tageslimits schützen 
 2. **Android-App** (`dev.welles.notes.ideas`, eigener Update-Kanal `/api/app/ideas`): HTTP-Endpunkte für den Verlauf; Liste, Editor, Verlauf, Archiv; Widget „Neue Idee“; AppFunctions „Neue Idee“ und „Zur Idee …“.
 3. **KI Stufe 1 und 2** (umgesetzt): Titel, Diktat aufräumen, Kontext raten; Ordnen und Ausarbeiten (Web und Android).
 4. **Verknüpfungen:** `idea:`-Links in beiden Parsern, `[[`-Eingabe, Rückverweise, „Daraus Aufgabe machen“ (umgesetzt).
-5. **Gespräch:** Chat-Schnittstelle im Core, Streaming-Endpunkt, Websuche, „Ins Dokument übernehmen“ (Web, dann Android).
+5. **Gespräch:** Chat-Schnittstelle im Core, Streaming-Endpunkt, Websuche, „Ins Dokument übernehmen“ (Web umgesetzt, Android folgt).
 6. **Pflege:** Hinweise an der Idee, Widget „Idee von früher“.
 7. **Umzug:** alte Ideen aus Todoist (P3), Aufgaben und Stickies herüberholen (einmalig, per Umwandeln bzw. Import).
 
