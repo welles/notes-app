@@ -90,6 +90,9 @@ interface IdeaDao {
     @Query("SELECT * FROM ideas_idea WHERE deletedAt IS NULL AND (state IS NULL OR state NOT IN ('implemented', 'released')) ORDER BY touchedAt DESC, id DESC")
     suspend fun listAllLiving(): List<IdeaEntity>
 
+    @Query("SELECT * FROM ideas_idea WHERE deletedAt IS NULL ORDER BY touchedAt DESC, id DESC")
+    fun observeAll(): Flow<List<IdeaEntity>>
+
     @Query("SELECT * FROM ideas_idea WHERE id = :id")
     suspend fun get(id: String): IdeaEntity?
 

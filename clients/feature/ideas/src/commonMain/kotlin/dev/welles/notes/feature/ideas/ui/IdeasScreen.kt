@@ -99,8 +99,8 @@ fun IdeasScreen(vm: IdeasViewModel = koinViewModel()) {
         }
     }
 
-    editing?.let { id -> key(id) { IdeaEditorDialog(id, onClose = { editing = null }) } }
-    if (creating) IdeaEditorDialog(null, onClose = { creating = false })
+    editing?.let { id -> key(id) { IdeaEditorDialog(id, onClose = { editing = null }, onOpen = { editing = it }) } }
+    if (creating) IdeaEditorDialog(null, onClose = { creating = false }, onOpen = { creating = false; editing = it })
 }
 
 /** The archive: implemented and released ideas, last touched first. */
@@ -111,7 +111,7 @@ fun ArchiveScreen(vm: IdeasViewModel = koinViewModel()) {
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         IdeaList(ideas, empty = "Archiv leer", heading = "Archiv", onOpen = { editing = it.id }, modifier = Modifier.widthIn(max = 640.dp).fillMaxSize())
     }
-    editing?.let { id -> key(id) { IdeaEditorDialog(id, onClose = { editing = null }) } }
+    editing?.let { id -> key(id) { IdeaEditorDialog(id, onClose = { editing = null }, onOpen = { editing = it }) } }
 }
 
 @Composable

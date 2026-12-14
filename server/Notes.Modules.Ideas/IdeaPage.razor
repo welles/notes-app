@@ -250,8 +250,8 @@
         finally
         {
             _saving.Release();
+            await RefreshLinksAsync(force: true);
         }
-        await RefreshLinksAsync(force: true);
     }
 
     private void OnTitleInput(ChangeEventArgs e)
@@ -331,8 +331,8 @@
         finally
         {
             _saving.Release();
+            await RefreshLinksAsync();
         }
-        await RefreshLinksAsync();
     }
 
     private async Task SetStateAsync(string? state)
