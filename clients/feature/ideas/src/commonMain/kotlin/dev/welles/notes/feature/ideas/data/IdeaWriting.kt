@@ -16,7 +16,6 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.put
 
-/** How Claude's work on an idea went; [message] for anything but [Done]. */
 /** One message of a conversation with Claude (kept only while it is shown). */
 data class ChatMessage(val fromUser: Boolean, val text: String)
 
@@ -31,6 +30,13 @@ enum class ChatEnd(val message: String?) {
     Gone("Diese Idee gibt es nicht mehr"),
     NoAccess("Zugangsdaten prüfen"),
     Offline("Nur online"),
+    NotSynced("Noch nicht synchronisiert"),
+    ;
+
+    companion object {
+        /** The ends the server names. */
+        val fromServer = listOf(Done, Cut, Refused, Failed, Unavailable)
+    }
 }
 
 /** What arrives while Claude answers. */
@@ -41,6 +47,7 @@ sealed interface ChatEvent {
     data class End(val reason: ChatEnd) : ChatEvent
 }
 
+/** How Claude's work on an idea went; [message] for anything but [Done]. */
 enum class WriteOutcome(val message: String) {
     Done(""),
     Changed("Woanders geändert · bitte nochmal"),
@@ -114,7 +121,7 @@ class IdeaWriting(private val calls: ServerCalls) {
                 }
                 "end" -> {
                     ended = true
-                    emit(ChatEvent.End(ChatEnd.entries.take(5).firstOrNull { it.name.equals(field("reason"), ignoreCase = true) } ?: ChatEnd.Failed))
+                    emit(ChatEvent.End(ChatEnd.fromServer.firstOrNull { it.name.equals(field("reason"), ignoreCase = true) } ?: ChatEnd.Failed))
                 }
             }
         }
@@ -128,6 +135,7 @@ class IdeaWriting(private val calls: ServerCalls) {
                 else -> ChatEnd.Failed
             }
             is ApiException.Unauthorized -> ChatEnd.NoAccess
+            is ApiException.Network -> if (e.timedOut) ChatEnd.Failed else ChatEnd.Offline
             else -> ChatEnd.Offline
         }))
     }

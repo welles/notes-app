@@ -10,6 +10,7 @@ import dev.welles.notes.feature.ideas.data.IdeaAssist
 import dev.welles.notes.feature.ideas.data.IdeaHistory
 import dev.welles.notes.feature.ideas.data.IdeaRepository
 import dev.welles.notes.feature.ideas.data.IdeaRevision
+import dev.welles.notes.feature.ideas.data.ChatEnd
 import dev.welles.notes.feature.ideas.data.IdeaWriting
 import dev.welles.notes.feature.ideas.data.WriteOutcome
 import kotlinx.coroutines.CancellationException
@@ -115,7 +116,9 @@ class IdeaEditorViewModel(
     private var chat: IdeaChat? = null
 
     /** The conversation about [id], as long as that idea stays open (a new one for another idea). */
-    fun chat(id: String): IdeaChat = chat?.takeIf { it.ideaId == id } ?: IdeaChat(id, writing, viewModelScope).also { chat?.close(); chat = it }
+    fun chat(id: String): IdeaChat = chat?.takeIf { it.ideaId == id } ?: IdeaChat(id, writing, viewModelScope) {
+        if (serverVersion(id) != null) null else if (offline) ChatEnd.Offline else ChatEnd.NotSynced
+    }.also { chat?.close(); chat = it }
 
     /** The idea was closed: its conversation goes. */
     fun endChat() {
