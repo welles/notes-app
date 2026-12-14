@@ -20,6 +20,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
@@ -95,6 +96,13 @@ class TaskEditorViewModel(
 
     /** The day a new task starts with: today while the list shows only today (else it would vanish on saving). */
     suspend fun newTaskDay(): LocalDate? = if (viewSettings.get(contexts.activeIdOrDefault()).todayOnly) dates.today else null
+
+    /** Whether the active context's list shows only today, as it changes (e.g. a widget's "+" turning it on). */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val todayOnly: Flow<Boolean> = contexts.activeContextId
+        .flatMapLatest { viewSettings.observe(contexts.activeIdOrDefault()) }
+        .map { it.todayOnly }
+        .distinctUntilChanged()
 
     suspend fun load(id: String): Task? = repository.get(id)
     fun observe(id: String) = repository.observe(id)
