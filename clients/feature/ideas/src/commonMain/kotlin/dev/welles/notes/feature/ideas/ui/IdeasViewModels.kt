@@ -87,7 +87,6 @@ class IdeaEditorViewModel(
     fun moveTo(id: String, contextId: String) = viewModelScope.launch { repository.moveToContext(id, contextId) }
     fun delete(id: String) = viewModelScope.launch { repository.delete(id) }
 
-    /** Hides a hint of the server's care for good. */
     fun restore(id: String) = viewModelScope.launch { repository.restore(id) }
 
     suspend fun revisions(id: String): HistoryState = try {
@@ -131,7 +130,6 @@ class IdeaEditorViewModel(
         chat = null
     }
 
-    /** "Ins Dokument übernehmen": Claude writes what came out of [messages] into the idea. */
     /** "Ausblenden": on the server, then the sync brings it. */
     suspend fun dismiss(id: String, type: String, other: String): WriteOutcome =
         writing.dismiss(id, type, other).also { if (it == WriteOutcome.Done) sync.syncNow() }
@@ -142,6 +140,7 @@ class IdeaEditorViewModel(
     /** "Zusammenführen": Claude writes [other] into the idea as the server has it now. */
     suspend fun merge(id: String, other: String): WriteOutcome = onServer(id) { writing.merge(id, it, other) }
 
+    /** "Ins Dokument übernehmen": Claude writes what came out of [messages] into the idea. */
     suspend fun adopt(id: String, messages: List<dev.welles.notes.feature.ideas.data.ChatMessage>): WriteOutcome = onServer(id) { writing.adopt(id, it, messages) }
 
     /** Claude writes [answers] (question to answer) into the idea. */
