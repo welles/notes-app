@@ -166,12 +166,14 @@ window.notes = {
   attachChatInput(id, dotNetRef) {
     const input = document.getElementById(id);
     if (!input) return;
-    const grow = () => { input.style.height = 'auto'; input.style.height = Math.min(input.scrollHeight, 200) + 'px'; };
+    // Browsers with field-sizing grow the field themselves (also when the page empties it).
+    const sized = CSS.supports('field-sizing', 'content');
+    const grow = () => { if (sized) return; input.style.height = 'auto'; input.style.height = Math.min(input.scrollHeight, 200) + 'px'; };
     const onKey = e => {
       if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
         e.preventDefault();
         // The input events went ahead on the same connection: the page has the text.
-        dotNetRef.invokeMethodAsync('Send').then(() => requestAnimationFrame(grow), () => {});
+        dotNetRef.invokeMethodAsync('Send').then(() => setTimeout(grow, 150), () => {});
       }
     };
     input.addEventListener('keydown', onKey);
