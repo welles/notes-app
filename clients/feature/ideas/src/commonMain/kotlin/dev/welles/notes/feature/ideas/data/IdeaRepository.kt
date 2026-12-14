@@ -3,7 +3,6 @@ package dev.welles.notes.feature.ideas.data
 import dev.welles.notes.core.data.CaptureTarget
 import dev.welles.notes.core.data.LocalStore
 import dev.welles.notes.core.data.jsonOf
-import dev.welles.notes.core.data.str
 import dev.welles.notes.core.model.CaptureContent
 import dev.welles.notes.core.model.NotesJson
 import dev.welles.notes.core.model.SyncTime
