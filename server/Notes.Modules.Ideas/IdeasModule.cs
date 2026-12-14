@@ -37,6 +37,8 @@ public sealed class IdeasModule : IModule
         services.AddSingleton<IdeaCaptureReader>();
         services.AddHostedService<IdeaCaptureReaderService>();
         services.AddSingleton<IdeaWriter>();
+        services.AddSingleton<IdeaCare>();
+        services.AddHostedService<IdeaCareService>();
         services.AddTrash<Idea>(ModuleKey, "Idee", i => i.DisplayTitle, icon: i => i.Icon);
     }
 

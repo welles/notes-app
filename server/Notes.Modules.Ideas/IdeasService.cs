@@ -67,6 +67,66 @@ public sealed class IdeasService(IDbContextFactory<NotesDbContext> dbFactory, Sy
         return await handlers.GetContextType(contextType).FindAsync(db, id, ct) is { IsDeleted: false };
     }
 
+    /// <summary>
+    /// "Verknüpfen" (hint <see cref="IdeaSuggestions.Related"/>): each of the two ideas gets a line linking to the other
+    /// (unless it links there already), and the hints about the pair are dismissed on both. False if one is gone or a line
+    /// does not fit.
+    /// </summary>
+    public async Task<bool> LinkAsync(Guid id, Guid other, string author = SyncAuthor.Web, CancellationToken ct = default)
+    {
+        if (id == other) return false;
+        var linked = false;
+        await sync.PushCurrentAsync(async token =>
+        {
+            await using var db = await dbFactory.CreateDbContextAsync(token);
+            var ideas = await db.Set<Idea>().AsNoTracking().Where(i => (i.Id == id || i.Id == other) && i.DeletedAt == null).ToListAsync(token);
+            if (ideas.Count != 2) return [];
+            var entries = new List<PushEnvelope>();
+            foreach (var idea in ideas)
+            {
+                var to = ideas.Single(i => i.Id != idea.Id);
+                var data = new JsonObject
+                {
+                    ["suggestions"] = new JsonArray([.. IdeaSuggestions.Dismissed(IdeaSuggestions.Store(IdeaSuggestions.Dismissed(idea.Suggestions, IdeaSuggestions.Related, to.Id)), IdeaSuggestions.Merge, to.Id)]),
+                };
+                if (!ItemLink.In(idea.Content).Contains(new ItemLink(ItemLink.Idea, to.Id)))
+                {
+                    var content = Appended(idea.Content, "Siehe auch: " + new ItemLink(ItemLink.Idea, to.Id).ToMarkdown(to.Title ?? ItemLink.TitleFrom(to.Content)));
+                    if (content.Length > IdeaSyncHandler.MaxContentLength) return [];
+                    data["content"] = content;
+                }
+                entries.Add(new PushEnvelope(Idea.TypeName, idea.Id, idea.Version, SyncTime.Now(time), false, data));
+            }
+            linked = true;
+            return entries;
+        }, ct, new SyncAuthor(author));
+        return linked;
+    }
+
+    /// <summary>
+    /// The hints shown at the idea: not dismissed, about another living idea of the same context (others are left out
+    /// until the care job drops them).
+    /// </summary>
+    public async Task<IReadOnlyList<IdeaHint>> HintsAsync(Idea idea, CancellationToken ct = default)
+    {
+        var hints = IdeaSuggestions.Of(idea.Suggestions)
+            .Where(h => IdeaSuggestions.IsShown(IdeaSuggestions.TypeOf(h)) && !IdeaSuggestions.IsDismissed(h) && IdeaSuggestions.IdeaOf(h) is not null)
+            .ToList();
+        if (hints.Count == 0) return [];
+        var ids = hints.Select(h => IdeaSuggestions.IdeaOf(h)!.Value).ToList();
+        await using var db = await dbFactory.CreateDbContextAsync(ct);
+        var others = await db.Set<Idea>().AsNoTracking().Where(i => ids.Contains(i.Id) && i.DeletedAt == null && i.ContextId == idea.ContextId).ToDictionaryAsync(i => i.Id, ct);
+        return [.. hints.Select(h => others.TryGetValue(IdeaSuggestions.IdeaOf(h)!.Value, out var other) && !other.IsArchived
+            ? new IdeaHint(IdeaSuggestions.TypeOf(h)!, other, IdeaSuggestions.ReasonOf(h)) : null).OfType<IdeaHint>()];
+    }
+
+    /// <summary>Hides the hint of <paramref name="type"/> about <paramref name="other"/> for good (as a client does through the sync).</summary>
+    public async Task DismissAsync(Guid id, string type, Guid other, CancellationToken ct = default)
+    {
+        if (await GetAsync(id, ct) is not { DeletedAt: null } idea) return;
+        await PushAsync(id, idea.Version, new JsonObject { ["suggestions"] = new JsonArray([.. IdeaSuggestions.Dismissed(idea.Suggestions, type, other)]) }, ct);
+    }
+
     /// <summary>What the links of a text into other modules (tasks …) point to, in order.</summary>
     public Task<IReadOnlyList<LinkedItem>> LinkedItemsAsync(string content, CancellationToken ct = default) =>
         linkTargets.FindAsync(ItemLink.In(content).Where(l => l.Kind != ItemLink.Idea), ct);
@@ -223,6 +283,9 @@ public sealed class IdeaCaptureTarget : ICaptureTarget
         });
     }
 }
+
+/// <summary>A hint shown at an idea (<see cref="IdeaSuggestions"/>): its type, the other idea and why.</summary>
+public sealed record IdeaHint(string Type, Idea Other, string? Reason);
 
 /// <summary>An idea to link to: its id and the title shown.</summary>
 public sealed record IdeaChoice(Guid Id, string Title);

@@ -11,6 +11,12 @@ public sealed class ContractFixtureTests
     /// <summary>Fields the server sets by its own clock (a value sent is ignored): only that they come back is checked.</summary>
     private static readonly (string Type, string Field)[] SetByServer = [("ideas.idea", "touchedAt")];
 
+    /// <summary>
+    /// Fields only the server writes (a client's push cannot set them, so they come back empty here); clients must still
+    /// keep what they get (their own fixture tests).
+    /// </summary>
+    private static readonly (string Type, string Field)[] ServerOnly = [("ideas.idea", "suggestions")];
+
     /// <summary>Fields the server no longer knows: kept as unknown fields, but an explicit null of one is not stored.</summary>
     private static readonly (string Type, string Field)[] RemovedLater = [("shopping.item", "emoji"), ("shopping.product", "emoji")];
 
@@ -67,6 +73,13 @@ public sealed class ContractFixtureTests
                     if (envelope["entityType"]!.GetValue<string>() == type && !expected.ContainsKey(key) && actual[key] is null) actual.Remove(key);
                 foreach (var (type, key) in RemovedLater)
                     if (envelope["entityType"]!.GetValue<string>() == type && expected.TryGetPropertyValue(key, out var old) && old is null && !actual.ContainsKey(key)) expected.Remove(key);
+                foreach (var (type, key) in ServerOnly)
+                    if (envelope["entityType"]!.GetValue<string>() == type)
+                    {
+                        Assert.Null(actual[key]);
+                        expected.Remove(key);
+                        actual.Remove(key);
+                    }
                 foreach (var (type, key) in SetByServer)
                     if (envelope["entityType"]!.GetValue<string>() == type)
                     {

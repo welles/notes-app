@@ -85,6 +85,27 @@
                 }
             </nav>
         }
+        @if (_hints.Count > 0 && !IdeaStates.IsArchived(_state))
+        {
+            <ul class="ideas-hints" aria-label="Hinweise">
+                @foreach (var hint in _hints)
+                {
+                    <li class="ideas-hint">
+                        <MudIcon Icon="@HintIcon(hint.Type)" Size="Size.Small" />
+                        <div class="ideas-hint-text">
+                            <span>@HintLabel(hint.Type) <a href="/ideas/@hint.Other.Id">@hint.Other.DisplayTitle</a></span>
+                            @if (hint.Reason is not null)
+                            {
+                                <span class="ideas-hint-reason">@hint.Reason</span>
+                            }
+                        </div>
+                        <MudButton Variant="Variant.Text" Size="Size.Small" Disabled="@_working" OnClick="() => AcceptAsync(hint)">@HintAction(hint.Type)</MudButton>
+                        <MudIconButton Icon="@Icons.Material.Outlined.Close" Size="Size.Small" aria-label="Ausblenden" title="Ausblenden"
+                                       OnClick="() => DismissAsync(hint)" />
+                    </li>
+                }
+            </ul>
+        }
         <div class="ideas-tools">
             <MudIconButton Icon="@Icons.Material.Outlined.Image" aria-label="Bild einfügen" title="Bild einfügen" OnClick="PickImagesAsync" Disabled="@_working" />
             <MudIconButton Icon="@Icons.Material.Outlined.History" aria-label="Verlauf" title="Verlauf" OnClick="OpenHistoryAsync" />
@@ -163,6 +184,8 @@
     private State? _saved;
     private IReadOnlyList<Idea> _links = [];
     private IReadOnlyList<LinkedItem> _items = [];  // linked items of other modules (tasks …)
+    private IReadOnlyList<IdeaHint> _hints = [];
+    private int _hintsSeq;
     private string? _linksOf;  // the text the links were found in
     private int _linksSeq;
 
@@ -229,6 +252,7 @@
             // Another idea or a newer refresh meanwhile: that one shows.
             if (_disposed || id != _ideaId || mine != _linksSeq) return;
             (_links, _items) = (links, items);
+            await RefreshHintsAsync();
             StateHasChanged();
         }
         catch (Exception) when (!_disposed)
@@ -254,6 +278,76 @@
         var links = await Ideas.LinkedAsync(_ideaId, _text);
         var items = await Ideas.LinkedItemsAsync(_text);
         if (mine == _linksSeq) (_links, _items) = (links, items);
+        await RefreshHintsAsync(idea);
+    }
+
+    /// <summary>The hints of the care job, found anew when the idea or another one changed.</summary>
+    private async Task RefreshHintsAsync(Idea? idea = null)
+    {
+        var (id, mine) = (_ideaId, ++_hintsSeq);
+        idea ??= await Ideas.GetAsync(id);
+        if (idea is null || idea.DeletedAt is not null) return;
+        var hints = await Ideas.HintsAsync(idea);
+        if (!_disposed && id == _ideaId && mine == _hintsSeq) _hints = hints;
+    }
+
+    private static string HintIcon(string type) => type switch
+    {
+        IdeaSuggestions.Merge => Icons.Material.Outlined.CallMerge,
+        IdeaSuggestions.Release => Icons.Material.Outlined.Air,
+        _ => Icons.Material.Outlined.Link,
+    };
+
+    private static string HintLabel(string type) => type switch
+    {
+        IdeaSuggestions.Merge => "Dieselbe Idee wie",
+        IdeaSuggestions.Release => "Überholt von",
+        _ => "Gehört zu",
+    };
+
+    private static string HintAction(string type) => type switch
+    {
+        IdeaSuggestions.Merge => "Zusammenführen",
+        IdeaSuggestions.Release => "Loslassen",
+        _ => "Verknüpfen",
+    };
+
+    private async Task AcceptAsync(IdeaHint hint)
+    {
+        switch (hint.Type)
+        {
+            case IdeaSuggestions.Release:
+                await SetStateAsync(IdeaStates.Released);
+                break;
+            case IdeaSuggestions.Merge:
+                if (await StartWorkAsync() is not { } before) return;
+                try
+                {
+                    await ReportAsync(await Writer.MergeAsync(_ideaId, _version, hint.Other.Id), "Zusammengeführt", before);
+                }
+                finally
+                {
+                    EndWork();
+                }
+                break;
+            default:
+                if (await StartWorkAsync() is null) return;
+                try
+                {
+                    if (!await Ideas.LinkAsync(_ideaId, hint.Other.Id)) Snackbar.Add("Nicht verknüpft", Severity.Warning);
+                }
+                finally
+                {
+                    EndWork();
+                }
+                break;
+        }
+    }
+
+    private async Task DismissAsync(IdeaHint hint)
+    {
+        _hints = [.. _hints.Where(h => h != hint)];
+        await Ideas.DismissAsync(_ideaId, hint.Type, hint.Other.Id);
     }
 
     private void Show(Idea idea)
@@ -299,6 +393,7 @@
                     _editorKey++; // the textarea shows the new text
                 }
             }
+            await RefreshHintsAsync(idea);
             StateHasChanged();
         }
         finally
