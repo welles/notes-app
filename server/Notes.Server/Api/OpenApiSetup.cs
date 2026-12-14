@@ -1,6 +1,7 @@
 using Microsoft.OpenApi;
 using Notes.Core.Contexts;
 using Notes.Core.Sync;
+using Notes.Modules.Ideas;
 using Notes.Modules.Shopping;
 using Notes.Modules.Stickies;
 using Notes.Modules.Tasks;
@@ -63,5 +64,7 @@ public static class OpenApiSetup
         (TaskContext.TypeName, typeof(TaskContextData)),
         (TaskItem.TypeName, typeof(TaskItemData)),
         (TaskPlace.TypeName, typeof(TaskPlaceData)),
+        (IdeaContext.TypeName, typeof(IdeaContextData)),
+        (Idea.TypeName, typeof(IdeaData)),
     ];
 }

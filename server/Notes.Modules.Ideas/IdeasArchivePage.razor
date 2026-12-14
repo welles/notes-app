@@ -1,0 +1,57 @@
+@page "/ideas/archive"
+@implements IDisposable
+@inject IdeasService Ideas
+@inject ActiveContext Active
+@inject EventBus Events
+
+<PageTitle>Archiv · Ideen · Notes</PageTitle>
+<h1 class="visually-hidden" tabindex="-1">Archiv</h1>
+
+<div class="notes-narrow ideas">
+    @if (_ideas is null)
+    {
+        <MudProgressLinear Indeterminate="true" />
+    }
+    else if (_ideas.Count == 0)
+    {
+        <div class="notes-empty">
+            <MudIcon Icon="@Icons.Material.Outlined.Inventory2" Size="Size.Large" />
+            <MudText>Archiv ist leer</MudText>
+        </div>
+    }
+    else
+    {
+        <div class="notes-list ideas-list" role="list">
+            @foreach (var idea in _ideas)
+            {
+                <IdeaRow @key="idea.Id" Item="idea" />
+            }
+        </div>
+    }
+</div>
+
+@code {
+    private List<Idea>? _ideas;
+    private IDisposable? _subscription;
+
+    protected override async Task OnInitializedAsync()
+    {
+        Active.Changed += OnContextChanged;
+        _subscription = Events.Subscribe(new HashSet<string> { Idea.TypeName }, _ => InvokeAsync(ReloadAsync));
+        await ReloadAsync();
+    }
+
+    private Task OnContextChanged() => InvokeAsync(ReloadAsync);
+
+    private async Task ReloadAsync()
+    {
+        _ideas = (await Ideas.ListArchivedAsync(Active.IdOf(IdeaContext.TypeName))).ToList();
+        StateHasChanged();
+    }
+
+    public void Dispose()
+    {
+        Active.Changed -= OnContextChanged;
+        _subscription?.Dispose();
+    }
+}

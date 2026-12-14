@@ -70,6 +70,14 @@ public interface ISyncHandler
     /// <summary>Neutral content for "convert to …". Null if the type cannot be exported.</summary>
     CaptureContent? Export(SyncEntity entity);
 
+    /// <summary>
+    /// Called after a push entry was applied (not for rejected or replayed ones), before it is saved: <paramref name="entity"/>
+    /// is what is stored now (tracked, changes are saved with it), <paramref name="lost"/> the change that lost an edit-vs-edit
+    /// conflict to the stored state and is stored nowhere (null otherwise). For types that keep more than the current state
+    /// (a history of versions). Default: nothing.
+    /// </summary>
+    Task AppliedAsync(NotesDbContext db, SyncEntity entity, SyncEntity? lost, PushOrigin origin, CancellationToken ct) => Task.CompletedTask;
+
     /// <summary>Hard-deletes tombstones older than <paramref name="cutoff"/>; returns the purged (id, version) pairs.</summary>
     Task<IReadOnlyList<(Guid Id, long Version)>> PurgeTombstonesAsync(NotesDbContext db, DateTime cutoff, CancellationToken ct);
 }

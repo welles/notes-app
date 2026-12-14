@@ -51,5 +51,13 @@ public sealed class ModuleSet(IEnumerable<IModule> modules)
 /// <summary>Navigation entry of a module. <c>Icon</c> is an SVG path/markup string (e.g. a MudBlazor icon).</summary>
 public sealed record ModuleNavigation(string Title, string Href, string Icon);
 
-/// <summary>A page of a module below its main page: <c>Path</c> without leading slash (e.g. <c>shopping/stores</c>), where the back arrow goes.</summary>
-public sealed record ModuleSubpage(string Path, string Title, string Back);
+/// <summary>
+/// A page of a module below its main page: <c>Path</c> without leading slash (e.g. <c>shopping/stores</c>), where the back
+/// arrow goes. A path ending in <c>/*</c> stands for every page below (e.g. <c>ideas/*</c> for one idea's page); the first
+/// subpage that matches counts, so exact ones go before it.
+/// </summary>
+public sealed record ModuleSubpage(string Path, string Title, string Back)
+{
+    public bool Matches(string path) =>
+        Path == path || (Path.EndsWith("/*", StringComparison.Ordinal) && path.Length > Path.Length - 1 && path.StartsWith(Path[..^1], StringComparison.Ordinal));
+}

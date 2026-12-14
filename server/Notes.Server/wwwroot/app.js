@@ -30,6 +30,18 @@ window.notes = {
       else if (e.key === "Escape") { window.notes.clearInput(input); input.blur(); }
     });
   },
+  /** Shift+Enter in a capture field: dotNetRef.CaptureAndOpenAsync(text) creates and opens it (the field is emptied first). */
+  attachCaptureOpen(inputId, dotNetRef) {
+    const input = document.getElementById(inputId);
+    if (!input) return;
+    input.addEventListener("keydown", (e) => {
+      if (e.key !== "Enter" || !e.shiftKey) return;
+      e.preventDefault();
+      const text = input.value;
+      window.notes.clearInput(input);
+      if (text.trim()) dotNetRef.invokeMethodAsync("CaptureAndOpenAsync", text);
+    });
+  },
   /**
    * Underlays what dotNetRef.MarkInput(text) returns ([start, end, kind] in the text) in a one-line input: a layer
    * behind the transparent field with the same text, invisible except for the marks.

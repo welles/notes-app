@@ -1,0 +1,24 @@
+{
+  "description": "Idea without a title, let go; an unknown field of a newer version survives",
+  "expect": "roundtrip",
+  "envelope": {
+    "entityType": "ideas.idea",
+    "id": "019a9c00-0000-7000-8000-00000000f102",
+    "version": 42,
+    "deleted": false,
+    "data": {
+      "id": "019a9c00-0000-7000-8000-00000000f102",
+      "createdAt": "2026-12-14T08:00:00.000Z",
+      "modifiedAt": "2026-12-14T08:20:00.000Z",
+      "deletedAt": null,
+      "version": 42,
+      "contextId": "019a0000-0000-7000-8000-000000000201",
+      "title": null,
+      "content": "Podcast über Stadtgeschichte",
+      "state": "released",
+      "icon": null,
+      "touchedAt": "2026-12-14T08:20:00.000Z",
+      "suggestions": [{ "type": "related", "ideaId": "019a9c00-0000-7000-8000-00000000f101" }]
+    }
+  }
+}

@@ -1,0 +1,23 @@
+{
+  "description": "Idea as of protocol v1, in the default ideas context",
+  "expect": "roundtrip",
+  "envelope": {
+    "entityType": "ideas.idea",
+    "id": "019a9c00-0000-7000-8000-00000000f101",
+    "version": 41,
+    "deleted": false,
+    "data": {
+      "id": "019a9c00-0000-7000-8000-00000000f101",
+      "createdAt": "2026-12-14T08:00:00.000Z",
+      "modifiedAt": "2026-12-14T08:10:00.250Z",
+      "deletedAt": null,
+      "version": 41,
+      "contextId": "019a0000-0000-7000-8000-000000000201",
+      "title": "Kräuterbeet auf dem Balkon",
+      "content": "Basilikum, Minze, **Thymian**\n- [ ] Kasten ausmessen\n- Link: https://example.com/kraeuter",
+      "state": null,
+      "icon": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 64 64\" id=\"notes-icon-2\"><circle cx=\"32\" cy=\"32\" r=\"20\" fill=\"#ffffff\" /></svg>",
+      "touchedAt": "2026-12-14T08:10:00.250Z"
+    }
+  }
+}

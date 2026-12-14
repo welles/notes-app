@@ -1,0 +1,123 @@
+using System.Text.Json.Nodes;
+using Microsoft.EntityFrameworkCore;
+using Notes.Core.Capture;
+using Notes.Core.Data;
+using Notes.Core.Sync;
+
+namespace Notes.Modules.Ideas;
+
+/// <summary>
+/// Idea operations for the web UI. Every write is a push through the generic <see cref="SyncService"/>, so the web uses
+/// the same versioning, conflict rules and history as the apps.
+/// </summary>
+public sealed class IdeasService(IDbContextFactory<NotesDbContext> dbFactory, SyncService sync, TimeProvider time)
+{
+    /// <summary>Living ideas of a context, last touched first.</summary>
+    public async Task<IReadOnlyList<Idea>> ListLivingAsync(Guid contextId, CancellationToken ct = default)
+    {
+        await using var db = await dbFactory.CreateDbContextAsync(ct);
+        var ideas = await db.Set<Idea>().AsNoTracking().Where(i => i.ContextId == contextId && i.DeletedAt == null).ToListAsync(ct);
+        return ideas.Where(i => !i.IsArchived).OrderByDescending(i => i.TouchedAt).ThenByDescending(i => i.CreatedAt).ToList();
+    }
+
+    /// <summary>Implemented and released ideas of a context, last touched first.</summary>
+    public async Task<IReadOnlyList<Idea>> ListArchivedAsync(Guid contextId, CancellationToken ct = default)
+    {
+        await using var db = await dbFactory.CreateDbContextAsync(ct);
+        return await db.Set<Idea>().AsNoTracking()
+            .Where(i => i.ContextId == contextId && i.DeletedAt == null && (i.State == IdeaStates.Implemented || i.State == IdeaStates.Released))
+            .OrderByDescending(i => i.TouchedAt).ThenByDescending(i => i.CreatedAt).ToListAsync(ct);
+    }
+
+    public async Task<Idea?> GetAsync(Guid id, CancellationToken ct = default)
+    {
+        await using var db = await dbFactory.CreateDbContextAsync(ct);
+        return await db.Set<Idea>().AsNoTracking().FirstOrDefaultAsync(i => i.Id == id, ct);
+    }
+
+    /// <summary>A new idea from what was typed: the text only, the title comes later (by hand or from the AI).</summary>
+    public async Task<Guid> CaptureAsync(Guid contextId, string text, CancellationToken ct = default)
+    {
+        var id = Guid.CreateVersion7();
+        var now = SyncTime.Now(time);
+        await sync.PushAsync([new PushEnvelope(Idea.TypeName, id, null, now, false, new JsonObject
+        {
+            ["createdAt"] = JsonFields.Value(now),
+            ["contextId"] = contextId.ToString(),
+            ["title"] = null,
+            ["content"] = text.Trim(),
+            ["state"] = null,
+            ["icon"] = null,
+        })], PushOrigin.Local, atomic: true, ct);
+        return id;
+    }
+
+    /// <summary>
+    /// Saves title and text as edited. <paramref name="baseVersion"/> is the version the editor showed; a mismatch is
+    /// resolved like a sync conflict (the losing text stays in the history).
+    /// </summary>
+    public async Task<PushEntryResult> SaveAsync(Guid id, long baseVersion, string? title, string content, CancellationToken ct = default) =>
+        await PushAsync(id, baseVersion, new JsonObject { ["title"] = string.IsNullOrWhiteSpace(title) ? null : title.Trim(), ["content"] = content }, ct);
+
+    /// <summary>Archives (implemented or released) or brings back (null).</summary>
+    public async Task SetStateAsync(Guid id, string? state, CancellationToken ct = default)
+    {
+        if (await GetAsync(id, ct) is not { } current) return;
+        await PushAsync(id, current.Version, new JsonObject { ["state"] = state }, ct);
+    }
+
+    /// <summary>Deletes as tombstone (in the trash; undone with <see cref="RestoreAsync"/>).</summary>
+    public async Task<bool> DeleteAsync(Guid id, CancellationToken ct = default)
+    {
+        if (await GetAsync(id, ct) is not { DeletedAt: null } current) return false;
+        var result = (await sync.PushAsync([new PushEnvelope(Idea.TypeName, id, current.Version, SyncTime.Now(time), true, null)], PushOrigin.Local, ct: ct)).Results[0];
+        return result.Status == PushStatus.Accepted;
+    }
+
+    public async Task RestoreAsync(Guid id, CancellationToken ct = default)
+    {
+        if (await GetAsync(id, ct) is not { } current) return;
+        await PushAsync(id, current.Version, [], ct);
+    }
+
+    /// <summary>The history of an idea, newest first.</summary>
+    public async Task<IReadOnlyList<IdeaRevision>> RevisionsAsync(Guid id, CancellationToken ct = default)
+    {
+        await using var db = await dbFactory.CreateDbContextAsync(ct);
+        return await db.Set<IdeaRevision>().AsNoTracking().Where(r => r.IdeaId == id)
+            .OrderByDescending(r => r.UpdatedAt).ThenByDescending(r => r.CreatedAt).ToListAsync(ct);
+    }
+
+    /// <summary>Brings back an old version as a new change (a version of its own: nothing is wound back).</summary>
+    public async Task RestoreRevisionAsync(Guid id, Guid revisionId, CancellationToken ct = default)
+    {
+        IdeaRevision? revision;
+        await using (var db = await dbFactory.CreateDbContextAsync(ct))
+            revision = await db.Set<IdeaRevision>().AsNoTracking().FirstOrDefaultAsync(r => r.Id == revisionId && r.IdeaId == id, ct);
+        if (revision is null || await GetAsync(id, ct) is not { } current) return;
+        await PushAsync(id, current.Version, new JsonObject { ["title"] = revision.Title, ["content"] = revision.Content }, ct);
+    }
+
+    private async Task<PushEntryResult> PushAsync(Guid id, long baseVersion, JsonObject data, CancellationToken ct) =>
+        (await sync.PushAsync([new PushEnvelope(Idea.TypeName, id, baseVersion, SyncTime.Now(time), false, data)], PushOrigin.Local, ct: ct)).Results[0];
+}
+
+/// <summary>"Umwandeln in … Idee": the heading becomes the title, the text the idea.</summary>
+public sealed class IdeaCaptureTarget : ICaptureTarget
+{
+    public string Key => IdeasModule.ModuleKey;
+    public string DisplayName => "Idee";
+    public string EntityType => Idea.TypeName;
+
+    public Task<JsonObject> CreateDataAsync(NotesDbContext db, CaptureContent content, Guid contextId, CancellationToken ct)
+    {
+        var title = content.Title?.Trim();
+        return Task.FromResult(new JsonObject
+        {
+            ["title"] = string.IsNullOrEmpty(title) ? null : title.Length > Idea.MaxTitleLength ? title[..Idea.MaxTitleLength] : title,
+            ["content"] = content.Text,
+            ["state"] = null,
+            ["icon"] = null,
+        });
+    }
+}

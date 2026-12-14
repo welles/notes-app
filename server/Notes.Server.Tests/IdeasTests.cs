@@ -1,0 +1,235 @@
+using System.Text.Json.Nodes;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Notes.Core.Ai;
+using Notes.Core.Sync;
+using Notes.Modules.Ideas;
+
+namespace Notes.Server.Tests;
+
+public sealed class IdeasTests
+{
+    private static readonly string Current = IconSvg.Mark(ShoppingIconSvgTests.Small);
+
+    private static async Task<TestApp> CreateAsync(IStructuredAi? ai = null, Dictionary<string, string?>? settings = null)
+    {
+        var app = await TestApp.CreateProductionAsync(ai, settings);
+        await app.AllContexts.PrepareAsync(assignColors: false);
+        return app;
+    }
+
+    private static IdeasService Ideas(TestApp app) => app.Services.GetRequiredService<IdeasService>();
+
+    private static async Task<Idea> GetAsync(TestApp app, Guid id) => (await Ideas(app).GetAsync(id))!;
+
+    private static Task<PushResponse> AppPushAsync(TestApp app, Guid id, long? baseVersion, DateTime modifiedAt, JsonObject data) =>
+        app.Sync.PushAsync([new PushEnvelope(Idea.TypeName, id, baseVersion, modifiedAt, false, data)], PushOrigin.Client);
+
+    private static JsonObject NewIdea(string content, string? title = null) => new()
+    {
+        ["contextId"] = IdeaContext.DefaultId.ToString(),
+        ["title"] = title,
+        ["content"] = content,
+        ["state"] = null,
+        ["icon"] = null,
+    };
+
+    [Fact]
+    public async Task The_default_ideas_context_is_seeded_and_ideas_live_in_it()
+    {
+        await using var app = await CreateAsync();
+        var privat = Assert.Single(await app.AllContexts.For(IdeaContext.TypeName).ListAsync());
+        Assert.Equal((IdeaContext.DefaultId, "Privat"), (privat.Id, privat.Name));
+        Assert.Equal(IdeaContext.TypeName, app.Handlers.Get(Idea.TypeName).ContextType);
+
+        var id = await Ideas(app).CaptureAsync(IdeaContext.DefaultId, "  Kräuterbeet auf dem Balkon  ");
+        var idea = await GetAsync(app, id);
+        Assert.Equal(("Kräuterbeet auf dem Balkon", null, "Kräuterbeet auf dem Balkon"), (idea.Content, idea.Title, idea.DisplayTitle));
+        Assert.Equal(idea.ModifiedAt, idea.TouchedAt);
+        var revision = Assert.Single(await Ideas(app).RevisionsAsync(id));
+        Assert.Equal((SyncAuthor.Web, false, "Kräuterbeet auf dem Balkon"), (revision.Author, revision.Lost, revision.Content));
+    }
+
+    [Fact]
+    public async Task Edits_of_one_author_within_ten_minutes_are_one_version()
+    {
+        await using var app = await CreateAsync();
+        var ideas = Ideas(app);
+        var id = await ideas.CaptureAsync(IdeaContext.DefaultId, "A");
+        app.Time.Advance(TimeSpan.FromMinutes(4));
+        await ideas.SaveAsync(id, (await GetAsync(app, id)).Version, null, "AB");
+        app.Time.Advance(TimeSpan.FromMinutes(5));
+        await ideas.SaveAsync(id, (await GetAsync(app, id)).Version, "Titel", "ABC");
+        Assert.Equal(["ABC"], (await ideas.RevisionsAsync(id)).Select(r => r.Content));
+
+        app.Time.Advance(TimeSpan.FromMinutes(2)); // 11 minutes after the version started
+        await ideas.SaveAsync(id, (await GetAsync(app, id)).Version, "Titel", "ABCD");
+        var revisions = await ideas.RevisionsAsync(id);
+        Assert.Equal(["ABCD", "ABC"], revisions.Select(r => r.Content));
+        Assert.Equal("Titel", revisions[1].Title);
+    }
+
+    [Fact]
+    public async Task Claude_and_apps_get_versions_of_their_own()
+    {
+        await using var app = await CreateAsync();
+        var ideas = Ideas(app);
+        var id = await ideas.CaptureAsync(IdeaContext.DefaultId, "roh");
+        using (SyncAuthor.As(SyncAuthor.Claude))
+        {
+            await ideas.SaveAsync(id, (await GetAsync(app, id)).Version, null, "geordnet");
+            await ideas.SaveAsync(id, (await GetAsync(app, id)).Version, null, "noch besser geordnet");
+        }
+        var idea = await GetAsync(app, id);
+        await AppPushAsync(app, id, idea.Version, idea.ModifiedAt.AddSeconds(1), new JsonObject { ["content"] = "vom Handy" });
+
+        Assert.Equal([(SyncAuthor.App, "vom Handy"), (SyncAuthor.Claude, "noch besser geordnet"), (SyncAuthor.Claude, "geordnet"), (SyncAuthor.Web, "roh")],
+            (await ideas.RevisionsAsync(id)).Select(r => (r.Author, r.Content)));
+        Assert.Null(SyncAuthor.Current);
+    }
+
+    [Fact]
+    public async Task Icon_state_and_context_do_not_touch_the_idea()
+    {
+        await using var app = await CreateAsync();
+        var ideas = Ideas(app);
+        var id = await ideas.CaptureAsync(IdeaContext.DefaultId, "Idee");
+        var touched = (await GetAsync(app, id)).TouchedAt;
+        app.Time.Advance(TimeSpan.FromHours(1));
+        await ideas.SetStateAsync(id, IdeaStates.Implemented);
+        var idea = await GetAsync(app, id);
+        await AppPushAsync(app, id, idea.Version, idea.ModifiedAt.AddSeconds(1), new JsonObject { ["icon"] = Current, ["touchedAt"] = "2030-01-01T00:00:00.000Z" });
+
+        idea = await GetAsync(app, id);
+        Assert.Equal((touched, Current, IdeaStates.Implemented), (idea.TouchedAt, idea.Icon, idea.State));
+        Assert.True(idea.IsArchived);
+        Assert.Single(await ideas.RevisionsAsync(id));
+        Assert.Empty(await ideas.ListLivingAsync(IdeaContext.DefaultId));
+        Assert.Single(await ideas.ListArchivedAsync(IdeaContext.DefaultId));
+    }
+
+    [Fact]
+    public async Task A_change_that_loses_a_conflict_is_kept_in_the_history()
+    {
+        await using var app = await CreateAsync();
+        var ideas = Ideas(app);
+        var id = await ideas.CaptureAsync(IdeaContext.DefaultId, "Anfang");
+        var shown = await GetAsync(app, id);
+        app.Time.Advance(TimeSpan.FromMinutes(1));
+        await ideas.SaveAsync(id, shown.Version, null, "im Web weiter");
+
+        // An offline edit on the old version, made before the web's: the web's text stays.
+        var result = (await AppPushAsync(app, id, shown.Version, shown.ModifiedAt.AddSeconds(30), new JsonObject { ["content"] = "offline am Handy" })).Results[0];
+        Assert.Equal((PushStatus.Conflict, ConflictWinner.Server, null), (result.Status, result.Winner, result.ConflictCopy));
+        Assert.Equal("im Web weiter", (await GetAsync(app, id)).Content);
+        var lost = Assert.Single(await ideas.RevisionsAsync(id), r => r.Lost);
+        Assert.Equal((SyncAuthor.App, "offline am Handy"), (lost.Author, lost.Content));
+
+        // A newer one wins; the text it replaced is a version already.
+        var current = await GetAsync(app, id);
+        await AppPushAsync(app, id, shown.Version, current.ModifiedAt.AddMinutes(1), new JsonObject { ["content"] = "später am Handy" });
+        Assert.Equal("später am Handy", (await GetAsync(app, id)).Content);
+        Assert.Contains(await ideas.RevisionsAsync(id), r => r.Content == "im Web weiter" && !r.Lost);
+    }
+
+    [Fact]
+    public async Task An_old_version_comes_back_as_a_new_one()
+    {
+        await using var app = await CreateAsync();
+        var ideas = Ideas(app);
+        var id = await ideas.CaptureAsync(IdeaContext.DefaultId, "erste Fassung");
+        using (SyncAuthor.As(SyncAuthor.Claude)) await ideas.SaveAsync(id, (await GetAsync(app, id)).Version, "Titel", "umgeschrieben");
+        var first = (await ideas.RevisionsAsync(id)).Single(r => r.Content == "erste Fassung");
+
+        await ideas.RestoreRevisionAsync(id, first.Id);
+
+        var idea = await GetAsync(app, id);
+        Assert.Equal((null, "erste Fassung"), (idea.Title, idea.Content));
+        Assert.Equal(["erste Fassung", "umgeschrieben", "erste Fassung"], (await ideas.RevisionsAsync(id)).Select(r => r.Content));
+    }
+
+    [Fact]
+    public async Task A_new_title_clears_the_icon_but_an_old_copy_cannot()
+    {
+        await using var app = await CreateAsync();
+        var id = Guid.CreateVersion7();
+        var t0 = app.Time.UtcNow;
+        await AppPushAsync(app, id, null, t0, NewIdea("Text", "Titel"));
+        var v1 = (await GetAsync(app, id)).Version;
+        await AppPushAsync(app, id, v1, t0.AddSeconds(1), new JsonObject { ["icon"] = Current });
+        var stored = await GetAsync(app, id);
+
+        // An old copy (without the icon) changes the text only: the icon stays.
+        await AppPushAsync(app, id, v1, t0.AddSeconds(2), new JsonObject { ["content"] = "Mehr Text", ["icon"] = null });
+        Assert.Equal(Current, (await GetAsync(app, id)).Icon);
+
+        stored = await GetAsync(app, id);
+        await AppPushAsync(app, id, stored.Version, t0.AddSeconds(3), new JsonObject { ["title"] = "Neuer Titel", ["icon"] = Current });
+        Assert.Null((await GetAsync(app, id)).Icon);
+    }
+
+    [Fact]
+    public async Task Purging_a_tombstone_takes_the_history_with_it()
+    {
+        await using var app = await CreateAsync();
+        var ideas = Ideas(app);
+        var id = await ideas.CaptureAsync(IdeaContext.DefaultId, "weg damit");
+        Assert.True(await ideas.DeleteAsync(id));
+        Assert.NotEmpty(await ideas.RevisionsAsync(id));
+
+        app.Time.Advance(TimeSpan.FromDays(100));
+        await app.Sync.PurgeTombstonesAsync(TimeSpan.FromDays(90));
+
+        Assert.Null(await ideas.GetAsync(id));
+        await using var db = await app.Db.CreateDbContextAsync();
+        Assert.False(await db.Set<IdeaRevision>().AnyAsync(r => r.IdeaId == id));
+    }
+
+    [Fact]
+    public async Task A_sticky_becomes_an_idea_in_the_default_ideas_context()
+    {
+        await using var app = await CreateAsync();
+        var sticky = await app.Stickies.CreateAsync(Notes.Core.Contexts.Context.DefaultId, "# Balkon\nKräuter pflanzen");
+        var idea = await app.Actions.ConvertAsync(new Notes.Core.EntityRef(Notes.Modules.Stickies.Sticky.TypeName, sticky), IdeasModule.ModuleKey, deleteSource: true);
+
+        var stored = await GetAsync(app, idea.Id);
+        Assert.Equal((IdeaContext.DefaultId, "Balkon", "Kräuter pflanzen"), (stored.ContextId, stored.Title, stored.Content));
+        Assert.Single(await Ideas(app).RevisionsAsync(idea.Id));
+    }
+
+    [Fact]
+    public async Task Icons_are_drawn_once_an_idea_has_rested()
+    {
+        var ai = new FakeAi(ShoppingIconSvgTests.Small);
+        await using var app = await CreateAsync(ai);
+        var painter = app.Services.GetRequiredService<IdeaIconPainter>();
+        var ideas = Ideas(app);
+        var untitled = await ideas.CaptureAsync(IdeaContext.DefaultId, "## Podcast über Stadtgeschichte\nmit Interviews");
+        var archived = await ideas.CaptureAsync(IdeaContext.DefaultId, "Losgelassen");
+        await ideas.SetStateAsync(archived, IdeaStates.Released);
+
+        Assert.Equal(0, await painter.RunAsync());
+        app.Time.Advance(IdeaIconPainter.Settle);
+        Assert.Equal(1, await painter.RunAsync());
+        Assert.Equal(["Podcast über Stadtgeschichte"], ai.Asked);
+        Assert.Contains("Ideensammlung", ai.Prompts[0]);
+        Assert.Equal(Current, (await GetAsync(app, untitled)).Icon);
+        Assert.Single(await ideas.RevisionsAsync(untitled)); // an icon is no new version
+    }
+
+    private sealed class FakeAi(string svg) : IStructuredAi
+    {
+        public List<string> Asked { get; } = [];
+        public List<string> Prompts { get; } = [];
+        public bool Enabled => true;
+        public bool IsAvailable(AiOptions options) => true;
+
+        public Task<JsonObject?> AskAsync(string instructions, string input, JsonObject schema, AiOptions options, CancellationToken ct = default)
+        {
+            if (!schema["properties"]!.AsObject().ContainsKey("svg")) return Task.FromResult<JsonObject?>(null);
+            Asked.Add(input);
+            Prompts.Add(instructions);
+            return Task.FromResult<JsonObject?>(new JsonObject { ["svg"] = svg });
+        }
+    }
+}

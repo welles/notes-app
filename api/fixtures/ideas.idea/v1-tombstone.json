@@ -1,0 +1,23 @@
+{
+  "description": "Deleted idea (tombstone)",
+  "expect": "roundtrip",
+  "envelope": {
+    "entityType": "ideas.idea",
+    "id": "019a9c00-0000-7000-8000-00000000f103",
+    "version": 43,
+    "deleted": true,
+    "data": {
+      "id": "019a9c00-0000-7000-8000-00000000f103",
+      "createdAt": "2026-12-14T08:00:00.000Z",
+      "modifiedAt": "2026-12-14T10:00:00.000Z",
+      "deletedAt": "2026-12-14T10:00:00.000Z",
+      "version": 43,
+      "contextId": "019a0000-0000-7000-8000-000000000201",
+      "title": "Alte Idee",
+      "content": "",
+      "state": null,
+      "icon": null,
+      "touchedAt": "2026-12-14T10:00:00.000Z"
+    }
+  }
+}

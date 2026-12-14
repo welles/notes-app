@@ -80,4 +80,6 @@ public sealed class TodoContextSyncHandler() : ContextSyncHandler<TodoContext>(T
 - Verweise zwischen Modulen nur über `EntityRef` bzw. später den Core-Typ `core.link`, nie direkt.
 - KI-Icons: von `Notes.Core.Ai.IconPainter` ableiten (was gezeichnet wird, Prompt über `BuildPrompt`, Speichern), mit `services.AddIconPainter<…>()` registrieren, eigenes Tageslimit `Notes:Ai:…PerDay`; Icons mit `IconSvg.Sanitize` prüfen. Vorlage: `TaskIconPainter`.
 - Papierkorb: gelöschte Entitäten eines Typs mit `services.AddTrash<Todo>(ModuleKey, "Todo", t => t.Title)` im Papierkorb des Moduls zeigen (optional Filter für Löschungen, die kein „Löschen“ sind, Detail, Icon). Gelöschte Kontexte des Modul-Kontexttyps kommen automatisch dazu.
+- Mehr als den aktuellen Stand behalten (z. B. einen Verlauf): `SyncHandler.AppliedAsync` überschreiben. Läuft nach jedem angewandten Push-Eintrag in derselben Transaktion, mit dem gespeicherten Stand und einer Änderung, die einen Konflikt verloren hat; der Urheber kommt aus `SyncAuthor`. Vorlage: `IdeaSyncHandler`.
+- Unterseiten mit wechselndem Pfad (eine Seite pro Eintrag): `ModuleSubpage("<modul>/*", …)` hinter die festen Unterseiten. Vorlage: `IdeasModule`.
 - Neue Felder an bestehenden Entitäten: optional, mit Default, im Handler tolerant lesen; neue Fixture unter `api/fixtures/` ergänzen.

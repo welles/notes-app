@@ -1,0 +1,43 @@
+@* One idea in a list. How far it is shows in its shape: a short one is a single line, a worked-out one a card with the
+   start of its text. *@
+<a class="ideas-item @(IsLong ? "ideas-long" : "")" href="@($"/ideas/{Item.Id}")" role="listitem">
+    @if (Item.Icon is { } icon)
+    {
+        <img class="ideas-icon" src="@IconSvg.DataUrl(icon)" alt="" aria-hidden="true" />
+    }
+    else
+    {
+        <span class="ideas-icon" aria-hidden="true"></span>
+    }
+    <span class="ideas-text">
+        <span class="ideas-title">@Item.DisplayTitle</span>
+        @if (Preview is { Length: > 0 } preview)
+        {
+            <span class="ideas-preview">@preview</span>
+        }
+    </span>
+    @if (IdeaStates.IsArchived(Item.State))
+    {
+        <span class="ideas-state">@IdeaStates.Label(Item.State)</span>
+    }
+</a>
+
+@code {
+    [Parameter, EditorRequired] public required Idea Item { get; set; }
+
+    /// <summary>More than a few words: shown as a card.</summary>
+    private bool IsLong => Lines.Count > 1 || Item.Content.Length > 160;
+
+    /// <summary>The text without markup, without the line the title is shown from.</summary>
+    private List<string> Lines
+    {
+        get
+        {
+            var lines = Markdown.ToPlainText(Item.Content).Split('\n').Select(l => l.Trim().TrimStart('•').Trim()).Where(l => l.Length > 0).ToList();
+            if (Item.Title is null && lines.Count > 0) lines.RemoveAt(0);
+            return lines;
+        }
+    }
+
+    private string? Preview => Lines is { Count: > 0 } lines ? string.Join(" · ", lines.Take(IsLong ? 6 : 1)) : null;
+}

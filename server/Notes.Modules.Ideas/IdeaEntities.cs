@@ -1,0 +1,148 @@
+using System.ComponentModel;
+using System.ComponentModel.DataAnnotations.Schema;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Metadata.Builders;
+using Notes.Core.Contexts;
+using Notes.Core.Sync;
+using Notes.Core.Trash;
+
+namespace Notes.Modules.Ideas;
+
+/// <summary>A context of the ideas module (mostly "Privat" and "Arbeit"). Entity type <c>ideas.context</c>.</summary>
+[SyncEntityType(TypeName)]
+public sealed class IdeaContext : ContextEntity
+{
+    public const string TypeName = "ideas.context";
+
+    /// <summary>Fixed, well-known id of the default context "Privat" (clients know it too).</summary>
+    public static readonly Guid DefaultId = Guid.Parse("019a0000-0000-7000-8000-000000000201");
+}
+
+/// <summary>
+/// An idea: a Markdown document that grows from a half sentence to a spec. Entity type <c>ideas.idea</c>. Never ticked
+/// off; it lives until it is implemented or let go (<see cref="State"/>). Every version of its text is kept
+/// (<see cref="IdeaRevision"/>).
+/// </summary>
+[SyncEntityType(TypeName)]
+public sealed class Idea : ContextScopedEntity
+{
+    public const string TypeName = "ideas.idea";
+
+    public const int MaxTitleLength = 500;
+
+    /// <summary>Trimmed, null = none (yet): shown from the first line of <see cref="Content"/>.</summary>
+    public string? Title { get; set; }
+
+    /// <summary>Basic Markdown (<see cref="Notes.Core.Web.Markdown"/>), may be empty.</summary>
+    public string Content { get; set; } = "";
+
+    /// <summary>Null = lives; <see cref="IdeaStates.Implemented"/> or <see cref="IdeaStates.Released"/> = archived. Unknown values are kept and count as living.</summary>
+    public string? State { get; set; }
+
+    /// <summary>Drawn by the AI from the title (<see cref="IdeaIconPainter"/>), sanitised SVG; null = none (yet).</summary>
+    public string? Icon { get; set; }
+
+    /// <summary>
+    /// Last change of title or text (not of icon, state or context): the list is ordered by it. Set by the server, a
+    /// value sent by a client is ignored.
+    /// </summary>
+    public DateTime TouchedAt { get; set; }
+
+    /// <summary>The change being applied changes title or text (set while parsing, read by <see cref="IdeaSyncHandler.AppliedAsync"/>).</summary>
+    [NotMapped]
+    internal bool Touched { get; set; }
+
+    /// <summary>A write brought an icon that is not allowed (not stored).</summary>
+    [NotMapped]
+    internal bool IconRejected { get; set; }
+
+    /// <summary>The title, else the first line of the text.</summary>
+    [NotMapped]
+    public string DisplayTitle => Title ?? TrashExtensions.FirstLine(Content);
+
+    [NotMapped]
+    public bool IsArchived => IdeaStates.IsArchived(State);
+}
+
+public static class IdeaStates
+{
+    public const string Implemented = "implemented";
+    public const string Released = "released";
+
+    /// <summary>A state this version knows as archived; unknown ones count as living.</summary>
+    public static bool IsArchived(string? state) => state is Implemented or Released;
+
+    public static string Label(string? state) => state switch
+    {
+        Implemented => "Umgesetzt",
+        Released => "Losgelassen",
+        _ => "",
+    };
+}
+
+/// <summary>
+/// One version of an idea's title and text, outside the sync (the history is a safety net, read online). Edits of one
+/// author in quick succession are merged into one version (<see cref="IdeaRevisions.MergeWindow"/>).
+/// </summary>
+public sealed class IdeaRevision
+{
+    public Guid Id { get; set; }
+
+    public Guid IdeaId { get; set; }
+
+    /// <summary>When this version started (the first edit merged into it).</summary>
+    public DateTime CreatedAt { get; set; }
+
+    /// <summary>The last edit merged into it.</summary>
+    public DateTime UpdatedAt { get; set; }
+
+    /// <summary><see cref="SyncAuthor.App"/>, <see cref="SyncAuthor.Web"/>, <see cref="SyncAuthor.Claude"/>.</summary>
+    public string Author { get; set; } = SyncAuthor.Web;
+
+    /// <summary>A change that lost a conflict to an edit made elsewhere: never the idea's text, kept only here.</summary>
+    public bool Lost { get; set; }
+
+    public string? Title { get; set; }
+
+    public string Content { get; set; } = "";
+}
+
+internal sealed class IdeaConfiguration : IEntityTypeConfiguration<Idea>
+{
+    public void Configure(EntityTypeBuilder<Idea> e)
+    {
+        e.ToTable("ideas_idea");
+        e.HasIndex(x => new { x.ContextId, x.DeletedAt, x.TouchedAt });
+    }
+}
+
+internal sealed class IdeaRevisionConfiguration : IEntityTypeConfiguration<IdeaRevision>
+{
+    public void Configure(EntityTypeBuilder<IdeaRevision> e)
+    {
+        e.ToTable("ideas_revision");
+        e.HasKey(x => x.Id);
+        e.HasIndex(x => new { x.IdeaId, x.CreatedAt });
+        // Purging an idea's tombstone takes its history with it.
+        e.HasOne<Idea>().WithMany().HasForeignKey(x => x.IdeaId).OnDelete(DeleteBehavior.Cascade);
+    }
+}
+
+/// <summary><c>data</c> of <c>ideas.context</c> (API documentation).</summary>
+[Description("data of entity type ideas.context")]
+public sealed record IdeaContextData(
+    Guid Id, DateTime CreatedAt, DateTime ModifiedAt, DateTime? DeletedAt, long Version,
+    string Name,
+    [property: Description("Optional accent colour. Unknown values must be preserved.")] string? Color,
+    double Position) : SyncDataBase(Id, CreatedAt, ModifiedAt, DeletedAt, Version);
+
+/// <summary><c>data</c> of <c>ideas.idea</c> (API documentation).</summary>
+[Description("data of entity type ideas.idea")]
+public sealed record IdeaData(
+    Guid Id, DateTime CreatedAt, DateTime ModifiedAt, DateTime? DeletedAt, long Version,
+    [property: Description("ideas.context the idea belongs to (not core.context).")] Guid ContextId,
+    [property: Description("At most 500 characters, stored trimmed; null = none (shown from the first line of content).")] string? Title,
+    [property: Description("Basic Markdown (as stickies.sticky content), may be empty.")] string Content,
+    [property: Description("null = lives, \"implemented\" or \"released\" = archived. Other values must be preserved and count as living.")] string? State,
+    [property: Description("Icon as SVG, same rules as tasks.task icon. Drawn by the server; a write that changes the title clears it (drawn anew) unless it brings a different icon itself.")] string? Icon,
+    [property: Description("Last change of title or content, set by the server (a value sent is ignored). Lists are ordered by it, newest first.")] DateTime TouchedAt) : SyncDataBase(Id, CreatedAt, ModifiedAt, DeletedAt, Version);

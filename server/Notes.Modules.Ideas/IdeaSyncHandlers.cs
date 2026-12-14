@@ -1,0 +1,140 @@
+using System.Text.Json.Nodes;
+using Notes.Core.Ai;
+using Notes.Core.Capture;
+using Notes.Core.Contexts;
+using Notes.Core.Data;
+using Notes.Core.Sync;
+
+namespace Notes.Modules.Ideas;
+
+public sealed class IdeaContextSyncHandler() : ContextSyncHandler<IdeaContext>(IdeaContext.DefaultId)
+{
+    public override Type DataSchema => typeof(IdeaContextData);
+}
+
+/// <summary>
+/// Last-write-wins without conflict copies: the losing text is kept in the history (<see cref="IdeaRevisions"/>), so
+/// nothing is lost and the list does not fill with copies. Icons come from the server: a write on an old copy can
+/// neither clear one nor bring back one that was cleared for redrawing, and a new title clears the icon.
+/// </summary>
+public sealed class IdeaSyncHandler : SyncHandler<Idea>
+{
+    public const int MaxContentLength = 200_000;
+
+    public override Type DataSchema => typeof(IdeaData);
+
+    protected override string ScopedContextType => IdeaContext.TypeName;
+
+    /// <summary>An idea deleted on an old copy must not come back because its icon was drawn meanwhile.</summary>
+    public override bool StaleDeleteByLastWrite => true;
+
+    protected override IReadOnlyCollection<string> Fields { get; } = ["title", "content", "state", "icon", "touchedAt"];
+
+    protected override string? Invalid(Idea e) =>
+        e.IconRejected ? "'icon' must be an SVG icon (viewBox 0 0 64 64, basic shapes only, at most 8 KB)." : null;
+
+    protected override void Write(Idea e, JsonObject data)
+    {
+        data["title"] = e.Title;
+        data["content"] = e.Content;
+        data["state"] = e.State;
+        data["icon"] = e.Icon;
+        data["touchedAt"] = JsonFields.Value(e.TouchedAt == default ? e.ModifiedAt : e.TouchedAt);
+    }
+
+    protected override Action<Idea> Parse(JsonObject data) => Parse(data, stored: false);
+
+    /// <summary>What is stored was checked when it came in; <c>touchedAt</c> is only taken from there.</summary>
+    protected override Action<Idea> ParseStored(JsonObject data)
+    {
+        var apply = Parse(data, stored: true);
+        var touched = JsonFields.Has(data, "touchedAt", out var node) ? JsonFields.DateTime(node, "touchedAt") : null;
+        return e =>
+        {
+            apply(e);
+            e.Touched = false;
+            if (touched is { } t) e.TouchedAt = t;
+        };
+    }
+
+    /// <summary>A write not made on the stored version keeps the stored icon unless it renames the idea.</summary>
+    protected override Action<Idea> ParseStale(JsonObject data)
+    {
+        var apply = Parse(data, stored: false);
+        return e =>
+        {
+            var (title, icon) = (e.Title, e.Icon);
+            apply(e);
+            if (e.DeletedAt is not null) return;
+            e.IconRejected = false; // its icon is dropped anyway
+            e.Icon = e.Title == title ? icon : null;
+        };
+    }
+
+    private static Action<Idea> Parse(JsonObject data, bool stored)
+    {
+        var hasTitle = JsonFields.Has(data, "title", out var titleNode);
+        var title = hasTitle ? Title(titleNode) : null;
+        var hasContent = JsonFields.Has(data, "content", out var contentNode);
+        var content = hasContent ? Content(contentNode) : "";
+        var hasState = JsonFields.Has(data, "state", out var stateNode);
+        var state = hasState ? State(stateNode) : null;
+        var hasIcon = JsonFields.Has(data, "icon", out var iconNode);
+        var icon = hasIcon ? JsonFields.String(iconNode, "icon") is { Length: > 0 } i ? i : null : null;
+        var cleanIcon = icon is null || stored ? icon : IconSvg.Sanitize(icon);
+        return e =>
+        {
+            var (oldTitle, oldContent) = (e.Title, e.Content);
+            if (hasTitle) e.Title = title;
+            if (hasContent) e.Content = content;
+            if (hasState) e.State = state;
+            var retitled = hasTitle && title != oldTitle;
+            if (hasIcon && icon != e.Icon)
+            {
+                if (icon is not null && cleanIcon is null) e.IconRejected = true;
+                else e.Icon = cleanIcon;
+            }
+            // The icon shows the old title: drawn anew (an app sends the whole idea, the old icon included).
+            else if (retitled) e.Icon = null;
+            if (retitled || e.Content != oldContent) e.Touched = true;
+        };
+    }
+
+    /// <summary>Every new state of title or text becomes (or extends) a version; a change that lost a conflict is kept as one too.</summary>
+    public override async Task AppliedAsync(NotesDbContext db, SyncEntity entity, SyncEntity? lost, PushOrigin origin, CancellationToken ct)
+    {
+        var idea = (Idea)entity;
+        var author = SyncAuthor.Of(origin);
+        if (idea.Touched || idea.TouchedAt == default)
+        {
+            idea.TouchedAt = idea.ModifiedAt;
+            if (idea.Touched) await IdeaRevisions.RecordAsync(db, idea, author, ct);
+            idea.Touched = false;
+        }
+        if (lost is Idea l && !l.IsDeleted && (l.Title != idea.Title || l.Content != idea.Content))
+            IdeaRevisions.RecordLost(db, l, author);
+    }
+
+    /// <summary>"Umwandeln in …" from an idea: the title becomes the heading, the text stays.</summary>
+    protected override CaptureContent Export(Idea e) => new(e.Title, e.Content);
+
+    private static string? Title(JsonNode? node)
+    {
+        var title = JsonFields.String(node, "title")?.Trim();
+        if (string.IsNullOrEmpty(title)) return null;
+        return title.Length <= Idea.MaxTitleLength ? title : throw new SyncDataException($"'title' must be at most {Idea.MaxTitleLength} characters.");
+    }
+
+    private static string Content(JsonNode? node)
+    {
+        var content = JsonFields.String(node, "content") ?? "";
+        return content.Length <= MaxContentLength ? content : throw new SyncDataException($"'content' must be at most {MaxContentLength} characters.");
+    }
+
+    private static string? State(JsonNode? node)
+    {
+        var state = JsonFields.String(node, "state");
+        if (string.IsNullOrEmpty(state)) return null;
+        return state.Length <= 50 ? state : throw new SyncDataException("'state' must be at most 50 characters.");
+    }
+}
