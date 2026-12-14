@@ -130,7 +130,6 @@ Geschätzte Kosten: 10–25 $ im Monat bei reger Nutzung. Tageslimits schützen 
 
 ## Offen
 
-- Endzustände `implemented`/`released`: Genügt das, oder reicht ein einziges „Archiv“?
 - Soll das Aufräumen von Diktat auch beim Tippen greifen? Vorschlag: nein, nur bei Sprache.
 - Name der App auf dem Handy: „Ideen“?
 - Zeitfenster für das Zusammenfassen von Versionen (Vorschlag 10 Minuten).
