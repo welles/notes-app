@@ -151,8 +151,8 @@ public sealed class IdeasTests
 
         // Going on from the winner merges as usual.
         app.Time.Advance(TimeSpan.FromMinutes(1));
-        await AppPushAsync(app, id, (await GetAsync(app, id)).Version, t0.AddMinutes(24), new JsonObject { ["content"] = "Tablet: weiter" });
-        Assert.Equal(["Tablet: weiter", "Handy: langer Text", "Anfang"], (await ideas.RevisionsAsync(id)).Select(r => r.Content));
+        await AppPushAsync(app, id, (await GetAsync(app, id)).Version, t0.AddMinutes(24), new JsonObject { ["content"] = "Tablet: anderer Text, weiter" });
+        Assert.Equal(["Tablet: anderer Text, weiter", "Handy: langer Text", "Anfang"], (await ideas.RevisionsAsync(id)).Select(r => r.Content));
     }
 
     [Fact]
@@ -204,6 +204,30 @@ public sealed class IdeasTests
         await ideas.SaveAsync(id, (await GetAsync(app, id)).Version, null, "erste Fassung, ergänzt");
         Assert.Equal(["erste Fassung, ergänzt", "fünf Minuten Arbeit", "erste Fassung"], (await ideas.RevisionsAsync(id)).Select(r => r.Content));
     }
+
+    [Fact]
+    public async Task A_change_that_throws_away_most_of_the_text_starts_a_version_of_its_own()
+    {
+        await using var app = await CreateAsync();
+        var ideas = Ideas(app);
+        var id = await ideas.CaptureAsync(IdeaContext.DefaultId, "Neun Minuten Schreiben über den Podcast");
+        app.Time.Advance(TimeSpan.FromMinutes(1));
+        await ideas.SaveAsync(id, (await GetAsync(app, id)).Version, null, "Neun Minuten Schreiben über den Podcast und die Folgen");
+        Assert.Single(await ideas.RevisionsAsync(id));
+
+        // Everything selected and typed over, within the window: the text before stays a version.
+        await ideas.SaveAsync(id, (await GetAsync(app, id)).Version, null, "x");
+        Assert.Equal(["x", "Neun Minuten Schreiben über den Podcast und die Folgen"], (await ideas.RevisionsAsync(id)).Select(r => r.Content));
+    }
+
+    [Theory]
+    [InlineData("kurz", "", false)]
+    [InlineData("Ein Absatz über den Podcast", "Ein Absatz über den Podcast, länger", false)]
+    [InlineData("Ein Absatz über den Podcast und Folgen", "Ein Absatz über Folgen", false)]
+    [InlineData("Ein Absatz über den Podcast und Folgen", "Tablet: etwas ganz anderes", true)]
+    [InlineData("Ein Absatz über den Podcast und Folgen", "x", true)]
+    public void Discarding_is_most_of_the_text_gone(string before, string after, bool discards) =>
+        Assert.Equal(discards, IdeaRevisions.Discards(before, after));
 
     [Fact]
     public async Task An_old_version_comes_back_as_a_new_one()

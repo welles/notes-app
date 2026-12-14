@@ -19,7 +19,7 @@ public static class IdeaRevisions
     {
         var last = await db.Set<IdeaRevision>().Where(r => r.IdeaId == idea.Id).OrderByDescending(r => r.Seq).FirstOrDefaultAsync(ct);
         if (!newVersion && last is { Lost: false } && last.Author == author && author != SyncAuthor.Claude
-            && at - last.CreatedAt <= MergeWindow)
+            && at - last.CreatedAt <= MergeWindow && !Discards(last.Content, idea.Content))
         {
             last.Title = idea.Title;
             last.Content = idea.Content;
@@ -39,6 +39,21 @@ public static class IdeaRevisions
             Id = Guid.CreateVersion7(), IdeaId = lost.Id, Seq = await NextSeqAsync(db, lost.Id, ct), CreatedAt = at, UpdatedAt = at, Author = author, Lost = true,
             Title = lost.Title, Content = lost.Content,
         });
+
+    /// <summary>
+    /// The change throws away most of the version's text (everything selected and typed over, or another device of the
+    /// same author replacing it): the version is kept as it is instead of being extended.
+    /// </summary>
+    internal static bool Discards(string before, string after)
+    {
+        if (before.Length < 20) return false;
+        var prefix = 0;
+        var max = Math.Min(before.Length, after.Length);
+        while (prefix < max && before[prefix] == after[prefix]) prefix++;
+        var suffix = 0;
+        while (suffix < max - prefix && before[^(suffix + 1)] == after[^(suffix + 1)]) suffix++;
+        return before.Length - prefix - suffix > before.Length / 2;
+    }
 
     /// <summary>The next <see cref="IdeaRevision.Seq"/>, counting versions added in this transaction but not saved yet.</summary>
     private static async Task<int> NextSeqAsync(NotesDbContext db, Guid ideaId, CancellationToken ct)
