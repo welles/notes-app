@@ -39,6 +39,8 @@ class IdeaWriting(private val calls: ServerCalls) {
         val questions = ((answer as? JsonObject)?.get("questions") as? JsonArray)
             ?.mapNotNull { (it as? JsonPrimitive)?.contentOrNull?.trim()?.takeIf { q -> q.isNotEmpty() } }.orEmpty()
         return when {
+            // Questions write nothing: none will come with the sync.
+            outcome == WriteOutcome.Pending -> WriteOutcome.Unavailable to emptyList()
             outcome != WriteOutcome.Done -> outcome to emptyList()
             questions.isEmpty() -> WriteOutcome.Failed to emptyList()
             else -> outcome to questions
@@ -74,7 +76,7 @@ class IdeaWriting(private val calls: ServerCalls) {
     } catch (e: ApiException.Unauthorized) {
         WriteOutcome.NoAccess to null
     } catch (e: ApiException.Network) {
-        (if (generateSequence<Throwable>(e) { it.cause }.any { it::class.simpleName.orEmpty().contains("Timeout") }) WriteOutcome.Pending else WriteOutcome.Offline) to null
+        (if (e.timedOut) WriteOutcome.Pending else WriteOutcome.Offline) to null
     } catch (e: Exception) {
         WriteOutcome.Offline to null
     }

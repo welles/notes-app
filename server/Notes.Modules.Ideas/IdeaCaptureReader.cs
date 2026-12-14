@@ -107,7 +107,7 @@ public sealed class IdeaCaptureReader(
                 else if (!ai.IsAvailable(Options)) continue; // asked again later (also when no key: dropped by JobOf)
                 else if (_asked.TryGetValue(job.Idea.Id, out var asked) && asked.Count >= MaxAttempts) answers[job.Idea.Id] = (job with { Drop = [.. job.Drop, .. job.Ask], Ask = [] }, null);
                 else if (!ShouldAsk(job.Idea.Id, now)) continue;
-                else if (!CountToday()) { Uncount(job.Idea.Id); break; }
+                else if (!CountToday()) { Uncount(job.Idea.Id); continue; }
                 else if (await AskAsync(job, contexts, ct) is { } answer) answers[job.Idea.Id] = (job, answer);
             }
             if (answers.Count == 0) return 0;
