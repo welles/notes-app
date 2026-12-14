@@ -156,9 +156,11 @@ fun IdeaEditorDialog(id: String?, onClose: () -> Unit, initialText: String = "",
     val choices = remember(all, linking, key) { linking?.let { IdeaLinks.search(all, it.second, key) }.orEmpty() }
     val linked = remember(all, field.text, key) { IdeaLinks.linked(all, key, field.text) }
     // Hints of the server's care: about another living idea of the same context, not dismissed.
-    val hints = remember(all, key) {
+    // Dismissed here, until the sync brings it.
+    var hidden by remember { mutableStateOf(emptySet<Pair<String, String?>>()) }
+    val hints = remember(all, key, hidden) {
         val me = all.firstOrNull { it.id == key }
-        me?.hints.orEmpty().filter { IdeaHints.shown(it.type) && !it.dismissed }.mapNotNull { hint ->
+        me?.hints.orEmpty().filter { IdeaHints.shown(it.type) && !it.dismissed && (it.type to it.ideaId) !in hidden }.mapNotNull { hint ->
             all.firstOrNull { it.id == hint.ideaId && !it.archived && it.contextId == me?.contextId }?.let { hint to it }
         }
     }
@@ -241,10 +243,15 @@ fun IdeaEditorDialog(id: String?, onClose: () -> Unit, initialText: String = "",
         }
     }
 
-    suspend fun report(shown: String, outcome: WriteOutcome, done: String) {
+    /** [undo]: false for a merge (it also lets the other idea go; the history and the archive keep both). */
+    suspend fun report(shown: String, outcome: WriteOutcome, done: String, undo: Boolean = true) {
         snackbar.currentSnackbarData?.dismiss()
         if (outcome != WriteOutcome.Done) {
             snackbar.showSnackbar(outcome.message, duration = SnackbarDuration.Short)
+            return
+        }
+        if (!undo) {
+            snackbar.showSnackbar(done, duration = SnackbarDuration.Short)
             return
         }
         val after = vm.load(shown)?.let { (it.title ?: "") to it.content }
@@ -285,12 +292,29 @@ fun IdeaEditorDialog(id: String?, onClose: () -> Unit, initialText: String = "",
             IdeaHints.RELEASE -> archive(IdeaStates.RELEASED)
             IdeaHints.MERGE -> startWork { shown ->
                 val outcome = try { vm.merge(shown, other.id) } finally { working = false }
-                report(shown, outcome, "Zusammengeführt")
+                report(shown, outcome, "Zusammengeführt", undo = false)
             }
             else -> startWork { shown ->
                 val outcome = try { vm.link(shown, other.id) } finally { working = false }
                 // Done: the line comes with the sync.
-                if (outcome != WriteOutcome.Done) snackbar.showSnackbar(outcome.message, duration = SnackbarDuration.Short)
+                if (outcome != WriteOutcome.Done) {
+                    snackbar.currentSnackbarData?.dismiss()
+                    snackbar.showSnackbar(outcome.message, duration = SnackbarDuration.Short)
+                }
+            }
+        }
+    }
+
+    fun dismiss(hint: IdeaHint, other: Idea) {
+        val shown = ideaId ?: return
+        val key = hint.type to other.id
+        hidden = hidden + key
+        scope.launch {
+            val outcome = vm.dismiss(shown, hint.type, other.id)
+            if (outcome != WriteOutcome.Done) {
+                hidden = hidden - key
+                snackbar.currentSnackbarData?.dismiss()
+                snackbar.showSnackbar(outcome.message, duration = SnackbarDuration.Short)
             }
         }
     }
@@ -388,10 +412,10 @@ fun IdeaEditorDialog(id: String?, onClose: () -> Unit, initialText: String = "",
                     }
                 }
                 if (ideaId != null && !IdeaStates.archived(state)) hints.forEach { (hint, other) ->
-                    HintRow(hint, other, enabled = !working && (hint.type != IdeaHints.MERGE || ai),
+                    HintRow(hint, other, enabled = !working && (hint.type != IdeaHints.MERGE || ai), dismissable = !working,
                         onOpen = onOpen?.let { open -> { open(other.id) } },
                         onAccept = { accept(hint, other) },
-                        onDismiss = { ideaId?.let { vm.dismiss(it, hint.type, other.id) } })
+                        onDismiss = { dismiss(hint, other) })
                 }
                 Row(Modifier.widthIn(max = 720.dp).fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                     if (!working) ImageButton(images.picker)
@@ -502,7 +526,7 @@ fun IdeaEditorDialog(id: String?, onClose: () -> Unit, initialText: String = "",
 
 /** One hint of the server's care: what it says about which idea, and why; its action and "Ausblenden". */
 @Composable
-private fun HintRow(hint: IdeaHint, other: Idea, enabled: Boolean, onOpen: (() -> Unit)?, onAccept: () -> Unit, onDismiss: () -> Unit) {
+private fun HintRow(hint: IdeaHint, other: Idea, enabled: Boolean, dismissable: Boolean, onOpen: (() -> Unit)?, onAccept: () -> Unit, onDismiss: () -> Unit) {
     val (icon, label, action) = when (hint.type) {
         IdeaHints.MERGE -> Triple(Icons.AutoMirrored.Outlined.CallMerge, "Dieselbe Idee wie", "Zusammenführen")
         IdeaHints.RELEASE -> Triple(Icons.Outlined.Air, "Überholt von", "Loslassen")
@@ -525,6 +549,6 @@ private fun HintRow(hint: IdeaHint, other: Idea, enabled: Boolean, onOpen: (() -
             hint.reason?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
         }
         TextButton(onClick = onAccept, enabled = enabled) { Text(action) }
-        IconButton(onClick = onDismiss) { Icon(Icons.Outlined.Close, "Ausblenden") }
+        IconButton(onClick = onDismiss, enabled = dismissable) { Icon(Icons.Outlined.Close, "Ausblenden") }
     }
 }

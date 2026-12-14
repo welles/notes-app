@@ -52,7 +52,7 @@ import org.koin.compose.viewmodel.koinViewModel
 const val ROUTE_IDEAS = "ideas"
 const val ROUTE_ARCHIVE = "ideas/archive"
 
-/** The list with [id] open in the editor (from outside, e.g. a widget); each call opens it anew. */
+/** The list with [id] open in the editor (from outside, e.g. a widget); each call opens it anew, once. */
 fun ideaRoute(id: String) = "$ROUTE_IDEAS?open=$id&at=${kotlin.time.Clock.System.now().toEpochMilliseconds()}"
 
 /**
@@ -60,12 +60,20 @@ fun ideaRoute(id: String) = "$ROUTE_IDEAS?open=$id&at=${kotlin.time.Clock.System
  * opens the editor), short ideas as a line, longer ones as a card. An idea opens in the editor over the list.
  */
 @Composable
-fun IdeasScreen(open: String? = null, vm: IdeasViewModel = koinViewModel()) {
+fun IdeasScreen(open: String? = null, request: String? = null, vm: IdeasViewModel = koinViewModel()) {
     val ideas by vm.living.collectAsStateCompat()
     var text by remember { mutableStateOf("") }
     var editing by remember { mutableStateOf<String?>(null) }
     var creating by remember { mutableStateOf(false) }
-    LaunchedEffect(open) { if (open != null) { creating = false; editing = open } }
+    // Once per request: the route stays while the list is shown (back from the archive must not open it again).
+    LaunchedEffect(open, request) {
+        val key = "$open@$request"
+        if (open != null && vm.opened != key) {
+            vm.opened = key
+            creating = false
+            editing = open
+        }
+    }
     // Something in the field was said: the server's AI cleans the idea up (what was said stays in the history).
     var dictated by remember { mutableStateOf(false) }
 

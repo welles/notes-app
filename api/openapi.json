@@ -539,6 +539,44 @@
         }
       }
     },
+    "/api/ideas/{id}/dismiss": {
+      "post": {
+        "tags": [
+          "Ideas"
+        ],
+        "summary": "\"Ausblenden\": the hint of type about ideaId is dismissed for good, and its mirror on the other idea (related, merge). Not an edit: each idea keeps its time, so an edit made before elsewhere still wins. It arrives with the next pull. 404: no such idea.",
+        "operationId": "DismissIdeaHint",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/IdeaHintRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        }
+      }
+    },
     "/api/ideas/{id}/merge": {
       "post": {
         "tags": [
@@ -1219,6 +1257,22 @@
           }
         },
         "description": "data of entity type ideas.idea"
+      },
+      "IdeaHintRequest": {
+        "required": [
+          "type",
+          "ideaId"
+        ],
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string"
+          },
+          "ideaId": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
       },
       "IdeaOtherRequest": {
         "required": [

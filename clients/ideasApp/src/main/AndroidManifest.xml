@@ -61,7 +61,7 @@
         <activity
             android:name=".widget.NewIdeaWidgetConfigActivity"
             android:exported="true"
-            android:label="Neue Idee"
+            android:label="Ideen"
             android:theme="@style/Theme.Ideas">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" />

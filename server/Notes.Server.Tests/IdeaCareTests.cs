@@ -185,6 +185,10 @@ public sealed class IdeaCareTests
         Assert.Equal(HttpStatusCode.Conflict, (await http.PostAsJsonAsync($"/api/ideas/{a}/merge", new { ideaId = b, version = version - 1 })).StatusCode);
         Assert.Equal(HttpStatusCode.NoContent, (await http.PostAsJsonAsync($"/api/ideas/{a}/merge", new { ideaId = b, version })).StatusCode);
         Assert.Equal(IdeaStates.Released, (await ideas.GetAsync(b))!.State);
+
+        // Dismissing: 204 even with nothing to dismiss, 404 for an idea that is gone.
+        Assert.Equal(HttpStatusCode.NoContent, (await http.PostAsJsonAsync($"/api/ideas/{a}/dismiss", new { type = IdeaSuggestions.Related, ideaId = b })).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await http.PostAsJsonAsync($"/api/ideas/{Guid.NewGuid()}/dismiss", new { type = IdeaSuggestions.Related, ideaId = b })).StatusCode);
     }
 
     [Fact]

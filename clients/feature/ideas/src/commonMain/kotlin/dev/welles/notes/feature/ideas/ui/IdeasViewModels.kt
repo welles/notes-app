@@ -31,6 +31,9 @@ class IdeasViewModel(private val repository: IdeaRepository, private val context
         .flatMapLatest { repository.observeLiving(it.id) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
+    /** The last request from outside (widget) to open an idea that was followed: each is followed once. */
+    var opened: String? = null
+
     val archived: StateFlow<List<Idea>?> = contexts.active.filterNotNull()
         .flatMapLatest { repository.observeArchived(it.id) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
@@ -85,7 +88,6 @@ class IdeaEditorViewModel(
     fun delete(id: String) = viewModelScope.launch { repository.delete(id) }
 
     /** Hides a hint of the server's care for good. */
-    fun dismiss(id: String, type: String, other: String) = viewModelScope.launch { repository.dismiss(id, type, other) }
     fun restore(id: String) = viewModelScope.launch { repository.restore(id) }
 
     suspend fun revisions(id: String): HistoryState = try {
@@ -130,6 +132,10 @@ class IdeaEditorViewModel(
     }
 
     /** "Ins Dokument übernehmen": Claude writes what came out of [messages] into the idea. */
+    /** "Ausblenden": on the server, then the sync brings it. */
+    suspend fun dismiss(id: String, type: String, other: String): WriteOutcome =
+        writing.dismiss(id, type, other).also { if (it == WriteOutcome.Done) sync.syncNow() }
+
     /** "Verknüpfen": on the server, after what is typed here has reached it (else its line could lose a conflict). */
     suspend fun link(id: String, other: String): WriteOutcome = onServer(id) { writing.link(id, other) }
 

@@ -40,6 +40,9 @@ public sealed record IdeaAdoptRequest(long Version, IReadOnlyList<IdeaChatMessag
 /// <summary>"Verknüpfen" or "Zusammenführen" from a hint: the other idea (for merging also the version of this one the person sees).</summary>
 public sealed record IdeaOtherRequest(Guid IdeaId, long Version = 0);
 
+/// <summary>A hint at an idea: its kind and the other idea it is about.</summary>
+public sealed record IdeaHintRequest(string Type, Guid IdeaId);
+
 /// <summary>
 /// The history of an idea, outside the sync (online only): the apps show it and bring back an old version. Bringing one
 /// back is a change of the idea like any other (it reaches the app with the next sync), in a version of its own.
@@ -96,6 +99,14 @@ public static class IdeaEndpoints
             .WithTags("Ideas")
             .WithName("LinkIdeas")
             .WithSummary("\"Verknüpfen\" (hint related): each of the two ideas gets a line linking to the other (unless it already links there), and the hints about the pair are dismissed on both; it arrives with the next pull. 404: one of them is gone, or a line does not fit.");
+
+        app.MapPost("/api/ideas/{id:guid}/dismiss", async (Guid id, IdeaHintRequest request, IdeasService ideas, CancellationToken ct) =>
+                await ideas.DismissAsync(id, request.Type, request.IdeaId, SyncAuthor.App, ct) ? Results.NoContent() : Results.NotFound())
+            .Produces(StatusCodes.Status204NoContent)
+            .Produces(StatusCodes.Status404NotFound)
+            .WithTags("Ideas")
+            .WithName("DismissIdeaHint")
+            .WithSummary("\"Ausblenden\": the hint of type about ideaId is dismissed for good, and its mirror on the other idea (related, merge). Not an edit: each idea keeps its time, so an edit made before elsewhere still wins. It arrives with the next pull. 404: no such idea.");
 
         app.MapPost("/api/ideas/{id:guid}/merge", async (Guid id, IdeaOtherRequest request, IdeaWriter writer, IHostApplicationLifetime lifetime) =>
                 Result(await writer.MergeAsync(id, request.Version, request.IdeaId, lifetime.ApplicationStopping), Results.NoContent()))

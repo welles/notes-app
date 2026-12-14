@@ -63,6 +63,7 @@ enum class WriteOutcome(val message: String) {
     /** No answer in time: the task may have been made, it then comes with the sync. */
     Unsure("Keine Antwort · erst nach dem nächsten Sync nochmal versuchen"),
     Gone("Diese Idee gibt es nicht mehr"),
+    NotLinked("Nicht verknüpft"),
 }
 
 /**
@@ -151,7 +152,26 @@ class IdeaWriting(private val calls: ServerCalls) {
 
     /** "Verknüpfen": each of the two ideas gets a line linking to the other (on the server; it arrives with the sync). */
     suspend fun link(id: String, other: String): WriteOutcome =
-        call { calls.postJson("/api/ideas/$id/link", buildJsonObject { put("ideaId", other) }) }.first
+        when (val outcome = call { calls.postJson("/api/ideas/$id/link", buildJsonObject { put("ideaId", other) }) }.first) {
+            WriteOutcome.Done, WriteOutcome.Offline, WriteOutcome.NoAccess -> outcome
+            WriteOutcome.Pending -> WriteOutcome.Unsure
+            else -> WriteOutcome.NotLinked // gone meanwhile, or a line would not fit
+        }
+
+    /**
+     * "Ausblenden": the hint, and its mirror on the other idea, for good. On the server and not as an edit here: a hint
+     * is no edit, an edit made before elsewhere must still win (the app would send the whole idea, newly timed).
+     */
+    suspend fun dismiss(id: String, type: String, other: String): WriteOutcome {
+        val body = buildJsonObject {
+            put("type", type)
+            put("ideaId", other)
+        }
+        return when (val outcome = call { calls.postJson("/api/ideas/$id/dismiss", body) }.first) {
+            WriteOutcome.Done, WriteOutcome.Offline, WriteOutcome.NoAccess, WriteOutcome.Gone -> outcome
+            else -> WriteOutcome.Unsure
+        }
+    }
 
     /** "Zusammenführen": Claude writes [other] into the idea at [version]; the other is let go. */
     suspend fun merge(id: String, version: Long, other: String): WriteOutcome {
