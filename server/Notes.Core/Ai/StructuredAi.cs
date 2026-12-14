@@ -123,6 +123,10 @@ public sealed class ClaudeStructuredAi : IStructuredAi, IChatAi
         {
             // paused as fits the error
         }
+        catch (Exception ex) when (ex is not OperationCanceledException && ct.IsCancellationRequested)
+        {
+            throw new OperationCanceledException("Cancelled by the caller", ex, ct); // whatever the SDK threw on the way out
+        }
         catch (JsonException ex)
         {
             _log.LogWarning("AI answer was not JSON: {Error}", ex.Message);
@@ -204,10 +208,10 @@ public sealed class ClaudeStructuredAi : IStructuredAi, IChatAi
                         search[start.Index] = new();
                         searched = true;
                         break;
-                    case RawContentBlockStartEvent { ContentBlock.Value: TextBlock } when wrote && searched:
+                    case RawContentBlockStartEvent { ContentBlock.Value: TextBlock }:
                         // Text after a search is a new paragraph (text blocks split by citations join directly).
+                        if (wrote && searched) yield return new ChatEvent.Text("\n\n");
                         searched = false;
-                        yield return new ChatEvent.Text("\n\n");
                         break;
                     case RawContentBlockDeltaEvent { Delta.Value: TextDelta text } when text.Text.Length > 0:
                         wrote = true;

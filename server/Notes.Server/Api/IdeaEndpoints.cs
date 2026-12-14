@@ -151,13 +151,20 @@ public static class IdeaEndpoints
         {
             await using var events = answer.GetAsyncEnumerator(ct);
             var next = events.MoveNextAsync().AsTask();
+            var beat = Task.Delay(HeartbeatInterval, ct);
             while (true)
             {
-                if (await Task.WhenAny(next, Task.Delay(HeartbeatInterval, ct)) != next)
+                if (await Task.WhenAny(next, beat) != next)
                 {
-                    ct.ThrowIfCancellationRequested();
+                    if (ct.IsCancellationRequested)
+                    {
+                        // The iterator ends on the same token; it may only be disposed once it has.
+                        try { await next; } catch (Exception) { }
+                        ct.ThrowIfCancellationRequested();
+                    }
                     await http.Response.WriteAsync(":\n\n", ct);
                     await http.Response.Body.FlushAsync(ct);
+                    beat = Task.Delay(HeartbeatInterval, ct);
                     continue;
                 }
                 if (!await next) break;
@@ -177,7 +184,7 @@ public static class IdeaEndpoints
                 await http.Response.Body.FlushAsync(ct);
             }
         }
-        catch (Exception ex) when (ex is not OperationCanceledException && !ended)
+        catch (Exception ex) when (ex is not OperationCanceledException && !ended && !ct.IsCancellationRequested)
         {
             // The status went out with the first byte: the end of the stream says it failed.
             log.LogWarning(ex, "Conversation about an idea failed");

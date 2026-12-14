@@ -347,6 +347,25 @@ public sealed class ClaudeStructuredAiTests
     }
 
     [Fact]
+    public async Task Text_blocks_split_by_citations_join_directly_after_a_first_search()
+    {
+        using var api = new FakeApi(200, Sse(
+            ("content_block_start", """{"type":"content_block_start","index":0,"content_block":{"type":"server_tool_use","id":"s","name":"web_search","input":{}}}"""),
+            ("content_block_stop", """{"type":"content_block_stop","index":0}"""),
+            ("content_block_start", """{"type":"content_block_start","index":1,"content_block":{"type":"text","text":"","citations":null}}"""),
+            ("content_block_delta", """{"type":"content_block_delta","index":1,"delta":{"type":"text_delta","text":"Laut Hersteller "}}"""),
+            ("content_block_stop", """{"type":"content_block_stop","index":1}"""),
+            ("content_block_start", """{"type":"content_block_start","index":2,"content_block":{"type":"text","text":"","citations":null}}"""),
+            ("content_block_delta", """{"type":"content_block_delta","index":2,"delta":{"type":"text_delta","text":"60 cm hoch."}}"""),
+            ("content_block_stop", """{"type":"content_block_stop","index":2}"""),
+            ("message_delta", """{"type":"message_delta","delta":{"stop_reason":"end_turn","stop_sequence":null},"usage":{"output_tokens":2}}""")), "text/event-stream");
+        var (ai, _) = Create(api.Url);
+        var events = new List<ChatEvent>();
+        await foreach (var e in ai.ChatAsync("sprich", [new(true, "Wie hoch?")], AiOptions.Quick, webSearch: true)) events.Add(e);
+        Assert.Equal<ChatEvent>([new ChatEvent.Searching(null), new ChatEvent.Text("Laut Hersteller "), new ChatEvent.Text("60 cm hoch."), new ChatEvent.End(ChatEnd.Done)], events);
+    }
+
+    [Fact]
     public async Task A_failed_conversation_ends_and_pauses_the_model()
     {
         using var api = new FakeApi(429, """{"type":"error","error":{"type":"rate_limit_error","message":"slow down"}}""");
