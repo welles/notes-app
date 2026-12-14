@@ -428,6 +428,7 @@ input.notes-input-marked { position: relative; z-index: 1; background: transpare
 .ideas-chat-input:focus-within { border-color: var(--mud-palette-primary); }
 .ideas-chat-input textarea {
   flex: 1 1 auto; border: 0; outline: none; background: none; color: inherit; font: inherit; resize: none; padding: 8px 0; max-height: 200px;
+  field-sizing: content;
 }
 .ideas-questions { display: flex; flex-direction: column; gap: 16px; padding-top: 4px; }
 

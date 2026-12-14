@@ -316,6 +316,9 @@ public sealed class ClaudeStructuredAiTests
     {
         using var api = new FakeApi(200, Sse(
             ("message_start", """{"type":"message_start","message":{"id":"msg_1","type":"message","role":"assistant","model":"claude-opus-5-5","content":[],"stop_reason":null,"stop_sequence":null,"usage":{"input_tokens":10,"output_tokens":1}}}"""),
+            ("content_block_start", """{"type":"content_block_start","index":9,"content_block":{"type":"text","text":"","citations":null}}"""),
+            ("content_block_delta", """{"type":"content_block_delta","index":9,"delta":{"type":"text_delta","text":"Ich schaue nach."}}"""),
+            ("content_block_stop", """{"type":"content_block_stop","index":9}"""),
             ("content_block_start", """{"type":"content_block_start","index":0,"content_block":{"type":"server_tool_use","id":"srvtoolu_1","name":"web_search","input":{}}}"""),
             ("content_block_delta", """{"type":"content_block_delta","index":0,"delta":{"type":"input_json_delta","partial_json":"{\"query\": \"Kräuter"}}"""),
             ("content_block_delta", """{"type":"content_block_delta","index":0,"delta":{"type":"input_json_delta","partial_json":"turm\"}"}}"""),
@@ -335,7 +338,7 @@ public sealed class ClaudeStructuredAiTests
         var events = new List<ChatEvent>();
         await foreach (var e in ai.ChatAsync("sprich", [new(true, "Gibt es das?"), new(false, "Was?"), new(true, "Den Turm")], AiOptions.Quick, webSearch: true)) events.Add(e);
 
-        Assert.Equal<ChatEvent>([new ChatEvent.Searching("Kräuterturm"), new ChatEvent.Source("https://example.com/turm", "Turm"),
+        Assert.Equal<ChatEvent>([new ChatEvent.Text("Ich schaue nach."), new ChatEvent.Searching("Kräuterturm"), new ChatEvent.Text("\n\n"), new ChatEvent.Source("https://example.com/turm", "Turm"),
             new ChatEvent.Text("Gibt es"), new ChatEvent.Text(" schon."), new ChatEvent.End(ChatEnd.Done)], events);
         var request = JsonNode.Parse(Assert.Single(api.Requests))!;
         Assert.True(request["stream"]!.GetValue<bool>());

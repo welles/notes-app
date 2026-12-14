@@ -133,6 +133,7 @@ public sealed class ClaudeStructuredAi : IStructuredAi, IChatAi
     /// <summary>Pauses as fits a failed request; false for an error that is not the API's (it is thrown on).</summary>
     private bool Failed(Exception ex, AiOptions options, CancellationToken ct)
     {
+        if (ct.IsCancellationRequested) return false; // the caller gave up: nothing to say about the API
         switch (ex)
         {
             case AnthropicUnauthorizedException:
@@ -181,6 +182,7 @@ public sealed class ClaudeStructuredAi : IStructuredAi, IChatAi
         var stream = client.Messages.CreateStreaming(request, ct).GetAsyncEnumerator(ct);
         var search = new Dictionary<long, System.Text.StringBuilder>(); // index of a web search block → its input so far
         var sources = new HashSet<string>();
+        bool wrote = false, searched = false; // text so far; a search since the last text
         var end = ChatEnd.Failed;
         try
         {
@@ -200,15 +202,22 @@ public sealed class ClaudeStructuredAi : IStructuredAi, IChatAi
                 {
                     case RawContentBlockStartEvent { ContentBlock.Value: ServerToolUseBlock } start:
                         search[start.Index] = new();
+                        searched = true;
                         break;
-                    case RawContentBlockDeltaEvent { Delta.Value: TextDelta text }:
+                    case RawContentBlockStartEvent { ContentBlock.Value: TextBlock } when wrote && searched:
+                        // Text after a search is a new paragraph (text blocks split by citations join directly).
+                        searched = false;
+                        yield return new ChatEvent.Text("\n\n");
+                        break;
+                    case RawContentBlockDeltaEvent { Delta.Value: TextDelta text } when text.Text.Length > 0:
+                        wrote = true;
                         yield return new ChatEvent.Text(text.Text);
                         break;
                     case RawContentBlockDeltaEvent { Delta.Value: InputJsonDelta input } delta when search.TryGetValue(delta.Index, out var json):
                         json.Append(input.PartialJson);
                         break;
                     case RawContentBlockDeltaEvent { Delta.Value: CitationsDelta { Citation.Value: CitationsWebSearchResultLocation location } }
-                        when location.Url is { Length: > 0 } url && sources.Add(url):
+                        when location.Url is { Length: > 0 } url && Uri.TryCreate(url, UriKind.Absolute, out var uri) && uri.Scheme is "https" or "http" && sources.Add(url):
                         yield return new ChatEvent.Source(url, string.IsNullOrWhiteSpace(location.Title) ? url : location.Title);
                         break;
                     case RawContentBlockStopEvent stop when search.Remove(stop.Index, out var json):

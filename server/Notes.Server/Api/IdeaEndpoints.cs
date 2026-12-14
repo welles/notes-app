@@ -87,12 +87,15 @@ public static class IdeaEndpoints
             .WithSummary("Claude writes the answers to its questions into the idea (a version of its own by claude). Answers left empty are skipped; 422 if none is given. Statuses as arrange.");
 
         // The conversation itself is not stored: the app keeps it while it is shown and sends it whole.
-        app.MapPost("/api/ideas/{id:guid}/chat", async (Guid id, IdeaChatRequest request, IdeaWriter writer, HttpContext http, CancellationToken ct) =>
+        app.MapPost("/api/ideas/{id:guid}/chat", async (Guid id, IdeaChatRequest request, IdeaWriter writer, HttpContext http,
+                IHostApplicationLifetime lifetime, ILoggerFactory logs, CancellationToken ct) =>
             {
                 if (Messages(request.Messages) is not { } messages) return Results.UnprocessableEntity();
-                var (status, answer) = await writer.ChatAsync(id, messages, ct);
+                // An open conversation does not hold up a shutdown.
+                using var stop = CancellationTokenSource.CreateLinkedTokenSource(ct, lifetime.ApplicationStopping);
+                var (status, answer) = await writer.ChatAsync(id, messages, stop.Token);
                 if (answer is null) return Result(status, Results.NoContent());
-                await StreamAsync(http, answer, ct);
+                await StreamAsync(http, answer, logs.CreateLogger("Notes.Server.Api.IdeaEndpoints"), stop.Token);
                 return Results.Empty;
             })
             .Produces(StatusCodes.Status200OK, contentType: "text/event-stream")
@@ -101,7 +104,7 @@ public static class IdeaEndpoints
             .Produces(StatusCodes.Status503ServiceUnavailable)
             .WithTags("Ideas")
             .WithName("ChatAboutIdea")
-            .WithSummary("Claude answers in a conversation about the idea (with web search), streamed as server-sent events: text {text}, search {query}, source {url, title}, end {reason: done|cut|refused|failed|unavailable}. Nothing is stored or written. The messages alternate as the app keeps them (role user|assistant, at most 40, each at most 10000 characters), first and last by the user; an assistant message should carry its sources as Markdown links. 404: no idea; 422: invalid conversation or idea too long; 503: no AI or today's cap reached.");
+            .WithSummary("Claude answers in a conversation about the idea (with web search), streamed as server-sent events: text {text}, search {query}, source {url, title}, end {reason: done|cut|refused|failed|unavailable}. Nothing is stored or written. The conversation as the app keeps it (role user|assistant, at most 40 messages, the user's at most 10000 characters and Claude's at most 60000), first and last by the user; an assistant message should carry its sources as Markdown links. Comment lines are heartbeats; a stream that ends without an end event failed. 404: no idea; 422: invalid conversation or idea too long; 503: no AI or today's cap reached.");
 
         app.MapPost("/api/ideas/{id:guid}/chat/adopt", async (Guid id, IdeaAdoptRequest request, IdeaWriter writer, IHostApplicationLifetime lifetime) =>
                 Messages(request.Messages) is not { } messages ? Results.UnprocessableEntity()
@@ -134,27 +137,60 @@ public static class IdeaEndpoints
     /// The answer as server-sent events: <c>text</c> {"text"} pieces of Markdown, <c>search</c> {"query"} (may be null),
     /// <c>source</c> {"url","title"}, at last <c>end</c> {"reason": done, cut, refused, failed or unavailable}.
     /// </summary>
-    private static async Task StreamAsync(HttpContext http, IAsyncEnumerable<ChatEvent> answer, CancellationToken ct)
+    private static async Task StreamAsync(HttpContext http, IAsyncEnumerable<ChatEvent> answer, ILogger log, CancellationToken ct)
     {
         http.Response.ContentType = "text/event-stream";
         http.Response.Headers.CacheControl = "no-cache";
         http.Response.Headers["X-Accel-Buffering"] = "no";
         http.Features.Get<Microsoft.AspNetCore.Http.Features.IHttpResponseBodyFeature>()?.DisableBuffering();
-        await foreach (var e in answer.WithCancellation(ct))
+        // Headers at once and a comment every 20 s: Claude may think or search for a while, proxies close silent streams.
+        await http.Response.WriteAsync(": ok\n\n", ct);
+        await http.Response.Body.FlushAsync(ct);
+        var ended = false;
+        try
         {
-            var (name, data) = e switch
+            await using var events = answer.GetAsyncEnumerator(ct);
+            var next = events.MoveNextAsync().AsTask();
+            while (true)
             {
-                ChatEvent.Text t => ("text", new JsonObject { ["text"] = t.Delta }),
-                ChatEvent.Searching q => ("search", new JsonObject { ["query"] = q.Query }),
-                ChatEvent.Source source => ("source", new JsonObject { ["url"] = source.Url, ["title"] = source.Title }),
-                ChatEvent.End end => ("end", new JsonObject { ["reason"] = end.Reason.ToString().ToLowerInvariant() }),
-                _ => (null, null),
-            };
-            if (name is null) continue;
-            await http.Response.WriteAsync($"event: {name}\ndata: {data!.ToJsonString()}\n\n", ct);
-            await http.Response.Body.FlushAsync(ct);
+                if (await Task.WhenAny(next, Task.Delay(HeartbeatInterval, ct)) != next)
+                {
+                    ct.ThrowIfCancellationRequested();
+                    await http.Response.WriteAsync(":\n\n", ct);
+                    await http.Response.Body.FlushAsync(ct);
+                    continue;
+                }
+                if (!await next) break;
+                var e = events.Current;
+                next = events.MoveNextAsync().AsTask();
+                var (name, data) = e switch
+                {
+                    ChatEvent.Text t => ("text", new JsonObject { ["text"] = t.Delta }),
+                    ChatEvent.Searching q => ("search", new JsonObject { ["query"] = q.Query }),
+                    ChatEvent.Source source => ("source", new JsonObject { ["url"] = source.Url, ["title"] = source.Title }),
+                    ChatEvent.End end => ("end", new JsonObject { ["reason"] = end.Reason.ToString().ToLowerInvariant() }),
+                    _ => (null, null),
+                };
+                if (name is null) continue;
+                ended |= e is ChatEvent.End;
+                await http.Response.WriteAsync($"event: {name}\ndata: {data!.ToJsonString()}\n\n", ct);
+                await http.Response.Body.FlushAsync(ct);
+            }
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException && !ended)
+        {
+            // The status went out with the first byte: the end of the stream says it failed.
+            log.LogWarning(ex, "Conversation about an idea failed");
+            try
+            {
+                await http.Response.WriteAsync("event: end\ndata: {\"reason\":\"failed\"}\n\n", ct);
+                await http.Response.Body.FlushAsync(ct);
+            }
+            catch (Exception) when (!ct.IsCancellationRequested) { /* connection gone too */ }
         }
     }
+
+    private static readonly TimeSpan HeartbeatInterval = TimeSpan.FromSeconds(20);
 
     private static IResult Result(IdeaWriteStatus status, IResult done) => status switch
     {

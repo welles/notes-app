@@ -170,8 +170,8 @@ window.notes = {
     const onKey = e => {
       if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
         e.preventDefault();
-        input.dispatchEvent(new Event('change')); // the text typed so far reaches the page first
-        dotNetRef.invokeMethodAsync('Send').then(grow);
+        // The input events went ahead on the same connection: the page has the text.
+        dotNetRef.invokeMethodAsync('Send').then(() => requestAnimationFrame(grow), () => {});
       }
     };
     input.addEventListener('keydown', onKey);

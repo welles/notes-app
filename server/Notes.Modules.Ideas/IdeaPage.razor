@@ -487,7 +487,6 @@
         }
     }
 
-    /// <summary>Saves what is typed and stops typing; null if there is nothing to work on.</summary>
     /// <summary>"Ins Dokument übernehmen": Claude writes what came out of the conversation into the text.</summary>
     private async Task AdoptAsync(IReadOnlyList<ChatMessage> conversation)
     {
@@ -502,6 +501,7 @@
         }
     }
 
+    /// <summary>Saves what is typed and stops typing; null if there is nothing to work on.</summary>
     private async Task<State?> StartWorkAsync()
     {
         await FlushAsync();

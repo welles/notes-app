@@ -1,7 +1,9 @@
 @* The conversation about an idea: kept only here, while it is shown. Claude knows the idea as it is when asked. *@
 @implements IAsyncDisposable
+@using Microsoft.Extensions.Logging
 @inject IdeaWriter Writer
 @inject IJSRuntime JS
+@inject Microsoft.Extensions.Logging.ILogger<IdeaChatPanel> Log
 
 <aside class="ideas-chat" aria-label="Gespräch">
     <div class="ideas-chat-head">
@@ -55,7 +57,7 @@
     }
     <div class="ideas-chat-input">
         <textarea id="@_inputId" rows="1" placeholder="Nachricht an Claude" aria-label="Nachricht an Claude" maxlength="@IdeaWriter.MaxChatMessageLength"
-                  value="@_input" @oninput="e => _input = e.Value?.ToString() ?? string.Empty"></textarea>
+                  @bind="_input" @bind:event="oninput"></textarea>
         @if (_streaming)
         {
             <MudIconButton Icon="@Icons.Material.Filled.Stop" aria-label="Anhalten" title="Anhalten" OnClick="Stop" />
@@ -99,21 +101,27 @@
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-        if (firstRender)
+        try
         {
-            _self = DotNetObjectReference.Create(this);
-            await JS.InvokeVoidAsync("notes.attachChatInput", _inputId, _self);
+            if (firstRender)
+            {
+                _self = DotNetObjectReference.Create(this);
+                await JS.InvokeVoidAsync("notes.attachChatInput", _inputId, _self);
+            }
+            await JS.InvokeVoidAsync("notes.scrollToEnd", _listId);
         }
-        await JS.InvokeVoidAsync("notes.scrollToEnd", _listId);
+        // The browser is away for a moment: the conversation goes on without scrolling.
+        catch (Exception ex) when (ex is JSDisconnectedException or TaskCanceledException or JSException) { }
     }
 
-    [JSInvokable] public Task Send() => InvokeAsync(SendAsync);
+    /// <summary>Enter in the field: starts sending (the answer streams on its own).</summary>
+    [JSInvokable] public void Send() => _ = InvokeAsync(SendAsync);
 
     /// <summary>The conversation as Claude reads it: answers that brought nothing are left out, sources go with their answer.</summary>
     private IReadOnlyList<ChatMessage> Conversation() =>
         _turns.Where(t => t.FromUser || t.Text.Trim().Length > 0)
             .Select(t => new ChatMessage(t.FromUser, t.FromUser || t.Sources.Count == 0 ? t.Text
-                : t.Text.TrimEnd() + "\n\nQuellen:\n" + string.Join("\n", t.Sources.Select(s => $"- [{s.Title.Replace('[', '(').Replace(']', ')')}]({s.Url})"))))
+                : t.Text.TrimEnd() + "\n\nQuellen:\n" + string.Join("\n", t.Sources.Select(s => $"- [{s.Title.Replace('[', '(').Replace(']', ')')}]({s.Url.Replace(" ", "%20").Replace("(", "%28").Replace(")", "%29")})"))))
             .ToList();
 
     private async Task SendAsync()
@@ -130,6 +138,7 @@
         var ct = _answering.Token;
         StateHasChanged();
         ChatEnd? end = null;
+        var stopped = false;
         try
         {
             var (status, stream) = await Writer.ChatAsync(IdeaId, Conversation(), ct);
@@ -174,7 +183,13 @@
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
             end = ChatEnd.Cut;
-            answer.Note = "Angehalten";
+            if (answer.Text.Trim().Length > 0) answer.Note = "Angehalten";
+            else stopped = true;
+        }
+        catch (Exception ex)
+        {
+            Log.LogWarning(ex, "Conversation about an idea failed");
+            end = ChatEnd.Failed;
         }
         finally
         {
@@ -184,10 +199,11 @@
             _answering?.Dispose();
             _answering = null;
         }
-        if (answer.Text.Trim().Length == 0 && answer.Note is null)
+        // Nothing came, or a refusal (a fragment of it would go along with every later message).
+        if (answer.Text.Trim().Length == 0 || end == ChatEnd.Refused)
         {
             _turns.Remove(answer);
-            Undo(question, end switch
+            Undo(question, stopped ? "Angehalten" : end switch
             {
                 ChatEnd.Refused => "Darauf antwortet Claude nicht",
                 ChatEnd.Unavailable => "Claude ist gerade nicht erreichbar",
@@ -196,7 +212,7 @@
             return;
         }
         if (end == ChatEnd.Cut && answer.Note is null) answer.Note = "Antwort abgebrochen";
-        else if (end is ChatEnd.Failed or ChatEnd.Refused) answer.Note = "Antwort unvollständig";
+        else if (end == ChatEnd.Failed) answer.Note = "Antwort unvollständig";
         StateHasChanged();
     }
 
