@@ -306,8 +306,11 @@ public sealed class IdeasTests
         await ideas.SetStateAsync(archived, IdeaStates.Released);
 
         Assert.Equal(0, await painter.RunAsync());
+        // The service sleeps until the idea has rested, not until the next change.
+        Assert.Equal((await GetAsync(app, untitled)).TouchedAt + IdeaIconPainter.Settle, await painter.NextRestedAsync(default));
         app.Time.Advance(IdeaIconPainter.Settle);
         Assert.Equal(1, await painter.RunAsync());
+        Assert.Null(await painter.NextRestedAsync(default));
         Assert.Equal(["Podcast über Stadtgeschichte"], ai.Asked);
         Assert.Contains("Ideensammlung", ai.Prompts[0]);
         Assert.Equal(Current, (await GetAsync(app, untitled)).Icon);
