@@ -52,6 +52,18 @@ public sealed class IdeaIconPainter(
             .ToList();
     }
 
+    public override async Task<DateTime?> NextRestedAsync(CancellationToken ct)
+    {
+        var rested = SyncTime.Now(Time) - Settle;
+        await using var db = await dbFactory.CreateDbContextAsync(ct);
+        var touched = await db.Set<Idea>().AsNoTracking()
+            .Where(i => i.DeletedAt == null && i.TouchedAt > rested && (i.Icon == null || !i.Icon.Contains(IconSvg.StyleMark)))
+            .OrderBy(i => i.TouchedAt)
+            .Select(i => (DateTime?)i.TouchedAt)
+            .FirstOrDefaultAsync(ct);
+        return touched + Settle;
+    }
+
     protected override async Task<long?> StillMissingAsync(Guid id, CancellationToken ct)
     {
         await using var db = await dbFactory.CreateDbContextAsync(ct);

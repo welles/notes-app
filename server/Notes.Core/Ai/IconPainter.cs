@@ -72,6 +72,12 @@ public abstract class IconPainter
     /// </summary>
     protected abstract Task<IReadOnlyList<Candidate>> CandidatesAsync(CancellationToken ct);
 
+    /// <summary>
+    /// When the next subject waiting for a moment of rest (see e.g. the ideas) may be drawn, or null if none waits: the
+    /// service wakes up then instead of only at its next change or after ten minutes.
+    /// </summary>
+    public virtual Task<DateTime?> NextRestedAsync(CancellationToken ct) => Task.FromResult<DateTime?>(null);
+
     /// <summary>The subject's version (0 = none yet) while it still needs its icon (or one in today's style), else null.</summary>
     protected abstract Task<long?> StillMissingAsync(Guid id, CancellationToken ct);
 
@@ -224,6 +230,9 @@ public abstract class IconPainter
 public sealed class IconPainterService<T>(T painter, IStructuredAi ai, EventBus events, TimeProvider time, ILogger<IconPainterService<T>> log)
     : BackgroundService where T : IconPainter
 {
+    /// <summary>Longest sleep without a change (a failed drawing's retry, a new day's cap).</summary>
+    private static readonly TimeSpan Idle = TimeSpan.FromMinutes(10);
+
     protected override async Task ExecuteAsync(CancellationToken ct)
     {
         if (!ai.Enabled) return; // no icons
@@ -231,11 +240,12 @@ public sealed class IconPainterService<T>(T painter, IStructuredAi ai, EventBus 
         using var subscription = events.Subscribe(painter.WatchedTypes, _ => wake.Writer.TryWrite(true));
         await Task.Delay(TimeSpan.FromSeconds(45), time, ct); // not during short host runs; after the classifier's first pass
         wake.Writer.TryWrite(true);
+        var sleep = Idle;
         while (!ct.IsCancellationRequested)
         {
             using (var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct))
             {
-                timeout.CancelAfter(TimeSpan.FromMinutes(10));
+                timeout.CancelAfter(sleep);
                 try { await wake.Reader.ReadAsync(timeout.Token); }
                 catch (OperationCanceledException) when (!ct.IsCancellationRequested) { }
             }
@@ -244,9 +254,14 @@ public sealed class IconPainterService<T>(T painter, IStructuredAi ai, EventBus 
                 await Task.Delay(TimeSpan.FromSeconds(2), time, ct); // collect a burst of changes
                 wake.Reader.TryRead(out _);
                 await painter.RunAsync(ct); // its own pushes wake it once more; that pass finds nothing to do
+                sleep = Idle;
+                // Something still resting: wake up as soon as it may be drawn (a second later, the clock must have passed it).
+                if (await painter.NextRestedAsync(ct) is { } rested)
+                    sleep = TimeSpan.FromTicks(Math.Clamp((rested - SyncTime.Now(time)).Ticks, 0, Idle.Ticks)) + TimeSpan.FromSeconds(1);
             }
             catch (Exception ex) when (!ct.IsCancellationRequested)
             {
+                sleep = Idle;
                 log.LogError(ex, "Drawing icons failed ({Painter})", typeof(T).Name);
             }
         }
