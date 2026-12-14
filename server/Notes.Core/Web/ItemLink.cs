@@ -1,0 +1,71 @@
+using System.Diagnostics.CodeAnalysis;
+using System.Text.RegularExpressions;
+
+namespace Notes.Core.Web;
+
+/// <summary>
+/// A link from one item to another as Markdown refers to it: <c>[Titel](idea:&lt;id&gt;)</c> – the same as the clients'
+/// <c>core/model/ItemLink.kt</c>. The id is a lowercase GUID with hyphens. Modules do not know each other: the core knows
+/// the kinds and where the web shows them.
+/// </summary>
+public sealed partial record ItemLink(string Kind, Guid Id)
+{
+    public const string Idea = "idea";
+
+    /// <summary>Kinds and the web page of an item of that kind.</summary>
+    private static readonly IReadOnlyDictionary<string, string> Pages = new Dictionary<string, string>
+    {
+        [Idea] = "/ideas/",
+    };
+
+    [GeneratedRegex("^([a-z]+):([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\\z")] private static partial Regex Rx();
+
+    /// <summary>Where the web shows the item.</summary>
+    public string Path => Pages[Kind] + Id.ToString("D");
+
+    public override string ToString() => $"{Kind}:{Id:D}";
+
+    /// <summary>The Markdown of a link, e.g. <c>[Podcast](idea:…)</c>; brackets in the title are dropped.</summary>
+    public string ToMarkdown(string title) =>
+        $"[{(title.Replace("[", "").Replace("]", "").Replace('\n', ' ').Trim() is { Length: > 0 } t ? t : "…")}]({this})";
+
+    public static bool TryParse(string url, [NotNullWhen(true)] out ItemLink? link)
+    {
+        var m = Rx().Match(url);
+        link = m.Success && Pages.ContainsKey(m.Groups[1].Value) ? new ItemLink(m.Groups[1].Value, Guid.Parse(m.Groups[2].Value)) : null;
+        return link is not null;
+    }
+
+    /// <summary>All item links of a Markdown text, in order (each once).</summary>
+    public static IReadOnlyList<ItemLink> In(string? markdown)
+    {
+        var found = new List<ItemLink>();
+        if (string.IsNullOrEmpty(markdown) || !markdown.Contains("](", StringComparison.Ordinal)) return found;
+        foreach (var block in Markdown.Parse(markdown))
+        {
+            var inlines = block switch
+            {
+                Markdown.Heading h => h.Inlines,
+                Markdown.ListItem l => l.Inlines,
+                Markdown.Line l => l.Inlines,
+                _ => [],
+            };
+            Collect(inlines, found);
+        }
+        return found;
+    }
+
+    private static void Collect(IEnumerable<Markdown.Inline> inlines, List<ItemLink> found)
+    {
+        foreach (var n in inlines)
+        {
+            switch (n)
+            {
+                case Markdown.Link l when TryParse(l.Url, out var link):
+                    if (!found.Contains(link)) found.Add(link);
+                    break;
+                case Markdown.Styled st: Collect(st.Children, found); break;
+            }
+        }
+    }
+}

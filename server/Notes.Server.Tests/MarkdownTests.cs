@@ -39,4 +39,13 @@ public class MarkdownTests
         Assert.DoesNotContain("<a", Markdown.ToHtml("[x](javascript:alert(1))"));
         Assert.DoesNotContain("<a", Markdown.ToHtml("[x](data:text/html,hi)"));
     }
+
+    [Fact]
+    public void Item_links_open_in_the_app()
+    {
+        const string id = "0190a5b2-7c3d-7e4f-8a9b-0c1d2e3f4a5b";
+        Assert.Contains($"<a class=\"md-item\" href=\"/ideas/{id}\">Podcast</a>", Markdown.ToHtml($"[Podcast](idea:{id}) und [P](idea:{id})"));
+        Assert.Equal([new ItemLink(ItemLink.Idea, Guid.Parse(id))], ItemLink.In($"[Podcast](idea:{id}) und **[P](idea:{id})**"));
+        Assert.Equal($"[a b](idea:{id})", new ItemLink(ItemLink.Idea, Guid.Parse(id)).ToMarkdown("[a]\nb"));
+    }
 }

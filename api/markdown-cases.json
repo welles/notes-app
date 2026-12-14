@@ -30,6 +30,11 @@
     { "markdown": "`![code](https://example.org/a.png)`", "plain": "![code](https://example.org/a.png)" },
     { "markdown": "**![fett](https://example.org/a.png)**", "plain": "fett" },
     { "markdown": "[![a](https://x.org/a.png)](https://x.org)", "plain": "![a](https://x.org)" },
-    { "markdown": "offen ![a](", "plain": "offen ![a](" }
+    { "markdown": "offen ![a](", "plain": "offen ![a](" },
+    { "markdown": "Siehe [Podcast](idea:0190a5b2-7c3d-7e4f-8a9b-0c1d2e3f4a5b) dazu", "plain": "Siehe Podcast dazu" },
+    { "markdown": "- [**Garten**](idea:0190a5b2-7c3d-7e4f-8a9b-0c1d2e3f4a5b)", "plain": "• Garten" },
+    { "markdown": "[groß](idea:0190A5B2-7C3D-7E4F-8A9B-0C1D2E3F4A5B)", "plain": "[groß](idea:0190A5B2-7C3D-7E4F-8A9B-0C1D2E3F4A5B)" },
+    { "markdown": "[kaputt](idea:0190a5b2)", "plain": "[kaputt](idea:0190a5b2)" },
+    { "markdown": "[unbekannt](memo:0190a5b2-7c3d-7e4f-8a9b-0c1d2e3f4a5b)", "plain": "[unbekannt](memo:0190a5b2-7c3d-7e4f-8a9b-0c1d2e3f4a5b)" }
   ]
 }
