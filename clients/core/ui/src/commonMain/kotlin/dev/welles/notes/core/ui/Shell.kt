@@ -135,7 +135,8 @@ fun NotesShell(
     // that way before (a second widget tap) instead of stacking.
     LaunchedEffect(Unit) {
         navigationRequests.collect {
-            if (features.any { f -> f.route == it }) {
+            // Also with arguments (e.g. the list with an idea open).
+            if (features.any { f -> f.route == routePath(it) }) {
                 // Its own editor (e.g. a task from the widget) follows: the module's "new" editor closes (it saves on
                 // closing), so the two do not stack.
                 creatingIn = null

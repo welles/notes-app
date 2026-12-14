@@ -149,6 +149,19 @@ class IdeaWriting(private val calls: ServerCalls) {
         return call { calls.postJson("/api/ideas/$id/chat/adopt", body, LONG) }.first
     }
 
+    /** "Verknüpfen": each of the two ideas gets a line linking to the other (on the server; it arrives with the sync). */
+    suspend fun link(id: String, other: String): WriteOutcome =
+        call { calls.postJson("/api/ideas/$id/link", buildJsonObject { put("ideaId", other) }) }.first
+
+    /** "Zusammenführen": Claude writes [other] into the idea at [version]; the other is let go. */
+    suspend fun merge(id: String, version: Long, other: String): WriteOutcome {
+        val body = buildJsonObject {
+            put("ideaId", other)
+            put("version", version)
+        }
+        return call { calls.postJson("/api/ideas/$id/merge", body, LONG) }.first
+    }
+
     private fun messagesOf(messages: List<ChatMessage>) = buildJsonArray {
         messages.forEach { add(buildJsonObject { put("role", if (it.fromUser) "user" else "assistant"); put("text", it.text) }) }
     }

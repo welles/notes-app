@@ -1,5 +1,20 @@
 package dev.welles.notes.feature.ideas.ui
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.automirrored.outlined.CallMerge
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.Link
+import androidx.compose.material3.IconButton
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.withStyle
+import dev.welles.notes.feature.ideas.data.Idea
+import dev.welles.notes.feature.ideas.data.IdeaHint
+import dev.welles.notes.feature.ideas.data.IdeaHints
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.size
@@ -140,6 +155,13 @@ fun IdeaEditorDialog(id: String?, onClose: () -> Unit, initialText: String = "",
     val linking = if (working) null else IdeaLinks.query(field)
     val choices = remember(all, linking, key) { linking?.let { IdeaLinks.search(all, it.second, key) }.orEmpty() }
     val linked = remember(all, field.text, key) { IdeaLinks.linked(all, key, field.text) }
+    // Hints of the server's care: about another living idea of the same context, not dismissed.
+    val hints = remember(all, key) {
+        val me = all.firstOrNull { it.id == key }
+        me?.hints.orEmpty().filter { IdeaHints.shown(it.type) && !it.dismissed }.mapNotNull { hint ->
+            all.firstOrNull { it.id == hint.ideaId && !it.archived && it.contextId == me?.contextId }?.let { hint to it }
+        }
+    }
 
     suspend fun save() = saving.withLock {
         val now = current
@@ -258,6 +280,21 @@ fun IdeaEditorDialog(id: String?, onClose: () -> Unit, initialText: String = "",
         snackbar.showSnackbar(if (outcome == WriteOutcome.Done) "Aufgabe angelegt" else outcome.message, duration = SnackbarDuration.Short)
     }
 
+    fun accept(hint: IdeaHint, other: Idea) {
+        when (hint.type) {
+            IdeaHints.RELEASE -> archive(IdeaStates.RELEASED)
+            IdeaHints.MERGE -> startWork { shown ->
+                val outcome = try { vm.merge(shown, other.id) } finally { working = false }
+                report(shown, outcome, "Zusammengeführt")
+            }
+            else -> startWork { shown ->
+                val outcome = try { vm.link(shown, other.id) } finally { working = false }
+                // Done: the line comes with the sync.
+                if (outcome != WriteOutcome.Done) snackbar.showSnackbar(outcome.message, duration = SnackbarDuration.Short)
+            }
+        }
+    }
+
     fun adopt(messages: List<dev.welles.notes.feature.ideas.data.ChatMessage>) = startWork { shown ->
         val outcome = try { vm.adopt(shown, messages) } finally { working = false }
         report(shown, outcome, "Übernommen")
@@ -349,6 +386,12 @@ fun IdeaEditorDialog(id: String?, onClose: () -> Unit, initialText: String = "",
                             modifier = Modifier.widthIn(max = 240.dp).alpha(if (other.archived && choices.isEmpty()) .6f else 1f),
                         )
                     }
+                }
+                if (ideaId != null && !IdeaStates.archived(state)) hints.forEach { (hint, other) ->
+                    HintRow(hint, other, enabled = !working && (hint.type != IdeaHints.MERGE || ai),
+                        onOpen = onOpen?.let { open -> { open(other.id) } },
+                        onAccept = { accept(hint, other) },
+                        onDismiss = { ideaId?.let { vm.dismiss(it, hint.type, other.id) } })
                 }
                 Row(Modifier.widthIn(max = 720.dp).fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                     if (!working) ImageButton(images.picker)
@@ -455,4 +498,33 @@ fun IdeaEditorDialog(id: String?, onClose: () -> Unit, initialText: String = "",
         onFailed = { scope.launch { snackbar.showSnackbar("Verlauf nur online", duration = SnackbarDuration.Short) } },
         onClose = { history = false },
     )
+}
+
+/** One hint of the server's care: what it says about which idea, and why; its action and "Ausblenden". */
+@Composable
+private fun HintRow(hint: IdeaHint, other: Idea, enabled: Boolean, onOpen: (() -> Unit)?, onAccept: () -> Unit, onDismiss: () -> Unit) {
+    val (icon, label, action) = when (hint.type) {
+        IdeaHints.MERGE -> Triple(Icons.AutoMirrored.Outlined.CallMerge, "Dieselbe Idee wie", "Zusammenführen")
+        IdeaHints.RELEASE -> Triple(Icons.Outlined.Air, "Überholt von", "Loslassen")
+        else -> Triple(Icons.Outlined.Link, "Gehört zu", "Verknüpfen")
+    }
+    Row(
+        Modifier.widthIn(max = 720.dp).fillMaxWidth().padding(horizontal = 16.dp, vertical = 2.dp)
+            .clip(RoundedCornerShape(8.dp)).background(MaterialTheme.colorScheme.surfaceVariant).padding(start = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(icon, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        Column(Modifier.weight(1f).padding(horizontal = 10.dp, vertical = 6.dp).let { if (onOpen != null) it.clickable(onClick = onOpen) else it }) {
+            Text(
+                buildAnnotatedString {
+                    append("$label ")
+                    withStyle(SpanStyle(fontWeight = FontWeight.Medium)) { append(other.displayTitle) }
+                },
+                style = MaterialTheme.typography.bodyMedium, maxLines = 2, overflow = TextOverflow.Ellipsis,
+            )
+            hint.reason?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+        }
+        TextButton(onClick = onAccept, enabled = enabled) { Text(action) }
+        IconButton(onClick = onDismiss) { Icon(Icons.Outlined.Close, "Ausblenden") }
+    }
 }

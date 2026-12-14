@@ -42,6 +42,9 @@ import kotlinx.coroutines.flow.first
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.get
 
+/** Both widgets of the app: their per-widget context is set by [NewIdeaWidgetConfigActivity]. */
+internal val WIDGET_RECEIVERS = listOf(NewIdeaWidgetReceiver::class.java, RevisitWidgetReceiver::class.java)
+
 /** Per-widget context: device-local (core_local_setting), never synchronized. */
 internal object NewIdeaWidgetConfig {
     fun contextKey(id: Int) = "widget.context.$id"
@@ -95,17 +98,22 @@ class NewIdeaWidgetReceiver : GlanceAppWidgetReceiver() {
     override val glanceAppWidget: GlanceAppWidget = NewIdeaWidget()
 }
 
-/** Refreshes the widgets after a sync and when contexts change (their colour); drops settings of removed widgets. */
+/**
+ * Refreshes the widgets ("Neue Idee", "Idee von früher") after a sync and when contexts change (their colour); drops
+ * settings of removed widgets.
+ */
 class NewIdeaWidgetUpdater(private val context: Context) : SyncObserver {
     suspend fun removeOrphanedSettings(settings: LocalSettingsDao) {
         val ids = runCatching {
-            AppWidgetManager.getInstance(context).getAppWidgetIds(ComponentName(context, NewIdeaWidgetReceiver::class.java)).toSet()
+            val manager = AppWidgetManager.getInstance(context)
+            WIDGET_RECEIVERS.flatMap { manager.getAppWidgetIds(ComponentName(context, it)).toList() }.toSet()
         }.getOrNull() ?: return
         NewIdeaWidgetConfig.removeOrphans(settings, ids)
     }
 
     suspend fun updateAll() {
         runCatching { NewIdeaWidget().updateAll(context) }
+        RevisitWidget.updateAll(context)
     }
 
     override suspend fun onSynced(result: SyncResult) = updateAll()

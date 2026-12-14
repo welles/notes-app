@@ -25,6 +25,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -51,16 +52,20 @@ import org.koin.compose.viewmodel.koinViewModel
 const val ROUTE_IDEAS = "ideas"
 const val ROUTE_ARCHIVE = "ideas/archive"
 
+/** The list with [id] open in the editor (from outside, e.g. a widget); each call opens it anew. */
+fun ideaRoute(id: String) = "$ROUTE_IDEAS?open=$id&at=${kotlin.time.Clock.System.now().toEpochMilliseconds()}"
+
 /**
  * The living ideas of the active context, last touched first: the field on top (Enter keeps it, "+" with nothing typed
  * opens the editor), short ideas as a line, longer ones as a card. An idea opens in the editor over the list.
  */
 @Composable
-fun IdeasScreen(vm: IdeasViewModel = koinViewModel()) {
+fun IdeasScreen(open: String? = null, vm: IdeasViewModel = koinViewModel()) {
     val ideas by vm.living.collectAsStateCompat()
     var text by remember { mutableStateOf("") }
     var editing by remember { mutableStateOf<String?>(null) }
     var creating by remember { mutableStateOf(false) }
+    LaunchedEffect(open) { if (open != null) { creating = false; editing = open } }
     // Something in the field was said: the server's AI cleans the idea up (what was said stays in the history).
     var dictated by remember { mutableStateOf(false) }
 
