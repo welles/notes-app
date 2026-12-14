@@ -14,7 +14,10 @@ import dev.welles.notes.core.model.CaptureContent
 import dev.welles.notes.core.model.ContextKind
 import dev.welles.notes.core.model.NotesJson
 import kotlinx.coroutines.flow.Flow
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
 
 const val IDEA_TYPE = "ideas.idea"
 
@@ -31,6 +34,42 @@ object IdeaAssist {
 
     /** Move it to the context the AI guesses (captured without one). */
     const val CONTEXT = "context"
+}
+
+/**
+ * A hint of the server's care at an idea (`suggestions`): only the server writes them; the app only dismisses one
+ * ([IdeaRepository.dismiss]). Unknown types are kept and not shown.
+ */
+data class IdeaHint(val type: String, val ideaId: String?, val reason: String?, val dismissed: Boolean, val day: String?)
+
+object IdeaHints {
+    /** Belongs with the other idea: "Verknüpfen". */
+    const val RELATED = "related"
+
+    /** The same idea as the other: "Zusammenführen". */
+    const val MERGE = "merge"
+
+    /** Overtaken by the other: "Loslassen". */
+    const val RELEASE = "release"
+
+    /** The context's "Idee von früher" of [IdeaHint.day] (the widget, not shown at the idea). */
+    const val REVISIT = "revisit"
+
+    fun shown(type: String) = type == RELATED || type == MERGE || type == RELEASE
+
+    /** Written on both ideas of a pair. */
+    fun mirrored(type: String) = type == RELATED || type == MERGE
+
+    fun of(rawData: String): List<IdeaHint> {
+        // Most ideas have none: no parsing for them.
+        if (!rawData.contains("\"suggestions\":[")) return emptyList()
+        val list = runCatching { NotesJson.decodeFromString(JsonObject.serializer(), rawData)["suggestions"] as? JsonArray }.getOrNull() ?: return emptyList()
+        return list.mapNotNull { item ->
+            val o = item as? JsonObject ?: return@mapNotNull null
+            val type = o.str("type") ?: return@mapNotNull null
+            IdeaHint(type, o.str("ideaId"), o.str("reason"), (o["dismissed"] as? JsonPrimitive)?.booleanOrNull == true, o.str("day"))
+        }
+    }
 }
 
 /** The two ways an idea leaves the list for the archive. Any other `state` (a newer version) counts as living. */
@@ -90,6 +129,12 @@ interface IdeaDao {
     @Query("SELECT * FROM ideas_idea WHERE deletedAt IS NULL AND (state IS NULL OR state NOT IN ('implemented', 'released')) ORDER BY touchedAt DESC, id DESC")
     suspend fun listAllLiving(): List<IdeaEntity>
 
+    @Query(
+        "SELECT * FROM ideas_idea WHERE contextId = :contextId AND deletedAt IS NULL " +
+            "AND (state IS NULL OR state NOT IN ('implemented', 'released')) ORDER BY touchedAt DESC, id DESC",
+    )
+    suspend fun listLiving(contextId: String): List<IdeaEntity>
+
     @Query("SELECT * FROM ideas_idea WHERE deletedAt IS NULL ORDER BY touchedAt DESC, id DESC")
     fun observeAll(): Flow<List<IdeaEntity>>
 
@@ -117,13 +162,15 @@ data class Idea(
     val state: String?,
     val icon: String?,
     val touchedAt: String,
+    /** What the server's care says about it ([IdeaHints]), dismissed ones included. */
+    val hints: List<IdeaHint> = emptyList(),
 ) {
     /** The title, or the first line of the text without markup. */
     val displayTitle: String get() = title ?: IdeaText.firstLine(content)
     val archived: Boolean get() = IdeaStates.archived(state)
 }
 
-fun IdeaEntity.toModel() = Idea(id, contextId, title, content, state, icon, touchedAt)
+fun IdeaEntity.toModel() = Idea(id, contextId, title, content, state, icon, touchedAt, IdeaHints.of(rawData))
 
 class IdeaHandler(private val dao: IdeaDao) : LocalEntityHandler {
     override val entityType = IDEA_TYPE

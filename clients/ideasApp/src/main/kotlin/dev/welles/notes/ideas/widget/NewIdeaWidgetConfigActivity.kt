@@ -44,7 +44,10 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import org.koin.android.ext.android.inject
 
-/** Placing or reconfiguring a "Neue Idee" widget: its context (starts with the active one), then "Fertig". */
+/**
+ * Placing or reconfiguring a widget ("Neue Idee", "Idee von früher"): its context (starts with the active one), then
+ * "Fertig".
+ */
 class NewIdeaWidgetConfigActivity : ComponentActivity() {
     private val contexts: ContextRepository by inject()
     private val settings: LocalSettingsDao by inject()
@@ -52,7 +55,7 @@ class NewIdeaWidgetConfigActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
-        val appWidgetId = configuredWidgetId() ?: return finish()
+        val (appWidgetId, revisit) = configuredWidget() ?: return finish()
         if ((application as IdeasApplication).startupError != null) {
             setWidgetResult(appWidgetId, ok = false)
             return finish()
@@ -73,7 +76,11 @@ class NewIdeaWidgetConfigActivity : ComponentActivity() {
                 }
                 fun save() = scope.launch {
                     chosen?.let { NewIdeaWidgetConfig.save(settings, appWidgetId, it) }
-                    runCatching { NewIdeaWidget().update(this@NewIdeaWidgetConfigActivity, GlanceAppWidgetManager(this@NewIdeaWidgetConfigActivity).getGlanceIdBy(appWidgetId)) }
+                    runCatching {
+                        val glanceId = GlanceAppWidgetManager(this@NewIdeaWidgetConfigActivity).getGlanceIdBy(appWidgetId)
+                        if (revisit) RevisitWidget().update(this@NewIdeaWidgetConfigActivity, glanceId)
+                        else NewIdeaWidget().update(this@NewIdeaWidgetConfigActivity, glanceId)
+                    }
                     setWidgetResult(appWidgetId, ok = true)
                     finish()
                 }
@@ -84,7 +91,7 @@ class NewIdeaWidgetConfigActivity : ComponentActivity() {
                             contentPadding = PaddingValues(16.dp),
                             verticalArrangement = Arrangement.spacedBy(4.dp),
                         ) {
-                            item { Text("Neue Idee in …", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(bottom = 8.dp)) }
+                            item { Text(if (revisit) "Idee von früher aus …" else "Neue Idee in …", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(bottom = 8.dp)) }
                             contextChoices(list.orEmpty(), chosen) { chosen = it }
                         }
                         Row(Modifier.fillMaxWidth().padding(16.dp), horizontalArrangement = Arrangement.End) {
@@ -96,13 +103,21 @@ class NewIdeaWidgetConfigActivity : ComponentActivity() {
         }
     }
 
-    /** The widget id this activity was started for, if it is one of ours (the activity is exported). */
-    private fun configuredWidgetId(): Int? {
+    /**
+     * The widget id this activity was started for, if it is one of ours (the activity is exported), and whether it is an
+     * "Idee von früher".
+     */
+    private fun configuredWidget(): Pair<Int, Boolean>? {
         val id = intent?.extras?.getInt(AppWidgetManager.EXTRA_APPWIDGET_ID, AppWidgetManager.INVALID_APPWIDGET_ID)
             ?: AppWidgetManager.INVALID_APPWIDGET_ID
         if (id == AppWidgetManager.INVALID_APPWIDGET_ID) return null
-        val ids = runCatching { AppWidgetManager.getInstance(this).getAppWidgetIds(ComponentName(this, NewIdeaWidgetReceiver::class.java)) }.getOrNull()
-        return id.takeIf { ids?.contains(it) == true }
+        val manager = AppWidgetManager.getInstance(this)
+        fun has(receiver: Class<*>) = runCatching { manager.getAppWidgetIds(ComponentName(this, receiver)).contains(id) }.getOrDefault(false)
+        return when {
+            has(NewIdeaWidgetReceiver::class.java) -> id to false
+            has(RevisitWidgetReceiver::class.java) -> id to true
+            else -> null
+        }
     }
 
     private fun setWidgetResult(appWidgetId: Int, ok: Boolean) =

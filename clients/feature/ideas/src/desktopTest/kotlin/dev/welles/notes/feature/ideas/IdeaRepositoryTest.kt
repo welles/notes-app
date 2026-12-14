@@ -4,12 +4,15 @@ import androidx.room.Room
 import androidx.sqlite.driver.bundled.BundledSQLiteDriver
 import dev.welles.notes.core.data.ContextHandler
 import dev.welles.notes.core.data.ContextRepository
+import dev.welles.notes.core.data.LocalRecord
 import dev.welles.notes.core.data.LocalStore
 import dev.welles.notes.core.data.RoomTransactionRunner
 import dev.welles.notes.core.model.NotesJson
 import dev.welles.notes.feature.ideas.data.IDEA_TYPE
 import dev.welles.notes.feature.ideas.data.IdeaAssist
 import dev.welles.notes.feature.ideas.data.IdeaHandler
+import dev.welles.notes.feature.ideas.data.IdeaHint
+import dev.welles.notes.feature.ideas.data.IdeaHints
 import dev.welles.notes.feature.ideas.data.IdeaRepository
 import dev.welles.notes.feature.ideas.data.IdeaStates
 import dev.welles.notes.feature.ideas.data.IdeasContextKind
@@ -62,6 +65,31 @@ class IdeaRepositoryTest {
         assertEquals("Regal", repo.get(b)!!.title)
         assertEquals("Kräuterbeet", repo.get(a)!!.displayTitle)
         assertNull(repo.create(home, "   "))
+    }
+
+    /** As the server sends it after a care run (a pull, not a local write). */
+    private suspend fun pulled(id: String, suggestions: String) {
+        val data = NotesJson.decodeFromString(JsonObject.serializer(), db.ideaDao().get(id)!!.rawData)
+        IdeaHandler(db.ideaDao()).put(LocalRecord(id, 7, false, JsonObject(data + ("suggestions" to NotesJson.parseToJsonElement(suggestions)))))
+    }
+
+    @Test
+    fun hints_are_read_dismissed_on_both_sides_and_give_the_days_pick() = runTest {
+        val a = repo.create(home, "Balkon")!!
+        val b = repo.create(home, "Kräuter")!!
+        pulled(a, """[{"type":"related","ideaId":"$b","reason":"weil"},{"type":"someday","ideaId":"$b"}]""")
+        pulled(b, """[{"type":"related","ideaId":"$a"},{"type":"revisit","reason":"passt","day":"2026-12-14"}]""")
+        assertEquals(listOf(IdeaHint(IdeaHints.RELATED, b, "weil", false, null), IdeaHint("someday", b, null, false, null)), repo.get(a)!!.hints)
+        assertEquals(b to "passt", repo.revisit(home)?.let { (idea, hint) -> idea.id to hint.reason })
+
+        repo.dismiss(a, IdeaHints.RELATED, b)
+        assertEquals(listOf(true, false), repo.get(a)!!.hints.map { it.dismissed }, "the unknown kind stays as it is")
+        assertEquals(listOf(true, false), repo.get(b)!!.hints.map { it.dismissed }, "the mirror too; the pick stays")
+        // The whole idea goes out (as always); the server takes only the dismissals from the list.
+        assertTrue(lastPush()["suggestions"].toString().contains("\"dismissed\":true"))
+
+        repo.setState(b, IdeaStates.RELEASED)
+        assertNull(repo.revisit(home), "only a living idea")
     }
 
     @Test

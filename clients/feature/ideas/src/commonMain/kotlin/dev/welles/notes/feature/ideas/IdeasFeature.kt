@@ -48,7 +48,7 @@ object IdeasFeature : ClientFeature {
     override val ownQuickAdd = true
 
     override fun routes(builder: FeatureRoutes) {
-        builder.screen(ROUTE_IDEAS) { _, _ -> IdeasScreen() }
+        builder.screen(ROUTE_IDEAS) { args, _ -> IdeasScreen(open = args["open"]) }
         builder.screen(ROUTE_ARCHIVE) { _, _ -> ArchiveScreen() }
     }
 
