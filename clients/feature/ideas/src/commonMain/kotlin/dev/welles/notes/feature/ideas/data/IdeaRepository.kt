@@ -38,13 +38,43 @@ class IdeaRepository(private val dao: IdeaDao, private val store: LocalStore, pr
         )
     }
 
-    /** Title and text as edited; only what changed is written (nothing when nothing did). */
-    suspend fun save(id: String, title: String, content: String) {
+    /**
+     * The editor's save. The first time (nothing stored under [id] yet) it creates the idea there, the text as typed;
+     * a fixed id keeps a save that was interrupted after writing from creating a second idea. Afterwards it writes only
+     * fields that changed against [base], what the editor stored last (title trimmed, "" for none): a field changed
+     * elsewhere in the meantime and not touched here is kept. False when there was nothing to create.
+     */
+    suspend fun edit(id: String, contextId: String, base: Pair<String, String>?, title: String, content: String): Boolean {
+        if (dao.get(id) != null) {
+            save(id, title, content, base)
+            return true
+        }
+        if (title.isBlank() && content.isBlank()) return false
+        val data = jsonOf(
+            "contextId" to contextId,
+            "title" to title.trim().takeIf { it.isNotEmpty() }?.take(MAX_TITLE),
+            "content" to content.take(MAX_CONTENT),
+            "state" to null,
+            "icon" to null,
+            "touchedAt" to SyncTime.now(clock),
+        )
+        store.batch { create(IDEA_TYPE, data, id) }
+        return true
+    }
+
+    /**
+     * Title and text as edited; only what changed is written (nothing when nothing did). With [base], a field equal to
+     * it was not touched in the editor and stays as stored.
+     */
+    suspend fun save(id: String, title: String, content: String, base: Pair<String, String>? = null) {
         val current = dao.get(id) ?: return
         val newTitle = title.trim().takeIf { it.isNotEmpty() }?.take(MAX_TITLE)
+        val titleEdited = base == null || title.trim() != base.first
+        val contentEdited = base == null || content != base.second
+        val newContent = content.take(MAX_CONTENT)
         val patch = buildMap<String, JsonElement> {
-            if (newTitle != current.title) put("title", newTitle?.let(::JsonPrimitive) ?: JsonNull)
-            if (content != current.content) put("content", JsonPrimitive(content))
+            if (titleEdited && newTitle != current.title) put("title", newTitle?.let(::JsonPrimitive) ?: JsonNull)
+            if (contentEdited && newContent != current.content) put("content", JsonPrimitive(newContent))
             if (isNotEmpty()) put("touchedAt", JsonPrimitive(SyncTime.now(clock)))
         }
         // Saving an idea deleted elsewhere brings it back (an edit wins over a deletion).
@@ -55,7 +85,7 @@ class IdeaRepository(private val dao: IdeaDao, private val store: LocalStore, pr
     suspend fun append(id: String, text: String) {
         val current = dao.get(id) ?: return
         val add = text.trim().takeIf { it.isNotEmpty() } ?: return
-        val content = if (current.content.isBlank()) add else current.content.trimEnd() + "\n\n" + add
+        val content = (if (current.content.isBlank()) add else current.content.trimEnd() + "\n\n" + add).take(MAX_CONTENT)
         store.change(IDEA_TYPE, id, mapOf("content" to JsonPrimitive(content), "touchedAt" to JsonPrimitive(SyncTime.now(clock))))
     }
 
@@ -89,6 +119,9 @@ class IdeaRepository(private val dao: IdeaDao, private val store: LocalStore, pr
 
     companion object {
         const val MAX_TITLE = 500
+
+        /** As on the server (`IdeaSyncHandler.MaxContentLength`): longer text would be rejected there for good. */
+        const val MAX_CONTENT = 200_000
     }
 }
 

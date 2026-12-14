@@ -61,18 +61,16 @@ class IdeaEditorViewModel(
     fun observe(id: String): Flow<Idea?> = repository.observe(id)
     suspend fun load(id: String): Idea? = repository.get(id)
 
-    /** Creates the idea (only with text) or saves the edit; returns the id (null when nothing was created). */
-    suspend fun save(id: String?, title: String, content: String): String? {
-        if (id != null) {
-            repository.save(id, title, content)
-            return id
-        }
-        if (content.isBlank() && title.isBlank()) return null
-        return repository.create(contexts.activeIdOrDefault(), content, title)
-    }
+    /** The context a new idea goes to: the active one when the editor opened. */
+    suspend fun activeContextId(): String = contexts.activeIdOrDefault()
+
+    /** Creates the idea under [id] (only with text) or saves the edit against [base]; false when nothing was created. */
+    suspend fun save(id: String, contextId: String, base: Pair<String, String>?, title: String, content: String): Boolean =
+        repository.edit(id, contextId, base, title, content)
 
     /** Saving after the editor is gone (leaving it). */
-    fun saveLater(id: String?, title: String, content: String) = viewModelScope.launch { save(id, title, content) }
+    fun saveLater(id: String, contextId: String, base: Pair<String, String>?, title: String, content: String) =
+        viewModelScope.launch { save(id, contextId, base, title, content) }
 
     fun setState(id: String, state: String?) = viewModelScope.launch { repository.setState(id, state) }
     fun moveTo(id: String, contextId: String) = viewModelScope.launch { repository.moveToContext(id, contextId) }
