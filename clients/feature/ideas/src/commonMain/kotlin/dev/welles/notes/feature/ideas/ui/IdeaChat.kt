@@ -112,7 +112,13 @@ class IdeaChat(
         job = scope.launch {
             var end: ChatEnd? = null
             try {
-                end = prepare()
+                end = try {
+                    prepare()
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    ChatEnd.Offline
+                }
                 if (end == null) writing.chat(ideaId, messages).collect { event ->
                     when (event) {
                         is ChatEvent.Text -> { answer.text += event.delta; answer.searching = null }

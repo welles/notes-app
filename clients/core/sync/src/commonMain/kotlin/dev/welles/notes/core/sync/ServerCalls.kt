@@ -25,7 +25,7 @@ class ServerCalls(private val credentials: CredentialStore, private val apiFacto
     suspend fun postJson(path: String, body: JsonElement, timeoutMillis: Long = 60_000): JsonElement? = api().postJson(path, body, timeoutMillis)
 
     /** See [NotesApi.postEvents]; [NotConnected] (thrown when collected) without a server. */
-    fun postEvents(path: String, body: JsonElement, timeoutMillis: Long = 300_000): kotlinx.coroutines.flow.Flow<Pair<String, String>> =
+    fun postEvents(path: String, body: JsonElement, timeoutMillis: Long = 900_000): kotlinx.coroutines.flow.Flow<Pair<String, String>> =
         kotlinx.coroutines.flow.flow { emitAll(api().postEvents(path, body, timeoutMillis)) }
 
     private suspend fun api(): NotesApi {
