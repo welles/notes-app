@@ -90,10 +90,10 @@ import org.koin.compose.viewmodel.koinViewModel
 /**
  * One idea over the whole screen: title and text, saved on their own (shortly after typing stops and on leaving).
  * Every save is part of the history, so there is nothing to confirm. [id] null starts a new idea (created once
- * something is written). Changes from elsewhere show right away unless something is typed here.
+ * something is written). Changes from elsewhere show right away unless something is typed here. [onOpen]: another
+ * idea, from a link (this one is saved as on closing); without it, linked ideas are not shown.
  */
 @Composable
-/** [onOpen]: another idea, from a link (this one is saved as on closing); without it, linked ideas are not shown. */
 fun IdeaEditorDialog(id: String?, onClose: () -> Unit, initialText: String = "", onOpen: ((String) -> Unit)? = null) {
     val vm: IdeaEditorViewModel = koinViewModel()
     val contexts by vm.contextList.collectAsStateCompat()
@@ -316,7 +316,10 @@ fun IdeaEditorDialog(id: String?, onClose: () -> Unit, initialText: String = "",
                         AssistChip(
                             onClick = {
                                 val at = linking
-                                if (choices.isNotEmpty() && at != null) field = IdeaLinks.insert(field, at.first, other)
+                                if (choices.isNotEmpty() && at != null) {
+                                    // The server takes no more (a longer text would stay unsent).
+                                    IdeaLinks.insert(field, at.first, other).takeIf { it.text.length <= IdeaRepository.MAX_CONTENT }?.let { field = it }
+                                }
                                 else onOpen?.invoke(other.id)
                             },
                             label = { Text(other.displayTitle, maxLines = 1, overflow = TextOverflow.Ellipsis) },

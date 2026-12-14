@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using Notes.Core.Capture;
 using Notes.Core.Data;
 using Notes.Core.Sync;
+using Notes.Core.Trash;
 using Notes.Core.Web;
 
 namespace Notes.Modules.Ideas;
@@ -34,13 +35,17 @@ public sealed class IdeasService(IDbContextFactory<NotesDbContext> dbFactory, Sy
     /// Ideas to link to ("[["): title or first line contains the query, living ones first, last touched first; not the
     /// idea itself.
     /// </summary>
-    public async Task<IReadOnlyList<Idea>> SearchAsync(string query, Guid except, int max = 8, CancellationToken ct = default)
+    public async Task<IReadOnlyList<IdeaChoice>> SearchAsync(string query, Guid except, int max = 8, CancellationToken ct = default)
     {
         await using var db = await dbFactory.CreateDbContextAsync(ct);
-        var ideas = await db.Set<Idea>().AsNoTracking().Where(i => i.DeletedAt == null && i.Id != except).ToListAsync(ct);
+        // Only the start of the text: the first line is all a title without one needs.
+        var ideas = await db.Set<Idea>().AsNoTracking().Where(i => i.DeletedAt == null && i.Id != except)
+            .Select(i => new { i.Id, i.Title, Start = i.Content.Substring(0, 400), i.State, i.TouchedAt, i.CreatedAt }).ToListAsync(ct);
         var q = query.Trim();
-        return ideas.Where(i => q.Length == 0 || i.DisplayTitle.Contains(q, StringComparison.CurrentCultureIgnoreCase))
-            .OrderBy(i => i.IsArchived).ThenByDescending(i => i.TouchedAt).ThenByDescending(i => i.CreatedAt).Take(max).ToList();
+        return ideas.Select(i => (i, Title: i.Title ?? TrashExtensions.FirstLine(i.Start)))
+            .Where(x => q.Length == 0 || x.Title.Contains(q, StringComparison.OrdinalIgnoreCase))
+            .OrderBy(x => IdeaStates.IsArchived(x.i.State)).ThenByDescending(x => x.i.TouchedAt).ThenByDescending(x => x.i.CreatedAt)
+            .Take(max).Select(x => new IdeaChoice(x.i.Id, x.Title)).ToList();
     }
 
     /// <summary>
@@ -160,3 +165,6 @@ public sealed class IdeaCaptureTarget : ICaptureTarget
         });
     }
 }
+
+/// <summary>An idea to link to: its id and the title shown.</summary>
+public sealed record IdeaChoice(Guid Id, string Title);
