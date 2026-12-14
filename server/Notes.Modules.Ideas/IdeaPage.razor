@@ -211,7 +211,9 @@
         _initialText = _text;
         _loaded = true;
         _linksOf = _text;
-        _links = await Ideas.LinkedAsync(_ideaId, _text);
+        var mine = ++_linksSeq;
+        var links = await Ideas.LinkedAsync(_ideaId, _text);
+        if (mine == _linksSeq) _links = links;
     }
 
     private void Show(Idea idea)

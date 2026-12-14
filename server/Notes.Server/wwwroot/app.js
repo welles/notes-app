@@ -234,6 +234,7 @@ window.notes = {
     // Searched once typing pauses, not on every keystroke.
     const check = () => {
       clearTimeout(timer);
+      ++seq; // results for what was typed before do not count
       if (!typed() || input.readOnly) return close();
       timer = setTimeout(search, 120);
     };
