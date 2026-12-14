@@ -62,6 +62,9 @@ class IdeaEditorViewModel(
 ) : ViewModel() {
     val contextList: StateFlow<List<NotesContext>> = contexts.contexts.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
+    /** All ideas (to link to, and to find those linked with the one open). */
+    val all: StateFlow<List<Idea>> = repository.observeAll().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
     fun observe(id: String): Flow<Idea?> = repository.observe(id)
     suspend fun load(id: String): Idea? = repository.get(id)
 

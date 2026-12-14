@@ -23,6 +23,8 @@ class IdeaRepository(private val dao: IdeaDao, private val store: LocalStore, pr
 
     fun observeLiving(contextId: String): Flow<List<Idea>> = dao.observeLiving(contextId).map { l -> l.map { it.toModel() } }
     fun observeArchived(contextId: String): Flow<List<Idea>> = dao.observeArchived(contextId).map { l -> l.map { it.toModel() } }
+    /** All ideas not deleted, living and archived (for links between them). */
+    fun observeAll(): Flow<List<Idea>> = dao.observeAll().map { l -> l.map { it.toModel() } }
     fun observe(id: String): Flow<Idea?> = dao.observe(id).map { e -> e?.takeIf { it.deletedAt == null }?.toModel() }
     suspend fun get(id: String): Idea? = dao.get(id)?.takeIf { it.deletedAt == null }?.toModel()
 

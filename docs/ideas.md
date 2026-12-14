@@ -123,7 +123,7 @@ Geschätzte Kosten: 10–25 $ im Monat bei reger Nutzung. Tageslimits schützen 
 1. **Server-Kern und Web** (umgesetzt): Typen `ideas.context` und `ideas.idea`, Verlauf, Liste, Editor, Verlauf-Ansicht, Archiv, Papierkorb, Capture-Ziel (Umwandeln), Piktogramme. Fixtures, OpenAPI.
 2. **Android-App** (`dev.welles.notes.ideas`, eigener Update-Kanal `/api/app/ideas`): HTTP-Endpunkte für den Verlauf; Liste, Editor, Verlauf, Archiv; Widget „Neue Idee“; AppFunctions „Neue Idee“ und „Zur Idee …“.
 3. **KI Stufe 1 und 2** (umgesetzt): Titel, Diktat aufräumen, Kontext raten; Ordnen und Ausarbeiten (Web und Android).
-4. **Verknüpfungen:** `idea:`-Links in beiden Parsern, `[[`-Eingabe, Rückverweise, „Daraus Aufgabe machen“.
+4. **Verknüpfungen:** `idea:`-Links in beiden Parsern, `[[`-Eingabe, Rückverweise (umgesetzt); „Daraus Aufgabe machen“ (folgt).
 5. **Gespräch:** Chat-Schnittstelle im Core, Streaming-Endpunkt, Websuche, „Ins Dokument übernehmen“ (Web, dann Android).
 6. **Pflege:** Hinweise an der Idee, Widget „Idee von früher“.
 7. **Umzug:** alte Ideen aus Todoist (P3), Aufgaben und Stickies herüberholen (einmalig, per Umwandeln bzw. Import).

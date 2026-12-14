@@ -1,5 +1,15 @@
 package dev.welles.notes.feature.ideas.ui
 
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.outlined.Lightbulb
+import androidx.compose.material3.AssistChip
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.text.style.TextOverflow
+import dev.welles.notes.feature.ideas.data.IdeaLinks
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -83,7 +93,8 @@ import org.koin.compose.viewmodel.koinViewModel
  * something is written). Changes from elsewhere show right away unless something is typed here.
  */
 @Composable
-fun IdeaEditorDialog(id: String?, onClose: () -> Unit, initialText: String = "") {
+/** [onOpen]: another idea, from a link (this one is saved as on closing); without it, linked ideas are not shown. */
+fun IdeaEditorDialog(id: String?, onClose: () -> Unit, initialText: String = "", onOpen: ((String) -> Unit)? = null) {
     val vm: IdeaEditorViewModel = koinViewModel()
     val contexts by vm.contextList.collectAsStateCompat()
     val snackbar = LocalSnackbar.current
@@ -117,6 +128,10 @@ fun IdeaEditorDialog(id: String?, onClose: () -> Unit, initialText: String = "")
     val saving = remember { Mutex() }
     val focus = remember { FocusRequester() }
     val current by rememberUpdatedState(title.trim() to field.text)
+    val all by vm.all.collectAsStateCompat()
+    val linking = if (working) null else IdeaLinks.query(field)
+    val choices = remember(all, linking, key) { linking?.let { IdeaLinks.search(all, it.second, key) }.orEmpty() }
+    val linked = remember(all, field.text, key) { IdeaLinks.linked(all, key, field.text) }
 
     suspend fun save() = saving.withLock {
         val now = current
@@ -291,6 +306,28 @@ fun IdeaEditorDialog(id: String?, onClose: () -> Unit, initialText: String = "")
                 )
                 ImageThumbnails(field.text, onClick = { image -> field = field.copy(selection = TextRange(image.end)); runCatching { focus.requestFocus() } },
                     modifier = Modifier.widthIn(max = 720.dp).fillMaxWidth().padding(horizontal = 16.dp))
+                val chips = if (choices.isNotEmpty()) choices else if (onOpen != null) linked else emptyList()
+                if (chips.isNotEmpty()) LazyRow(
+                    Modifier.widthIn(max = 720.dp).fillMaxWidth(),
+                    contentPadding = PaddingValues(horizontal = 16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    items(chips, key = { it.id }) { other ->
+                        AssistChip(
+                            onClick = {
+                                val at = linking
+                                if (choices.isNotEmpty() && at != null) field = IdeaLinks.insert(field, at.first, other)
+                                else onOpen?.invoke(other.id)
+                            },
+                            label = { Text(other.displayTitle, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                            leadingIcon = {
+                                if (other.icon != null) IdeaSymbol(other.icon, 18.dp)
+                                else Icon(Icons.Outlined.Lightbulb, null, Modifier.size(18.dp))
+                            },
+                            modifier = Modifier.widthIn(max = 240.dp).alpha(if (other.archived && choices.isEmpty()) .6f else 1f),
+                        )
+                    }
+                }
                 Row(Modifier.widthIn(max = 720.dp).fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                     if (!working) ImageButton(images.picker)
                     if (ideaId != null) ToolButton(Icons.Outlined.History, "Verlauf", { scope.launch { save(); history = true } })
