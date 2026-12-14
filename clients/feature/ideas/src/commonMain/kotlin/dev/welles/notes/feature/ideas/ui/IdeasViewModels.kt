@@ -6,9 +6,12 @@ import dev.welles.notes.core.data.ContextRepository
 import dev.welles.notes.core.data.NotesContext
 import dev.welles.notes.core.sync.SyncController
 import dev.welles.notes.feature.ideas.data.Idea
+import dev.welles.notes.feature.ideas.data.IdeaAssist
 import dev.welles.notes.feature.ideas.data.IdeaHistory
 import dev.welles.notes.feature.ideas.data.IdeaRepository
 import dev.welles.notes.feature.ideas.data.IdeaRevision
+import dev.welles.notes.feature.ideas.data.IdeaWriting
+import dev.welles.notes.feature.ideas.data.WriteOutcome
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
@@ -31,9 +34,9 @@ class IdeasViewModel(private val repository: IdeaRepository, private val context
         .flatMapLatest { repository.observeArchived(it.id) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
-    /** A new idea from the field; [onCreated] gets its id (to open it). */
-    fun add(text: String, onCreated: (String) -> Unit = {}) = viewModelScope.launch {
-        repository.create(contexts.activeIdOrDefault(), text)?.let(onCreated)
+    /** A new idea from the field ([dictated]: the server's AI cleans it up); [onCreated] gets its id (to open it). */
+    fun add(text: String, dictated: Boolean = false, onCreated: (String) -> Unit = {}) = viewModelScope.launch {
+        repository.create(contexts.activeIdOrDefault(), text, assist = if (dictated) listOf(IdeaAssist.TIDY) else emptyList())?.let(onCreated)
     }
 }
 
@@ -55,6 +58,7 @@ class IdeaEditorViewModel(
     private val contexts: ContextRepository,
     private val history: IdeaHistory,
     private val sync: SyncController,
+    private val writing: IdeaWriting,
 ) : ViewModel() {
     val contextList: StateFlow<List<NotesContext>> = contexts.contexts.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
@@ -85,6 +89,34 @@ class IdeaEditorViewModel(
         throw e
     } catch (e: Exception) {
         HistoryState.Failed(if (e is dev.welles.notes.core.sync.ServerCalls.NotConnected) "Nicht verbunden" else "Verlauf nur online")
+    }
+
+    /** Claude orders the idea (online); its version arrives with the sync started here. */
+    suspend fun arrange(id: String): WriteOutcome = onServer(id) { writing.arrange(id, it) }
+
+    /** Claude's questions about the idea (nothing is written). */
+    suspend fun questions(id: String): Pair<WriteOutcome, List<String>> {
+        val version = serverVersion(id) ?: return (if (offline) WriteOutcome.Offline else WriteOutcome.NotSynced) to emptyList()
+        return writing.questions(id, version)
+    }
+
+    /** Claude writes [answers] (question to answer) into the idea. */
+    suspend fun answer(id: String, answers: List<Pair<String, String>>): WriteOutcome = onServer(id) { writing.answer(id, it, answers) }
+
+    /** Brings back what was there before Claude's work, as an edit here (Claude's version stays in the history). */
+    fun undo(id: String, before: Pair<String, String>) = viewModelScope.launch { repository.save(id, before.first, before.second) }
+
+    private var offline = false
+
+    /** Everything typed here sent first: Claude works on what is shown. */
+    private suspend fun serverVersion(id: String): Long? {
+        offline = !sync.syncNow()
+        return repository.serverVersion(id)
+    }
+
+    private suspend fun onServer(id: String, call: suspend (Long) -> WriteOutcome): WriteOutcome {
+        val version = serverVersion(id) ?: return if (offline) WriteOutcome.Offline else WriteOutcome.NotSynced
+        return call(version).also { if (it == WriteOutcome.Done) sync.syncNow() }
     }
 
     /** Brings back [revision]; true when the server took it (the idea follows with the sync started here). */

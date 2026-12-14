@@ -301,7 +301,7 @@ public sealed class IdeasTests
         await using var app = await CreateAsync(ai);
         var painter = app.Services.GetRequiredService<IdeaIconPainter>();
         var ideas = Ideas(app);
-        var untitled = await ideas.CaptureAsync(IdeaContext.DefaultId, "## Podcast über Stadtgeschichte\nmit Interviews");
+        var untitled = await ideas.CaptureAsync(IdeaContext.DefaultId, "## Podcast über Stadtgeschichte"); // short: no title on its way
         var archived = await ideas.CaptureAsync(IdeaContext.DefaultId, "Losgelassen");
         await ideas.SetStateAsync(archived, IdeaStates.Released);
 

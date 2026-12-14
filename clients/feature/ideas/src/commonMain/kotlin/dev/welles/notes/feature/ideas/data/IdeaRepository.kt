@@ -8,8 +8,10 @@ import dev.welles.notes.core.model.SyncTime
 import kotlin.time.Clock
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 
 /**
@@ -23,20 +25,25 @@ class IdeaRepository(private val dao: IdeaDao, private val store: LocalStore, pr
     fun observe(id: String): Flow<Idea?> = dao.observe(id).map { e -> e?.takeIf { it.deletedAt == null }?.toModel() }
     suspend fun get(id: String): Idea? = dao.get(id)?.takeIf { it.deletedAt == null }?.toModel()
 
-    /** A new idea from what was typed or said; null when there is nothing. */
-    suspend fun create(contextId: String, text: String, title: String? = null): String? =
-        newData(contextId, text, title)?.let { store.create(IDEA_TYPE, it) }
+    /** A new idea from what was typed or said; null when there is nothing. [assist]: jobs for the server's AI ([IdeaAssist]). */
+    suspend fun create(contextId: String, text: String, title: String? = null, assist: List<String> = emptyList()): String? =
+        newData(contextId, text, title, assist)?.let { store.create(IDEA_TYPE, it) }
 
-    fun newData(contextId: String, text: String, title: String? = null) = text.trim().takeIf { it.isNotEmpty() || !title.isNullOrBlank() }?.let {
-        jsonOf(
-            "contextId" to contextId,
-            "title" to title?.trim()?.takeIf { t -> t.isNotEmpty() }?.take(MAX_TITLE),
-            "content" to it,
-            "state" to null,
-            "icon" to null,
-            "touchedAt" to SyncTime.now(clock),
-        )
-    }
+    fun newData(contextId: String, text: String, title: String? = null, assist: List<String> = emptyList()) =
+        text.trim().takeIf { it.isNotEmpty() || !title.isNullOrBlank() }?.let {
+            jsonOf(
+                "contextId" to contextId,
+                "title" to title?.trim()?.takeIf { t -> t.isNotEmpty() }?.take(MAX_TITLE),
+                "content" to it.take(MAX_CONTENT),
+                "state" to null,
+                "icon" to null,
+                "touchedAt" to SyncTime.now(clock),
+            ).let { data -> if (assist.isEmpty()) data else JsonObject(data + ("assist" to JsonArray(assist.distinct().map(::JsonPrimitive)))) }
+        }
+
+    /** The server's version of the idea, if everything changed here has reached it (else null: not synced yet). */
+    suspend fun serverVersion(id: String): Long? =
+        if (store.isPending(IDEA_TYPE, id)) null else dao.get(id)?.takeIf { it.deletedAt == null && it.version > 0 }?.version
 
     /**
      * The editor's save. The first time (nothing stored under [id] yet) it creates the idea there, the text as typed;

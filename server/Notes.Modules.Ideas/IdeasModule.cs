@@ -34,6 +34,9 @@ public sealed class IdeasModule : IModule
         services.AddSingleton<IImageReferences, IdeaRevisionImages>();
         services.AddSingleton<IdeasService>();
         services.AddIconPainter<IdeaIconPainter>();
+        services.AddSingleton<IdeaCaptureReader>();
+        services.AddHostedService<IdeaCaptureReaderService>();
+        services.AddSingleton<IdeaWriter>();
         services.AddTrash<Idea>(ModuleKey, "Idee", i => i.DisplayTitle, icon: i => i.Icon);
     }
 

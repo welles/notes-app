@@ -1,0 +1,45 @@
+@* Claude's questions about an idea, each with a field for the answer; the answers given are written into the idea. *@
+
+<MudDialog Class="ideas-questions-dialog">
+    <TitleContent>Ausarbeiten</TitleContent>
+    <DialogContent>
+        <div class="ideas-questions">
+            @for (var i = 0; i < Questions.Count; i++)
+            {
+                var index = i;
+                <MudTextField T="string" Label="@Questions[index]" Value="_answers[index]" ValueChanged="v => _answers[index] = v"
+                              Immediate="true" Lines="2" Sizing="InputSizing.Auto" MaxLines="8" Variant="Variant.Outlined"
+                              MaxLength="@IdeaWriter.MaxAnswerLength" AutoFocus="@(index == 0)" />
+            }
+        </div>
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="() => Dialog.Cancel()">Abbrechen</MudButton>
+        <MudButton Color="Color.Primary" Disabled="@_answers.All(string.IsNullOrWhiteSpace)" OnClick="Submit">Einarbeiten</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter] public required IMudDialogInstance Dialog { get; set; }
+
+    [Parameter] public IReadOnlyList<string> Questions { get; set; } = [];
+
+    private string?[] _answers = [];
+
+    protected override void OnParametersSet()
+    {
+        if (_answers.Length != Questions.Count) _answers = new string?[Questions.Count];
+    }
+
+    private void Submit() =>
+        Dialog.Close(DialogResult.Ok(Questions.Select((q, i) => new IdeaAnswer(q, _answers[i] ?? "")).ToList()));
+
+    /// <summary>The answers (empty ones included), or null if cancelled.</summary>
+    public static async Task<IReadOnlyList<IdeaAnswer>?> AskAsync(IDialogService dialogs, IReadOnlyList<string> questions)
+    {
+        var reference = await dialogs.ShowAsync<IdeaQuestionsDialog>(null, new DialogParameters<IdeaQuestionsDialog> { { x => x.Questions, questions } },
+            new DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true, CloseOnEscapeKey = true, BackdropClick = false });
+        var result = await reference.Result;
+        return result is { Canceled: false, Data: IReadOnlyList<IdeaAnswer> answers } ? answers : null;
+    }
+}

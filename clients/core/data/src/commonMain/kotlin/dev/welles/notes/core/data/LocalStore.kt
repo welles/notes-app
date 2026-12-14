@@ -83,6 +83,9 @@ class LocalStore(
     suspend fun delete(type: String, id: String) = batch { delete(type, id) }
     suspend fun restore(type: String, id: String) = batch { change(type, id, emptyMap()) }
 
+    /** Changed here and not on the server yet (in the outbox). */
+    suspend fun isPending(type: String, id: String): Boolean = outbox.get(type, id) != null
+
     inner class Batch(private val batchId: String) {
         suspend fun create(type: String, data: JsonObject, id: String = Ids.newId(clock)): String {
             val now = SyncTime.now(clock)

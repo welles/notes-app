@@ -341,6 +341,166 @@
         }
       }
     },
+    "/api/ideas/{id}/arrange": {
+      "post": {
+        "tags": [
+          "Ideas"
+        ],
+        "summary": "Claude orders the idea's text into a document (a version of its own by claude, it arrives with the next pull). Takes up to a few minutes. 409: the idea is not at that version (sync first, or it changed meanwhile); 422: empty or too long; 503: no AI or today's cap reached; 502: no usable answer.",
+        "operationId": "ArrangeIdea",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/IdeaAssistRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "409": {
+            "description": "Conflict"
+          },
+          "422": {
+            "description": "Unprocessable Entity"
+          },
+          "502": {
+            "description": "Bad Gateway"
+          },
+          "503": {
+            "description": "Service Unavailable"
+          }
+        }
+      }
+    },
+    "/api/ideas/{id}/questions": {
+      "post": {
+        "tags": [
+          "Ideas"
+        ],
+        "summary": "Two to four questions from Claude that take the idea further (nothing is written). Statuses as arrange.",
+        "operationId": "GetIdeaQuestions",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/IdeaAssistRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IdeaQuestionsResponse"
+                }
+              }
+            }
+          },
+          "204": {
+            "description": "No Content"
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "409": {
+            "description": "Conflict"
+          },
+          "422": {
+            "description": "Unprocessable Entity"
+          },
+          "502": {
+            "description": "Bad Gateway"
+          },
+          "503": {
+            "description": "Service Unavailable"
+          }
+        }
+      }
+    },
+    "/api/ideas/{id}/answers": {
+      "post": {
+        "tags": [
+          "Ideas"
+        ],
+        "summary": "Claude writes the answers to its questions into the idea (a version of its own by claude). Answers left empty are skipped; 422 if none is given. Statuses as arrange.",
+        "operationId": "AnswerIdeaQuestions",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/IdeaAnswersRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "409": {
+            "description": "Conflict"
+          },
+          "422": {
+            "description": "Unprocessable Entity"
+          },
+          "502": {
+            "description": "Bad Gateway"
+          },
+          "503": {
+            "description": "Service Unavailable"
+          }
+        }
+      }
+    },
     "/api/sync/changes": {
       "get": {
         "tags": [
@@ -528,6 +688,52 @@
           }
         }
       },
+      "IdeaAnswer": {
+        "required": [
+          "question",
+          "answer"
+        ],
+        "type": "object",
+        "properties": {
+          "question": {
+            "type": "string"
+          },
+          "answer": {
+            "type": "string"
+          }
+        }
+      },
+      "IdeaAnswersRequest": {
+        "required": [
+          "version",
+          "answers"
+        ],
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "answers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/IdeaAnswer"
+            }
+          }
+        }
+      },
+      "IdeaAssistRequest": {
+        "required": [
+          "version"
+        ],
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
       "IdeaContextData": {
         "required": [
           "name",
@@ -594,6 +800,7 @@
           "state",
           "icon",
           "touchedAt",
+          "assist",
           "id",
           "createdAt",
           "modifiedAt",
@@ -637,6 +844,16 @@
             "description": "Last change of title or content, set by the server (a value sent is ignored). Lists are ordered by it, newest first.",
             "format": "date-time"
           },
+          "assist": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "What the server's AI still does with the idea, null = nothing: \"title\" (a title once the content is longer than a short line), \"tidy\" (clean up dictation, once, shortly after capture), \"context\" (move it to the context it guesses, shortly after capture). Set by the writer that creates the idea (\"title\" is added by the server to a new idea without one). A write that sends it unchanged and changes the content ends \"tidy\" and \"context\", one that changes the title ends \"title\". Unknown values must be preserved."
+          },
           "id": {
             "type": "string",
             "description": "UUIDv7, generated by the client.",
@@ -667,6 +884,20 @@
           }
         },
         "description": "data of entity type ideas.idea"
+      },
+      "IdeaQuestionsResponse": {
+        "required": [
+          "questions"
+        ],
+        "type": "object",
+        "properties": {
+          "questions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
       },
       "IdeaRevisionResponse": {
         "required": [

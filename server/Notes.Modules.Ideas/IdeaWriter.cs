@@ -1,0 +1,214 @@
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Logging;
+using Notes.Core.Ai;
+using Notes.Core.Data;
+using Notes.Core.Sync;
+
+namespace Notes.Modules.Ideas;
+
+public enum IdeaWriteStatus
+{
+    Done,
+
+    /// <summary>No such idea (or deleted).</summary>
+    NotFound,
+
+    /// <summary>The idea is not (or no longer) at the version asked about: changed elsewhere, or by typing meanwhile.</summary>
+    Changed,
+
+    /// <summary>Nothing to work with (empty), or longer than <see cref="IdeaWriter.MaxLength"/>.</summary>
+    Unsuitable,
+
+    /// <summary>No AI, paused, or today's cap reached.</summary>
+    Unavailable,
+
+    /// <summary>Asked, but no usable answer.</summary>
+    Failed,
+}
+
+/// <summary>An answer to one of the questions of <see cref="IdeaWriter.QuestionsAsync"/>.</summary>
+public sealed record IdeaAnswer(string Question, string Answer);
+
+/// <summary>
+/// Claude works on an idea when asked (the large model): orders notes that grew over time into a document, asks the
+/// questions that take an idea further and writes the answers in. Each result is a version of its own by <c>claude</c>,
+/// undone through the history. Only on the version the person saw (<see cref="IdeaWriteStatus.Changed"/> otherwise), and
+/// written only if it is still the idea's version when the answer comes. Own daily cap <c>Notes:Ai:IdeaAssistPerDay</c>.
+/// </summary>
+public sealed class IdeaWriter(
+    IDbContextFactory<NotesDbContext> dbFactory,
+    SyncService sync,
+    IStructuredAi ai,
+    TimeProvider time,
+    ILogger<IdeaWriter> log,
+    IConfiguration? config = null)
+{
+    /// <summary>Longer texts are not worked on (an answer writes the whole text out again).</summary>
+    public const int MaxLength = 30_000;
+
+    public const int MaxAnswerLength = 5_000;
+
+    /// <summary>Opus; writing a long text out takes a few minutes.</summary>
+    public static readonly AiOptions Options = new("claude-opus-5-5", AiEffort.Medium, TimeSpan.FromMinutes(5), 20_000);
+
+    internal const string ArrangeInstructions = """
+        Du bringst eine Idee in Form. Du bekommst ihren Titel und ihren Text (Markdown): Notizen, Anhängsel und
+        Stichworte, wie sie über die Zeit dazugekommen sind. Mach daraus ein gegliedertes Dokument.
+        - Nichts erfinden und nichts weglassen: Jeder Gedanke des Texts kommt vor. Nur sortieren und zusammenfassen, was
+          doppelt ist.
+        - Zusammengehöriges zusammen, vom Kern zu den Einzelheiten. Offene Fragen und Ungeklärtes ans Ende.
+        - Dezentes Markdown: Absätze, Listen, wo es Aufzählungen sind, Zwischenüberschriften (##) nur, wenn der Text lang
+          genug dafür ist. Kein Fettdruck zur Zierde, keine Emojis, keine Einleitung und kein Schlusswort.
+        - Sprache, Ton und möglichst auch den Wortlaut des Texts beibehalten.
+        - Links und Bilder (etwa ![](image:…) oder [Text](https://…)) unverändert übernehmen.
+        - Den Titel nicht als Überschrift an den Anfang setzen: Er steht schon darüber.
+        - title (nur wenn verlangt): ein knapper Titel (2 bis 6 Wörter), der den Gegenstand benennt.
+        """;
+
+    internal const string QuestionInstructions = """
+        Du hilfst, eine Idee weiterzudenken. Du bekommst ihren Titel und ihren Text. Stell zwei bis vier Fragen, die die
+        Idee am meisten weiterbringen: was noch offen oder unklar ist, worauf es ankommt, was der nächste Schritt wäre.
+        Jede Frage kurz, konkret und für sich zu beantworten; keine, die der Text schon beantwortet. Du-Form, in der
+        Sprache des Texts.
+        """;
+
+    internal const string AnswerInstructions = """
+        Du arbeitest Antworten in eine Idee ein. Du bekommst Titel und Text der Idee (Markdown) und Fragen dazu mit den
+        Antworten, getippt oder diktiert. Gib den ganzen Text zurück, mit den Antworten an der passenden Stelle
+        eingearbeitet.
+        - Der bisherige Text bleibt, wie er ist, bis auf das, was eine Antwort ergänzt oder ändert.
+        - Die Antworten im Stil des Texts, als Sätze oder Listenpunkte; Füllwörter und Versprecher aus Diktaten raus,
+          inhaltlich aber genau das, was geantwortet wurde. Nichts dazu erfinden.
+        - Die Fragen selbst kommen nicht in den Text, Fragen ohne Antwort fallen weg.
+        - Dezentes Markdown, keine Emojis. Links und Bilder unverändert übernehmen.
+        """;
+
+    private readonly Lock _countLock = new();
+    private DateOnly _day;
+    private int _askedToday;
+
+    /// <summary>Questions a day at most.</summary>
+    public int PerDay { get; } = config?.GetValue<int?>("Notes:Ai:IdeaAssistPerDay") is { } n ? Math.Max(0, n) : 40;
+
+    /// <summary>AI configured and not paused (the buttons can be offered).</summary>
+    public bool Available => ai.IsAvailable(Options);
+
+    /// <summary>Orders the text into a document (and gives it a title if it has none).</summary>
+    public async Task<IdeaWriteStatus> ArrangeAsync(Guid id, long version, CancellationToken ct = default)
+    {
+        var (status, idea) = await CheckAsync(id, version, ct);
+        if (idea is null) return status;
+        var properties = new JsonObject { ["content"] = new JsonObject { ["type"] = "string" } };
+        if (idea.Title is null) properties["title"] = new JsonObject { ["type"] = "string" };
+        var answer = await ai.AskAsync(ArrangeInstructions, Input(idea) + (idea.Title is null ? "\n\n(title verlangt)" : ""), Schema(properties), Options, ct);
+        if (answer is null) return IdeaWriteStatus.Failed;
+        // Ordered, not shortened: an answer that lost much of the text is not used.
+        if (Text(answer, "content")?.Trim() is not { } content || content.Length < idea.Content.Trim().Length * 2 / 5) return IdeaWriteStatus.Failed;
+        var title = idea.Title is null && Text(answer, "title")?.Trim().Trim('"', '„', '“').TrimEnd('.') is { Length: > 0 and <= 80 } t ? t : null;
+        log.LogInformation("Claude arranged an idea");
+        return await WriteAsync(idea, title, content, ct);
+    }
+
+    /// <summary>Two to four questions that take the idea further (nothing is written).</summary>
+    public async Task<(IdeaWriteStatus Status, IReadOnlyList<string> Questions)> QuestionsAsync(Guid id, long version, CancellationToken ct = default)
+    {
+        var (status, idea) = await CheckAsync(id, version, ct, allowEmpty: true);
+        if (idea is null) return (status, []);
+        if (idea.Title is null && string.IsNullOrWhiteSpace(idea.Content)) return (IdeaWriteStatus.Unsuitable, []);
+        var schema = Schema(new JsonObject
+        {
+            ["questions"] = new JsonObject { ["type"] = "array", ["items"] = new JsonObject { ["type"] = "string" } },
+        });
+        var answer = await ai.AskAsync(QuestionInstructions, Input(idea), schema, Options with { MaxTokens = 8_000, Timeout = TimeSpan.FromMinutes(2) }, ct);
+        var questions = (answer?["questions"] as JsonArray)?
+            .Select(q => q?.GetValueKind() == JsonValueKind.String ? q.GetValue<string>().Trim() : "")
+            .Where(q => q.Length is > 0 and <= 500).Take(4).ToList() ?? [];
+        if (questions.Count == 0) return (IdeaWriteStatus.Failed, []);
+        log.LogInformation("Claude asked {Count} questions about an idea", questions.Count);
+        return (IdeaWriteStatus.Done, questions);
+    }
+
+    /// <summary>Writes the answers into the text.</summary>
+    public async Task<IdeaWriteStatus> AnswerAsync(Guid id, long version, IReadOnlyList<IdeaAnswer> answers, CancellationToken ct = default)
+    {
+        var given = answers.Where(a => !string.IsNullOrWhiteSpace(a.Answer))
+            .Select(a => new IdeaAnswer(a.Question.Trim(), a.Answer.Trim())).ToList();
+        if (given.Count == 0 || given.Count > 10 || given.Any(a => a.Question.Length > 500 || a.Answer.Length > MaxAnswerLength)) return IdeaWriteStatus.Unsuitable;
+        var (status, idea) = await CheckAsync(id, version, ct, allowEmpty: true);
+        if (idea is null) return status;
+        var input = Input(idea) + "\n\nFragen und Antworten:\n" + string.Join("\n\n", given.Select(a => $"Frage: {a.Question}\nAntwort: {a.Answer}"));
+        var answer = await ai.AskAsync(AnswerInstructions, input, Schema(new JsonObject { ["content"] = new JsonObject { ["type"] = "string" } }), Options, ct);
+        if (answer is null) return IdeaWriteStatus.Failed;
+        if (Text(answer, "content")?.Trim() is not { } content || content.Length < idea.Content.Trim().Length * 2 / 5) return IdeaWriteStatus.Failed;
+        log.LogInformation("Claude wrote {Count} answers into an idea", given.Count);
+        return await WriteAsync(idea, null, content, ct);
+    }
+
+    /// <summary>The idea at <paramref name="version"/>, if it can be worked on now (null: why not).</summary>
+    private async Task<(IdeaWriteStatus, Idea?)> CheckAsync(Guid id, long version, CancellationToken ct, bool allowEmpty = false)
+    {
+        Idea? idea;
+        await using (var db = await dbFactory.CreateDbContextAsync(ct))
+            idea = await db.Set<Idea>().AsNoTracking().FirstOrDefaultAsync(i => i.Id == id && i.DeletedAt == null, ct);
+        if (idea is null) return (IdeaWriteStatus.NotFound, null);
+        if (idea.Version != version) return (IdeaWriteStatus.Changed, null);
+        if ((!allowEmpty && string.IsNullOrWhiteSpace(idea.Content)) || idea.Content.Length > MaxLength) return (IdeaWriteStatus.Unsuitable, null);
+        if (!ai.IsAvailable(Options) || !CountToday()) return (IdeaWriteStatus.Unavailable, null);
+        return (IdeaWriteStatus.Done, idea);
+    }
+
+    /// <summary>Writes the result as a version by claude, if the idea is still the one it was made from.</summary>
+    private async Task<IdeaWriteStatus> WriteAsync(Idea asked, string? title, string content, CancellationToken ct)
+    {
+        var data = new JsonObject { ["content"] = content };
+        if (title is not null) data["title"] = title;
+        var changed = false;
+        var response = await sync.PushCurrentAsync(async token =>
+        {
+            await using var db = await dbFactory.CreateDbContextAsync(token);
+            var idea = await db.Set<Idea>().AsNoTracking().FirstOrDefaultAsync(i => i.Id == asked.Id && i.DeletedAt == null, token);
+            if (idea is null || idea.Version != asked.Version)
+            {
+                changed = true;
+                return [];
+            }
+            if (idea.Content == content && title is null) return [];
+            return [new PushEnvelope(Idea.TypeName, idea.Id, idea.Version, SyncTime.Now(time), false, data)];
+        }, ct, new SyncAuthor(SyncAuthor.Claude, NewVersion: true));
+        if (changed) return IdeaWriteStatus.Changed;
+        return response.Results.All(r => r.Status == PushStatus.Accepted) ? IdeaWriteStatus.Done : IdeaWriteStatus.Changed;
+    }
+
+    private bool CountToday()
+    {
+        lock (_countLock)
+        {
+            var today = DateOnly.FromDateTime(time.GetUtcNow().UtcDateTime);
+            if (today != _day) (_day, _askedToday) = (today, 0);
+            if (_askedToday >= PerDay)
+            {
+                if (_askedToday == PerDay) log.LogWarning("Claude worked on {Count} ideas today, no more until tomorrow (Notes:Ai:IdeaAssistPerDay)", PerDay);
+                _askedToday = PerDay + 1; // warn once
+                return false;
+            }
+            _askedToday++;
+            return true;
+        }
+    }
+
+    private static string Input(Idea idea) => $"Titel: {idea.Title ?? "(keiner)"}\n\nText:\n{idea.Content}";
+
+    private static JsonObject Schema(JsonObject properties) => new()
+    {
+        ["type"] = "object",
+        ["properties"] = properties,
+        ["required"] = new JsonArray([.. properties.Select(p => (JsonNode)JsonValue.Create(p.Key))]),
+        ["additionalProperties"] = false,
+    };
+
+    private static string? Text(JsonObject answer, string name) =>
+        answer[name]?.GetValueKind() == JsonValueKind.String ? answer[name]!.GetValue<string>() : null;
+}

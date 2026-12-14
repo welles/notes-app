@@ -3,6 +3,7 @@
    part of the history, so there is nothing to confirm. *@
 @implements IAsyncDisposable
 @inject IdeasService Ideas
+@inject IdeaWriter Writer
 @inject EntityActions Actions
 @inject EventBus Events
 @inject IDialogService Dialogs
@@ -28,7 +29,7 @@
                 <img class="ideas-head-icon" src="@IconSvg.DataUrl(_icon)" alt="" aria-hidden="true" />
             }
             <input class="ideas-title-input" placeholder="@_titlePlaceholder" aria-label="Titel" maxlength="@Idea.MaxTitleLength"
-                   value="@_title" @oninput="OnTitleInput" />
+                   value="@_title" @oninput="OnTitleInput" readonly="@_working" />
         </div>
         @if (IdeaStates.IsArchived(_state))
         {
@@ -37,15 +38,26 @@
                 <MudButton Variant="Variant.Text" Size="Size.Small" StartIcon="@Icons.Material.Outlined.Unarchive" OnClick="() => SetStateAsync(null)">Wieder aufnehmen</MudButton>
             </div>
         }
+        @if (_working)
+        {
+            <MudProgressLinear Indeterminate="true" Class="ideas-working" />
+        }
         <div class="ideas-doc" @key="_editorKey">
             <div class="notes-editor">
                 <div class="notes-editor-highlight md-source" aria-hidden="true"></div>
-                <textarea id="@_inputId" class="notes-editor-input" aria-label="Idee" spellcheck="true" maxlength="@IdeaSyncHandler.MaxContentLength" @oninput="OnTextInput">@_initialText</textarea>
+                <textarea id="@_inputId" class="notes-editor-input" aria-label="Idee" spellcheck="true" maxlength="@IdeaSyncHandler.MaxContentLength" @oninput="OnTextInput" readonly="@_working">@_initialText</textarea>
             </div>
         </div>
         <div class="ideas-tools">
             <MudIconButton Icon="@Icons.Material.Outlined.Image" aria-label="Bild einfügen" title="Bild einfügen" OnClick="PickImagesAsync" />
             <MudIconButton Icon="@Icons.Material.Outlined.History" aria-label="Verlauf" title="Verlauf" OnClick="OpenHistoryAsync" />
+            @if (Writer.Available)
+            {
+                <MudIconButton Icon="@Icons.Material.Outlined.AutoFixHigh" aria-label="Ordnen" title="Ordnen" OnClick="ArrangeAsync"
+                               Disabled="@(_working || _text.Trim().Length == 0)" />
+                <MudIconButton Icon="@Icons.Material.Outlined.QuestionAnswer" aria-label="Ausarbeiten" title="Ausarbeiten" OnClick="ElaborateAsync"
+                               Disabled="@(_working || (_title.Trim().Length == 0 && _text.Trim().Length == 0))" />
+            }
             <MudSpacer />
             @if (!IdeaStates.IsArchived(_state))
             {
@@ -82,6 +94,7 @@
     private bool _finished;   // deleted or left: nothing more to save
     private bool _disposed;
     private bool _rejectedShown;
+    private bool _working;    // Claude works on the idea: nothing is typed meanwhile (its answer would replace it)
 
     // The textarea's content is only set when the idea is (re)loaded: re-rendering it would lose keystrokes typed meanwhile.
     private string _initialText = "";
@@ -303,6 +316,91 @@
     {
         await FlushAsync();
         await IdeaHistoryDialog.OpenAsync(Dialogs, _ideaId);
+    }
+
+    /// <summary>Claude orders the text; the result arrives as a change from elsewhere.</summary>
+    private async Task ArrangeAsync()
+    {
+        if (await StartWorkAsync() is not { } before) return;
+        try
+        {
+            Report(await Writer.ArrangeAsync(_ideaId, _version), "Geordnet", before);
+        }
+        finally
+        {
+            EndWork();
+        }
+    }
+
+    /// <summary>Claude asks, the answers are written into the idea.</summary>
+    private async Task ElaborateAsync()
+    {
+        if (await StartWorkAsync() is not { } before) return;
+        try
+        {
+            var (status, questions) = await Writer.QuestionsAsync(_ideaId, _version);
+            if (status != IdeaWriteStatus.Done)
+            {
+                Report(status, null, before);
+                return;
+            }
+            if (await IdeaQuestionsDialog.AskAsync(Dialogs, questions) is not { } answers || _finished || _disposed) return;
+            Report(await Writer.AnswerAsync(_ideaId, _version, answers), "Eingearbeitet", before);
+        }
+        finally
+        {
+            EndWork();
+        }
+    }
+
+    /// <summary>Saves what is typed and stops typing; null if there is nothing to work on.</summary>
+    private async Task<State?> StartWorkAsync()
+    {
+        await FlushAsync();
+        if (_finished || _missing || !_loaded || _working || Current != _saved) return null;
+        _working = true;
+        StateHasChanged();
+        return Current;
+    }
+
+    private void EndWork()
+    {
+        _working = false;
+        if (!_disposed) StateHasChanged();
+    }
+
+    private void Report(IdeaWriteStatus status, string? done, State before)
+    {
+        if (_disposed) return;
+        var id = _ideaId;
+        switch (status)
+        {
+            case IdeaWriteStatus.Done when done is not null:
+                Snackbar.Add(done, Severity.Normal, o =>
+                {
+                    o.Action = "Rückgängig";
+                    o.ActionColor = Color.Primary;
+                    o.VisibleStateDuration = 8000;
+                    o.OnClick = async _ =>
+                    {
+                        if (await Ideas.GetAsync(id) is { DeletedAt: null } now)
+                            await Ideas.SaveAsync(id, now.Version, before.Title, before.Text, author: new SyncAuthor(SyncAuthor.Web, NewVersion: true));
+                    };
+                });
+                break;
+            case IdeaWriteStatus.Changed:
+                Snackbar.Add("Woanders geändert · bitte nochmal", Severity.Warning);
+                break;
+            case IdeaWriteStatus.Unsuitable:
+                Snackbar.Add("Zu lang für Claude", Severity.Warning);
+                break;
+            case IdeaWriteStatus.Unavailable:
+                Snackbar.Add("Claude ist gerade nicht erreichbar", Severity.Warning);
+                break;
+            case IdeaWriteStatus.Failed:
+                Snackbar.Add("Claude hat nichts Brauchbares geliefert", Severity.Warning);
+                break;
+        }
     }
 
     private async Task MoveAsync()

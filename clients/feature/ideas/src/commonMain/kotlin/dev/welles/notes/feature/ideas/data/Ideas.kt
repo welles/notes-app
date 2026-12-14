@@ -21,6 +21,18 @@ const val IDEA_TYPE = "ideas.idea"
 /** Ideen have their own contexts (`ideas.context`); the server seeds the same default id. */
 val IdeasContextKind = ContextKind("ideas.context", "019a0000-0000-7000-8000-000000000201")
 
+/**
+ * What the server's AI still does with a new idea (`assist`): it ends each job itself, or when the text or title it
+ * would change is edited. "title" it adds itself to every new idea without one.
+ */
+object IdeaAssist {
+    /** Clean up dictation (filler words, slips), once, right after capture. */
+    const val TIDY = "tidy"
+
+    /** Move it to the context the AI guesses (captured without one). */
+    const val CONTEXT = "context"
+}
+
 /** The two ways an idea leaves the list for the archive. Any other `state` (a newer version) counts as living. */
 object IdeaStates {
     const val IMPLEMENTED = "implemented"

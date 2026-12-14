@@ -17,6 +17,7 @@ import dev.welles.notes.feature.ideas.data.IDEA_TYPE
 import dev.welles.notes.feature.ideas.data.IdeaCaptureTarget
 import dev.welles.notes.feature.ideas.data.IdeaHandler
 import dev.welles.notes.feature.ideas.data.IdeaHistory
+import dev.welles.notes.feature.ideas.data.IdeaWriting
 import dev.welles.notes.feature.ideas.data.IdeaRepository
 import dev.welles.notes.feature.ideas.data.IdeaText
 import dev.welles.notes.feature.ideas.ui.ArchiveScreen
@@ -63,6 +64,7 @@ val ideasModule = module {
     single { IdeaHandler(get()) } bind LocalEntityHandler::class
     single { IdeaRepository(get(), get()) }
     single { IdeaHistory(get()) }
+    single { IdeaWriting(get()) }
     single(named("trash:$IDEA_TYPE")) { TrashSource(IDEA_TYPE, "Idee", { it.str("title")?.takeIf { t -> t.isNotBlank() } ?: IdeaText.firstLine(it.str("content") ?: "") }) }
     single { IdeaCaptureTarget(get()) } bind CaptureTarget::class
     single { IdeaAssistant(get(), get()) }

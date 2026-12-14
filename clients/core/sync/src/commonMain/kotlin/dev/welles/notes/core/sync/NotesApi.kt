@@ -34,6 +34,7 @@ import io.ktor.http.isSuccess
 import io.ktor.serialization.kotlinx.json.json
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
 
 sealed class ApiException(message: String) : Exception(message) {
     /** 401/403 or Cloudflare Access login page instead of JSON → "Zugangsdaten prüfen". */
@@ -67,6 +68,12 @@ interface NotesApi {
 
     /** POST without a body to a module's own endpoint; false when not found. */
     suspend fun post(path: String): Boolean = throw UnsupportedOperationException(path)
+
+    /**
+     * POST [body] as JSON to a module's own endpoint, waiting up to [timeoutMillis] (an AI may take minutes). The JSON
+     * answer ([JsonNull] for none), null when not found; other errors as [ApiException.Http].
+     */
+    suspend fun postJson(path: String, body: JsonElement, timeoutMillis: Long = 60_000): JsonElement? = throw UnsupportedOperationException(path)
 }
 
 /** Ktor implementation. Redirects are not followed: Cloudflare's login redirect must surface as [ApiException.Unauthorized]. */
@@ -149,6 +156,21 @@ class KtorNotesApi(private val config: ServerConfig, private val client: ClientI
     }
 
     override suspend fun post(path: String): Boolean = send(allow404 = true) { http.post("$base$path") }.status.value != 404
+
+    override suspend fun postJson(path: String, body: JsonElement, timeoutMillis: Long): JsonElement? {
+        val response = send(allow404 = true) {
+            http.post("$base$path") {
+                json()
+                setBody(body)
+                timeout { requestTimeoutMillis = timeoutMillis; socketTimeoutMillis = timeoutMillis }
+            }
+        }
+        if (response.status.value == 404) return null
+        val text = response.bodyAsText()
+        if (text.isBlank()) return JsonNull
+        if (!response.headers["Content-Type"].orEmpty().contains("json")) throw ApiException.Unauthorized("Antwort ist kein JSON (Cloudflare-Login?)")
+        return NotesJson.parseToJsonElement(text)
+    }
 
     private fun HttpRequestBuilder.json() = contentType(ContentType.Application.Json)
 

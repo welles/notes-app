@@ -8,6 +8,7 @@ import dev.welles.notes.core.data.LocalStore
 import dev.welles.notes.core.data.RoomTransactionRunner
 import dev.welles.notes.core.model.NotesJson
 import dev.welles.notes.feature.ideas.data.IDEA_TYPE
+import dev.welles.notes.feature.ideas.data.IdeaAssist
 import dev.welles.notes.feature.ideas.data.IdeaHandler
 import dev.welles.notes.feature.ideas.data.IdeaRepository
 import dev.welles.notes.feature.ideas.data.IdeaStates
@@ -110,6 +111,30 @@ class IdeaRepositoryTest {
         assertEquals(old, assistant.append("Kiefer", "x").id)
         assertFailsWith<AssistantException> { assistant.append("Teleskop", "x") }.also { assertTrue(it.notFound) }
         assertFailsWith<AssistantException> { assistant.append("Gewürzregal", " ") }
+    }
+
+    @Test
+    fun said_ideas_ask_the_server_ai_to_clean_them_up_and_to_find_their_context() = runTest {
+        repo.create(home, "getippt")
+        assertNull(lastPush()["assist"])
+        repo.create(home, "ähm gesagt", assist = listOf(IdeaAssist.TIDY))
+        assertEquals("[\"tidy\"]", lastPush()["assist"].toString())
+        assistant.create("Neue Idee aus Gemini", null)
+        assertEquals("[\"tidy\",\"context\"]", lastPush()["assist"].toString())
+        assistant.create("Für die Arbeit", "Privat")
+        assertEquals("[\"tidy\"]", lastPush()["assist"].toString())
+    }
+
+    @Test
+    fun claude_only_works_on_an_idea_the_server_has_as_shown() = runTest {
+        val id = repo.create(home, "Kräuterbeet")!!
+        assertNull(repo.serverVersion(id)) // made here, not sent yet
+        val sent = db.outboxDao().all().single()
+        store.completePush(IDEA_TYPE, id, sent.modifiedAt, dev.welles.notes.core.model.SyncEnvelope(IDEA_TYPE, id, 12, false,
+            NotesJson.decodeFromString(JsonObject.serializer(), sent.payload)))
+        assertEquals(12L, repo.serverVersion(id))
+        repo.save(id, "", "Kräuterbeet auf dem Balkon")
+        assertNull(repo.serverVersion(id)) // typed on: not on the server yet
     }
 
     @Test

@@ -3,6 +3,7 @@ package dev.welles.notes.feature.ideas
 import dev.welles.notes.core.data.ContextRepository
 import dev.welles.notes.core.data.NotesContext
 import dev.welles.notes.feature.ideas.data.Idea
+import dev.welles.notes.feature.ideas.data.IdeaAssist
 import dev.welles.notes.feature.ideas.data.IdeaRepository
 import kotlinx.coroutines.flow.first
 
@@ -15,10 +16,14 @@ class AssistantException(message: String, val notFound: Boolean) : Exception(mes
  */
 class IdeaAssistant(private val repository: IdeaRepository, private val contexts: ContextRepository) {
 
-    /** A new idea; without [contextName] in the active context. */
+    /**
+     * A new idea, said rather than typed: the server's AI cleans it up. Without [contextName] in the active context, and
+     * the AI moves it to the one it fits.
+     */
     suspend fun create(text: String, contextName: String?): Idea {
         if (text.isBlank()) throw AssistantException("Empty idea", notFound = false)
-        val id = repository.create(context(contextName).id, text) ?: throw AssistantException("Empty idea", notFound = false)
+        val assist = if (contextName.isNullOrBlank()) listOf(IdeaAssist.TIDY, IdeaAssist.CONTEXT) else listOf(IdeaAssist.TIDY)
+        val id = repository.create(context(contextName).id, text, assist = assist) ?: throw AssistantException("Empty idea", notFound = false)
         return repository.get(id) ?: throw AssistantException("Idea not created", notFound = true)
     }
 
