@@ -378,6 +378,17 @@ public sealed class IdeaAiTests
         Assert.Contains("- Hochbeet", instructions);     // titles of the others
         Assert.DoesNotContain("Geheimprojekt", instructions);
 
+        // A link into another context does not take that idea's text along.
+        var secret = await Ideas(app).CaptureAsync(hidden, "Gehaltsverhandlung\nmit Zahlen");
+        var linkedAway = await Ideas(app).CaptureAsync(IdeaContext.DefaultId, $"Siehe [Geheim](idea:{secret})");
+        await foreach (var _ in (await Writer(app).ChatAsync(linkedAway, [new(true, "Und?")])).Answer!) { }
+        Assert.DoesNotContain("mit Zahlen", ai.Chats[^1].Instructions);
+
+        // Claude may answer at length; the person may not write as much.
+        var longAnswer = new string('x', IdeaWriter.MaxChatMessageLength + 1);
+        Assert.Equal(IdeaWriteStatus.Done, (await Writer(app).ChatAsync(id, [new(true, "Plan?"), new(false, longAnswer), new(true, "Danke")])).Status);
+        Assert.Equal(IdeaWriteStatus.Unsuitable, (await Writer(app).ChatAsync(id, [new(true, longAnswer)])).Status);
+
         Assert.Equal(IdeaWriteStatus.Unsuitable, (await Writer(app).ChatAsync(id, [])).Status);
         Assert.Equal(IdeaWriteStatus.Unsuitable, (await Writer(app).ChatAsync(id, [new(false, "Hallo"), new(true, "Und?")])).Status);
         Assert.Equal(IdeaWriteStatus.Unsuitable, (await Writer(app).ChatAsync(id, [new(true, "Gibt es das?"), new(false, "Ja.")])).Status);
@@ -418,6 +429,7 @@ public sealed class IdeaAiTests
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.Equal("text/event-stream", response.Content.Headers.ContentType?.MediaType);
         Assert.Equal(
+            ": ok\n\n" +
             "event: search\ndata: {\"query\":null}\n\n" +
             "event: text\ndata: {\"text\":\"Gibt \\u0022es\\u0022\\nschon.\"}\n\n" +
             "event: source\ndata: {\"url\":\"https://example.com\",\"title\":\"Ex\"}\n\n" +

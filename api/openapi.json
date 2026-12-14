@@ -506,7 +506,7 @@
         "tags": [
           "Ideas"
         ],
-        "summary": "Claude answers in a conversation about the idea (with web search), streamed as server-sent events: text {text}, search {query}, source {url, title}, end {reason: done|cut|refused|failed|unavailable}. Nothing is stored or written. The messages alternate as the app keeps them (role user|assistant, at most 40, each at most 10000 characters), first and last by the user; an assistant message should carry its sources as Markdown links. 404: no idea; 422: invalid conversation or idea too long; 503: no AI or today's cap reached.",
+        "summary": "Claude answers in a conversation about the idea (with web search), streamed as server-sent events: text {text}, search {query}, source {url, title}, end {reason: done|cut|refused|failed|unavailable}. Nothing is stored or written. The conversation as the app keeps it (role user|assistant, at most 40 messages, the user's at most 10000 characters and Claude's at most 60000), first and last by the user; an assistant message should carry its sources as Markdown links. Comment lines are heartbeats; a stream that ends without an end event failed. 404: no idea; 422: invalid conversation or idea too long; 503: no AI or today's cap reached.",
         "operationId": "ChatAboutIdea",
         "parameters": [
           {

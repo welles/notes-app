@@ -89,10 +89,14 @@ public sealed class IdeaWriter(
         """;
 
     /// <summary>Opus for the conversation, with web search; a short answer, streamed.</summary>
-    public static readonly AiOptions ChatOptions = new("claude-opus-5-5", AiEffort.Medium, TimeSpan.FromMinutes(3), 8_000);
+    public static readonly AiOptions ChatOptions = new("claude-opus-5-5", AiEffort.Medium, TimeSpan.FromMinutes(5), 8_000);
 
     public const int MaxChatMessages = 40;
+    /// <summary>Longest message of the person.</summary>
     public const int MaxChatMessageLength = 10_000;
+
+    /// <summary>Longest answer of Claude (with its sources), well above what <see cref="ChatOptions"/> lets it write.</summary>
+    public const int MaxChatAnswerLength = 60_000;
 
     internal const string ChatInstructions = """
         Du sprichst mit jemandem über eine seiner Ideen. Unten stehen die Idee (Titel und Text), die Ideen, mit denen sie
@@ -178,17 +182,18 @@ public sealed class IdeaWriter(
         return await WriteAsync(idea, null, content, ct);
     }
 
-    /// <summary>Starts with the person, at most <see cref="MaxChatMessages"/> messages that are not empty and not too long.</summary>
+    /// <summary>Starts with the person, at most <see cref="MaxChatMessages"/> messages that are not empty and not too long (see <see cref="MaxChatAnswerLength"/>).</summary>
     private static bool ValidConversation(IReadOnlyList<ChatMessage>? messages) =>
         messages is { Count: > 0 and <= MaxChatMessages } && messages[0].FromUser
-        && messages.All(m => m is { Text: { } text } && text.Trim().Length > 0 && text.Length <= MaxChatMessageLength);
+        && messages.All(m => m is { Text: { } text } && text.Trim().Length > 0 && text.Length <= (m.FromUser ? MaxChatMessageLength : MaxChatAnswerLength));
 
     /// <summary>What Claude knows in a conversation, besides the conversation.</summary>
     private async Task<string> ChatContextAsync(Idea idea, CancellationToken ct)
     {
         const int linkedChars = 3_000, maxLinked = 5, maxTitles = 150;
         var text = new System.Text.StringBuilder("Die Idee:\n").Append(Input(idea));
-        var linked = (await ideas.LinkedAsync(idea.Id, idea.Content, ct)).Take(maxLinked).ToList();
+        // Links may cross contexts: only what is in the idea's own context goes to Claude.
+        var linked = (await ideas.LinkedAsync(idea.Id, idea.Content, ct)).Where(o => o.ContextId == idea.ContextId).Take(maxLinked).ToList();
         foreach (var other in linked)
         {
             var content = other.Content.Length <= linkedChars ? other.Content : other.Content[..linkedChars] + " …";
