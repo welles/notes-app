@@ -111,7 +111,7 @@ fun IdeaEditorDialog(id: String?, onClose: () -> Unit, initialText: String = "")
         val now = current
         if (finished || !loaded || now == saved) return@withLock
         val context = contextId ?: newContext ?: return@withLock
-        if (vm.save(key, context, saved, now.first, now.second)) ideaId = key
+        if (vm.save(key, context, saved, now.first, now.second, create = id == null)) ideaId = key
         saved = now
     }
 
@@ -134,7 +134,7 @@ fun IdeaEditorDialog(id: String?, onClose: () -> Unit, initialText: String = "")
     }
 
     // Shortly after typing stops.
-    LaunchedEffect(current, loaded) {
+    LaunchedEffect(current, loaded, newContext) {
         if (!loaded || current == saved) return@LaunchedEffect
         delay(800)
         save()
@@ -152,8 +152,9 @@ fun IdeaEditorDialog(id: String?, onClose: () -> Unit, initialText: String = "")
                 if (remote == base) return@withLock
                 val titleUntouched = current.first == base.first
                 val textUntouched = current.second == base.second
-                if (titleUntouched) title = remote.first
-                if (textUntouched) field = TextFieldValue(remote.second, TextRange(minOf(field.selection.end, remote.second.length)))
+                // Only what really changed there (a trailing space being typed or a selection stays).
+                if (titleUntouched && remote.first != base.first) title = remote.first
+                if (textUntouched && remote.second != base.second) field = TextFieldValue(remote.second, TextRange(minOf(field.selection.end, remote.second.length)))
                 saved = (if (titleUntouched) remote.first else base.first) to (if (textUntouched) remote.second else base.second)
             }
         }
@@ -163,7 +164,7 @@ fun IdeaEditorDialog(id: String?, onClose: () -> Unit, initialText: String = "")
     DisposableEffect(Unit) {
         onDispose {
             val context = contextId ?: newContext
-            if (loaded && !finished && current != saved && context != null) vm.saveLater(key, context, saved, current.first, current.second)
+            if (loaded && !finished && current != saved && context != null) vm.saveLater(key, context, saved, current.first, current.second, create = id == null)
         }
     }
 
