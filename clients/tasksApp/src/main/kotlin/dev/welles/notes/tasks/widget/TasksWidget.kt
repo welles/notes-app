@@ -146,8 +146,11 @@ internal object TasksWidgetConfig {
     }
 }
 
-/** Opens the app in [contextId]; with [add] the editor for a new task there, with [task] that task's editor. */
-internal fun appIntent(context: Context, contextId: String?, add: Boolean = false, task: String? = null): Intent =
+/**
+ * Opens the app in [contextId]; with [add] the editor for a new task there, with [task] that task's editor, with [today]
+ * its list with "Heute" on (as the widget shows it).
+ */
+internal fun appIntent(context: Context, contextId: String?, add: Boolean = false, task: String? = null, today: Boolean = false): Intent =
     Intent(context, MainActivity::class.java)
         .setFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
         // Distinct per context and purpose: otherwise the launcher reuses one PendingIntent for all widgets (and tasks).
@@ -156,6 +159,7 @@ internal fun appIntent(context: Context, contextId: String?, add: Boolean = fals
                 "tasks://widget/${contextId ?: "default"}" + when {
                     task != null -> "/task/${android.net.Uri.encode(task)}"
                     add -> "/add"
+                    today -> "/today"
                     else -> ""
                 },
             ),
@@ -164,6 +168,7 @@ internal fun appIntent(context: Context, contextId: String?, add: Boolean = fals
             contextId?.let { putExtra(AppIntents.EXTRA_CONTEXT, it) }
             if (add) putExtra(MainActivity.EXTRA_ADD, true)
             task?.let { putExtra(MainActivity.EXTRA_OPEN_TASK, it) }
+            if (today) putExtra(MainActivity.EXTRA_TODAY, true)
         }
 
 /**
@@ -238,7 +243,8 @@ class TasksWidget : GlanceAppWidget(), KoinComponent {
         val ink = ColorProvider(state.ink.color)
         val inkVariant = ColorProvider(state.ink.variant)
         val contextId = state.context?.id
-        val openApp = actionStartActivity(appIntent(context, contextId))
+        // A widget showing "Heute" opens the app's list with "Heute" on, so both show the same tasks.
+        val openApp = actionStartActivity(appIntent(context, contextId, today = state.todayOnly))
         Column(GlanceModifier.fillMaxSize().padding(8.dp)) {
             Row(GlanceModifier.fillMaxWidth().padding(start = 8.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 Row(GlanceModifier.defaultWeight().clickable(openApp), verticalAlignment = Alignment.CenterVertically) {

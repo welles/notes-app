@@ -26,6 +26,7 @@ import dev.welles.notes.feature.tasks.data.TasksDatabase
 import dev.welles.notes.feature.tasks.data.tasksDatabaseModule
 import dev.welles.notes.feature.tasks.tasksModule
 import dev.welles.notes.feature.tasks.TaskOpenRequests
+import dev.welles.notes.feature.tasks.TaskViewSettings
 import dev.welles.notes.feature.tasks.PlaceLocator
 import dev.welles.notes.feature.tasks.ui.ROUTE_TASKS
 import dev.welles.notes.tasks.widget.tasksWidgetModule
@@ -113,12 +114,26 @@ class MainActivity : ComponentActivity() {
         val add = intent?.getBooleanExtra(EXTRA_ADD, false) == true
         val context = intent?.getStringExtra(AppIntents.EXTRA_CONTEXT)
         val open = intent?.getStringExtra(EXTRA_OPEN_TASK)
-        intent?.removeExtra(EXTRA_ADD); intent?.removeExtra(AppIntents.EXTRA_CONTEXT); intent?.removeExtra(EXTRA_OPEN_TASK)
+        val today = intent?.getBooleanExtra(EXTRA_TODAY, false) == true
+        intent?.removeExtra(EXTRA_ADD); intent?.removeExtra(AppIntents.EXTRA_CONTEXT); intent?.removeExtra(EXTRA_OPEN_TASK); intent?.removeExtra(EXTRA_TODAY)
         lifecycleScope.launch {
             // Widget: show (and add to) its context. Only an existing one; Koin may be missing after a failed start.
             if (context != null) try {
                 val contexts = GlobalContext.get().get<ContextRepository>()
                 if (contexts.contexts.first().any { it.id == context }) contexts.setActive(context)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+            }
+            // A widget showing "Heute": the app's list of that context with "Heute" on too (sorting and grouping stay as
+            // set in the app). Only turned on: a widget without the filter leaves the app's choice alone.
+            if (today) try {
+                val koin = GlobalContext.get()
+                val contextId = koin.get<ContextRepository>().activeIdOrDefault()
+                val views = koin.get<TaskViewSettings>()
+                val view = views.get(contextId)
+                if (!view.todayOnly) views.save(contextId, view.copy(todayOnly = true))
+                app.navigationRequests.trySend(ROUTE_TASKS)
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
@@ -135,6 +150,7 @@ class MainActivity : ComponentActivity() {
     companion object {
         const val EXTRA_ADD = AppIntents.EXTRA_CAPTURE
         const val EXTRA_OPEN_TASK = "dev.welles.notes.tasks.OPEN_TASK"
+        const val EXTRA_TODAY = "dev.welles.notes.tasks.TODAY"
     }
 }
 
