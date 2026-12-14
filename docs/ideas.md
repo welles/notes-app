@@ -126,7 +126,7 @@ Geschätzte Kosten: 10–25 $ im Monat bei reger Nutzung. Tageslimits schützen 
 4. **Verknüpfungen:** `idea:`-Links in beiden Parsern, `[[`-Eingabe, Rückverweise, „Daraus Aufgabe machen“ (umgesetzt).
 5. **Gespräch:** Chat-Schnittstelle im Core, Streaming-Endpunkt, Websuche, „Ins Dokument übernehmen“ (umgesetzt).
 6. **Pflege:** Hinweise an der Idee, Widget „Idee von früher“ (umgesetzt).
-7. **Umzug:** alte Ideen aus Todoist (P3), Aufgaben und Stickies herüberholen (einmalig, per Umwandeln bzw. Import).
+7. **Umzug:** alte Ideen aus Todoist (P3), Aufgaben und Stickies herüberholen: von Hand (Todoist abtippen bzw. diktieren, Stickies und Aufgaben per „Umwandeln in … Idee“). Kein Import.
 
 ## Offen
 
