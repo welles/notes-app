@@ -196,7 +196,8 @@
         if (task.ContextId != _contextId && await Contexts.For(TaskContext.TypeName).GetAsync(task.ContextId) is { } context)
         {
             // As a switch in the app bar: this browser stays in the task's context.
-            await JS.InvokeVoidAsync("notes.setCookie", ActiveContext.CookieName(TaskContext.TypeName), context.Id.ToString());
+            try { await JS.InvokeVoidAsync("notes.setCookie", ActiveContext.CookieName(TaskContext.TypeName), context.Id.ToString()); }
+            catch (JSDisconnectedException) { return; } // circuit gone
             await Active.SetAsync(context);
         }
         await EditAsync(task);

@@ -78,15 +78,16 @@ public static class IdeaEndpoints
         app.MapPost("/api/ideas/{id:guid}/task", async (Guid id, IdeaTaskRequest request, IdeasService ideas, CancellationToken ct) =>
                 !ideas.TasksAvailable ? Results.StatusCode(StatusCodes.Status503ServiceUnavailable)
                 : string.IsNullOrWhiteSpace(request.Title) || request.Title.Trim().Length > IdeasService.MaxTaskTitleLength ? Results.UnprocessableEntity()
+                : await ideas.GetAsync(id, ct) is not { DeletedAt: null } ? Results.NotFound()
                 : await ideas.MakeTaskAsync(id, request.Title, request.ContextId, SyncAuthor.App, ct) is { } task ? Results.Ok(new IdeaTaskResponse(task))
-                : Results.NotFound())
+                : Results.UnprocessableEntity())
             .Produces<IdeaTaskResponse>()
             .Produces(StatusCodes.Status404NotFound)
             .Produces(StatusCodes.Status422UnprocessableEntity)
             .Produces(StatusCodes.Status503ServiceUnavailable)
             .WithTags("Ideas")
             .WithName("MakeTaskFromIdea")
-            .WithSummary("\"Daraus Aufgabe machen\": a task (its description links to the idea) in the given or default context of tasks; the idea gets a line linking to the task. Both arrive with the next pull. 404: no such idea, or its line would make it too long; 422: no title or longer than 200 characters; 503: no tasks module.");
+            .WithSummary("\"Daraus Aufgabe machen\": a task (its description links to the idea) in the given or default context of tasks; the idea gets a line linking to the task. Both arrive with the next pull. 404: no such idea; 422: no title, longer than 200 characters, or the line would make the idea too long; 503: no tasks module.");
     }
 
     private static IResult Result(IdeaWriteStatus status, IResult done) => status switch
