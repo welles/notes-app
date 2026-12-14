@@ -25,7 +25,6 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -41,13 +40,12 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.welles.notes.core.ui.EmptyState
 import dev.welles.notes.core.ui.Navigator
+import dev.welles.notes.core.ui.SectionLabel
 import dev.welles.notes.core.ui.ToolButton
 import dev.welles.notes.core.ui.collectAsStateCompat
-import dev.welles.notes.feature.ideas.IdeaOpenRequests
 import dev.welles.notes.feature.ideas.data.Idea
 import dev.welles.notes.feature.ideas.data.IdeaStates
 import dev.welles.notes.feature.ideas.data.IdeaText
-import org.koin.compose.koinInject
 import org.koin.compose.viewmodel.koinViewModel
 
 const val ROUTE_IDEAS = "ideas"
@@ -58,12 +56,11 @@ const val ROUTE_ARCHIVE = "ideas/archive"
  * opens the editor), short ideas as a line, longer ones as a card. An idea opens in the editor over the list.
  */
 @Composable
-fun IdeasScreen(vm: IdeasViewModel = koinViewModel(), openRequests: IdeaOpenRequests = koinInject()) {
+fun IdeasScreen(vm: IdeasViewModel = koinViewModel()) {
     val ideas by vm.living.collectAsStateCompat()
     var text by remember { mutableStateOf("") }
     var editing by remember { mutableStateOf<String?>(null) }
     var creating by remember { mutableStateOf(false) }
-    LaunchedEffect(openRequests) { openRequests.requests.collect { creating = false; editing = it } }
 
     // Spoken text lands in the field, to be read over before it is kept.
     val dictate = rememberDictation { spoken -> text = if (text.isBlank()) spoken else "${text.trimEnd()} $spoken" }
@@ -105,14 +102,15 @@ fun ArchiveScreen(vm: IdeasViewModel = koinViewModel()) {
     val ideas by vm.archived.collectAsStateCompat()
     var editing by remember { mutableStateOf<String?>(null) }
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
-        IdeaList(ideas, empty = "Archiv leer", onOpen = { editing = it.id }, modifier = Modifier.widthIn(max = 640.dp).fillMaxSize())
+        IdeaList(ideas, empty = "Archiv leer", heading = "Archiv", onOpen = { editing = it.id }, modifier = Modifier.widthIn(max = 640.dp).fillMaxSize())
     }
     editing?.let { id -> key(id) { IdeaEditorDialog(id, onClose = { editing = null }) } }
 }
 
 @Composable
-private fun IdeaList(ideas: List<Idea>?, empty: String, onOpen: (Idea) -> Unit, modifier: Modifier) {
+private fun IdeaList(ideas: List<Idea>?, empty: String, onOpen: (Idea) -> Unit, modifier: Modifier, heading: String? = null) {
     LazyColumn(modifier.fillMaxWidth(), contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        heading?.let { item(key = "heading") { SectionLabel(it, Modifier.padding(start = 4.dp, top = 16.dp, bottom = 4.dp)) } }
         if (ideas != null && ideas.isEmpty()) item(key = "empty") {
             EmptyState(Icons.Outlined.Lightbulb, empty, Modifier.fillParentMaxHeight(0.6f), scrollable = false)
         }
