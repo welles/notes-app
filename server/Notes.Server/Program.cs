@@ -89,6 +89,7 @@ app.MapSyncEventsEndpoint();
 app.MapExportEndpoints();
 app.MapAndroidAppEndpoints();
 app.MapImageEndpoints();
+app.MapIdeaEndpoints();
 app.MapDeviceEndpoints();
 app.MapRazorComponents<App>()
     .AddInteractiveServerRenderMode()

@@ -1,0 +1,27 @@
+package dev.welles.notes.core.sync
+
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.serialization.json.JsonElement
+
+/**
+ * Online calls of a module to its own endpoints (outside the sync), over the connection the app is set up with.
+ * Throws [NotConnected] without one and [ApiException] when the server cannot be reached.
+ */
+class ServerCalls(private val credentials: CredentialStore, private val apiFactory: (ServerConfig) -> NotesApi) {
+    class NotConnected : Exception("Nicht verbunden")
+
+    private val lock = Mutex()
+    private var api: Pair<ServerConfig, NotesApi>? = null
+
+    /** The JSON at [path] (e.g. `/api/ideas/<id>/revisions`); null when not found. */
+    suspend fun getJson(path: String): JsonElement? = api().getJson(path)
+
+    /** POST to [path]; false when not found. */
+    suspend fun post(path: String): Boolean = api().post(path)
+
+    private suspend fun api(): NotesApi {
+        val config = credentials.load() ?: throw NotConnected()
+        return lock.withLock { api?.takeIf { it.first == config }?.second ?: apiFactory(config).also { api = config to it } }
+    }
+}

@@ -33,6 +33,7 @@ import io.ktor.http.contentType
 import io.ktor.http.isSuccess
 import io.ktor.serialization.kotlinx.json.json
 import kotlinx.serialization.KSerializer
+import kotlinx.serialization.json.JsonElement
 
 sealed class ApiException(message: String) : Exception(message) {
     /** 401/403 or Cloudflare Access login page instead of JSON → "Zugangsdaten prüfen". */
@@ -60,6 +61,12 @@ interface NotesApi {
 
     /** An uploaded image; null when the server has none. */
     suspend fun image(ref: ImageRef): ByteArray? = null
+
+    /** A module's own endpoint outside the sync (e.g. the history of an idea): the JSON at [path]; null when not found. */
+    suspend fun getJson(path: String): JsonElement? = throw UnsupportedOperationException(path)
+
+    /** POST without a body to a module's own endpoint; false when not found. */
+    suspend fun post(path: String): Boolean = throw UnsupportedOperationException(path)
 }
 
 /** Ktor implementation. Redirects are not followed: Cloudflare's login redirect must surface as [ApiException.Unauthorized]. */
@@ -133,6 +140,15 @@ class KtorNotesApi(private val config: ServerConfig, private val client: ClientI
             throw ApiException.Network(e)
         }
     }
+
+    override suspend fun getJson(path: String): JsonElement? {
+        val response = send(allow404 = true) { http.get("$base$path") }
+        if (response.status.value == 404) return null
+        if (!response.headers["Content-Type"].orEmpty().contains("json")) throw ApiException.Unauthorized("Antwort ist kein JSON (Cloudflare-Login?)")
+        return NotesJson.parseToJsonElement(response.bodyAsText())
+    }
+
+    override suspend fun post(path: String): Boolean = send(allow404 = true) { http.post("$base$path") }.status.value != 404
 
     private fun HttpRequestBuilder.json() = contentType(ContentType.Application.Json)
 

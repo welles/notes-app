@@ -1,6 +1,6 @@
 # Ideen – Entwurf
 
-Stand: 2026-12-14. Umgesetzt: Schritt 1 (Server-Kern und Web). Ergebnis eines Brainstormings; Entscheidungen, die beim Bauen fallen, stehen in `docs/decisions.md` („Ideen“).
+Stand: 2026-12-14. Umgesetzt: Schritt 1 (Server-Kern und Web) und 2 (Android-App). Ergebnis eines Brainstormings; Entscheidungen, die beim Bauen fallen, stehen in `docs/decisions.md` („Ideen“).
 
 ## Wozu
 
@@ -55,7 +55,7 @@ Eine Tabelle `ideas_revision` auf dem Server: `ideaId`, Zeitpunkt, Urheber (`web
 - **Geschrieben beim Speichern einer inhaltlichen Änderung** im `SyncHandler`, in derselben Transaktion.
 - **Zusammenfassen wie Google Docs:** Änderungen desselben Urhebers innerhalb von 10 Minuten verschmelzen zu einer Version. KI-Änderungen bekommen immer eine eigene.
 - **Konflikte:** Verliert eine Fassung beim LWW, wird sie trotzdem als Version gespeichert, mit Markierung „überschrieben“. Sie ist also nie weg, und die Idee zeigt dezent, dass es eine überschriebene Fassung gibt.
-- **Abruf nur online** über eigene Endpunkte (`GET /api/ideas/<id>/revisions`, `…/revisions/<rev>`, kommen mit Schritt 2), nicht über den Sync: Der Verlauf ist das Sicherheitsnetz und muss nicht auf jedes Handy.
+- **Abruf nur online** über eigene Endpunkte (`GET /api/ideas/<id>/revisions`, `POST …/revisions/<rev>/restore`), nicht über den Sync: Der Verlauf ist das Sicherheitsnetz und muss nicht auf jedes Handy.
 - **Wiederherstellen** = die alte Fassung als neue Änderung pushen. Damit entsteht wieder eine Version, und nichts wird zurückgespult.
 - **Anzeige:** Liste der Versionen mit Urheber, Klick zeigt die Fassung mit hervorgehobenen Unterschieden zur aktuellen.
 - Aufräumen: Versionen gelöschter Ideen verschwinden mit dem Tombstone. Sonst bleibt alles; Text ist klein.

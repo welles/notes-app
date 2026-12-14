@@ -33,6 +33,8 @@ clients/                   Gradle-KMP-Projekt (Android + Desktop/JVM)
   androidApp/, desktopApp/ Einstiegspunkte der Stickies-App
   shoppingApp/             Android-App Einkauf: eigene Datenbank, synchronisiert nur `shopping.*`, AppFunctions für Gemini, Widget zum Abhaken
   tasksApp/, tasksDesktopApp/  Android- und Desktop-App Aufgaben: eigene Datenbank, synchronisiert nur `tasks.*`
+  feature/ideas/           Modul Ideen (Room-Datenbank der Ideen-App, Repository, Liste, Editor, Verlauf)
+  ideasApp/                Android-App Ideen: eigene Datenbank, synchronisiert nur `ideas.*`; Verlauf online
 docs/decisions.md          Entscheidungslog
 flake.nix                  Dev-Shells und Desktop-Pakete (nix/desktop-dist.nix, nix/desktop-app.nix)
 ```
@@ -118,7 +120,7 @@ read -rsp "Client-Secret: " SECRET; echo
 qrencode -t ansiutf8 "{\"url\": \"https://notes.welles.app\", \"clientId\": \"<id>.access\", \"clientSecret\": \"$SECRET\"}"
 ```
 
-Die Zugangsdaten liegen verschlüsselt: Android über Tink mit Schlüssel im Android Keystore (nicht im Backup), Desktop im Secret Service (gnome-keyring, KWallet, KeePassXC …) über `secret-tool`; ohne Secret Service als Datei `$XDG_CONFIG_HOME/notes/credentials.json` (Aufgaben: `notes-tasks/`) mit Rechten 0600 (Warnung im Log). Stickies und Aufgaben haben getrennte Einträge (`application` = `dev.welles.notes` bzw. `dev.welles.notes.tasks`) und richten die Verbindung jeweils selbst ein.
+Die Zugangsdaten liegen verschlüsselt: Android über Tink mit Schlüssel im Android Keystore (nicht im Backup), Desktop im Secret Service (gnome-keyring, KWallet, KeePassXC …) über `secret-tool`; ohne Secret Service als Datei `$XDG_CONFIG_HOME/notes/credentials.json` (Aufgaben: `notes-tasks/`) mit Rechten 0600 (Warnung im Log). Stickies und Aufgaben haben getrennte Einträge (`application` = `dev.welles.notes` bzw. `dev.welles.notes.tasks`, `dev.welles.notes.ideas`) und richten die Verbindung jeweils selbst ein.
 
 **Live-Sync:** Die Apps halten (Android auch im Hintergrund, über einen Vordergrunddienst, dessen stille Benachrichtigung – falls Benachrichtigungen erlaubt sind – im eigenen, ausblendbaren Kanal „Live-Synchronisierung“ liegt; Desktop solange die App läuft) eine Server-Sent-Events-Verbindung zu `/api/sync/events`. Der Server meldet jede Änderung sofort, der Client holt sie über den normalen Pull. Gemessen lokal: ~40 ms Client↔Client, ~80–180 ms Server→App; nach einem Server-Neustart verbinden sich die Clients innerhalb weniger Sekunden neu. Über Cloudflare kommt die Netzwerk-Latenz dazu; ein Heartbeat alle 25 s hält die Verbindung durch den Tunnel offen. Ältere Server ohne Fähigkeit `sync.events` werden wie bisher nur abgefragt.
 
@@ -228,11 +230,11 @@ Fensterklasse der Stickies: `notes-sticky`. Für KDE Plasma liegt eine importier
 
 ## Android-Apps und Updates
 
-Es gibt keine App-Releases: Die Server-Action baut bei jedem Commit auf `main` die signierten APKs und legt sie ins Image, je App ein Ordner (`/app/android/stickies/stickies.apk`, `/app/android/shopping/shopping.apk`, `/app/android/tasks/tasks.apk`, jeweils mit `version.json`). Alle Apps haben dieselbe Version und denselben Schlüssel, aber eigene Paketnamen (`dev.welles.notes.stickies`, `dev.welles.notes.shopping`, `dev.welles.notes.tasks`) und eigene Update-Kanäle. App und Server stammen also immer aus demselben Commit. `versionCode` ist die Zahl der Commits, die `clients/` geändert haben (eine reine Server-Änderung ist keine neue App-Version), `versionName` der letzte davon.
+Es gibt keine App-Releases: Die Server-Action baut bei jedem Commit auf `main` die signierten APKs und legt sie ins Image, je App ein Ordner (`/app/android/stickies/stickies.apk`, `/app/android/shopping/shopping.apk`, `/app/android/tasks/tasks.apk`, `/app/android/ideas/ideas.apk`, jeweils mit `version.json`). Alle Apps haben dieselbe Version und denselben Schlüssel, aber eigene Paketnamen (`dev.welles.notes.stickies`, `dev.welles.notes.shopping`, `dev.welles.notes.tasks`, `dev.welles.notes.ideas`) und eigene Update-Kanäle. App und Server stammen also immer aus demselben Commit. `versionCode` ist die Zahl der Commits, die `clients/` geändert haben (eine reine Server-Änderung ist keine neue App-Version), `versionName` der letzte davon.
 
-**Erste Installation:** In der Web-App unter *Einstellungen → App* (`/api/app/stickies/stickies.apk`, `/api/app/shopping/shopping.apk` bzw. `/api/app/tasks/tasks.apk`, hinter Cloudflare Access wie die Web-App). Jede App wird einzeln verbunden (QR-Code oder Einfügen); ein Gerät kann für alle denselben Service-Token nehmen.
+**Erste Installation:** In der Web-App unter *Einstellungen → App* (`/api/app/stickies/stickies.apk`, `/api/app/shopping/shopping.apk` `/api/app/tasks/tasks.apk` bzw. `/api/app/ideas/ideas.apk`, hinter Cloudflare Access wie die Web-App). Jede App wird einzeln verbunden (QR-Code oder Einfügen); ein Gerät kann für alle denselben Service-Token nehmen.
 
-**Updates:** Die App fragt beim Wechsel in den Vordergrund (höchstens alle fünf Minuten) und über *Einstellungen → App-Version → Nach Updates suchen* den Server (`/api/app/stickies`, `/api/app/shopping` bzw. `/api/app/tasks`, mit dem Service-Token der Synchronisation). Bringt er eine neuere App mit, erscheint ein Download-Symbol in der App-Leiste; *Aktualisieren* lädt die APK und prüft Größe, SHA-256 und Paketnamen. Bleibt man dabei in den Einstellungen, startet die Installation sofort, sonst erst mit *Installieren* – das Update beendet die App, und ein gerade offenes Sticky soll nicht verloren gehen. Android prüft die Signatur und fragt beim ersten Mal nach der Berechtigung „Unbekannte Apps installieren“ für Stickies. Stickies installiert sich ohne Rückfrage, sobald es sich einmal selbst installiert hat. Ein Update erscheint erst, wenn der Server die neue Version läuft. Debug-Builds haben die Funktion nicht (anderer Schlüssel).
+**Updates:** Die App fragt beim Wechsel in den Vordergrund (höchstens alle fünf Minuten) und über *Einstellungen → App-Version → Nach Updates suchen* den Server (`/api/app/stickies`, `/api/app/shopping`, `/api/app/tasks` bzw. `/api/app/ideas`, mit dem Service-Token der Synchronisation). Bringt er eine neuere App mit, erscheint ein Download-Symbol in der App-Leiste; *Aktualisieren* lädt die APK und prüft Größe, SHA-256 und Paketnamen. Bleibt man dabei in den Einstellungen, startet die Installation sofort, sonst erst mit *Installieren* – das Update beendet die App, und ein gerade offenes Sticky soll nicht verloren gehen. Android prüft die Signatur und fragt beim ersten Mal nach der Berechtigung „Unbekannte Apps installieren“ für Stickies. Stickies installiert sich ohne Rückfrage, sobald es sich einmal selbst installiert hat. Ein Update erscheint erst, wenn der Server die neue Version läuft. Debug-Builds haben die Funktion nicht (anderer Schlüssel).
 
 ### Signaturschlüssel
 
@@ -270,8 +272,8 @@ gh secret set NOTES_KEY_PASSWORD
 | `CloudflareAccess__Audience` | – | AUD-Tag der Access-Application |
 | `Notes__DataProtectionKeysPath` | `/data/keys` | Data-Protection-Schlüssel (überleben Neustarts) |
 | `Notes__ImagePath` | `images/` neben der Datenbank (`/data/images`) | Hochgeladene Bilder aus Stickies und Aufgaben; unbenutzte werden nach 7 Tagen gelöscht |
-| `Notes__MinClientVersion__android` | – | Stickies-Apps mit kleinerem `versionCode` bekommen den Hinweis „Update empfohlen“ (Einkauf: `…__android-shopping`, Aufgaben: `…__android-tasks`) |
-| `Notes__AndroidAppPath` | `android/` neben dem Server | Ordner mit einem Unterordner je App (`stickies/stickies.apk`, `shopping/shopping.apk`, `tasks/tasks.apk`, jeweils mit `version.json`; kommt im Image mit) |
+| `Notes__MinClientVersion__android` | – | Stickies-Apps mit kleinerem `versionCode` bekommen den Hinweis „Update empfohlen“ (Einkauf: `…__android-shopping`, Aufgaben: `…__android-tasks`, Ideen: `…__android-ideas`) |
+| `Notes__AndroidAppPath` | `android/` neben dem Server | Ordner mit einem Unterordner je App (`stickies/stickies.apk`, `shopping/shopping.apk`, `tasks/tasks.apk`, `ideas/ideas.apk`, jeweils mit `version.json`; kommt im Image mit) |
 | `Notes__Ai__ApiKey` (oder `ANTHROPIC_API_KEY`) | – | Anthropic-API-Schlüssel: Kategorie neuer Einkaufsartikel per Claude Haiku 5.5, Produkt- und Aufgaben-Icons per Claude Opus 5.5. Ohne Schlüssel kommen Kategorien nur aus bekannten Produkten, Icons gibt es keine. Mit Schlüssel gehen die Namen neuer Artikel und die Titel offener Aufgaben an die Anthropic-API |
 | `Notes__Ai__IconsPerDay` | `50` | Höchstzahl gezeichneter Produkt-Icons pro Tag (UTC) |
 | `Notes__Ai__TaskIconsPerDay` | `50` | Höchstzahl gezeichneter Aufgaben-Icons pro Tag (UTC), unabhängig von den Produkt-Icons |

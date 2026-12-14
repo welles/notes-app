@@ -90,6 +90,10 @@ fun syncModule(pullOwnTypesOnly: Boolean) = module {
         val info = get<ClientInfo>()
         ImageLoader(get(), get(), { config -> KtorNotesApi(config, info) })
     }
+    single {
+        val info = get<ClientInfo>()
+        dev.welles.notes.core.sync.ServerCalls(get(), { config -> KtorNotesApi(config, info) })
+    }
     single { StatusSlot(get()) } bind TopBarAction::class
     single { ConnectionSection(get()) } bind SettingsSection::class
 }
