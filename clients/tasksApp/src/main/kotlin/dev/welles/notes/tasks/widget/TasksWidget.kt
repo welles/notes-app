@@ -148,7 +148,7 @@ internal object TasksWidgetConfig {
 
 /**
  * Opens the app in [contextId]; with [add] the editor for a new task there, with [task] that task's editor, with [today]
- * its list with "Heute" on (as the widget shows it).
+ * its list with "Heute" on (as the widget shows it; a new task then starts on today).
  */
 internal fun appIntent(context: Context, contextId: String?, add: Boolean = false, task: String? = null, today: Boolean = false): Intent =
     Intent(context, MainActivity::class.java)
@@ -158,7 +158,7 @@ internal fun appIntent(context: Context, contextId: String?, add: Boolean = fals
             android.net.Uri.parse(
                 "tasks://widget/${contextId ?: "default"}" + when {
                     task != null -> "/task/${android.net.Uri.encode(task)}"
-                    add -> "/add"
+                    add -> "/add" + if (today) "/today" else ""
                     today -> "/today"
                     else -> ""
                 },
@@ -258,7 +258,7 @@ class TasksWidget : GlanceAppWidget(), KoinComponent {
                 }
                 Box(
                     GlanceModifier.size(40.dp).cornerRadius(20.dp).background(GlanceTheme.colors.primary)
-                        .clickable(actionStartActivity(appIntent(context, contextId, add = true))),
+                        .clickable(actionStartActivity(appIntent(context, contextId, add = true, today = state.todayOnly))),
                     contentAlignment = Alignment.Center,
                 ) {
                     Image(ImageProvider(R.drawable.ic_widget_add), "Neue Aufgabe", GlanceModifier.size(24.dp), colorFilter = ColorFilter.tint(GlanceTheme.colors.onPrimary))

@@ -132,11 +132,13 @@ class MainActivity : ComponentActivity() {
             // A widget showing "Heute": the app's list of that context with "Heute" on too (sorting and grouping stay as
             // set in the app). Only turned on: a widget without the filter leaves the app's choice alone. Only for the
             // widget's own context: if it is gone (a widget not yet refreshed), no other context gets the filter.
+            // With "+" the new task's editor then starts on today (it reads the filter); the list is not reset there, as
+            // that would close the editor again.
             if (today && activated != null) try {
                 val views = GlobalContext.get().get<TaskViewSettings>()
                 val view = views.get(activated)
                 if (!view.todayOnly) views.save(activated, view.copy(todayOnly = true))
-                app.navigationRequests.trySend(ROUTE_TASKS)
+                if (!add) app.navigationRequests.trySend(ROUTE_TASKS)
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
