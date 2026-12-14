@@ -197,7 +197,7 @@
     /// <remarks>Not for a page opened by a link to something (e.g. /tasks?task=…): that page picks the context.</remarks>
     private async Task AskForContextAsync(bool linked)
     {
-        if (Subpage is not null || CurrentContextType is not { } type || linked || !_askForContext.Remove(type)) return;
+        if (Subpage is not null || CurrentContextType is not { } type || !_askForContext.Remove(type) || linked) return;
         var reference = await Dialogs.ShowAsync<ContextPickerDialog>("Kontext",
             new DialogParameters<ContextPickerDialog> { { x => x.ContextType, type } },
             new DialogOptions { MaxWidth = MaxWidth.ExtraSmall, FullWidth = true, BackdropClick = false, CloseOnEscapeKey = false, Position = DialogPosition.Center });
