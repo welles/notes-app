@@ -125,12 +125,15 @@ public sealed class IdeasService(IDbContextFactory<NotesDbContext> dbFactory, Sy
     /// Hides the hint of <paramref name="type"/> about <paramref name="other"/> for good (as a client does through the
     /// sync), and its mirror on the other idea (related, merge). Each idea keeps its own time: a hint is no edit.
     /// </summary>
-    public async Task DismissAsync(Guid id, string type, Guid other, CancellationToken ct = default)
+    /// <returns>False if the idea is gone.</returns>
+    public async Task<bool> DismissAsync(Guid id, string type, Guid other, string author = SyncAuthor.Web, CancellationToken ct = default)
     {
+        var found = false;
         await sync.PushCurrentAsync(async token =>
         {
             await using var db = await dbFactory.CreateDbContextAsync(token);
             var ideas = await db.Set<Idea>().AsNoTracking().Where(i => (i.Id == id || i.Id == other) && i.DeletedAt == null).ToListAsync(token);
+            found = ideas.Any(i => i.Id == id);
             var entries = new List<PushEnvelope>();
             foreach (var idea in ideas)
             {
@@ -141,7 +144,8 @@ public sealed class IdeasService(IDbContextFactory<NotesDbContext> dbFactory, Sy
                 entries.Add(new PushEnvelope(Idea.TypeName, idea.Id, idea.Version, idea.ModifiedAt, false, new JsonObject { ["suggestions"] = new JsonArray([.. next]) }));
             }
             return entries;
-        }, ct, new SyncAuthor(SyncAuthor.Web));
+        }, ct, new SyncAuthor(author));
+        return found;
     }
 
     /// <summary>What the links of a text into other modules (tasks …) point to, in order.</summary>

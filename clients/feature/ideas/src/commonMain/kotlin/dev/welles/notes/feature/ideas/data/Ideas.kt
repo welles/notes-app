@@ -57,9 +57,6 @@ object IdeaHints {
 
     fun shown(type: String) = type == RELATED || type == MERGE || type == RELEASE
 
-    /** Written on both ideas of a pair. */
-    fun mirrored(type: String) = type == RELATED || type == MERGE
-
     fun of(rawData: String): List<IdeaHint> {
         // Most ideas have none: no parsing for them.
         if (!rawData.contains("\"suggestions\":[")) return emptyList()

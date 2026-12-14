@@ -9,6 +9,7 @@ import dev.welles.notes.core.model.NotesJson
 import dev.welles.notes.core.model.SyncTime
 import kotlin.time.Clock
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -124,27 +125,12 @@ class IdeaRepository(private val dao: IdeaDao, private val store: LocalStore, pr
         if (current.state != state) store.change(IDEA_TYPE, id, mapOf("state" to (state?.let(::JsonPrimitive) ?: JsonNull)))
     }
 
-    /**
-     * Hides the hint of [type] about [other] for good, and its mirror on the other idea (related, merge): the server
-     * takes the dismissal (and nothing else of the list).
-     */
-    suspend fun dismiss(id: String, type: String, other: String) {
-        dismissOne(id, type, other)
-        if (IdeaHints.mirrored(type)) dismissOne(other, type, id)
-    }
-
-    private suspend fun dismissOne(id: String, type: String, other: String) {
-        val current = dao.get(id)?.takeIf { it.deletedAt == null } ?: return
-        val hints = NotesJson.decodeFromString(JsonObject.serializer(), current.rawData)["suggestions"] as? JsonArray ?: return
-        val next = JsonArray(hints.map { h ->
-            if (h is JsonObject && h.str("type") == type && h.str("ideaId") == other) JsonObject(h + ("dismissed" to JsonPrimitive(true))) else h
-        })
-        if (next != hints) store.change(IDEA_TYPE, id, mapOf("suggestions" to next))
-    }
-
     /** "Idee von früher" of [contextId]: the living idea the server picked last (null: none yet). */
-    suspend fun revisit(contextId: String): Pair<Idea, IdeaHint>? = dao.listLiving(contextId).asSequence()
-        .map { it.toModel() }
+    fun observeRevisit(contextId: String): Flow<Pair<Idea, IdeaHint>?> = observeLiving(contextId).map(::revisitOf).distinctUntilChanged()
+
+    suspend fun revisit(contextId: String): Pair<Idea, IdeaHint>? = revisitOf(dao.listLiving(contextId).map { it.toModel() })
+
+    private fun revisitOf(living: List<Idea>) = living
         .mapNotNull { idea -> idea.hints.firstOrNull { it.type == IdeaHints.REVISIT }?.let { idea to it } }
         .maxByOrNull { it.second.day ?: "" }
 

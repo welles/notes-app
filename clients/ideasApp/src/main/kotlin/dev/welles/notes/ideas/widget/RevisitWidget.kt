@@ -44,7 +44,17 @@ import dev.welles.notes.feature.ideas.data.IdeaRepository
 import dev.welles.notes.ideas.MainActivity
 import dev.welles.notes.ideas.R
 import kotlin.math.roundToInt
+import androidx.compose.runtime.collectAsState
+import dev.welles.notes.core.data.LocalSettingsDao
+import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import org.koin.core.component.KoinComponent
@@ -64,22 +74,34 @@ internal fun openIdeaIntent(context: Context, contextId: String?, ideaId: String
         }
 
 /** "Idee von früher": the idea the server picked for the context today, with why; it opens in the editor. */
+@OptIn(ExperimentalCoroutinesApi::class)
 class RevisitWidget : GlanceAppWidget(), KoinComponent {
     private class State(val contextId: String?, val color: String?, val ideaId: String?, val title: String?, val reason: String?, val icon: Bitmap?)
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         val appWidgetId = GlanceAppWidgetManager(context).getAppWidgetId(id)
         val iconPx = (ICON_SIZE.value * context.resources.displayMetrics.density).roundToInt()
-        // Without a usable database (startup error) the widget still opens the app, which shows the error.
-        val state = runCatching {
-            val chosen = NewIdeaWidgetConfig.context(get(), appWidgetId)
-            val list = get<ContextRepository>().contexts.first()
-            val shown = list.firstOrNull { it.id == chosen } ?: list.firstOrNull { it.isDefault }
-            val pick = shown?.let { get<IdeaRepository>().revisit(it.id) }
-            val icon = pick?.first?.icon?.let { svg -> withContext(Dispatchers.Default) { SvgIcons.render(svg, iconPx) } }
-            State(shown?.id, shown?.color, pick?.first?.id, pick?.first?.displayTitle, pick?.second?.reason, icon)
-        }.getOrDefault(State(null, null, null, null, null, null))
-        provideContent { GlanceTheme { Content(context, state) } }
+        val none = State(null, null, null, null, null, null)
+        // Collected inside the Glance session, so the widget follows changes (sync, edits here) while it is alive.
+        // Without a usable database (startup error) it still opens the app, which shows the error.
+        val states = runCatching {
+            val repository = get<IdeaRepository>()
+            combine(get<LocalSettingsDao>().observe(NewIdeaWidgetConfig.contextKey(appWidgetId)), get<ContextRepository>().contexts) { chosen, list ->
+                list.firstOrNull { it.id == chosen } ?: list.firstOrNull { it.isDefault }
+            }.distinctUntilChanged().flatMapLatest { shown ->
+                if (shown == null) flowOf(none)
+                else repository.observeRevisit(shown.id).map { pick ->
+                    // A broken icon costs only the icon.
+                    val icon = pick?.first?.icon?.let { svg -> withContext(Dispatchers.Default) { runCatching { SvgIcons.render(svg, iconPx) }.getOrNull() } }
+                    State(shown.id, shown.color, pick?.first?.id, pick?.first?.displayTitle, pick?.second?.reason, icon)
+                }
+            }.catch { emit(none) }
+        }.getOrElse { flowOf(none) }
+        val initial = runCatching { states.first() }.getOrElse { if (it is CancellationException) throw it else none }
+        provideContent {
+            val state = states.collectAsState(initial).value
+            GlanceTheme { Content(context, state) }
+        }
     }
 
     @Composable

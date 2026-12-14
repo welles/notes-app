@@ -74,7 +74,7 @@ class IdeaRepositoryTest {
     }
 
     @Test
-    fun hints_are_read_dismissed_on_both_sides_and_give_the_days_pick() = runTest {
+    fun hints_are_read_and_give_the_days_pick() = runTest {
         val a = repo.create(home, "Balkon")!!
         val b = repo.create(home, "Kräuter")!!
         pulled(a, """[{"type":"related","ideaId":"$b","reason":"weil"},{"type":"someday","ideaId":"$b"}]""")
@@ -82,14 +82,9 @@ class IdeaRepositoryTest {
         assertEquals(listOf(IdeaHint(IdeaHints.RELATED, b, "weil", false, null), IdeaHint("someday", b, null, false, null)), repo.get(a)!!.hints)
         assertEquals(b to "passt", repo.revisit(home)?.let { (idea, hint) -> idea.id to hint.reason })
 
-        repo.dismiss(a, IdeaHints.RELATED, b)
-        assertEquals(listOf(true, false), repo.get(a)!!.hints.map { it.dismissed }, "the unknown kind stays as it is")
-        assertEquals(listOf(true, false), repo.get(b)!!.hints.map { it.dismissed }, "the mirror too; the pick stays")
-        // The whole idea goes out (as always); the server takes only the dismissals from the list.
-        assertTrue(lastPush()["suggestions"].toString().contains("\"dismissed\":true"))
-
         repo.setState(b, IdeaStates.RELEASED)
         assertNull(repo.revisit(home), "only a living idea")
+        assertNull(repo.observeRevisit(home).first())
     }
 
     @Test
