@@ -9,6 +9,7 @@ import dev.welles.notes.core.model.PushEnvelope
 import dev.welles.notes.core.model.PushRequest
 import dev.welles.notes.core.model.PushResponse
 import io.ktor.client.HttpClient
+import io.ktor.client.plugins.HttpRequestTimeoutException
 import io.ktor.client.plugins.HttpTimeout
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.client.plugins.defaultRequest
@@ -42,7 +43,8 @@ sealed class ApiException(message: String) : Exception(message) {
     /** 426: this client's protocol is no longer supported – sync paused until update. */
     class ProtocolUnsupported : ApiException("Protokoll wird vom Server nicht mehr unterstützt")
     class Http(val status: Int, body: String) : ApiException("HTTP $status: ${body.take(200)}")
-    class Network(override val cause: Throwable) : ApiException(cause.message ?: cause.toString())
+    /** [timedOut]: sent, but no answer in time (the server may still be working on it). */
+    class Network(override val cause: Throwable, val timedOut: Boolean = false) : ApiException(cause.message ?: cause.toString())
 }
 
 interface NotesApi {
@@ -189,7 +191,7 @@ class KtorNotesApi(private val config: ServerConfig, private val client: ClientI
         } catch (e: ApiException) {
             throw e
         } catch (e: Exception) {
-            throw ApiException.Network(e)
+            throw ApiException.Network(e, timedOut = e is HttpRequestTimeoutException)
         }
         val status = response.status.value
         when {

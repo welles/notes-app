@@ -81,7 +81,7 @@ class IdeaWritingTest {
         }
         api.reply = { _, _ -> throw ApiException.Http(524, "") }
         assertEquals(WriteOutcome.Pending, writing.arrange("i1", 1))
-        api.reply = { _, _ -> throw ApiException.Network(io.ktor.client.plugins.HttpRequestTimeoutException("/api/ideas/i1/arrange", 360_000L)) }
+        api.reply = { _, _ -> throw ApiException.Network(RuntimeException("timeout"), timedOut = true) }
         assertEquals(WriteOutcome.Pending, writing.arrange("i1", 1))
         api.reply = { _, _ -> throw ApiException.Unauthorized("HTTP 401") }
         assertEquals(WriteOutcome.NoAccess, writing.arrange("i1", 1))
