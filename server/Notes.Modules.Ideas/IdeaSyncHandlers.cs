@@ -85,7 +85,7 @@ public sealed class IdeaSyncHandler(TimeProvider time) : SyncHandler<Idea>
         var assist = hasAssist ? Assist(assistNode) : null;
         var done = JsonFields.Has(data, IdeaAssist.DoneField, out var doneNode) ? IdeaAssist.Of(Assist(doneNode)).ToArray() : [];
         var hasSuggestions = JsonFields.Has(data, "suggestions", out var suggestionsNode);
-        var suggestions = hasSuggestions ? Suggestions(suggestionsNode) : [];
+        var suggestions = hasSuggestions ? Suggestions(suggestionsNode, stored) : [];
         var setSuggestions = JsonFields.Has(data, IdeaSuggestions.SetField, out var setNode) && setNode is JsonValue sv && sv.TryGetValue<bool>(out var set) && set;
         var hasTitle = JsonFields.Has(data, "title", out var titleNode);
         var title = hasTitle ? Title(titleNode) : null;
@@ -179,9 +179,11 @@ public sealed class IdeaSyncHandler(TimeProvider time) : SyncHandler<Idea>
         return IdeaAssist.Store(jobs!);
     }
 
-    private static List<JsonObject> Suggestions(JsonNode? node)
+    /// <summary>Stored: only the shape (what passed once stays usable if the limits change).</summary>
+    private static List<JsonObject> Suggestions(JsonNode? node, bool stored)
     {
         if (node is null) return [];
+        if (stored) return node is JsonArray all ? [.. all.OfType<JsonObject>().Select(h => (JsonObject)h.DeepClone())] : [];
         if (node is not JsonArray array || array.Count > IdeaSuggestions.MaxCount || array.Any(h => h is not JsonObject))
             throw new SyncDataException($"'suggestions' must be an array of at most {IdeaSuggestions.MaxCount} objects.");
         var hints = array.Select(h => (JsonObject)h!.DeepClone()).ToList();

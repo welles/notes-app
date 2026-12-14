@@ -68,7 +68,7 @@ public sealed class IdeaCare(
         gearbeitet wurde, und sag in einem kurzen Satz (höchstens 12 Wörter) warum, in der Sprache der Ideen.
         """;
 
-    private readonly ConcurrentDictionary<Guid, (DateTime At, DateTime Touched)> _cared = new();
+    private readonly ConcurrentDictionary<Guid, (DateTime At, DateTime Touched, int Set)> _cared = new();
     private readonly SemaphoreSlim _running = new(1, 1);
     private readonly Lock _countLock = new();
     private DateOnly _day;
@@ -116,7 +116,9 @@ public sealed class IdeaCare(
     private async Task<int> CareAsync(Guid context, List<Living> ideas, DateTime now, CancellationToken ct)
     {
         var touched = ideas.Count == 0 ? default : ideas.Max(i => i.Idea.TouchedAt);
-        if (_cared.TryGetValue(context, out var last) && (touched <= last.Touched || now - last.At < Every)) return 0;
+        // Which ideas: one moved in, restored or archived changes it without a newer touch.
+        var set = ideas.Aggregate(ideas.Count, (h, i) => h ^ i.Idea.Id.GetHashCode());
+        if (_cared.TryGetValue(context, out var last) && ((touched <= last.Touched && set == last.Set) || now - last.At < Every)) return 0;
         if (now - touched < Settle || !ai.IsAvailable(Options)) return 0;
         var looked = ideas.Take(MaxIdeas).ToList();
         Dictionary<Guid, List<JsonObject>> hints = [];
@@ -125,19 +127,30 @@ public sealed class IdeaCare(
             if (!CountToday()) return 0;
             if (await AskAsync(looked, now, ct) is not { } found)
             {
-                _cared[context] = (now, last.Touched); // asked again after Every, or after the next change
+                _cared[context] = (now, last.Touched, last.Set); // asked again after Every, or after the next change
                 return 0;
             }
             hints = found;
         }
-        _cared[context] = (now, touched);
-        // Every looked-at idea gets exactly the hints found now (besides dismissed ones and unknown kinds).
+        _cared[context] = (now, touched, set);
+        // A pair dismissed on either side (the app dismisses only its own) stays dismissed on both.
+        var dismissedPairs = ideas.SelectMany(i => IdeaSuggestions.Of(i.Idea.Suggestions)
+                .Where(h => IdeaSuggestions.IsMirrored(IdeaSuggestions.TypeOf(h)) && IdeaSuggestions.IsDismissed(h) && IdeaSuggestions.IdeaOf(h) is not null)
+                .Select(h => (IdeaSuggestions.TypeOf(h)!, IdeaSuggestions.IdeaOf(h)!.Value, i.Idea.Id)))
+            .ToHashSet();
+        // Every looked-at idea gets exactly the hints found now (besides dismissed ones and unknown kinds); one it has
+        // already stays as stored (no new version for a reworded reason).
         return await WriteAsync(looked.Select(i => i.Idea.Id), stored =>
         {
             var (id, current) = stored;
             var kept = Kept(current, ideas);
             var dismissed = kept.Where(IdeaSuggestions.IsDismissed).Select(IdeaSuggestions.Key).ToHashSet();
-            var fresh = hints.GetValueOrDefault(id, []).Where(h => !dismissed.Contains(IdeaSuggestions.Key(h)));
+            var shown = current.Where(h => IdeaSuggestions.IsShown(IdeaSuggestions.TypeOf(h)) && !IdeaSuggestions.IsDismissed(h))
+                .GroupBy(IdeaSuggestions.Key).ToDictionary(g => g.Key, g => g.First());
+            var fresh = hints.GetValueOrDefault(id, [])
+                .Where(h => !dismissed.Contains(IdeaSuggestions.Key(h))
+                    && !(IdeaSuggestions.IdeaOf(h) is { } other && dismissedPairs.Contains((IdeaSuggestions.TypeOf(h)!, id, other))))
+                .Select(h => shown.GetValueOrDefault(IdeaSuggestions.Key(h)) ?? h);
             return [.. kept, .. fresh];
         }, ct);
     }
