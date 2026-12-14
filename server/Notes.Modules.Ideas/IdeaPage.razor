@@ -16,6 +16,7 @@
 
 <PageTitle>@(_title is { Length: > 0 } t ? t : "Idee") · Ideen · Notes</PageTitle>
 
+<div class="ideas-layout@(_chatOpen && _loaded && !_missing ? " with-chat" : "")">
 <div class="notes-narrow ideas ideas-page">
     @if (_missing)
     {
@@ -94,6 +95,11 @@
                 <MudIconButton Icon="@Icons.Material.Outlined.QuestionAnswer" aria-label="Ausarbeiten" title="Ausarbeiten" OnClick="ElaborateAsync"
                                Disabled="@(_working || (_title.Trim().Length == 0 && _text.Trim().Length == 0))" />
             }
+            @if (Writer.ChatAvailable || _chatOpen)
+            {
+                <MudIconButton Icon="@Icons.Material.Outlined.Forum" aria-label="Gespräch" title="Gespräch" OnClick="() => _chatOpen = !_chatOpen"
+                               Color="@(_chatOpen ? Color.Primary : Color.Default)" />
+            }
             <MudSpacer />
             @if (!IdeaStates.IsArchived(_state))
             {
@@ -116,6 +122,11 @@
         <MudProgressLinear Indeterminate="true" />
     }
 </div>
+@if (_chatOpen && _loaded && !_missing)
+{
+    <IdeaChatPanel @key="_ideaId" IdeaId="_ideaId" Busy="_working" OnClose="() => _chatOpen = false" OnAdopt="AdoptAsync" />
+}
+</div>
 
 @code {
     private sealed record State(string Title, string Text);
@@ -135,6 +146,7 @@
     private bool _disposed;
     private bool _rejectedShown;
     private bool _working;    // Claude works on the idea: nothing is typed meanwhile (its answer would replace it)
+    private bool _chatOpen;   // the conversation is only kept while its panel is shown
 
     // The textarea's content is only set when the idea is (re)loaded: re-rendering it would lose keystrokes typed meanwhile.
     private string _initialText = "";
@@ -476,6 +488,20 @@
     }
 
     /// <summary>Saves what is typed and stops typing; null if there is nothing to work on.</summary>
+    /// <summary>"Ins Dokument übernehmen": Claude writes what came out of the conversation into the text.</summary>
+    private async Task AdoptAsync(IReadOnlyList<ChatMessage> conversation)
+    {
+        if (await StartWorkAsync() is not { } before) return;
+        try
+        {
+            await ReportAsync(await Writer.AdoptAsync(_ideaId, _version, conversation), "Übernommen", before);
+        }
+        finally
+        {
+            EndWork();
+        }
+    }
+
     private async Task<State?> StartWorkAsync()
     {
         await FlushAsync();

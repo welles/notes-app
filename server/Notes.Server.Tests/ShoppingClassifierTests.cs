@@ -285,7 +285,7 @@ public sealed class ClaudeStructuredAiTests
         public List<string> Requests { get; } = [];
         public string Url { get; }
 
-        public FakeApi(int status, string body)
+        public FakeApi(int status, string body, string contentType = "application/json")
         {
             Url = $"http://127.0.0.1:{FreePort()}/";
             _listener.Prefixes.Add(Url);
@@ -298,7 +298,7 @@ public sealed class ClaudeStructuredAiTests
                     try { ctx = await _listener.GetContextAsync(); } catch { return; }
                     using (var reader = new StreamReader(ctx.Request.InputStream)) lock (Requests) Requests.Add(reader.ReadToEnd());
                     ctx.Response.StatusCode = status;
-                    ctx.Response.ContentType = "application/json";
+                    ctx.Response.ContentType = contentType;
                     var bytes = System.Text.Encoding.UTF8.GetBytes(body);
                     await ctx.Response.OutputStream.WriteAsync(bytes);
                     ctx.Response.Close();
@@ -307,6 +307,55 @@ public sealed class ClaudeStructuredAiTests
         }
 
         public void Dispose() => _listener.Close();
+    }
+
+    private static string Sse(params (string Name, string Data)[] events) => string.Concat(events.Select(e => $"event: {e.Name}\ndata: {e.Data}\n\n"));
+
+    [Fact]
+    public async Task A_conversation_is_streamed_with_searches_and_sources()
+    {
+        using var api = new FakeApi(200, Sse(
+            ("message_start", """{"type":"message_start","message":{"id":"msg_1","type":"message","role":"assistant","model":"claude-opus-5-5","content":[],"stop_reason":null,"stop_sequence":null,"usage":{"input_tokens":10,"output_tokens":1}}}"""),
+            ("content_block_start", """{"type":"content_block_start","index":0,"content_block":{"type":"server_tool_use","id":"srvtoolu_1","name":"web_search","input":{}}}"""),
+            ("content_block_delta", """{"type":"content_block_delta","index":0,"delta":{"type":"input_json_delta","partial_json":"{\"query\": \"Kräuter"}}"""),
+            ("content_block_delta", """{"type":"content_block_delta","index":0,"delta":{"type":"input_json_delta","partial_json":"turm\"}"}}"""),
+            ("content_block_stop", """{"type":"content_block_stop","index":0}"""),
+            ("content_block_start", """{"type":"content_block_start","index":1,"content_block":{"type":"web_search_tool_result","tool_use_id":"srvtoolu_1","content":[{"type":"web_search_result","url":"https://example.com/turm","title":"Turm","encrypted_content":"x","page_age":null}]}}"""),
+            ("content_block_stop", """{"type":"content_block_stop","index":1}"""),
+            ("content_block_start", """{"type":"content_block_start","index":2,"content_block":{"type":"text","text":"","citations":null}}"""),
+            ("content_block_delta", """{"type":"content_block_delta","index":2,"delta":{"type":"citations_delta","citation":{"type":"web_search_result_location","cited_text":"…","url":"https://example.com/turm","title":"Turm","encrypted_index":"y"}}}"""),
+            ("content_block_delta", """{"type":"content_block_delta","index":2,"delta":{"type":"text_delta","text":"Gibt es"}}"""),
+            ("content_block_delta", """{"type":"content_block_delta","index":2,"delta":{"type":"citations_delta","citation":{"type":"web_search_result_location","cited_text":"…","url":"https://example.com/turm","title":"Turm","encrypted_index":"z"}}}"""),
+            ("content_block_delta", """{"type":"content_block_delta","index":2,"delta":{"type":"text_delta","text":" schon."}}"""),
+            ("content_block_stop", """{"type":"content_block_stop","index":2}"""),
+            ("message_delta", """{"type":"message_delta","delta":{"stop_reason":"end_turn","stop_sequence":null},"usage":{"output_tokens":20}}"""),
+            ("message_stop", """{"type":"message_stop"}""")), "text/event-stream");
+        var (ai, _) = Create(api.Url);
+
+        var events = new List<ChatEvent>();
+        await foreach (var e in ai.ChatAsync("sprich", [new(true, "Gibt es das?"), new(false, "Was?"), new(true, "Den Turm")], AiOptions.Quick, webSearch: true)) events.Add(e);
+
+        Assert.Equal<ChatEvent>([new ChatEvent.Searching("Kräuterturm"), new ChatEvent.Source("https://example.com/turm", "Turm"),
+            new ChatEvent.Text("Gibt es"), new ChatEvent.Text(" schon."), new ChatEvent.End(ChatEnd.Done)], events);
+        var request = JsonNode.Parse(Assert.Single(api.Requests))!;
+        Assert.True(request["stream"]!.GetValue<bool>());
+        Assert.Equal("web_search_20260318", request["tools"]![0]!["type"]!.GetValue<string>());
+        Assert.Equal(["user", "assistant", "user"], request["messages"]!.AsArray().Select(m => m!["role"]!.GetValue<string>()));
+    }
+
+    [Fact]
+    public async Task A_failed_conversation_ends_and_pauses_the_model()
+    {
+        using var api = new FakeApi(429, """{"type":"error","error":{"type":"rate_limit_error","message":"slow down"}}""");
+        var (ai, _) = Create(api.Url);
+        var events = new List<ChatEvent>();
+        await foreach (var e in ai.ChatAsync("sprich", [new(true, "Hallo")], AiOptions.Quick, webSearch: false)) events.Add(e);
+        Assert.Equal([new ChatEvent.End(ChatEnd.Failed)], events);
+        Assert.False(ai.IsAvailable(AiOptions.Quick));
+        Assert.Null(JsonNode.Parse(Assert.Single(api.Requests))!["tools"]);
+        events.Clear();
+        await foreach (var e in ai.ChatAsync("sprich", [new(true, "Hallo")], AiOptions.Quick, webSearch: false)) events.Add(e);
+        Assert.Equal([new ChatEvent.End(ChatEnd.Unavailable)], events);
     }
 
     [Fact]

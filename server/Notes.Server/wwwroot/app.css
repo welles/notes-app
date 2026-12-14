@@ -400,6 +400,35 @@ input.notes-input-marked { position: relative; z-index: 1; background: transpare
 .ideas-doc .md-source code { background: var(--mud-palette-action-default-hover); }
 .ideas-tools { display: flex; align-items: center; gap: 4px; }
 .ideas-working { margin-bottom: 4px; }
+
+/* The conversation: beside the idea on wide screens, below it on narrow ones. */
+.ideas-layout.with-chat { display: flex; gap: 24px; align-items: flex-start; justify-content: center; }
+.ideas-layout.with-chat > .ideas-page { flex: 0 1 640px; min-width: 0; margin: 0; }
+.ideas-chat {
+  flex: 0 0 420px; position: sticky; top: 16px; height: calc(100vh - 112px); display: flex; flex-direction: column; gap: 8px;
+  border: 1px solid var(--mud-palette-lines-default); border-radius: 12px; padding: 8px 12px 12px; background: var(--mud-palette-surface);
+}
+@media (max-width: 1140px) {
+  .ideas-layout.with-chat { flex-direction: column; align-items: stretch; }
+  .ideas-layout.with-chat > .ideas-page { flex: none; width: 100%; margin: 0 auto; }
+  .ideas-chat { position: static; flex: none; height: 70vh; width: 100%; max-width: 640px; margin: 0 auto; }
+}
+.ideas-chat-head { display: flex; align-items: center; }
+.ideas-chat-messages { flex: 1 1 auto; overflow-y: auto; display: flex; flex-direction: column; gap: 12px; padding: 4px 2px; }
+.ideas-chat-user {
+  align-self: flex-end; max-width: 85%; white-space: pre-wrap; overflow-wrap: anywhere; padding: 8px 12px; border-radius: 12px 12px 4px 12px;
+  background: var(--mud-palette-action-default-hover);
+}
+.ideas-chat-claude { max-width: 100%; overflow-wrap: anywhere; }
+.ideas-chat-status { display: flex; align-items: center; gap: 6px; color: var(--mud-palette-text-secondary); font-size: 0.875rem; }
+.ideas-chat-sources { display: flex; flex-wrap: wrap; gap: 4px 12px; margin-top: 6px; font-size: 0.8125rem; }
+.ideas-chat-sources a { color: var(--mud-palette-text-secondary); max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ideas-chat-adopt { align-self: flex-start; }
+.ideas-chat-input { display: flex; align-items: flex-end; gap: 4px; border: 1px solid var(--mud-palette-lines-default); border-radius: 12px; padding: 4px 4px 4px 12px; }
+.ideas-chat-input:focus-within { border-color: var(--mud-palette-primary); }
+.ideas-chat-input textarea {
+  flex: 1 1 auto; border: 0; outline: none; background: none; color: inherit; font: inherit; resize: none; padding: 8px 0; max-height: 200px;
+}
 .ideas-questions { display: flex; flex-direction: column; gap: 16px; padding-top: 4px; }
 
 .ideas-history { display: grid; grid-template-columns: minmax(150px, 200px) 1fr; gap: 16px; min-height: 40vh; }

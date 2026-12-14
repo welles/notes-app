@@ -162,6 +162,35 @@ window.notes = {
    * "[[" in an editor searches items to link: dotNetRef.SearchLinks(query) gives [{ title, markdown }], the chosen one
    * replaces "[[query" (arrow keys, Enter or Tab, Escape closes; a click works as well).
    */
+  /** Chat field: Enter sends (Shift+Enter is a new line), the field grows with its text. */
+  attachChatInput(id, dotNetRef) {
+    const input = document.getElementById(id);
+    if (!input) return;
+    const grow = () => { input.style.height = 'auto'; input.style.height = Math.min(input.scrollHeight, 200) + 'px'; };
+    const onKey = e => {
+      if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
+        e.preventDefault();
+        input.dispatchEvent(new Event('change')); // the text typed so far reaches the page first
+        dotNetRef.invokeMethodAsync('Send').then(grow);
+      }
+    };
+    input.addEventListener('keydown', onKey);
+    input.addEventListener('input', grow);
+    input._notesChat = () => { input.removeEventListener('keydown', onKey); input.removeEventListener('input', grow); };
+    input.focus();
+  },
+
+  detachChatInput(id) {
+    const input = document.getElementById(id);
+    if (input?._notesChat) { input._notesChat(); delete input._notesChat; }
+  },
+
+  scrollToEnd(id) {
+    const list = document.getElementById(id);
+    // Only when already near the end: someone reading further up is not pulled down.
+    if (list && list.scrollHeight - list.scrollTop - list.clientHeight < 120) list.scrollTop = list.scrollHeight;
+  },
+
   attachLinks(id, dotNetRef) {
     const input = document.getElementById(id);
     if (!input || input._notesLinks) return;

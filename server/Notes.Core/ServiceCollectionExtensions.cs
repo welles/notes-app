@@ -39,6 +39,8 @@ public static class ServiceCollectionExtensions
             sp.GetRequiredService<TimeProvider>(),
             sp.GetService<Microsoft.Extensions.Logging.ILogger<Ai.ClaudeStructuredAi>>() ?? Microsoft.Extensions.Logging.Abstractions.NullLogger<Ai.ClaudeStructuredAi>.Instance));
 
+        services.TryAddSingleton<Ai.IChatAi>(sp => sp.GetRequiredService<Ai.IStructuredAi>() as Ai.IChatAi ?? Ai.NoChatAi.Instance);
+
         foreach (var module in modules) module.ConfigureServices(services);
         return services;
     }
