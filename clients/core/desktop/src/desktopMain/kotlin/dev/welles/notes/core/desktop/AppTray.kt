@@ -19,17 +19,28 @@ import kotlinx.coroutines.withContext
  * The app's tray icon with [items] as its menu; a click runs [onActivate]. Returns whether the app stays reachable
  * without its window: there is an icon, or one is about to come.
  *
+ * With [onDoubleClick], a double click on the StatusNotifierItem runs that instead, and a single click runs
+ * [onActivate] only after the double-click interval (see [ClickDetector]). AWT's XEmbed icon reports only the first
+ * click of a double click, so there a click always runs [onActivate] right away.
+ *
  * As a StatusNotifierItem where the desktop shows those (KDE Plasma, Cinnamon), else – after a grace period for a
  * panel that starts after the app – as AWT's XEmbed icon. The StatusNotifierItem takes over again as soon as it is
  * shown; when it is lost, the grace period starts over.
  */
 @Composable
-fun ApplicationScope.AppTray(spec: DesktopAppSpec, tooltip: String, items: List<TrayMenuItem>, onActivate: () -> Unit): Boolean {
+fun ApplicationScope.AppTray(
+    spec: DesktopAppSpec,
+    tooltip: String,
+    items: List<TrayMenuItem>,
+    onDoubleClick: (() -> Unit)? = null,
+    onActivate: () -> Unit,
+): Boolean {
     // D-Bus calls come in on their own threads: hand them to the UI thread like AWT's own tray does.
     val onUi: (() -> Unit) -> () -> Unit = { action -> { EventQueue.invokeLater(action) } }
     val image = remember { StatusNotifier.iconImage(spec) }
     val notifier = remember {
-        image?.let { StatusNotifier(spec.id, tooltip, it, items.map { item -> TrayMenuItem(item.label, onUi(item.onClick)) }, onUi(onActivate)) }
+        val activate = onDoubleClick?.let { ClickDetector(ClickDetector.systemIntervalMillis(), onActivate, it)::click } ?: onActivate
+        image?.let { StatusNotifier(spec.id, tooltip, it, items.map { item -> TrayMenuItem(item.label, onUi(item.onClick)) }, onUi(activate)) }
     }
     var shown by remember { mutableStateOf(false) }
     var busUp by remember { mutableStateOf(notifier != null) }

@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PushPin
+import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.MoveToInbox
 import androidx.compose.material.icons.outlined.OpenInNew
 import androidx.compose.material.icons.outlined.Palette
@@ -95,6 +96,9 @@ import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -128,6 +132,8 @@ class DesktopStickyWindows(
 ) : StickyDesktopPlacement {
     private val json = Json { ignoreUnknownKeys = true }
     private val windows = mutableMapOf<String, ComposeWindow>()
+    private val desktopIds = MutableStateFlow(emptySet<String>())
+    override val onDesktop: StateFlow<Set<String>> = desktopIds.asStateFlow()
     private var states = mutableListOf<StickyWindowState>()
     private var contextId: String = contexts.defaultId
     private var saveJob: Job? = null
@@ -205,8 +211,6 @@ class DesktopStickyWindows(
         return x to y
     }
 
-    fun openWindowIds(): Set<String> = windows.keys.toSet()
-
     private fun open(state: StickyWindowState, focus: Boolean = false) {
         val window = ComposeWindow()
         window.isUndecorated = true
@@ -242,6 +246,7 @@ class DesktopStickyWindows(
             override fun componentResized(e: ComponentEvent) = boundsChanged(state.stickyId, window)
         })
         windows[state.stickyId] = window
+        desktopIds.value = windows.keys.toSet()
     }
 
     private fun boundsChanged(id: String, window: ComposeWindow) {
@@ -267,6 +272,7 @@ class DesktopStickyWindows(
     fun close(id: String, text: String? = null) {
         scope.launch(Dispatchers.Swing) {
             windows.remove(id)?.dispose()
+            desktopIds.value = windows.keys.toSet()
             states.removeAll { it.stickyId == id }
             save()
             if (text != null) scope.launch {
@@ -281,6 +287,7 @@ class DesktopStickyWindows(
     private fun closeAll(persist: Boolean) {
         windows.values.forEach { it.dispose() }
         windows.clear()
+        desktopIds.value = emptySet()
         if (persist) save()
     }
 
@@ -322,6 +329,9 @@ private fun StickyWindowContent(
     var layerMenu by remember { mutableStateOf(false) }
     var moreMenu by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
+    // Autosave and delete one after the other: a save that comes after the delete would bring the sticky back.
+    val writes = remember { Mutex() }
+    var deleting by remember { mutableStateOf(false) }
     var layer by remember { mutableStateOf(initialLayer) }
     val focusRequester = remember { FocusRequester() }
     // The field's cursor and composition; replaced by the end of the text when the text changes elsewhere.
@@ -345,8 +355,11 @@ private fun StickyWindowContent(
     // Autosave while typing.
     LaunchedEffect(Unit) {
         snapshotFlow { text }.drop(1).debounce(600.milliseconds).collect { t ->
-            val s = repository.get(stickyId) ?: return@collect
-            if (t != s.text) repository.update(stickyId, t, s.color, s.pinned)
+            writes.withLock {
+                if (deleting) return@withLock
+                val s = repository.get(stickyId) ?: return@withLock
+                if (t != s.text) repository.update(stickyId, t, s.color, s.pinned)
+            }
         }
     }
     LaunchedEffect(sticky?.text) {
@@ -397,6 +410,22 @@ private fun StickyWindowContent(
                             text = { Text(if (s.pinned) "Lösen" else "Anpinnen") },
                             leadingIcon = { Icon(if (s.pinned) Icons.Filled.PushPin else Icons.Outlined.PushPin, null) },
                             onClick = { moreMenu = false; scope.launch { repository.setPinned(stickyId, !s.pinned) } },
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Löschen") },
+                            leadingIcon = { Icon(Icons.Outlined.Delete, null) },
+                            // Into the trash (30 days, restorable there); the window closes once the sticky is gone (onGone).
+                            onClick = {
+                                moreMenu = false
+                                scope.launch {
+                                    writes.withLock {
+                                        deleting = true
+                                        // What was typed last goes along, so restoring brings it back.
+                                        repository.get(stickyId)?.let { if (!it.deleted && text != it.text) repository.update(stickyId, text, it.color, it.pinned) }
+                                        repository.delete(stickyId)
+                                    }
+                                }
+                            },
                         )
                     }
                 }
