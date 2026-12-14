@@ -43,6 +43,12 @@ public sealed class Idea : ContextScopedEntity
     public string? Icon { get; set; }
 
     /// <summary>
+    /// What the server's AI still does with the idea (<see cref="IdeaAssist"/>), comma-separated; null = nothing. Set on
+    /// creation, ended by the AI or by an edit of what it would change (<see cref="IdeaCaptureReader"/>).
+    /// </summary>
+    public string? Assist { get; set; }
+
+    /// <summary>
     /// Last change of title or text (not of icon, state or context), by the server's clock: the list is ordered by it. Set
     /// by the server, a value sent by a client is ignored.
     /// </summary>
@@ -69,6 +75,31 @@ public sealed class Idea : ContextScopedEntity
 
     [NotMapped]
     public bool IsArchived => IdeaStates.IsArchived(State);
+}
+
+/// <summary>The jobs of the AI on a freshly captured idea (<see cref="Idea.Assist"/>). Unknown ones are kept and ignored.</summary>
+public static class IdeaAssist
+{
+    /// <summary>A title, once the text is longer than a short line (while there is none).</summary>
+    public const string Title = "title";
+
+    /// <summary>Clean up dictation (filler words, slips), once, right after capture.</summary>
+    public const string Tidy = "tidy";
+
+    /// <summary>Move it to the context the AI guesses (captured without one, e.g. by Gemini).</summary>
+    public const string Context = "context";
+
+    public static IReadOnlyList<string> Of(string? stored) =>
+        stored is null ? [] : stored.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+
+    public static bool Has(string? stored, string job) => Of(stored).Contains(job);
+
+    /// <summary>Stored form: null when empty, each job once, in order.</summary>
+    public static string? Store(IEnumerable<string> jobs) => jobs.Distinct().ToList() is { Count: > 0 } list ? string.Join(',', list) : null;
+
+    public static string? With(string? stored, string job) => Store([.. Of(stored), job]);
+
+    public static string? Without(string? stored, params string[] jobs) => Store(Of(stored).Except(jobs));
 }
 
 public static class IdeaStates
@@ -155,4 +186,5 @@ public sealed record IdeaData(
     [property: Description("Basic Markdown (as stickies.sticky content), may be empty.")] string Content,
     [property: Description("null = lives, \"implemented\" or \"released\" = archived. Other values must be preserved and count as living.")] string? State,
     [property: Description("Icon as SVG, same rules as tasks.task icon. Drawn by the server; a write that changes the title clears it (drawn anew) unless it brings a different icon itself.")] string? Icon,
-    [property: Description("Last change of title or content, set by the server (a value sent is ignored). Lists are ordered by it, newest first.")] DateTime TouchedAt) : SyncDataBase(Id, CreatedAt, ModifiedAt, DeletedAt, Version);
+    [property: Description("Last change of title or content, set by the server (a value sent is ignored). Lists are ordered by it, newest first.")] DateTime TouchedAt,
+    [property: Description("What the server's AI still does with the idea, null = nothing: \"title\" (a title once the content is longer than a short line), \"tidy\" (clean up dictation, once, shortly after capture), \"context\" (move it to the context it guesses, shortly after capture). Set by the writer that creates the idea (\"title\" is added by the server to a new idea without one). A write that sends it unchanged and changes the content ends \"tidy\" and \"context\", one that changes the title ends \"title\". Unknown values must be preserved.")] IReadOnlyList<string>? Assist) : SyncDataBase(Id, CreatedAt, ModifiedAt, DeletedAt, Version);

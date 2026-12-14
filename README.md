@@ -277,6 +277,9 @@ gh secret set NOTES_KEY_PASSWORD
 | `Notes__Ai__ApiKey` (oder `ANTHROPIC_API_KEY`) | – | Anthropic-API-Schlüssel: Kategorie neuer Einkaufsartikel per Claude Haiku 5.5, Produkt- und Aufgaben-Icons per Claude Opus 5.5. Ohne Schlüssel kommen Kategorien nur aus bekannten Produkten, Icons gibt es keine. Mit Schlüssel gehen die Namen neuer Artikel und die Titel offener Aufgaben an die Anthropic-API |
 | `Notes__Ai__IconsPerDay` | `50` | Höchstzahl gezeichneter Produkt-Icons pro Tag (UTC) |
 | `Notes__Ai__TaskIconsPerDay` | `50` | Höchstzahl gezeichneter Aufgaben-Icons pro Tag (UTC), unabhängig von den Produkt-Icons |
+| `Notes__Ai__IdeaIconsPerDay` | `50` | Höchstzahl gezeichneter Ideen-Piktogramme pro Tag (UTC) |
+| `Notes__Ai__IdeaCapturePerDay` | `300` | Höchstzahl neuer Ideen pro Tag (UTC), die Claude Haiku 5.5 betitelt, aufräumt (Diktat) oder einem Kontext zuordnet |
+| `Notes__Ai__IdeaAssistPerDay` | `40` | Höchstzahl der Aufträge an Claude Opus 5.5 pro Tag (UTC): Ideen ordnen, Fragen stellen, Antworten einarbeiten. Mit Schlüssel gehen Titel und Text der betroffenen Ideen an die Anthropic-API |
 | `ASPNETCORE_HTTP_PORTS` | `8080` (Image) | Port im Container |
 
 EF-Migrationen laufen beim Start automatisch. Health-Check: `GET /healthz` (ohne JWT).

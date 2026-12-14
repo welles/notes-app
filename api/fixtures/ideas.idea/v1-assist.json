@@ -1,0 +1,24 @@
+{
+  "description": "Dictated idea captured by Gemini without a context: the server's AI still cleans it up, titles it and guesses its context (assist)",
+  "expect": "roundtrip",
+  "envelope": {
+    "entityType": "ideas.idea",
+    "id": "019a9c00-0000-7000-8000-00000000f104",
+    "version": 44,
+    "deleted": false,
+    "data": {
+      "id": "019a9c00-0000-7000-8000-00000000f104",
+      "createdAt": "2026-12-14T09:00:00.000Z",
+      "modifiedAt": "2026-12-14T09:00:00.000Z",
+      "deletedAt": null,
+      "version": 44,
+      "contextId": "019a0000-0000-7000-8000-000000000201",
+      "title": null,
+      "content": "also ähm ein Kräuterbeet auf dem Balkon mit Basilikum und Minze",
+      "state": null,
+      "icon": null,
+      "touchedAt": "2026-12-14T09:00:00.000Z",
+      "assist": ["tidy", "context", "title"]
+    }
+  }
+}

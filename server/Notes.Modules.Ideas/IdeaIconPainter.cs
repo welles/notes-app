@@ -46,7 +46,8 @@ public sealed class IdeaIconPainter(
                 .Where(i => i.DeletedAt == null && i.TouchedAt <= rested && (i.Icon == null || !i.Icon.Contains(IconSvg.StyleMark)))
                 .OrderBy(i => i.CreatedAt).ThenBy(i => i.Id)
                 .ToListAsync(ct))
-            .Where(i => !i.IsArchived && i.DisplayTitle.Length > 0)
+            // A title or a cleaned-up text on its way would change what is drawn.
+            .Where(i => !i.IsArchived && i.DisplayTitle.Length > 0 && !IdeaCaptureReader.WaitsForAi(i))
             .Select(i => new Candidate(i.Id, i.DisplayTitle, i.Icon != null, i.Version))
             .ToList();
     }

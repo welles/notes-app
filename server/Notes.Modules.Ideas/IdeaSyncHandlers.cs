@@ -28,7 +28,7 @@ public sealed class IdeaSyncHandler(TimeProvider time) : SyncHandler<Idea>
     /// <summary>An idea deleted on an old copy must not come back because its icon was drawn meanwhile.</summary>
     public override bool StaleDeleteByLastWrite => true;
 
-    protected override IReadOnlyCollection<string> Fields { get; } = ["title", "content", "state", "icon", "touchedAt"];
+    protected override IReadOnlyCollection<string> Fields { get; } = ["title", "content", "state", "icon", "touchedAt", "assist"];
 
     protected override string? Invalid(Idea e) =>
         e.IconRejected ? "'icon' must be an SVG icon (viewBox 0 0 64 64, basic shapes only, at most 8 KB)." : null;
@@ -40,14 +40,15 @@ public sealed class IdeaSyncHandler(TimeProvider time) : SyncHandler<Idea>
         data["state"] = e.State;
         data["icon"] = e.Icon;
         data["touchedAt"] = JsonFields.Value(e.TouchedAt == default ? e.ModifiedAt : e.TouchedAt);
+        data["assist"] = e.Assist is null ? null : new JsonArray([.. IdeaAssist.Of(e.Assist).Select(j => (JsonNode)JsonValue.Create(j))]);
     }
 
-    protected override Action<Idea> Parse(JsonObject data) => Parse(data, stored: false);
+    protected override Action<Idea> Parse(JsonObject data) => Parse(data, stored: false, stale: false);
 
     /// <summary>What is stored was checked when it came in; <c>touchedAt</c> is only taken from there.</summary>
     protected override Action<Idea> ParseStored(JsonObject data)
     {
-        var apply = Parse(data, stored: true);
+        var apply = Parse(data, stored: true, stale: false);
         var touched = JsonFields.Has(data, "touchedAt", out var node) ? JsonFields.DateTime(node, "touchedAt") : null;
         return e =>
         {
@@ -57,10 +58,13 @@ public sealed class IdeaSyncHandler(TimeProvider time) : SyncHandler<Idea>
         };
     }
 
-    /// <summary>A write not made on the stored version keeps the stored icon unless it renames the idea.</summary>
+    /// <summary>
+    /// A write not made on the stored version keeps the stored icon unless it renames the idea, and the stored jobs of the
+    /// AI (it could not have seen the AI end one).
+    /// </summary>
     protected override Action<Idea> ParseStale(JsonObject data)
     {
-        var apply = Parse(data, stored: false);
+        var apply = Parse(data, stored: false, stale: true);
         return e =>
         {
             var (title, icon) = (e.Title, e.Icon);
@@ -72,8 +76,10 @@ public sealed class IdeaSyncHandler(TimeProvider time) : SyncHandler<Idea>
         };
     }
 
-    private static Action<Idea> Parse(JsonObject data, bool stored)
+    private static Action<Idea> Parse(JsonObject data, bool stored, bool stale)
     {
+        var hasAssist = JsonFields.Has(data, "assist", out var assistNode);
+        var assist = hasAssist ? Assist(assistNode) : null;
         var hasTitle = JsonFields.Has(data, "title", out var titleNode);
         var title = hasTitle ? Title(titleNode) : null;
         var hasContent = JsonFields.Has(data, "content", out var contentNode);
@@ -98,6 +104,23 @@ public sealed class IdeaSyncHandler(TimeProvider time) : SyncHandler<Idea>
             // The icon shows the old title: drawn anew (an app sends the whole idea, the old icon included).
             else if (retitled) e.Icon = null;
             if (retitled || e.Content != oldContent) e.Touched = true;
+            if (stored)
+            {
+                if (hasAssist) e.Assist = assist;
+                return;
+            }
+            // Sent as stored, the jobs only come along (apps send the whole idea): an edit of what the AI would change ends
+            // its job. Sent changed, they are what the writer wants (on creation; the AI when it has done one).
+            var oldAssist = e.Assist;
+            var isNew = e.Version == 0;
+            var given = hasAssist && !stale && assist != oldAssist;
+            if (given) e.Assist = assist;
+            else if (!isNew)
+            {
+                if (e.Content != oldContent) e.Assist = IdeaAssist.Without(e.Assist, IdeaAssist.Tidy, IdeaAssist.Context);
+                if (retitled) e.Assist = IdeaAssist.Without(e.Assist, IdeaAssist.Title);
+            }
+            if (isNew && e.Title is null && !e.IsArchived) e.Assist = IdeaAssist.With(e.Assist, IdeaAssist.Title);
         };
     }
 
@@ -133,6 +156,17 @@ public sealed class IdeaSyncHandler(TimeProvider time) : SyncHandler<Idea>
     {
         var content = JsonFields.String(node, "content") ?? "";
         return content.Length <= MaxContentLength ? content : throw new SyncDataException($"'content' must be at most {MaxContentLength} characters.");
+    }
+
+    private static string? Assist(JsonNode? node)
+    {
+        if (node is null) return null;
+        if (node is not JsonArray array || array.Count > 10)
+            throw new SyncDataException("'assist' must be an array of at most 10 strings.");
+        var jobs = array.Select(j => JsonFields.String(j, "assist")).ToList();
+        if (jobs.Any(j => j is null || j.Length is 0 or > 50 || !j.All(c => char.IsAsciiLetterOrDigit(c) || c is '.' or '-' or '_')))
+            throw new SyncDataException("'assist' entries must be short words (letters, digits, '.', '-', '_').");
+        return IdeaAssist.Store(jobs!);
     }
 
     private static string? State(JsonNode? node)

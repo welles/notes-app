@@ -20,6 +20,9 @@ class ServerCalls(private val credentials: CredentialStore, private val apiFacto
     /** POST to [path]; false when not found. */
     suspend fun post(path: String): Boolean = api().post(path)
 
+    /** POST [body] as JSON to [path]: the answer ([kotlinx.serialization.json.JsonNull] for none), null when not found. */
+    suspend fun postJson(path: String, body: JsonElement, timeoutMillis: Long = 60_000): JsonElement? = api().postJson(path, body, timeoutMillis)
+
     private suspend fun api(): NotesApi {
         val config = credentials.load() ?: throw NotConnected()
         return lock.withLock { api?.takeIf { it.first == config }?.second ?: apiFactory(config).also { api = config to it } }

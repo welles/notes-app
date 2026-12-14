@@ -61,21 +61,28 @@ fun IdeasScreen(vm: IdeasViewModel = koinViewModel()) {
     var text by remember { mutableStateOf("") }
     var editing by remember { mutableStateOf<String?>(null) }
     var creating by remember { mutableStateOf(false) }
+    // Something in the field was said: the server's AI cleans the idea up (what was said stays in the history).
+    var dictated by remember { mutableStateOf(false) }
 
     // Spoken text lands in the field, to be read over before it is kept.
-    val dictate = rememberDictation { spoken -> text = if (text.isBlank()) spoken else "${text.trimEnd()} $spoken" }
+    val dictate = rememberDictation { spoken ->
+        text = if (text.isBlank()) spoken else "${text.trimEnd()} $spoken"
+        dictated = true
+    }
 
     fun submit() {
         val input = text
+        val said = dictated
         text = ""
-        if (input.isNotBlank()) vm.add(input)
+        dictated = false
+        if (input.isNotBlank()) vm.add(input, dictated = said)
     }
 
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         Column(Modifier.widthIn(max = 640.dp).fillMaxSize()) {
             OutlinedTextField(
                 value = text,
-                onValueChange = { text = it },
+                onValueChange = { text = it; if (it.isBlank()) dictated = false },
                 placeholder = { Text("Neue Idee") },
                 singleLine = true,
                 trailingIcon = {

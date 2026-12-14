@@ -18,6 +18,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.outlined.Air
+import androidx.compose.material.icons.outlined.AutoFixHigh
+import androidx.compose.material.icons.outlined.QuestionAnswer
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.automirrored.outlined.DriveFileMove
 import androidx.compose.material.icons.outlined.History
@@ -26,6 +28,7 @@ import androidx.compose.material.icons.outlined.Unarchive
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarResult
@@ -61,11 +64,13 @@ import dev.welles.notes.core.ui.MoveToContextDialog
 import dev.welles.notes.core.ui.ToolButton
 import dev.welles.notes.core.ui.collectAsStateCompat
 import dev.welles.notes.core.ui.pasteImages
+import dev.welles.notes.core.ui.serverHasAi
 import dev.welles.notes.core.ui.rememberImageInsertion
 import dev.welles.notes.feature.ideas.data.IdeaRepository
 import dev.welles.notes.feature.ideas.data.IdeaStates
 import dev.welles.notes.core.model.Ids
 import dev.welles.notes.feature.ideas.data.IdeaText
+import dev.welles.notes.feature.ideas.data.WriteOutcome
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -103,6 +108,12 @@ fun IdeaEditorDialog(id: String?, onClose: () -> Unit, initialText: String = "")
     var menu by remember { mutableStateOf(false) }
     var moving by remember { mutableStateOf(false) }
     var history by remember { mutableStateOf(false) }
+    // Claude works on the idea: nothing is typed meanwhile (its answer would replace it).
+    var working by remember { mutableStateOf(false) }
+    var questions by remember { mutableStateOf<List<String>?>(null) }
+    // What was there before Claude's work ("Rückgängig").
+    var before by remember { mutableStateOf("" to "") }
+    val ai = serverHasAi()
     val saving = remember { Mutex() }
     val focus = remember { FocusRequester() }
     val current by rememberUpdatedState(title.trim() to field.text)
@@ -185,6 +196,37 @@ fun IdeaEditorDialog(id: String?, onClose: () -> Unit, initialText: String = "")
         }
     }
 
+    suspend fun report(shown: String, outcome: WriteOutcome, done: String) {
+        snackbar.currentSnackbarData?.dismiss()
+        if (outcome != WriteOutcome.Done) snackbar.showSnackbar(outcome.message, duration = SnackbarDuration.Short)
+        else if (snackbar.showSnackbar(done, "Rückgängig", duration = SnackbarDuration.Long) == SnackbarResult.ActionPerformed) vm.undo(shown, before)
+    }
+
+    /** Saves what is typed, then [work] runs with typing stopped; false if it cannot start. */
+    fun startWork(work: suspend (String) -> Unit) {
+        val shown = ideaId ?: return
+        if (working) return
+        scope.launch {
+            save()
+            before = current
+            working = true
+            work(shown)
+        }
+    }
+
+    fun arrange() = startWork { shown ->
+        val outcome = try { vm.arrange(shown) } finally { working = false }
+        report(shown, outcome, "Geordnet")
+    }
+
+    fun elaborate() = startWork { shown ->
+        val (outcome, asked) = try { vm.questions(shown) } catch (e: Throwable) { working = false; throw e }
+        if (outcome != WriteOutcome.Done) {
+            working = false
+            report(shown, outcome, "")
+        } else questions = asked // working until answered or dismissed
+    }
+
     Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Surface(Modifier.fillMaxSize()) {
             Column(Modifier.safeDrawingPadding().imePadding().fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -195,6 +237,7 @@ fun IdeaEditorDialog(id: String?, onClose: () -> Unit, initialText: String = "")
                     BasicTextField(
                         value = title,
                         onValueChange = { title = it.replace('\n', ' ').take(500) },
+                        readOnly = working,
                         singleLine = true,
                         textStyle = MaterialTheme.typography.titleLarge.copy(color = MaterialTheme.colorScheme.onSurface),
                         cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
@@ -217,8 +260,10 @@ fun IdeaEditorDialog(id: String?, onClose: () -> Unit, initialText: String = "")
                         }
                     }
                 }
+                if (working) LinearProgressIndicator(Modifier.widthIn(max = 720.dp).fillMaxWidth().padding(horizontal = 16.dp))
                 BasicTextField(
                     value = field,
+                    readOnly = working,
                     // The server takes no more (a longer text would stay unsent).
                     onValueChange = { if (it.text.length <= IdeaRepository.MAX_CONTENT || it.text.length < field.text.length) field = it },
                     textStyle = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface),
@@ -239,6 +284,10 @@ fun IdeaEditorDialog(id: String?, onClose: () -> Unit, initialText: String = "")
                 Row(Modifier.widthIn(max = 720.dp).fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                     ImageButton(images.picker)
                     if (ideaId != null) ToolButton(Icons.Outlined.History, "Verlauf", { scope.launch { save(); history = true } })
+                    if (ideaId != null && ai) {
+                        ToolButton(Icons.Outlined.AutoFixHigh, "Ordnen", ::arrange, enabled = !working && field.text.isNotBlank())
+                        ToolButton(Icons.Outlined.QuestionAnswer, "Ausarbeiten", ::elaborate, enabled = !working && (field.text.isNotBlank() || title.isNotBlank()))
+                    }
                     Spacer(Modifier.weight(1f))
                     if (ideaId != null && !IdeaStates.archived(state)) {
                         TextButton(onClick = { archive(IdeaStates.IMPLEMENTED) }) {
@@ -292,6 +341,21 @@ fun IdeaEditorDialog(id: String?, onClose: () -> Unit, initialText: String = "")
                 if (r == SnackbarResult.ActionPerformed && from != null) vm.moveTo(shown, from)
             }
         }, onDismiss = { moving = false })
+    }
+
+    questions?.let { asked ->
+        if (shown == null) return@let
+        IdeaQuestionsDialog(
+            asked,
+            onAnswer = { answers ->
+                questions = null
+                scope.launch {
+                    val outcome = try { vm.answer(shown, answers) } finally { working = false }
+                    report(shown, outcome, "Eingearbeitet")
+                }
+            },
+            onDismiss = { questions = null; working = false },
+        )
     }
 
     if (history && shown != null) IdeaHistoryDialog(

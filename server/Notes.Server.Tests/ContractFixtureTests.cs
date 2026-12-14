@@ -6,7 +6,7 @@ namespace Notes.Server.Tests;
 /// <summary>Every published fixture must round-trip: unknown fields and enum values survive the server.</summary>
 public sealed class ContractFixtureTests
 {
-    private static readonly (string Type, string Field)[] AddedLater = [("shopping.product", "icon")];
+    private static readonly (string Type, string Field)[] AddedLater = [("shopping.product", "icon"), ("ideas.idea", "assist")];
 
     /// <summary>Fields the server sets by its own clock (a value sent is ignored): only that they come back is checked.</summary>
     private static readonly (string Type, string Field)[] SetByServer = [("ideas.idea", "touchedAt")];
