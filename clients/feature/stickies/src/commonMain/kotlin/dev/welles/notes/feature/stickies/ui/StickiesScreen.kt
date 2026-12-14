@@ -37,6 +37,7 @@ import androidx.compose.material.icons.outlined.Transform
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -91,6 +92,8 @@ import dev.welles.notes.feature.stickies.data.STICKY_TYPE
 import dev.welles.notes.feature.stickies.data.Sticky
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import org.koin.compose.getKoin
@@ -128,6 +131,9 @@ fun StickiesScreen(navigator: Navigator, routeEdit: EditRequest? = null) {
     var moving by remember { mutableStateOf<Sticky?>(null) }
     var converting by remember { mutableStateOf<Pair<Sticky, CaptureTarget>?>(null) }
     val desktop: StickyDesktopPlacement? = getKoin().getOrNull()
+    val onDesktop by (desktop?.onDesktop ?: noneOnDesktop).collectAsStateCompat()
+    // Desktop client only: just the stickies that lie on the desktop.
+    var desktopOnly by remember { mutableStateOf(false) }
     val convertTargets = if (vm.targets.conversionAvailable) vm.targets.all.filter { it.entityType != STICKY_TYPE } else emptyList()
 
     fun show(message: String, undo: (() -> Unit)? = null) = scope.launch {
@@ -163,12 +169,14 @@ fun StickiesScreen(navigator: Navigator, routeEdit: EditRequest? = null) {
         refreshing = false
     }
 
-    val list = stickies
     // Opened from a widget or desktop window: one call site, so loading the board does not recreate the editor.
     if (routeEdit != null) key(routeEdit) { StickyEditorDialog(routeEdit.id, onClose = navigator::back) }
-    if (list == null) return
+    if (stickies == null) return
+    // The filter only hides cards: drags still order within all stickies (items), so positions stay right.
+    fun List<Sticky>.filtered() = if (desktopOnly) filter { it.id in onDesktop } else this
+    val list = stickies.orEmpty().filtered()
     // While dragging the local order, otherwise always the latest data (no stale first frame).
-    val shown = if (dragging || settling) items else list
+    val shown = if (dragging || settling) items.filtered() else list
     val pinned = shown.filter { it.pinned }
     val others = shown.filter { !it.pinned }
 
@@ -179,8 +187,17 @@ fun StickiesScreen(navigator: Navigator, routeEdit: EditRequest? = null) {
     }
 
     val board = @Composable {
-        if (shown.isEmpty()) EmptyState(Icons.Outlined.StickyNote2, "Keine Stickies")
-        else BoxWithConstraints(Modifier.fillMaxSize()) {
+      Column(Modifier.fillMaxSize()) {
+        // Outside the grid, so it stays to switch off when nothing matches.
+        if (desktop != null) FilterChip(
+            selected = desktopOnly,
+            onClick = { desktopOnly = !desktopOnly },
+            label = { Text("Auf dem Desktop") },
+            leadingIcon = { Icon(Icons.Outlined.PictureInPictureAlt, null, Modifier.size(18.dp)) },
+            modifier = Modifier.padding(start = 16.dp, top = 8.dp),
+        )
+        if (shown.isEmpty()) EmptyState(Icons.Outlined.StickyNote2, if (desktopOnly) "Keine Stickies auf dem Desktop" else "Keine Stickies", Modifier.weight(1f))
+        else BoxWithConstraints(Modifier.fillMaxWidth().weight(1f)) {
             // Width classes: compact < 600, medium < 840, wide.
             val (gutter, gap, card) = when {
                 maxWidth < 600.dp -> Triple(12.dp, 12.dp, 160.dp)
@@ -236,12 +253,14 @@ fun StickiesScreen(navigator: Navigator, routeEdit: EditRequest? = null) {
                                 onConvert = { converting = sticky to it },
                                 onDelete = { delete(sticky) },
                                 onPlaceOnDesktop = desktop?.let { d -> { d.place(sticky.id) } },
+                                onDesktop = sticky.id in onDesktop,
                             )
                         }
                     }
                 }
             }
         }
+      }
     }
 
     if (touchFirst) PullToRefreshBox(isRefreshing = refreshing, onRefresh = { refresh() }, modifier = Modifier.fillMaxSize()) { board() }
@@ -265,6 +284,9 @@ fun StickiesScreen(navigator: Navigator, routeEdit: EditRequest? = null) {
     if (routeEdit == null) editing?.let { e -> key(e) { StickyEditorDialog(e.id, onClose = { editing = null }) } }
 }
 
+/** Without a desktop client nothing lies on the desktop. */
+private val noneOnDesktop: StateFlow<Set<String>> = MutableStateFlow(emptySet())
+
 /** Which sticky the editor shows; [id] null = a new one. */
 data class EditRequest(val id: String?)
 
@@ -286,6 +308,7 @@ private fun StickyCard(
     onConvert: (CaptureTarget) -> Unit,
     onDelete: () -> Unit,
     onPlaceOnDesktop: (() -> Unit)? = null,
+    onDesktop: Boolean = false,
 ) {
     var menu by remember { mutableStateOf(false) }
     val interaction = remember { MutableInteractionSource() }
@@ -319,6 +342,12 @@ private fun StickyCard(
                 sticky.text, Modifier.padding(start = 14.dp, top = 14.dp, end = 14.dp, bottom = 48.dp),
                 style = MaterialTheme.typography.bodyMedium, maxLines = 12, maxParts = 5, imageMaxHeight = 220.dp,
             )
+            // Lies on the desktop: a small mark at the bottom left, always visible.
+            if (onDesktop) Icon(
+                Icons.Outlined.PictureInPictureAlt, "Auf dem Desktop",
+                Modifier.align(Alignment.BottomStart).padding(start = 14.dp, bottom = 10.dp).size(16.dp),
+                tint = NoteColors.text.copy(alpha = 0.6f),
+            )
             // Leaves the folded corner free.
             Row(Modifier.align(Alignment.BottomEnd).padding(end = 14.dp)) {
                 if (sticky.pinned || showActions) ToolButton(
@@ -337,7 +366,7 @@ private fun StickyCard(
                         )
                         if (onMove != null) DropdownMenuItem(text = { Text("In Kontext verschieben …") }, leadingIcon = { Icon(Icons.Outlined.DriveFileMove, null) }, onClick = { menu = false; onMove() })
                         if (onPlaceOnDesktop != null) DropdownMenuItem(
-                            text = { Text("Auf den Desktop legen") }, leadingIcon = { Icon(Icons.Outlined.PictureInPictureAlt, null) },
+                            text = { Text(if (onDesktop) "Auf dem Desktop zeigen" else "Auf den Desktop legen") },leadingIcon = { Icon(Icons.Outlined.PictureInPictureAlt, null) },
                             onClick = { menu = false; onPlaceOnDesktop() },
                         )
                         for (t in convertTargets) DropdownMenuItem(

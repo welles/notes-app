@@ -164,6 +164,7 @@ fun main(args: Array<String>) {
                 TrayMenuItem("Schnell notieren") { captureOpen.value = true },
                 TrayMenuItem("Beenden") { exitApplication() },
             ),
+            onDoubleClick = { stickyWindows?.createOnDesktop() },
             onActivate = { showMain.value = true },
         )
     }
