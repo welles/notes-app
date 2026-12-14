@@ -44,11 +44,13 @@ class IdeaRepository(private val dao: IdeaDao, private val store: LocalStore, pr
      * fields that changed against [base], what the editor stored last (title trimmed, "" for none): a field changed
      * elsewhere in the meantime and not touched here is kept. False when there was nothing to create.
      */
-    suspend fun edit(id: String, contextId: String, base: Pair<String, String>?, title: String, content: String): Boolean {
+    suspend fun edit(id: String, contextId: String, base: Pair<String, String>?, title: String, content: String, create: Boolean = true): Boolean {
         if (dao.get(id) != null) {
             save(id, title, content, base)
             return true
         }
+        // An existing idea briefly missing (a full resync re-pulling): never write a stub over it.
+        if (!create) return false
         if (title.isBlank() && content.isBlank()) return false
         val data = jsonOf(
             "contextId" to contextId,
