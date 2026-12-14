@@ -20,6 +20,9 @@ enum class WriteOutcome(val message: String) {
     Unavailable("Claude ist gerade nicht erreichbar"),
     Failed("Claude hat nichts Brauchbares geliefert"),
     Offline("Nur online"),
+    /** The server took longer than the connection waits: Claude's version still comes with the sync. */
+    Pending("Claude arbeitet noch · kommt mit dem Sync"),
+    NoAccess("Zugangsdaten prüfen"),
     Gone("Diese Idee gibt es nicht mehr"),
 }
 
@@ -65,8 +68,13 @@ class IdeaWriting(private val calls: ServerCalls) {
             409 -> WriteOutcome.Changed
             422 -> WriteOutcome.Unsuitable
             503 -> WriteOutcome.Unavailable
+            504, 524 -> WriteOutcome.Pending // a proxy gave up waiting, the server goes on
             else -> WriteOutcome.Failed
         } to null
+    } catch (e: ApiException.Unauthorized) {
+        WriteOutcome.NoAccess to null
+    } catch (e: ApiException.Network) {
+        (if (generateSequence<Throwable>(e) { it.cause }.any { it::class.simpleName.orEmpty().contains("Timeout") }) WriteOutcome.Pending else WriteOutcome.Offline) to null
     } catch (e: Exception) {
         WriteOutcome.Offline to null
     }

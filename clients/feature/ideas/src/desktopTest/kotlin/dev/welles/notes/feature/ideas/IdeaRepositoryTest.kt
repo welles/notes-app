@@ -123,6 +123,10 @@ class IdeaRepositoryTest {
         assertEquals("[\"tidy\",\"context\"]", lastPush()["assist"].toString())
         assistant.create("Für die Arbeit", "Privat")
         assertEquals("[\"tidy\"]", lastPush()["assist"].toString())
+        // Corrected here before it was sent: the creation must not ask to clean up what was corrected.
+        val said = repo.create(home, "ähm Vogelhaus", assist = listOf(IdeaAssist.TIDY, IdeaAssist.CONTEXT))!!
+        repo.save(said, "", "Vogelhaus aus Holz")
+        assertEquals(kotlinx.serialization.json.JsonNull, lastPush()["assist"])
     }
 
     @Test

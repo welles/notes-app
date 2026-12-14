@@ -4,6 +4,7 @@ import dev.welles.notes.core.data.CaptureTarget
 import dev.welles.notes.core.data.LocalStore
 import dev.welles.notes.core.data.jsonOf
 import dev.welles.notes.core.model.CaptureContent
+import dev.welles.notes.core.model.NotesJson
 import dev.welles.notes.core.model.SyncTime
 import kotlin.time.Clock
 import kotlinx.coroutines.flow.Flow
@@ -40,6 +41,17 @@ class IdeaRepository(private val dao: IdeaDao, private val store: LocalStore, pr
                 "touchedAt" to SyncTime.now(clock),
             ).let { data -> if (assist.isEmpty()) data else JsonObject(data + ("assist" to JsonArray(assist.distinct().map(::JsonPrimitive)))) }
         }
+
+    /**
+     * The AI's jobs without those an edit ends (as the server does): an idea not sent yet is created with them, and its
+     * jobs would otherwise still clean up what was corrected here. Null when nothing changes.
+     */
+    private fun assistAfter(current: IdeaEntity, contentChanged: Boolean, titleChanged: Boolean): JsonElement? {
+        val jobs = (NotesJson.decodeFromString(JsonObject.serializer(), current.rawData)["assist"] as? JsonArray)
+            ?.mapNotNull { (it as? JsonPrimitive)?.content } ?: return null
+        val kept = jobs.filterNot { (contentChanged && (it == IdeaAssist.TIDY || it == IdeaAssist.CONTEXT)) || (titleChanged && it == "title") }
+        return if (kept == jobs) null else if (kept.isEmpty()) JsonNull else JsonArray(kept.map(::JsonPrimitive))
+    }
 
     /** The server's version of the idea, if everything changed here has reached it (else null: not synced yet). */
     suspend fun serverVersion(id: String): Long? =
@@ -85,6 +97,7 @@ class IdeaRepository(private val dao: IdeaDao, private val store: LocalStore, pr
             if (titleEdited && newTitle != current.title) put("title", newTitle?.let(::JsonPrimitive) ?: JsonNull)
             if (contentEdited && newContent != current.content) put("content", JsonPrimitive(newContent))
             if (isNotEmpty()) put("touchedAt", JsonPrimitive(SyncTime.now(clock)))
+            assistAfter(current, "content" in this, "title" in this)?.let { put("assist", it) }
         }
         // Saving an idea deleted elsewhere brings it back (an edit wins over a deletion).
         if (patch.isNotEmpty()) store.change(IDEA_TYPE, id, patch)
@@ -95,7 +108,11 @@ class IdeaRepository(private val dao: IdeaDao, private val store: LocalStore, pr
         val current = dao.get(id) ?: return
         val add = text.trim().takeIf { it.isNotEmpty() } ?: return
         val content = (if (current.content.isBlank()) add else current.content.trimEnd() + "\n\n" + add).take(MAX_CONTENT)
-        store.change(IDEA_TYPE, id, mapOf("content" to JsonPrimitive(content), "touchedAt" to JsonPrimitive(SyncTime.now(clock))))
+        store.change(IDEA_TYPE, id, buildMap {
+            put("content", JsonPrimitive(content))
+            put("touchedAt", JsonPrimitive(SyncTime.now(clock)))
+            assistAfter(current, contentChanged = true, titleChanged = false)?.let { put("assist", it) }
+        })
     }
 
     /** Archives ([IdeaStates]) or brings back (null). */

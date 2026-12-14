@@ -106,7 +106,7 @@ public sealed class IdeaWriter(
         var answer = await ai.AskAsync(ArrangeInstructions, Input(idea) + (idea.Title is null ? "\n\n(title verlangt)" : ""), Schema(properties), Options, ct);
         if (answer is null) return IdeaWriteStatus.Failed;
         // Ordered, not shortened: an answer that lost much of the text is not used.
-        if (Text(answer, "content")?.Trim() is not { } content || content.Length < idea.Content.Trim().Length * 2 / 5) return IdeaWriteStatus.Failed;
+        if (Text(answer, "content")?.Trim() is not { Length: > 0 } content || content.Length < idea.Content.Trim().Length * 2 / 5) return IdeaWriteStatus.Failed;
         var title = idea.Title is null && Text(answer, "title")?.Trim().Trim('"', '„', '“').TrimEnd('.') is { Length: > 0 and <= 80 } t ? t : null;
         log.LogInformation("Claude arranged an idea");
         return await WriteAsync(idea, title, content, ct);
@@ -134,7 +134,7 @@ public sealed class IdeaWriter(
     /// <summary>Writes the answers into the text.</summary>
     public async Task<IdeaWriteStatus> AnswerAsync(Guid id, long version, IReadOnlyList<IdeaAnswer> answers, CancellationToken ct = default)
     {
-        var given = answers.Where(a => !string.IsNullOrWhiteSpace(a.Answer))
+        var given = answers.Where(a => a is { Question: not null } && !string.IsNullOrWhiteSpace(a.Answer))
             .Select(a => new IdeaAnswer(a.Question.Trim(), a.Answer.Trim())).ToList();
         if (given.Count == 0 || given.Count > 10 || given.Any(a => a.Question.Length > 500 || a.Answer.Length > MaxAnswerLength)) return IdeaWriteStatus.Unsuitable;
         var (status, idea) = await CheckAsync(id, version, ct, allowEmpty: true);
@@ -142,7 +142,7 @@ public sealed class IdeaWriter(
         var input = Input(idea) + "\n\nFragen und Antworten:\n" + string.Join("\n\n", given.Select(a => $"Frage: {a.Question}\nAntwort: {a.Answer}"));
         var answer = await ai.AskAsync(AnswerInstructions, input, Schema(new JsonObject { ["content"] = new JsonObject { ["type"] = "string" } }), Options, ct);
         if (answer is null) return IdeaWriteStatus.Failed;
-        if (Text(answer, "content")?.Trim() is not { } content || content.Length < idea.Content.Trim().Length * 2 / 5) return IdeaWriteStatus.Failed;
+        if (Text(answer, "content")?.Trim() is not { Length: > 0 } content || content.Length < idea.Content.Trim().Length * 2 / 5) return IdeaWriteStatus.Failed;
         log.LogInformation("Claude wrote {Count} answers into an idea", given.Count);
         return await WriteAsync(idea, null, content, ct);
     }
@@ -160,7 +160,10 @@ public sealed class IdeaWriter(
         return (IdeaWriteStatus.Done, idea);
     }
 
-    /// <summary>Writes the result as a version by claude, if the idea is still the one it was made from.</summary>
+    /// <summary>
+    /// Writes the result as a version by claude, if title and text are still what Claude read (the AI in the background may
+    /// have drawn an icon or ended a job meanwhile); a title only if there still is none.
+    /// </summary>
     private async Task<IdeaWriteStatus> WriteAsync(Idea asked, string? title, string content, CancellationToken ct)
     {
         var data = new JsonObject { ["content"] = content };
@@ -170,12 +173,13 @@ public sealed class IdeaWriter(
         {
             await using var db = await dbFactory.CreateDbContextAsync(token);
             var idea = await db.Set<Idea>().AsNoTracking().FirstOrDefaultAsync(i => i.Id == asked.Id && i.DeletedAt == null, token);
-            if (idea is null || idea.Version != asked.Version)
+            if (idea is null || idea.Content != asked.Content || idea.Title != asked.Title)
             {
                 changed = true;
                 return [];
             }
-            if (idea.Content == content && title is null) return [];
+            if (idea.Title is not null) data.Remove("title");
+            if (idea.Content == content && !data.ContainsKey("title")) return [];
             return [new PushEnvelope(Idea.TypeName, idea.Id, idea.Version, SyncTime.Now(time), false, data)];
         }, ct, new SyncAuthor(SyncAuthor.Claude, NewVersion: true));
         if (changed) return IdeaWriteStatus.Changed;

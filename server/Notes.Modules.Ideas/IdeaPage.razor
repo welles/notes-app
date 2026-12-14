@@ -49,7 +49,7 @@
             </div>
         </div>
         <div class="ideas-tools">
-            <MudIconButton Icon="@Icons.Material.Outlined.Image" aria-label="Bild einfügen" title="Bild einfügen" OnClick="PickImagesAsync" />
+            <MudIconButton Icon="@Icons.Material.Outlined.Image" aria-label="Bild einfügen" title="Bild einfügen" OnClick="PickImagesAsync" Disabled="@_working" />
             <MudIconButton Icon="@Icons.Material.Outlined.History" aria-label="Verlauf" title="Verlauf" OnClick="OpenHistoryAsync" />
             @if (Writer.Available)
             {
@@ -324,7 +324,7 @@
         if (await StartWorkAsync() is not { } before) return;
         try
         {
-            Report(await Writer.ArrangeAsync(_ideaId, _version), "Geordnet", before);
+            await ReportAsync(await Writer.ArrangeAsync(_ideaId, _version), "Geordnet", before);
         }
         finally
         {
@@ -341,11 +341,11 @@
             var (status, questions) = await Writer.QuestionsAsync(_ideaId, _version);
             if (status != IdeaWriteStatus.Done)
             {
-                Report(status, null, before);
+                await ReportAsync(status, null, before);
                 return;
             }
             if (await IdeaQuestionsDialog.AskAsync(Dialogs, questions) is not { } answers || _finished || _disposed) return;
-            Report(await Writer.AnswerAsync(_ideaId, _version, answers), "Eingearbeitet", before);
+            await ReportAsync(await Writer.AnswerAsync(_ideaId, _version, answers), "Eingearbeitet", before);
         }
         finally
         {
@@ -369,10 +369,12 @@
         if (!_disposed) StateHasChanged();
     }
 
-    private void Report(IdeaWriteStatus status, string? done, State before)
+    private async Task ReportAsync(IdeaWriteStatus status, string? done, State before)
     {
         if (_disposed) return;
         var id = _ideaId;
+        // What Claude wrote: undone only as long as nobody has written over it (else it would go; the history keeps both).
+        var result = status == IdeaWriteStatus.Done && await Ideas.GetAsync(id) is { } written ? written : null;
         switch (status)
         {
             case IdeaWriteStatus.Done when done is not null:
@@ -383,8 +385,9 @@
                     o.VisibleStateDuration = 8000;
                     o.OnClick = async _ =>
                     {
-                        if (await Ideas.GetAsync(id) is { DeletedAt: null } now)
+                        if (await Ideas.GetAsync(id) is { DeletedAt: null } now && now.Content == result?.Content && now.Title == result?.Title)
                             await Ideas.SaveAsync(id, now.Version, before.Title, before.Text, author: new SyncAuthor(SyncAuthor.Web, NewVersion: true));
+                        else Snackbar.Add("Inzwischen geändert · die vorige Fassung liegt im Verlauf", Severity.Warning);
                     };
                 });
                 break;

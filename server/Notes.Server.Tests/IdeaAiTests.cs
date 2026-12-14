@@ -84,6 +84,14 @@ public sealed class IdeaAiTests
         await AppPushAsync(app, dictated, version, await AsSentByAppAsync(app, dictated, d => d["title"] = "Kräuter"));
         Assert.Null((await GetAsync(app, dictated)).Assist);
 
+        // After creation a write cannot set jobs: not bring back one that ended, not end one by leaving it out.
+        var later = Guid.CreateVersion7();
+        version = await AppPushAsync(app, later, null, NewIdea("Podcast\nmit Interviews", null, null, IdeaAssist.Tidy));
+        version = await AppPushAsync(app, later, version, await AsSentByAppAsync(app, later, d => d["assist"] = new JsonArray("tidy", "context")));
+        Assert.Equal("tidy,title", (await GetAsync(app, later)).Assist);
+        await AppPushAsync(app, later, version, await AsSentByAppAsync(app, later, d => d["assist"] = null));
+        Assert.Equal("tidy,title", (await GetAsync(app, later)).Assist);
+
         // Unknown jobs are kept; nonsense is refused.
         var other = Guid.CreateVersion7();
         await AppPushAsync(app, other, null, NewIdea("x", "y", null, "later.job"));
@@ -100,10 +108,53 @@ public sealed class IdeaAiTests
         var version = await AppPushAsync(app, id, null, NewIdea(Dictated, null, null, IdeaAssist.Tidy));
         var old = await AsSentByAppAsync(app, id, d => d["state"] = "someday");
         // The AI ends the jobs meanwhile.
-        await app.Sync.PushAsync([new PushEnvelope(Idea.TypeName, id, version, app.Time.UtcNow, false, new JsonObject { ["assist"] = null })], PushOrigin.Local,
+        await app.Sync.PushAsync([new PushEnvelope(Idea.TypeName, id, version, app.Time.UtcNow, false, new JsonObject { [IdeaAssist.DoneField] = new JsonArray("tidy", "title") })], PushOrigin.Local,
             author: new SyncAuthor(SyncAuthor.Claude, NewVersion: true));
         await AppPushAsync(app, id, version, old);
         Assert.Null((await GetAsync(app, id)).Assist);
+    }
+
+    [Fact]
+    public async Task A_write_on_an_old_version_does_not_clear_a_title_given_meanwhile()
+    {
+        await using var app = await CreateAsync();
+        var id = Guid.CreateVersion7();
+        var version = await AppPushAsync(app, id, null, NewIdea("Podcast\nmit Interviews"));
+        var old = await AsSentByAppAsync(app, id, d => d["content"] = "Podcast\nmit Interviews und Musik");
+        await app.Sync.PushAsync([new PushEnvelope(Idea.TypeName, id, version, app.Time.UtcNow, false, new JsonObject { ["title"] = "Podcast", [IdeaAssist.DoneField] = new JsonArray("title") })],
+            PushOrigin.Local, author: new SyncAuthor(SyncAuthor.Claude, NewVersion: true));
+        await AppPushAsync(app, id, version, old);
+        var idea = await GetAsync(app, id);
+        Assert.Equal(("Podcast", "Podcast\nmit Interviews und Musik"), (idea.Title, idea.Content));
+    }
+
+    [Fact]
+    public async Task Claude_s_answer_is_written_when_only_the_icon_or_a_job_changed_meanwhile()
+    {
+        TestApp? running = null;
+        Guid id = default;
+        var ai = new ScriptedAi(_ =>
+        {
+            var idea = GetAsync(running!, id).GetAwaiter().GetResult();
+            running!.Sync.PushAsync([new PushEnvelope(Idea.TypeName, id, idea.Version, idea.ModifiedAt, false, new JsonObject { ["title"] = "Kräuter", [IdeaAssist.DoneField] = new JsonArray("title") })],
+                PushOrigin.Local, author: new SyncAuthor(SyncAuthor.Claude, NewVersion: true)).GetAwaiter().GetResult();
+            return new JsonObject { ["content"] = "Minze\nBasilikum", ["title"] = "Anders" };
+        });
+        await using var app = await CreateAsync(ai);
+        running = app;
+        id = await Ideas(app).CaptureAsync(IdeaContext.DefaultId, "Basilikum\nMinze");
+        // The title given meanwhile changes what Claude read: not written.
+        Assert.Equal(IdeaWriteStatus.Changed, await Writer(app).ArrangeAsync(id, (await GetAsync(app, id)).Version));
+        // An icon (or an ended job) does not.
+        ai.Answer = _ =>
+        {
+            var idea = GetAsync(running!, id).GetAwaiter().GetResult();
+            running!.Sync.PushAsync([new PushEnvelope(Idea.TypeName, id, idea.Version, idea.ModifiedAt, false, new JsonObject { ["icon"] = null, [IdeaAssist.DoneField] = new JsonArray("tidy") })],
+                PushOrigin.Local, author: new SyncAuthor(SyncAuthor.Claude)).GetAwaiter().GetResult();
+            return new JsonObject { ["content"] = "Minze\nBasilikum" };
+        };
+        Assert.Equal(IdeaWriteStatus.Done, await Writer(app).ArrangeAsync(id, (await GetAsync(app, id)).Version));
+        Assert.Equal(("Kräuter", "Minze\nBasilikum"), ((await GetAsync(app, id)).Title, (await GetAsync(app, id)).Content));
     }
 
     [Fact]

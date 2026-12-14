@@ -198,18 +198,28 @@ fun IdeaEditorDialog(id: String?, onClose: () -> Unit, initialText: String = "")
 
     suspend fun report(shown: String, outcome: WriteOutcome, done: String) {
         snackbar.currentSnackbarData?.dismiss()
-        if (outcome != WriteOutcome.Done) snackbar.showSnackbar(outcome.message, duration = SnackbarDuration.Short)
-        else if (snackbar.showSnackbar(done, "Rückgängig", duration = SnackbarDuration.Long) == SnackbarResult.ActionPerformed) vm.undo(shown, before)
+        if (outcome != WriteOutcome.Done) {
+            snackbar.showSnackbar(outcome.message, duration = SnackbarDuration.Short)
+            return
+        }
+        val after = vm.load(shown)?.let { (it.title ?: "") to it.content }
+        if (snackbar.showSnackbar(done, "Rückgängig", duration = SnackbarDuration.Long) == SnackbarResult.ActionPerformed && !vm.undo(shown, before, after))
+            snackbar.showSnackbar("Inzwischen geändert · die vorige Fassung liegt im Verlauf", duration = SnackbarDuration.Short)
     }
 
     /** Saves what is typed, then [work] runs with typing stopped; false if it cannot start. */
     fun startWork(work: suspend (String) -> Unit) {
         val shown = ideaId ?: return
         if (working) return
+        working = true // at once: a second tap starts nothing
         scope.launch {
-            save()
+            try {
+                save()
+            } catch (e: Throwable) {
+                working = false
+                throw e
+            }
             before = current
-            working = true
             work(shown)
         }
     }
@@ -282,7 +292,7 @@ fun IdeaEditorDialog(id: String?, onClose: () -> Unit, initialText: String = "")
                 ImageThumbnails(field.text, onClick = { image -> field = field.copy(selection = TextRange(image.end)); runCatching { focus.requestFocus() } },
                     modifier = Modifier.widthIn(max = 720.dp).fillMaxWidth().padding(horizontal = 16.dp))
                 Row(Modifier.widthIn(max = 720.dp).fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                    ImageButton(images.picker)
+                    if (!working) ImageButton(images.picker)
                     if (ideaId != null) ToolButton(Icons.Outlined.History, "Verlauf", { scope.launch { save(); history = true } })
                     if (ideaId != null && ai) {
                         ToolButton(Icons.Outlined.AutoFixHigh, "Ordnen", ::arrange, enabled = !working && field.text.isNotBlank())

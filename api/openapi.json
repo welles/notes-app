@@ -852,7 +852,7 @@
             "items": {
               "type": "string"
             },
-            "description": "What the server's AI still does with the idea, null = nothing: \"title\" (a title once the content is longer than a short line), \"tidy\" (clean up dictation, once, shortly after capture), \"context\" (move it to the context it guesses, shortly after capture). Set by the writer that creates the idea (\"title\" is added by the server to a new idea without one). A write that sends it unchanged and changes the content ends \"tidy\" and \"context\", one that changes the title ends \"title\". Unknown values must be preserved."
+            "description": "What the server's AI still does with the idea, null = nothing: \"title\" (a title once the content is longer than a short line), \"tidy\" (clean up dictation, once, shortly after capture), \"context\" (move it to the context it guesses, shortly after capture). Only taken on creation (\"title\" is added by the server to a new idea without one); afterwards the server ignores a value sent: a write that changes the content ends \"tidy\" and \"context\", one that changes the title ends \"title\". A write on an older version that clears the title keeps the stored one (it could not have seen it). Unknown values must be preserved."
           },
           "id": {
             "type": "string",

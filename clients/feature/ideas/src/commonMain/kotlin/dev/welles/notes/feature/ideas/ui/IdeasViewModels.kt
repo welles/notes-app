@@ -103,8 +103,16 @@ class IdeaEditorViewModel(
     /** Claude writes [answers] (question to answer) into the idea. */
     suspend fun answer(id: String, answers: List<Pair<String, String>>): WriteOutcome = onServer(id) { writing.answer(id, it, answers) }
 
-    /** Brings back what was there before Claude's work, as an edit here (Claude's version stays in the history). */
-    fun undo(id: String, before: Pair<String, String>) = viewModelScope.launch { repository.save(id, before.first, before.second) }
+    /**
+     * Brings back what was there before Claude's work, as an edit here (Claude's version stays in the history); only while
+     * the idea is still [after], what Claude wrote. False if it changed since.
+     */
+    suspend fun undo(id: String, before: Pair<String, String>, after: Pair<String, String>?): Boolean {
+        val now = repository.get(id) ?: return false
+        if (after == null || ((now.title ?: "") to now.content) != after) return false
+        repository.save(id, before.first, before.second)
+        return true
+    }
 
     private var offline = false
 

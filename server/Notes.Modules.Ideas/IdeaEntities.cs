@@ -89,6 +89,9 @@ public static class IdeaAssist
     /// <summary>Move it to the context the AI guesses (captured without one, e.g. by Gemini).</summary>
     public const string Context = "context";
 
+    /// <summary>Field of a write by the AI: the jobs it has done (the writer of an idea sets <c>assist</c> only on creation).</summary>
+    public const string DoneField = "assistDone";
+
     public static IReadOnlyList<string> Of(string? stored) =>
         stored is null ? [] : stored.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
 
@@ -187,4 +190,4 @@ public sealed record IdeaData(
     [property: Description("null = lives, \"implemented\" or \"released\" = archived. Other values must be preserved and count as living.")] string? State,
     [property: Description("Icon as SVG, same rules as tasks.task icon. Drawn by the server; a write that changes the title clears it (drawn anew) unless it brings a different icon itself.")] string? Icon,
     [property: Description("Last change of title or content, set by the server (a value sent is ignored). Lists are ordered by it, newest first.")] DateTime TouchedAt,
-    [property: Description("What the server's AI still does with the idea, null = nothing: \"title\" (a title once the content is longer than a short line), \"tidy\" (clean up dictation, once, shortly after capture), \"context\" (move it to the context it guesses, shortly after capture). Set by the writer that creates the idea (\"title\" is added by the server to a new idea without one). A write that sends it unchanged and changes the content ends \"tidy\" and \"context\", one that changes the title ends \"title\". Unknown values must be preserved.")] IReadOnlyList<string>? Assist) : SyncDataBase(Id, CreatedAt, ModifiedAt, DeletedAt, Version);
+    [property: Description("What the server's AI still does with the idea, null = nothing: \"title\" (a title once the content is longer than a short line), \"tidy\" (clean up dictation, once, shortly after capture), \"context\" (move it to the context it guesses, shortly after capture). Only taken on creation (\"title\" is added by the server to a new idea without one); afterwards the server ignores a value sent: a write that changes the content ends \"tidy\" and \"context\", one that changes the title ends \"title\". A write on an older version that clears the title keeps the stored one (it could not have seen it). Unknown values must be preserved.")] IReadOnlyList<string>? Assist) : SyncDataBase(Id, CreatedAt, ModifiedAt, DeletedAt, Version);

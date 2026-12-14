@@ -42,7 +42,7 @@ sealed class ApiException(message: String) : Exception(message) {
     /** 426: this client's protocol is no longer supported – sync paused until update. */
     class ProtocolUnsupported : ApiException("Protokoll wird vom Server nicht mehr unterstützt")
     class Http(val status: Int, body: String) : ApiException("HTTP $status: ${body.take(200)}")
-    class Network(cause: Throwable) : ApiException(cause.message ?: cause.toString())
+    class Network(override val cause: Throwable) : ApiException(cause.message ?: cause.toString())
 }
 
 interface NotesApi {
