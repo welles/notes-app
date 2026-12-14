@@ -71,7 +71,13 @@ class ChatTurn(val fromUser: Boolean, text: String) {
  * The conversation about one idea, kept only while the idea is open (never stored). Answers stream in [scope] (the
  * ViewModel's): turning the phone keeps it.
  */
-class IdeaChat(val ideaId: String, private val writing: IdeaWriting, private val scope: CoroutineScope) {
+class IdeaChat(
+    val ideaId: String,
+    private val writing: IdeaWriting,
+    private val scope: CoroutineScope,
+    /** Before each question: brings the idea to the server (Claude reads it there); a reason not to ask, if any. */
+    private val prepare: suspend () -> ChatEnd? = { null },
+) {
     val turns = mutableStateListOf<ChatTurn>()
     var input by mutableStateOf("")
     /** An answer is coming (state, so the send button comes back when the job ends). */
@@ -82,7 +88,7 @@ class IdeaChat(val ideaId: String, private val writing: IdeaWriting, private val
     /** Answers that brought something; the person can have them written into the idea. */
     val adoptable: Boolean get() = !streaming && turns.any { !it.fromUser && it.text.isNotBlank() }
 
-    val full: Boolean get() = turns.size >= MAX_MESSAGES - 1
+    val full: Boolean get() = turns.count { it.fromUser || it.text.isNotEmpty() } >= MAX_MESSAGES - 1
 
     /** The conversation as Claude reads it: answers that brought nothing left out, sources with their answer. */
     fun conversation(): List<ChatMessage> = turns.filter { it.fromUser || it.text.isNotBlank() }.map { turn ->
@@ -106,7 +112,8 @@ class IdeaChat(val ideaId: String, private val writing: IdeaWriting, private val
         job = scope.launch {
             var end: ChatEnd? = null
             try {
-                writing.chat(ideaId, messages).collect { event ->
+                end = prepare()
+                if (end == null) writing.chat(ideaId, messages).collect { event ->
                     when (event) {
                         is ChatEvent.Text -> { answer.text += event.delta; answer.searching = null }
                         is ChatEvent.Searching -> answer.searching = event.query ?: ""
@@ -124,7 +131,8 @@ class IdeaChat(val ideaId: String, private val writing: IdeaWriting, private val
                     turns.remove(answer)
                     turns.remove(question)
                     if (input.isEmpty()) input = question.text
-                    val reason = if (stopping) "Angehalten" else (end ?: ChatEnd.Cut).message ?: ChatEnd.Failed.message
+                    val reason = if (stopping) "Angehalten"
+                    else end?.takeIf { it != ChatEnd.Cut }?.message ?: ChatEnd.Failed.message
                     turns.add(ChatTurn(false, "").apply { note = reason })
                 } else if (end != null && end != ChatEnd.Done && answer.note == null && !stopping) {
                     answer.note = if (end == ChatEnd.Cut) end!!.message else "Antwort unvollständig"

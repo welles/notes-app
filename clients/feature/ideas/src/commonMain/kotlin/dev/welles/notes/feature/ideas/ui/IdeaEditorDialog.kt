@@ -440,7 +440,7 @@ fun IdeaEditorDialog(id: String?, onClose: () -> Unit, initialText: String = "",
             chatting = false
             adopt(messages)
         },
-        onClose = { chatting = false },
+        onClose = { chatting = false; vm.endChat() }, // closing drops the conversation, as on the web
     )
 
     if (tasking && shown != null) IdeaTaskDialog(

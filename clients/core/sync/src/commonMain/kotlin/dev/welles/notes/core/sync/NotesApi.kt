@@ -81,7 +81,7 @@ interface NotesApi {
      * POST [body] as JSON to a module's endpoint that answers with server-sent events (e.g. Claude's answer, streamed):
      * event name to data, until the server ends the stream. Errors before the stream as [ApiException.Http] (404 too).
      */
-    fun postEvents(path: String, body: JsonElement, timeoutMillis: Long = 300_000): Flow<Pair<String, String>> = throw UnsupportedOperationException(path)
+    fun postEvents(path: String, body: JsonElement, timeoutMillis: Long = 900_000): Flow<Pair<String, String>> = throw UnsupportedOperationException(path)
 }
 
 /** Ktor implementation. Redirects are not followed: Cloudflare's login redirect must surface as [ApiException.Unauthorized]. */
@@ -192,15 +192,7 @@ class KtorNotesApi(private val config: ServerConfig, private val client: ClientI
                 incoming.collect { event -> emit((event.event ?: "message") to (event.data ?: "")) }
             }
         } catch (e: io.ktor.client.plugins.sse.SSEClientException) {
-            val status = e.response?.status?.value
-            throw when {
-                status == null -> ApiException.Network(e, timedOut = e.cause is HttpRequestTimeoutException)
-                status == 401 || status == 403 || status in 300..399 -> ApiException.Unauthorized("HTTP $status")
-                status == 426 -> ApiException.ProtocolUnsupported()
-                // A login page instead of the stream (Cloudflare) comes as 200 with another content type.
-                status == 200 -> ApiException.Unauthorized("Antwort ist kein Ereignisstrom (Cloudflare-Login?)")
-                else -> ApiException.Http(status, "")
-            }
+            throw eventsFailure(e.response?.status?.value, e, e.cause)
         } catch (e: ApiException) {
             throw e
         } catch (e: kotlinx.coroutines.CancellationException) {
@@ -239,4 +231,16 @@ class KtorNotesApi(private val config: ServerConfig, private val client: ClientI
         }
         return response
     }
+}
+
+/**
+ * What a failed event stream means: [status] null (no answer) or a [cause] while reading (the 200 had come) is the
+ * connection; a 200 without cause is a page that is no event stream (Cloudflare's login).
+ */
+internal fun eventsFailure(status: Int?, error: Throwable, cause: Throwable?): ApiException = when {
+    status == null || cause != null -> ApiException.Network(error, timedOut = cause is HttpRequestTimeoutException)
+    status == 401 || status == 403 || status in 300..399 -> ApiException.Unauthorized("HTTP $status")
+    status == 426 -> ApiException.ProtocolUnsupported()
+    status == 200 -> ApiException.Unauthorized("Antwort ist kein Ereignisstrom (Cloudflare-Login?)")
+    else -> ApiException.Http(status, "")
 }
