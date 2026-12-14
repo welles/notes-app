@@ -106,7 +106,9 @@ public sealed class IdeaCaptureReader(
                 if (job.Ask.Count == 0) answers[job.Idea.Id] = (job, null);
                 else if (!ai.IsAvailable(Options)) continue; // asked again later (also when no key: dropped by JobOf)
                 else if (_asked.TryGetValue(job.Idea.Id, out var asked) && asked.Count >= MaxAttempts) answers[job.Idea.Id] = (job with { Drop = [.. job.Drop, .. job.Ask], Ask = [] }, null);
-                else if (ShouldAsk(job.Idea.Id, now) && CountToday() && await AskAsync(job, contexts, ct) is { } answer) answers[job.Idea.Id] = (job, answer);
+                else if (!ShouldAsk(job.Idea.Id, now)) continue;
+                else if (!CountToday()) { Uncount(job.Idea.Id); break; }
+                else if (await AskAsync(job, contexts, ct) is { } answer) answers[job.Idea.Id] = (job, answer);
             }
             if (answers.Count == 0) return 0;
 
@@ -134,9 +136,8 @@ public sealed class IdeaCaptureReader(
                             data["contextId"] = contextId.ToString();
                         if (!sameText && job.Ask.Contains(IdeaAssist.Title) && idea.Title is null) done.Remove(IdeaAssist.Title);
                     }
-                    var assist = IdeaAssist.Without(idea.Assist, [.. done]);
-                    if (assist != idea.Assist)
-                        data["assist"] = assist is null ? null : new JsonArray([.. IdeaAssist.Of(assist).Select(j => (JsonNode)JsonValue.Create(j))]);
+                    var ended = IdeaAssist.Of(idea.Assist).Intersect(done).ToList();
+                    if (ended.Count > 0) data[IdeaAssist.DoneField] = new JsonArray([.. ended.Select(j => (JsonNode)JsonValue.Create(j))]);
                     if (data.Count == 0) continue;
                     // The idea's own time: a real edit made after it (even offline) still wins.
                     entries.Add(new PushEnvelope(Idea.TypeName, id, idea.Version, idea.ModifiedAt, false, data));
@@ -197,6 +198,12 @@ public sealed class IdeaCaptureReader(
         if (asked.Count > 0 && now - asked.Last < Retries[Math.Clamp(asked.Count - 1, 0, Retries.Length - 1)]) return false;
         _asked[id] = (now, asked.Count + 1);
         return true;
+    }
+
+    /// <summary>Not asked after all (today's cap): the attempt does not count.</summary>
+    private void Uncount(Guid id)
+    {
+        if (_asked.TryGetValue(id, out var asked)) _asked[id] = asked.Count <= 1 ? (default, 0) : (asked.Last, asked.Count - 1);
     }
 
     private bool CountToday()

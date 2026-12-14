@@ -28,7 +28,7 @@ public sealed class IdeaSyncHandler(TimeProvider time) : SyncHandler<Idea>
     /// <summary>An idea deleted on an old copy must not come back because its icon was drawn meanwhile.</summary>
     public override bool StaleDeleteByLastWrite => true;
 
-    protected override IReadOnlyCollection<string> Fields { get; } = ["title", "content", "state", "icon", "touchedAt", "assist"];
+    protected override IReadOnlyCollection<string> Fields { get; } = ["title", "content", "state", "icon", "touchedAt", "assist", IdeaAssist.DoneField];
 
     protected override string? Invalid(Idea e) =>
         e.IconRejected ? "'icon' must be an SVG icon (viewBox 0 0 64 64, basic shapes only, at most 8 KB)." : null;
@@ -71,6 +71,8 @@ public sealed class IdeaSyncHandler(TimeProvider time) : SyncHandler<Idea>
             apply(e);
             e.Stale = true;
             if (e.DeletedAt is not null) return;
+            // No title on an old version: it could not have seen the one given meanwhile (by the AI, on another device).
+            if (e.Title is null && title is not null) e.Title = title;
             e.IconRejected = false; // its icon is dropped anyway
             e.Icon = e.Title == title ? icon : null;
         };
@@ -80,6 +82,7 @@ public sealed class IdeaSyncHandler(TimeProvider time) : SyncHandler<Idea>
     {
         var hasAssist = JsonFields.Has(data, "assist", out var assistNode);
         var assist = hasAssist ? Assist(assistNode) : null;
+        var done = JsonFields.Has(data, IdeaAssist.DoneField, out var doneNode) ? IdeaAssist.Of(Assist(doneNode)).ToArray() : [];
         var hasTitle = JsonFields.Has(data, "title", out var titleNode);
         var title = hasTitle ? Title(titleNode) : null;
         var hasContent = JsonFields.Has(data, "content", out var contentNode);
@@ -109,18 +112,18 @@ public sealed class IdeaSyncHandler(TimeProvider time) : SyncHandler<Idea>
                 if (hasAssist) e.Assist = assist;
                 return;
             }
-            // Sent as stored, the jobs only come along (apps send the whole idea): an edit of what the AI would change ends
-            // its job. Sent changed, they are what the writer wants (on creation; the AI when it has done one).
-            var oldAssist = e.Assist;
-            var isNew = e.Version == 0;
-            var given = hasAssist && !stale && assist != oldAssist;
-            if (given) e.Assist = assist;
-            else if (!isNew)
+            // The jobs are the creator's wish. Afterwards a write only brings them along (apps send the whole idea, possibly
+            // as they had them before the server changed them): only the AI ends one it did, and an edit of what it would
+            // change ends that job.
+            if (e.Version == 0)
             {
-                if (e.Content != oldContent) e.Assist = IdeaAssist.Without(e.Assist, IdeaAssist.Tidy, IdeaAssist.Context);
-                if (retitled) e.Assist = IdeaAssist.Without(e.Assist, IdeaAssist.Title);
+                if (hasAssist && !stale) e.Assist = assist;
+                if (e.Title is null && !e.IsArchived) e.Assist = IdeaAssist.With(e.Assist, IdeaAssist.Title);
+                return;
             }
-            if (isNew && e.Title is null && !e.IsArchived) e.Assist = IdeaAssist.With(e.Assist, IdeaAssist.Title);
+            if (done.Length > 0) e.Assist = IdeaAssist.Without(e.Assist, done);
+            if (e.Content != oldContent) e.Assist = IdeaAssist.Without(e.Assist, IdeaAssist.Tidy, IdeaAssist.Context);
+            if (retitled) e.Assist = IdeaAssist.Without(e.Assist, IdeaAssist.Title);
         };
     }
 
