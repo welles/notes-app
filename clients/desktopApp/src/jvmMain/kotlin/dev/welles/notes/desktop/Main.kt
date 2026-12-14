@@ -164,8 +164,8 @@ fun main(args: Array<String>) {
                 TrayMenuItem("Schnell notieren") { captureOpen.value = true },
                 TrayMenuItem("Beenden") { exitApplication() },
             ),
-            // Without desktop stickies (startup error) a click opens the main window at once.
-            onDoubleClick = stickyWindows?.let { w -> { w.createOnDesktop() } },
+            // Desktop stickies run only without a startup error (see above); otherwise a click opens the main window at once.
+            onDoubleClick = stickyWindows?.takeIf { sync != null }?.let { w -> { w.createOnDesktop() } },
             onActivate = { showMain.value = true },
         )
     }
