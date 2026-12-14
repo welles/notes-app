@@ -27,10 +27,8 @@ import dev.welles.notes.feature.ideas.ui.IdeasTopBarActions
 import dev.welles.notes.feature.ideas.ui.IdeasViewModel
 import dev.welles.notes.feature.ideas.ui.ROUTE_ARCHIVE
 import dev.welles.notes.feature.ideas.ui.ROUTE_IDEAS
-import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
-import kotlinx.coroutines.flow.receiveAsFlow
 import org.koin.core.module.dsl.viewModelOf
 import org.koin.core.qualifier.named
 import org.koin.dsl.bind
@@ -57,16 +55,6 @@ object IdeasFeature : ClientFeature {
     override fun TopBarActions(navigator: Navigator) = IdeasTopBarActions(navigator)
 }
 
-/** Ideas to open in the editor over the list, asked for from outside (an assistant); one waits until the list is shown. */
-class IdeaOpenRequests {
-    private val channel = Channel<String>(Channel.CONFLATED)
-    val requests: Flow<String> = channel.receiveAsFlow()
-
-    fun open(id: String) {
-        channel.trySend(id)
-    }
-}
-
 /**
  * Everything the ideas module registers. Needs an [dev.welles.notes.feature.ideas.data.IdeaDao] from the app's
  * database and the core with [dev.welles.notes.feature.ideas.data.IdeasContextKind] (`coreModule(IdeasContextKind)`).
@@ -77,7 +65,6 @@ val ideasModule = module {
     single { IdeaHistory(get()) }
     single(named("trash:$IDEA_TYPE")) { TrashSource(IDEA_TYPE, "Idee", { it.str("title")?.takeIf { t -> t.isNotBlank() } ?: IdeaText.firstLine(it.str("content") ?: "") }) }
     single { IdeaCaptureTarget(get()) } bind CaptureTarget::class
-    single { IdeaOpenRequests() }
     single { IdeaAssistant(get(), get()) }
     single<ClientFeature> { IdeasFeature }
     viewModelOf(::IdeasViewModel)
