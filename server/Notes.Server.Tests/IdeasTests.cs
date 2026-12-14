@@ -295,6 +295,14 @@ public sealed class IdeasTests
     }
 
     [Fact]
+    public void A_line_that_only_repeats_the_title_is_not_previewed()
+    {
+        Assert.True(Idea.RepeatsTitle("Werkstatt für Kinder", "werkstatt für Kinder:"));
+        Assert.False(Idea.RepeatsTitle("Werkstatt", "Werkstatt für Kinder"));
+        Assert.False(Idea.RepeatsTitle(null, "Werkstatt"));
+    }
+
+    [Fact]
     public async Task Icons_are_drawn_once_an_idea_has_rested()
     {
         var ai = new FakeAi(ShoppingIconSvgTests.Small);
@@ -310,6 +318,7 @@ public sealed class IdeasTests
         Assert.Equal((await GetAsync(app, untitled)).TouchedAt + IdeaIconPainter.Settle, await painter.NextRestedAsync(default));
         app.Time.Advance(IdeaIconPainter.Settle);
         Assert.Equal(1, await painter.RunAsync());
+        app.Time.Advance(TimeSpan.FromSeconds(5));
         Assert.Null(await painter.NextRestedAsync(default));
         Assert.Equal(["Podcast über Stadtgeschichte"], ai.Asked);
         Assert.Contains("Ideensammlung", ai.Prompts[0]);

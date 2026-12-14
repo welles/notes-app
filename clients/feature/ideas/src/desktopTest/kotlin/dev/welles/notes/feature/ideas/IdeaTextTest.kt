@@ -33,6 +33,7 @@ class IdeaTextTest {
     fun previews_skip_the_first_line_of_untitled_ideas() {
         assertEquals(listOf("zweite"), IdeaText.lines(null, "Erste\n- zweite"))
         assertEquals(listOf("Erste", "zweite"), IdeaText.lines("Titel", "Erste\n\nzweite"))
+        assertEquals(listOf("zweite"), IdeaText.lines("Werkstatt für Kinder", "# Werkstatt für Kinder:\nzweite"))
         assertFalse(IdeaText.isLong(null, "Kurz"))
         assertTrue(IdeaText.isLong("T", "a\nb"))
     }

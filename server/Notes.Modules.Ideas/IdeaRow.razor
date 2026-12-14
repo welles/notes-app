@@ -28,13 +28,13 @@
     /// <summary>More than a few words: shown as a card.</summary>
     private bool IsLong => Lines.Count > 1 || Item.Content.Length > 160;
 
-    /// <summary>The text without markup, without the line the title is shown from.</summary>
+    /// <summary>The text without markup, without the line the title is shown from (or that repeats it).</summary>
     private List<string> Lines
     {
         get
         {
             var lines = Markdown.ToPlainText(Item.Content).Split('\n').Select(l => l.Trim().TrimStart('•').Trim()).Where(l => l.Length > 0).ToList();
-            if (Item.Title is null && lines.Count > 0) lines.RemoveAt(0);
+            if (lines.Count > 0 && (Item.Title is null || Idea.RepeatsTitle(Item.Title, lines[0]))) lines.RemoveAt(0);
             return lines;
         }
     }
