@@ -127,9 +127,3 @@ Geschätzte Kosten: 10–25 $ im Monat bei reger Nutzung. Tageslimits schützen 
 5. **Gespräch:** Chat-Schnittstelle im Core, Streaming-Endpunkt, Websuche, „Ins Dokument übernehmen“ (umgesetzt).
 6. **Pflege:** Hinweise an der Idee, Widget „Idee von früher“ (umgesetzt).
 7. **Umzug:** alte Ideen aus Todoist (P3), Aufgaben und Stickies herüberholen: von Hand (Todoist abtippen bzw. diktieren, Stickies und Aufgaben per „Umwandeln in … Idee“). Kein Import.
-
-## Offen
-
-- Soll das Aufräumen von Diktat auch beim Tippen greifen? Vorschlag: nein, nur bei Sprache.
-- Name der App auf dem Handy: „Ideen“?
-- Zeitfenster für das Zusammenfassen von Versionen (Vorschlag 10 Minuten).
