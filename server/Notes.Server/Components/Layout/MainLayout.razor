@@ -121,7 +121,7 @@
         "settings" => new("Einstellungen", "/"),
         var path when path == "contexts" || path.StartsWith("contexts/", StringComparison.Ordinal) => new("Kontexte", "/settings"),
         var path when Modules.Modules.FirstOrDefault(m => path == $"{m.Key}/trash") is { } m => new("Papierkorb", m.Navigation.Href),
-        var path => Modules.Modules.SelectMany(m => m.Subpages).FirstOrDefault(p => p.Path == path) is { } p ? new(p.Title, p.Back) : null,
+        var path => Modules.Modules.SelectMany(m => m.Subpages).FirstOrDefault(p => p.Matches(path)) is { } p ? new(p.Title, p.Back) : null,
     };
 
     protected override void OnInitialized()

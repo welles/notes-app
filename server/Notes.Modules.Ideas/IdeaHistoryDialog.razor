@@ -1,0 +1,133 @@
+@* The versions of an idea, newest first. A chosen version shows what it changed against the one before it; bringing it
+   back makes it the newest version (nothing is wound back). *@
+@inject IdeasService Ideas
+@inject ISnackbar Snackbar
+@inject TimeProvider Time
+@inject Microsoft.Extensions.Configuration.IConfiguration Config
+
+<MudDialog Class="ideas-history-dialog">
+    <TitleContent>Verlauf</TitleContent>
+    <DialogContent>
+        @if (_revisions is null)
+        {
+            <MudProgressLinear Indeterminate="true" />
+        }
+        else
+        {
+            <div class="ideas-history">
+                <div class="ideas-history-list" role="listbox" aria-label="Versionen">
+                    @foreach (var (revision, i) in _revisions.Select((r, i) => (r, i)))
+                    {
+                        var selected = revision.Id == _selected?.Id;
+                        <button type="button" role="option" aria-selected="@(selected ? "true" : "false")"
+                                class="ideas-history-item @(selected ? "selected" : "")" @onclick="() => _selected = revision">
+                            <span class="ideas-history-when">@When(revision.UpdatedAt)</span>
+                            <span class="ideas-history-who">
+                                @Author(revision.Author)
+                                @if (revision.Lost)
+                                {
+                                    <span class="ideas-history-lost">überschrieben</span>
+                                }
+                                else if (i == 0)
+                                {
+                                    <span class="ideas-history-now">aktuell</span>
+                                }
+                            </span>
+                        </button>
+                    }
+                </div>
+                @if (_selected is { } shown)
+                {
+                    var before = Before(shown);
+                    <div class="ideas-history-view">
+                        @if (shown.Title != before?.Title)
+                        {
+                            <div class="ideas-diff-title">
+                                @if (before?.Title is { } old)
+                                {
+                                    <del>@old</del>
+                                }
+                                <ins>@(shown.Title ?? "(ohne Titel)")</ins>
+                            </div>
+                        }
+                        else if (shown.Title is { } title)
+                        {
+                            <div class="ideas-diff-title">@title</div>
+                        }
+                        <div class="ideas-diff">
+                            @foreach (var line in LineDiff.Compare(before?.Content ?? "", shown.Content))
+                            {
+                                <div class="ideas-diff-@line.Kind.ToString().ToLowerInvariant()">@(line.Text.Length == 0 ? " " : line.Text)</div>
+                            }
+                        </div>
+                    </div>
+                }
+            </div>
+        }
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="() => Dialog.Close()">Schließen</MudButton>
+        @if (_selected is { } s && !IsCurrent(s))
+        {
+            <MudButton Color="Color.Primary" Variant="Variant.Filled" OnClick="RestoreAsync">Wiederherstellen</MudButton>
+        }
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter] public required IMudDialogInstance Dialog { get; set; }
+
+    [Parameter] public Guid IdeaId { get; set; }
+
+    private IReadOnlyList<IdeaRevision>? _revisions;
+    private IdeaRevision? _selected;
+    private TimeZoneInfo _zone = TimeZoneInfo.Utc;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _zone = TimeZoneInfo.FindSystemTimeZoneById(Config["Notes:TimeZone"] is { Length: > 0 } z ? z : "Europe/Berlin");
+        _revisions = await Ideas.RevisionsAsync(IdeaId);
+        _selected = _revisions.FirstOrDefault();
+    }
+
+    /// <summary>The newest version that was stored before <paramref name="revision"/> (a lost change compares to what it lost against).</summary>
+    private IdeaRevision? Before(IdeaRevision revision)
+    {
+        var at = _revisions!.ToList().IndexOf(revision);
+        return _revisions!.Skip(at + 1).FirstOrDefault(r => !r.Lost);
+    }
+
+    private bool IsCurrent(IdeaRevision revision) => _revisions!.FirstOrDefault(r => !r.Lost)?.Id == revision.Id;
+
+    private async Task RestoreAsync()
+    {
+        if (_selected is not { } revision) return;
+        await Ideas.RestoreRevisionAsync(IdeaId, revision.Id);
+        Snackbar.Add("Fassung wiederhergestellt", Severity.Normal);
+        Dialog.Close();
+    }
+
+    private static string Author(string author) => author switch
+    {
+        SyncAuthor.Claude => "Claude",
+        SyncAuthor.App => "App",
+        _ => "Web",
+    };
+
+    private string When(DateTime utc)
+    {
+        var local = TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(utc, DateTimeKind.Utc), _zone);
+        var today = TimeZoneInfo.ConvertTime(Time.GetUtcNow(), _zone).Date;
+        return local.Date == today ? local.ToString("HH:mm")
+            : local.Date == today.AddDays(-1) ? $"Gestern {local:HH:mm}"
+            : local.Year == today.Year ? local.ToString("dd.MM. HH:mm")
+            : local.ToString("dd.MM.yyyy HH:mm");
+    }
+
+    public static async Task OpenAsync(IDialogService dialogs, Guid ideaId)
+    {
+        var reference = await dialogs.ShowAsync<IdeaHistoryDialog>(null, new DialogParameters<IdeaHistoryDialog> { { x => x.IdeaId, ideaId } },
+            new DialogOptions { MaxWidth = MaxWidth.Medium, FullWidth = true, CloseOnEscapeKey = true, BackdropClick = true });
+        await reference.Result;
+    }
+}

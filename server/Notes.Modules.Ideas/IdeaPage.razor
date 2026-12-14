@@ -1,0 +1,305 @@
+@page "/ideas/{Id:guid}"
+@* One idea: title and text, saved on their own (600 ms after typing stops and on leaving), like stickies. Every save is
+   part of the history, so there is nothing to confirm. *@
+@implements IAsyncDisposable
+@inject IdeasService Ideas
+@inject EntityActions Actions
+@inject EventBus Events
+@inject IDialogService Dialogs
+@inject ISnackbar Snackbar
+@inject IJSRuntime JS
+@inject NavigationManager Navigation
+
+<PageTitle>@(_title is { Length: > 0 } t ? t : "Idee") · Ideen · Notes</PageTitle>
+
+<div class="notes-narrow ideas ideas-page">
+    @if (_missing)
+    {
+        <div class="notes-empty">
+            <MudIcon Icon="@Icons.Material.Outlined.Lightbulb" Size="Size.Large" />
+            <MudText>Diese Idee gibt es nicht mehr</MudText>
+        </div>
+    }
+    else if (_loaded)
+    {
+        <div class="ideas-head">
+            @if (_icon is not null)
+            {
+                <img class="ideas-head-icon" src="@IconSvg.DataUrl(_icon)" alt="" aria-hidden="true" />
+            }
+            <input class="ideas-title-input" placeholder="@_titlePlaceholder" aria-label="Titel" maxlength="@Idea.MaxTitleLength"
+                   value="@_title" @oninput="OnTitleInput" />
+        </div>
+        @if (IdeaStates.IsArchived(_state))
+        {
+            <div class="ideas-archived">
+                <span>@IdeaStates.Label(_state)</span>
+                <MudButton Variant="Variant.Text" Size="Size.Small" StartIcon="@Icons.Material.Outlined.Unarchive" OnClick="() => SetStateAsync(null)">Wieder aufnehmen</MudButton>
+            </div>
+        }
+        <div class="ideas-doc" @key="_editorKey">
+            <div class="notes-editor">
+                <div class="notes-editor-highlight md-source" aria-hidden="true"></div>
+                <textarea id="@_inputId" class="notes-editor-input" aria-label="Idee" spellcheck="true" @oninput="OnTextInput">@_initialText</textarea>
+            </div>
+        </div>
+        <div class="ideas-tools">
+            <MudIconButton Icon="@Icons.Material.Outlined.Image" aria-label="Bild einfügen" title="Bild einfügen" OnClick="PickImagesAsync" />
+            <MudIconButton Icon="@Icons.Material.Outlined.History" aria-label="Verlauf" title="Verlauf" OnClick="OpenHistoryAsync" />
+            <MudSpacer />
+            @if (!IdeaStates.IsArchived(_state))
+            {
+                <MudButton Variant="Variant.Text" StartIcon="@Icons.Material.Outlined.TaskAlt" OnClick="() => SetStateAsync(IdeaStates.Implemented)">Umgesetzt</MudButton>
+                <MudButton Variant="Variant.Text" StartIcon="@Icons.Material.Outlined.Air" OnClick="() => SetStateAsync(IdeaStates.Released)">Loslassen</MudButton>
+            }
+            <MudMenu Icon="@Icons.Material.Filled.MoreVert" AriaLabel="Mehr" title="Mehr" Dense="true"
+                     AnchorOrigin="Origin.BottomRight" TransformOrigin="Origin.TopRight">
+                <MudMenuItem Icon="@Icons.Material.Outlined.DriveFileMove" OnClick="MoveAsync">In Kontext verschieben …</MudMenuItem>
+                <MudMenuItem Icon="@Icons.Material.Outlined.Delete" OnClick="DeleteAsync">Löschen</MudMenuItem>
+            </MudMenu>
+        </div>
+    }
+    else
+    {
+        <MudProgressLinear Indeterminate="true" />
+    }
+</div>
+
+@code {
+    private sealed record State(string Title, string Text);
+
+    [Parameter] public Guid Id { get; set; }
+
+    private readonly string _inputId = "ideas-editor-" + Guid.NewGuid().ToString("N");
+    private readonly SemaphoreSlim _saving = new(1, 1);
+    private CancellationTokenSource? _debounce;
+    private IDisposable? _subscription;
+    private DotNetObjectReference<IdeaPage>? _self;
+
+    private bool _loaded;
+    private bool _missing;
+    private bool _finished;   // deleted or left: nothing more to save
+    private bool _disposed;
+
+    // The textarea's content is only set when the idea is (re)loaded: re-rendering it would lose keystrokes typed meanwhile.
+    private string _initialText = "";
+    private int _editorKey;
+    private int _attachedKey = -1;
+
+    private string _title = "";
+    private string _text = "";
+    private string _titlePlaceholder = "Titel";
+    private string? _icon;
+    private string? _state;
+    private Guid _contextId;
+    private long _version;
+    private State? _saved;
+
+    private State Current => new(_title, _text);
+
+    protected override async Task OnInitializedAsync()
+    {
+        _subscription = Events.Subscribe(new HashSet<string> { Idea.TypeName }, changes =>
+        {
+            if (changes.Any(c => c.Ref.Id == Id)) _ = InvokeAsync(OnChangedElsewhereAsync);
+        });
+        await LoadAsync();
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!_loaded || _missing || _attachedKey == _editorKey) return;
+        var first = _attachedKey < 0;
+        _attachedKey = _editorKey;
+        await JS.InvokeVoidAsync("notes.attachEditor", _inputId, new { label = (string?)null, focus = first && _text.Length == 0 }, _self ??= DotNetObjectReference.Create(this));
+    }
+
+    private async Task LoadAsync()
+    {
+        if (await Ideas.GetAsync(Id) is not { DeletedAt: null } idea)
+        {
+            _missing = true;
+            _loaded = true;
+            return;
+        }
+        Show(idea);
+        _saved = Current;
+        _initialText = _text;
+        _loaded = true;
+    }
+
+    private void Show(Idea idea)
+    {
+        (_title, _text, _icon, _state, _contextId, _version) = (idea.Title ?? "", idea.Content, idea.Icon, idea.State, idea.ContextId, idea.Version);
+        _titlePlaceholder = idea.Title is null && TrashExtensions.FirstLine(idea.Content) is { Length: > 0 } first ? first : "Titel";
+    }
+
+    /// <summary>
+    /// Changed elsewhere (an app, another tab, the AI): what is not typed here is shown right away; with unsaved typing here
+    /// the next save decides (the losing text stays in the history).
+    /// </summary>
+    private async Task OnChangedElsewhereAsync()
+    {
+        if (_finished || _disposed) return;
+        await _saving.WaitAsync();
+        try
+        {
+            if (await Ideas.GetAsync(Id) is not { } idea) return;
+            if (idea.DeletedAt is not null)
+            {
+                _missing = true;
+                StateHasChanged();
+                return;
+            }
+            if (idea.Version == _version) return;
+            var typing = Current != _saved;
+            var (title, shown) = (_title, _text);
+            Show(idea);
+            if (typing) (_title, _text) = (title, shown); // keep what is typed; only icon, state and version follow
+            else
+            {
+                _saved = Current;
+                if (_text != shown)
+                {
+                    _initialText = _text;
+                    _editorKey++; // the textarea shows the new text
+                }
+            }
+            StateHasChanged();
+        }
+        finally
+        {
+            _saving.Release();
+        }
+    }
+
+    private void OnTitleInput(ChangeEventArgs e)
+    {
+        _title = e.Value as string ?? "";
+        ScheduleSave();
+    }
+
+    private void OnTextInput(ChangeEventArgs e)
+    {
+        _text = e.Value as string ?? "";
+        ScheduleSave();
+    }
+
+    private void ScheduleSave()
+    {
+        _debounce?.Cancel();
+        _debounce = new CancellationTokenSource();
+        var token = _debounce.Token;
+        _ = Task.Delay(600, token).ContinueWith(_ => InvokeAsync(SaveAsync), token, TaskContinuationOptions.OnlyOnRanToCompletion, TaskScheduler.Default);
+    }
+
+    private async Task SaveAsync()
+    {
+        await _saving.WaitAsync();
+        try
+        {
+            if (_finished || _missing || !_loaded) return;
+            var state = Current;
+            if (state == _saved) return;
+            var result = await Ideas.SaveAsync(Id, _version, state.Title, state.Text);
+            _saved = state;
+            if (result.Status == PushStatus.Conflict && result.Winner == ConflictWinner.Server && !_disposed)
+            {
+                Snackbar.Add("Woanders geändert · deine Fassung liegt im Verlauf", Severity.Warning);
+                if (await Ideas.GetAsync(Id) is { } idea)
+                {
+                    Show(idea);
+                    _saved = Current;
+                    _initialText = _text;
+                    _editorKey++;
+                    StateHasChanged();
+                }
+                return;
+            }
+            if (await Ideas.GetAsync(Id) is { } stored) _version = stored.Version;
+        }
+        finally
+        {
+            _saving.Release();
+        }
+    }
+
+    private async Task SetStateAsync(string? state)
+    {
+        await FlushAsync();
+        await Ideas.SetStateAsync(Id, state);
+        if (state is null) return;
+        Snackbar.Add(state == IdeaStates.Implemented ? "Umgesetzt · im Archiv" : "Losgelassen · im Archiv", Severity.Normal, o =>
+        {
+            o.Action = "Rückgängig";
+            o.ActionColor = Color.Primary;
+            o.VisibleStateDuration = 5000;
+            o.OnClick = async _ => await Ideas.SetStateAsync(Id, null);
+        });
+        _finished = true;
+        Navigation.NavigateTo("/ideas");
+    }
+
+    private async Task FlushAsync()
+    {
+        _debounce?.Cancel();
+        await SaveAsync();
+    }
+
+    private async Task OpenHistoryAsync()
+    {
+        await FlushAsync();
+        await IdeaHistoryDialog.OpenAsync(Dialogs, Id);
+    }
+
+    private async Task MoveAsync()
+    {
+        await FlushAsync();
+        if (await MoveToContextDialog.PickAsync(Dialogs, _contextId, contextType: IdeaContext.TypeName) is not { } target) return;
+        var item = new EntityRef(Idea.TypeName, Id);
+        var from = _contextId;
+        await Actions.MoveToContextAsync(item, target);
+        Snackbar.Add("Idee verschoben", Severity.Normal, o =>
+        {
+            o.Action = "Rückgängig";
+            o.ActionColor = Color.Primary;
+            o.VisibleStateDuration = 5000;
+            o.OnClick = async _ => await Actions.MoveToContextAsync(item, from);
+        });
+    }
+
+    private async Task DeleteAsync()
+    {
+        await FlushAsync();
+        if (!await Ideas.DeleteAsync(Id))
+        {
+            Snackbar.Add("Woanders geändert · nicht gelöscht", Severity.Warning);
+            return;
+        }
+        _finished = true;
+        var id = Id;
+        Snackbar.Add("Idee gelöscht", Severity.Normal, o =>
+        {
+            o.Action = "Rückgängig";
+            o.ActionColor = Color.Primary;
+            o.VisibleStateDuration = 5000;
+            o.OnClick = async _ => await Ideas.RestoreAsync(id);
+        });
+        Navigation.NavigateTo("/ideas");
+    }
+
+    private async Task PickImagesAsync() => await JS.InvokeVoidAsync("notes.pickImages", _inputId);
+
+    [JSInvokable]
+    public void ImageFailed() => Snackbar.Add("Bild konnte nicht hochgeladen werden");
+
+    public async ValueTask DisposeAsync()
+    {
+        _subscription?.Dispose();
+        _self?.Dispose();
+        // Leaving in any way saves.
+        _disposed = true;
+        _debounce?.Cancel();
+        await SaveAsync();
+    }
+}

@@ -1,0 +1,118 @@
+@page "/ideas"
+@implements IDisposable
+@inject IdeasService Ideas
+@inject ActiveContext Active
+@inject EventBus Events
+@inject ISnackbar Snackbar
+@inject IJSRuntime JS
+@inject NavigationManager Navigation
+
+<PageTitle>Ideen · Notes</PageTitle>
+<h1 class="visually-hidden" tabindex="-1">Ideen</h1>
+
+<div class="notes-narrow ideas">
+    <div class="ideas-bar">
+        <div class="notes-page-capture">
+            @* Enter is handled in JS (read + clear at once) so fast typing never mixes two ideas. Shift+Enter opens the new idea. *@
+            <MudTextField T="string" InputId="ideas-input" Placeholder="Neue Idee" Variant="Variant.Outlined" Margin="Margin.Dense"
+                          Adornment="Adornment.End" AdornmentIcon="@Icons.Material.Filled.Add"
+                          OnAdornmentClick="SubmitAsync" AdornmentAriaLabel="Hinzufügen" />
+        </div>
+        <MudIconButton Icon="@Icons.Material.Outlined.Inventory2" Href="/ideas/archive" aria-label="Archiv" title="Archiv" />
+    </div>
+
+    @if (_ideas is null)
+    {
+        <MudProgressLinear Indeterminate="true" />
+    }
+    else if (_ideas.Count == 0)
+    {
+        <div class="notes-empty">
+            <MudIcon Icon="@Icons.Material.Outlined.Lightbulb" Size="Size.Large" />
+            <MudText>Keine Ideen</MudText>
+        </div>
+    }
+    else
+    {
+        <div class="notes-list ideas-list" role="list">
+            @foreach (var idea in _ideas)
+            {
+                <IdeaRow @key="idea.Id" Item="idea" />
+            }
+        </div>
+    }
+</div>
+
+@code {
+    private List<Idea>? _ideas;
+    private Guid _contextId;
+    private IDisposable? _subscription;
+    private DotNetObjectReference<IdeasPage>? _ref;
+    private readonly SemaphoreSlim _adding = new(1, 1);
+
+    protected override async Task OnInitializedAsync()
+    {
+        Active.Changed += OnContextChanged;
+        _subscription = Events.Subscribe(new HashSet<string> { Idea.TypeName }, _ => InvokeAsync(ReloadAsync));
+        _contextId = Active.IdOf(IdeaContext.TypeName);
+        await ReloadAsync();
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+        _ref = DotNetObjectReference.Create(this);
+        await JS.InvokeVoidAsync("notes.attachCapture", "ideas-input", _ref, "Neue Idee");
+        await JS.InvokeVoidAsync("notes.attachCaptureOpen", "ideas-input", _ref);
+    }
+
+    private Task OnContextChanged() => InvokeAsync(async () =>
+    {
+        _contextId = Active.IdOf(IdeaContext.TypeName);
+        await ReloadAsync();
+    });
+
+    private async Task ReloadAsync()
+    {
+        _ideas = (await Ideas.ListLivingAsync(_contextId)).ToList();
+        StateHasChanged();
+    }
+
+    private Task SubmitAsync() => JS.InvokeVoidAsync("notes.submitCapture", "ideas-input").AsTask();
+
+    /// <summary>Enter in the input (the field is already empty again).</summary>
+    [JSInvokable]
+    public Task CaptureAsync(string text) => InvokeAsync(() => AddAsync(text, open: false));
+
+    /// <summary>Shift+Enter: the new idea opens to write on.</summary>
+    [JSInvokable]
+    public Task CaptureAndOpenAsync(string text) => InvokeAsync(() => AddAsync(text, open: true));
+
+    private async Task AddAsync(string? text, bool open)
+    {
+        if (string.IsNullOrWhiteSpace(text)) return;
+        await _adding.WaitAsync(); // a quick second Enter waits for the first idea instead of racing it
+        try
+        {
+            var id = await Ideas.CaptureAsync(_contextId, text);
+            if (open) Navigation.NavigateTo($"/ideas/{id}");
+            else await ReloadAsync();
+        }
+        catch (SyncRejectedException)
+        {
+            Snackbar.Add("Gerade woanders geändert · bitte nochmal", Severity.Warning);
+            await ReloadAsync();
+        }
+        finally
+        {
+            _adding.Release();
+        }
+    }
+
+    public void Dispose()
+    {
+        Active.Changed -= OnContextChanged;
+        _subscription?.Dispose();
+        _ref?.Dispose();
+    }
+}

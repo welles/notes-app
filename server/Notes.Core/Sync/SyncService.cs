@@ -253,6 +253,9 @@ public sealed class SyncService(
             outcome = ResolveConflict(db, handler, env, existing, proposed, apply, modifiedAt);
         }
 
+        if (outcome.Status != PushStatus.Rejected && outcome.Entity is { } stored)
+            await handler.AppliedAsync(db, stored, outcome.Lost, origin, ct);
+
         if (origin == PushOrigin.Client && outcome.Status != PushStatus.Rejected)
             db.SyncPushLog.Add(new SyncPushLogEntry
             {
@@ -303,7 +306,7 @@ public sealed class SyncService(
         else
         {
             var copy = handler.NeedsConflictCopy(existing, proposed) ? AddConflictCopy(db, handler, proposed, now) : null;
-            return new Outcome(PushStatus.Conflict, null, ConflictWinner.Server, copy, existing);
+            return new Outcome(PushStatus.Conflict, null, ConflictWinner.Server, copy, existing, Lost: proposed);
         }
     }
 
@@ -345,7 +348,8 @@ public sealed class SyncService(
     private static SyncEnvelope ToEnvelope(ISyncHandler handler, SyncEntity e) =>
         new(handler.EntityType, e.Id, e.Version, e.IsDeleted, handler.Serialize(e));
 
-    private sealed record Outcome(PushStatus Status, string? Reason, ConflictWinner? Winner, EntityRef? ConflictCopy, SyncEntity? Entity, string? Detail = null)
+    /// <summary><c>Lost</c>: the change that lost an edit-vs-edit conflict and was not stored (see <see cref="ISyncHandler.AppliedAsync"/>).</summary>
+    private sealed record Outcome(PushStatus Status, string? Reason, ConflictWinner? Winner, EntityRef? ConflictCopy, SyncEntity? Entity, string? Detail = null, SyncEntity? Lost = null)
     {
         public static Outcome Accepted(SyncEntity entity) => new(PushStatus.Accepted, null, null, null, entity);
         public static Outcome Rejected(string reason, string? detail = null) => new(PushStatus.Rejected, reason, null, null, null, detail);

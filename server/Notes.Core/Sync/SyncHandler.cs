@@ -158,6 +158,9 @@ public abstract class SyncHandler<T> : ISyncHandler where T : SyncEntity, new()
 
     string? ISyncHandler.Invalid(SyncEntity entity) => Invalid((T)entity);
 
+    /// <inheritdoc cref="ISyncHandler.AppliedAsync"/>
+    public virtual Task AppliedAsync(NotesDbContext db, SyncEntity entity, SyncEntity? lost, PushOrigin origin, CancellationToken ct) => Task.CompletedTask;
+
     public async Task<IReadOnlyList<(Guid Id, long Version)>> PurgeTombstonesAsync(NotesDbContext db, DateTime cutoff, CancellationToken ct)
     {
         var query = db.Set<T>().Where(e => e.DeletedAt != null && e.DeletedAt < cutoff);

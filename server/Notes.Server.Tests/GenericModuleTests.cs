@@ -42,7 +42,7 @@ public sealed class GenericModuleTests
     public async Task Conversion_menu_appears_only_with_more_than_one_target()
     {
         await using var production = await CreateProductionAsync();
-        Assert.False(production.Targets.ConversionAvailable);
+        Assert.True(production.Targets.ConversionAvailable); // stickies and ideas
         Assert.Equal(StickiesModule.ModuleKey, production.Targets.Default.Key);
 
         await using var app = await CreateAsync();
