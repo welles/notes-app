@@ -28,7 +28,7 @@ public sealed class IdeaSyncHandler(TimeProvider time) : SyncHandler<Idea>
     /// <summary>An idea deleted on an old copy must not come back because its icon was drawn meanwhile.</summary>
     public override bool StaleDeleteByLastWrite => true;
 
-    protected override IReadOnlyCollection<string> Fields { get; } = ["title", "content", "state", "icon", "touchedAt", "assist", IdeaAssist.DoneField];
+    protected override IReadOnlyCollection<string> Fields { get; } = ["title", "content", "state", "icon", "touchedAt", "assist", IdeaAssist.DoneField, "suggestions", IdeaSuggestions.SetField];
 
     protected override string? Invalid(Idea e) =>
         e.IconRejected ? "'icon' must be an SVG icon (viewBox 0 0 64 64, basic shapes only, at most 8 KB)." : null;
@@ -41,6 +41,7 @@ public sealed class IdeaSyncHandler(TimeProvider time) : SyncHandler<Idea>
         data["icon"] = e.Icon;
         data["touchedAt"] = JsonFields.Value(e.TouchedAt == default ? e.ModifiedAt : e.TouchedAt);
         data["assist"] = e.Assist is null ? null : new JsonArray([.. IdeaAssist.Of(e.Assist).Select(j => (JsonNode)JsonValue.Create(j))]);
+        data["suggestions"] = e.Suggestions is null ? null : new JsonArray([.. IdeaSuggestions.Of(e.Suggestions)]);
     }
 
     protected override Action<Idea> Parse(JsonObject data) => Parse(data, stored: false, stale: false);
@@ -83,6 +84,9 @@ public sealed class IdeaSyncHandler(TimeProvider time) : SyncHandler<Idea>
         var hasAssist = JsonFields.Has(data, "assist", out var assistNode);
         var assist = hasAssist ? Assist(assistNode) : null;
         var done = JsonFields.Has(data, IdeaAssist.DoneField, out var doneNode) ? IdeaAssist.Of(Assist(doneNode)).ToArray() : [];
+        var hasSuggestions = JsonFields.Has(data, "suggestions", out var suggestionsNode);
+        var suggestions = hasSuggestions ? Suggestions(suggestionsNode) : [];
+        var setSuggestions = JsonFields.Has(data, IdeaSuggestions.SetField, out var setNode) && setNode is JsonValue sv && sv.TryGetValue<bool>(out var set) && set;
         var hasTitle = JsonFields.Has(data, "title", out var titleNode);
         var title = hasTitle ? Title(titleNode) : null;
         var hasContent = JsonFields.Has(data, "content", out var contentNode);
@@ -107,6 +111,9 @@ public sealed class IdeaSyncHandler(TimeProvider time) : SyncHandler<Idea>
             // The icon shows the old title: drawn anew (an app sends the whole idea, the old icon included).
             else if (retitled) e.Icon = null;
             if (retitled || e.Content != oldContent) e.Touched = true;
+            // Hints come from the care job; a client only dismisses (it sends what it has, possibly an old list).
+            if (hasSuggestions)
+                e.Suggestions = stored || setSuggestions ? IdeaSuggestions.Store(suggestions) : IdeaSuggestions.WithDismissals(e.Suggestions, suggestions);
             if (stored)
             {
                 if (hasAssist) e.Assist = assist;
@@ -170,6 +177,17 @@ public sealed class IdeaSyncHandler(TimeProvider time) : SyncHandler<Idea>
         if (jobs.Any(j => j is null || j.Length is 0 or > 50 || !j.All(c => char.IsAsciiLetterOrDigit(c) || c is '.' or '-' or '_')))
             throw new SyncDataException("'assist' entries must be short words (letters, digits, '.', '-', '_').");
         return IdeaAssist.Store(jobs!);
+    }
+
+    private static List<JsonObject> Suggestions(JsonNode? node)
+    {
+        if (node is null) return [];
+        if (node is not JsonArray array || array.Count > IdeaSuggestions.MaxCount || array.Any(h => h is not JsonObject))
+            throw new SyncDataException($"'suggestions' must be an array of at most {IdeaSuggestions.MaxCount} objects.");
+        var hints = array.Select(h => (JsonObject)h!.DeepClone()).ToList();
+        if (hints.Any(h => IdeaSuggestions.TypeOf(h) is not { Length: > 0 and <= 50 } || IdeaSuggestions.ReasonOf(h) is { Length: > IdeaSuggestions.MaxReasonLength }))
+            throw new SyncDataException($"'suggestions' entries need a type (at most 50 characters) and a reason of at most {IdeaSuggestions.MaxReasonLength} characters.");
+        return hints;
     }
 
     private static string? State(JsonNode? node)

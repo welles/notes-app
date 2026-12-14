@@ -468,3 +468,11 @@ input.notes-input-marked { position: relative; z-index: 1; background: transpare
 .ideas-link img, .ideas-link .mud-icon-root { width: 20px; height: 20px; flex: none; }
 .ideas-link span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ideas-link.archived { opacity: .6; }
+
+/* Hints of the care job at an idea */
+.ideas-hints { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.ideas-hint { display: flex; align-items: center; gap: 8px; padding: 6px 4px 6px 10px; border-radius: 8px; background: var(--mud-palette-background-gray); }
+.ideas-hint > .mud-icon-root { color: var(--mud-palette-text-secondary); flex: none; }
+.ideas-hint-text { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; }
+.ideas-hint-text a { color: inherit; font-weight: 500; }
+.ideas-hint-reason { color: var(--mud-palette-text-secondary); font-size: 0.85em; }

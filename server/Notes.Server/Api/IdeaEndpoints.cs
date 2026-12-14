@@ -37,6 +37,9 @@ public sealed record IdeaChatRequest(IReadOnlyList<IdeaChatMessage> Messages);
 /// <summary>"Ins Dokument übernehmen": the conversation and the version of the idea the person sees.</summary>
 public sealed record IdeaAdoptRequest(long Version, IReadOnlyList<IdeaChatMessage> Messages);
 
+/// <summary>"Verknüpfen" or "Zusammenführen" from a hint: the other idea (for merging also the version of this one the person sees).</summary>
+public sealed record IdeaOtherRequest(Guid IdeaId, long Version = 0);
+
 /// <summary>
 /// The history of an idea, outside the sync (online only): the apps show it and bring back an old version. Bringing one
 /// back is a change of the idea like any other (it reaches the app with the next sync), in a version of its own.
@@ -85,6 +88,20 @@ public static class IdeaEndpoints
             .WithAssistStatuses()
             .WithName("AnswerIdeaQuestions")
             .WithSummary("Claude writes the answers to its questions into the idea (a version of its own by claude). Answers left empty are skipped; 422 if none is given. Statuses as arrange.");
+
+        app.MapPost("/api/ideas/{id:guid}/link", async (Guid id, IdeaOtherRequest request, IdeasService ideas, CancellationToken ct) =>
+                await ideas.LinkAsync(id, request.IdeaId, SyncAuthor.App, ct) ? Results.NoContent() : Results.NotFound())
+            .Produces(StatusCodes.Status204NoContent)
+            .Produces(StatusCodes.Status404NotFound)
+            .WithTags("Ideas")
+            .WithName("LinkIdeas")
+            .WithSummary("\"Verknüpfen\" (hint related): each of the two ideas gets a line linking to the other (unless it already links there), and the hints about the pair are dismissed on both; it arrives with the next pull. 404: one of them is gone, or a line does not fit.");
+
+        app.MapPost("/api/ideas/{id:guid}/merge", async (Guid id, IdeaOtherRequest request, IdeaWriter writer, IHostApplicationLifetime lifetime) =>
+                Result(await writer.MergeAsync(id, request.Version, request.IdeaId, lifetime.ApplicationStopping), Results.NoContent()))
+            .WithAssistStatuses()
+            .WithName("MergeIdeas")
+            .WithSummary("\"Zusammenführen\" (hint merge): Claude writes the other idea (ideaId, same context, living) into this one at version; the other is released with a line linking here. Both are versions by claude and arrive with the next pull. 404: either idea gone or archived; 409: either changed meanwhile; 422: different contexts or too long; other statuses as arrange.");
 
         // The conversation itself is not stored: the app keeps it while it is shown and sends it whole.
         app.MapPost("/api/ideas/{id:guid}/chat", async (Guid id, IdeaChatRequest request, IdeaWriter writer, HttpContext http,

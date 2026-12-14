@@ -1,0 +1,30 @@
+{
+  "description": "Living idea with hints of the care job: related, merge (dismissed), release, the day's pick for \"Idee von früher\", an unknown kind and an unknown field (both preserved)",
+  "expect": "roundtrip",
+  "envelope": {
+    "entityType": "ideas.idea",
+    "id": "019a9c00-0000-7000-8000-00000000f105",
+    "version": 51,
+    "deleted": false,
+    "data": {
+      "id": "019a9c00-0000-7000-8000-00000000f105",
+      "createdAt": "2026-09-01T09:00:00.000Z",
+      "modifiedAt": "2026-12-14T09:30:00.000Z",
+      "deletedAt": null,
+      "version": 51,
+      "contextId": "019a0000-0000-7000-8000-000000000201",
+      "title": "Hochbeet aus Paletten",
+      "content": "Paletten vom Baumarkt",
+      "state": null,
+      "icon": null,
+      "touchedAt": "2026-09-01T09:00:00.000Z",
+      "suggestions": [
+        { "type": "related", "ideaId": "019a9c00-0000-7000-8000-00000000f101", "reason": "Beides ist Gärtnern auf wenig Platz" },
+        { "type": "merge", "ideaId": "019a9c00-0000-7000-8000-00000000f102", "reason": "Doppelt erfasst", "dismissed": true },
+        { "type": "release", "ideaId": "019a9c00-0000-7000-8000-00000000f101", "reason": "Das Kräuterbeet ersetzt es" },
+        { "type": "revisit", "reason": "Passt zum Kräuterbeet", "day": "2026-12-14" },
+        { "type": "someday", "ideaId": "019a9c00-0000-7000-8000-00000000f101", "weight": 3 }
+      ]
+    }
+  }
+}

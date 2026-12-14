@@ -6,6 +6,7 @@ using Microsoft.Extensions.Logging;
 using Notes.Core.Ai;
 using Notes.Core.Data;
 using Notes.Core.Sync;
+using Notes.Core.Web;
 
 namespace Notes.Modules.Ideas;
 
@@ -120,6 +121,17 @@ public sealed class IdeaWriter(
         - Dezentes Markdown, keine Emojis. Links und Bilder unverändert übernehmen.
         """;
 
+    internal const string MergeInstructions = """
+        Du führst zwei Ideen zusammen, die dieselbe Idee sind. Du bekommst Titel und Text (Markdown) beider. Gib einen Text
+        zurück, der alles aus beiden enthält.
+        - Nichts erfinden und nichts weglassen: Jeder Gedanke aus beiden Texten kommt vor. Was doppelt ist, nur einmal.
+        - Die erste Idee ist die Grundlage: ihr Aufbau, ihr Ton, möglichst ihr Wortlaut. Das Neue aus der zweiten kommt an
+          die passende Stelle.
+        - Dezentes Markdown, keine Emojis, keine Einleitung. Links und Bilder unverändert übernehmen; einen Verweis der
+          einen Idee auf die andere weglassen.
+        - Den Titel nicht als Überschrift an den Anfang setzen.
+        """;
+
     private readonly Lock _countLock = new();
     private DateOnly _day;
     private int _askedToday;
@@ -144,6 +156,57 @@ public sealed class IdeaWriter(
         var title = idea.Title is null && Text(answer, "title")?.Trim().Trim('"', '„', '“').TrimEnd('.') is { Length: > 0 and <= 80 } t ? t : null;
         log.LogInformation("Claude arranged an idea");
         return await WriteAsync(idea, title, content, ct);
+    }
+
+    /// <summary>
+    /// "Zusammenführen" (hint <see cref="IdeaSuggestions.Merge"/>): Claude writes <paramref name="other"/> into the idea at
+    /// <paramref name="version"/>; the other is let go with a line linking here. Both as versions by claude, written only
+    /// if neither changed meanwhile.
+    /// </summary>
+    public async Task<IdeaWriteStatus> MergeAsync(Guid id, long version, Guid other, CancellationToken ct = default)
+    {
+        if (id == other) return IdeaWriteStatus.Unsuitable;
+        Idea? second;
+        await using (var db = await dbFactory.CreateDbContextAsync(ct))
+            second = await db.Set<Idea>().AsNoTracking().FirstOrDefaultAsync(i => i.Id == other && i.DeletedAt == null, ct);
+        if (second is null || second.IsArchived) return IdeaWriteStatus.NotFound;
+        if (second.Content.Length > MaxLength) return IdeaWriteStatus.Unsuitable;
+        var (status, idea) = await CheckAsync(id, version, ct, allowEmpty: true);
+        if (idea is null) return status;
+        if (idea.Content.Length + second.Content.Length > MaxLength || second.ContextId != idea.ContextId) return IdeaWriteStatus.Unsuitable;
+        var input = "Erste Idee:\n" + Input(idea) + "\n\nZweite Idee:\n" + Input(second);
+        var answer = await ai.AskAsync(MergeInstructions, input, Schema(new JsonObject { ["content"] = new JsonObject { ["type"] = "string" } }), Options, ct);
+        if (answer is null) return IdeaWriteStatus.Failed;
+        var length = Math.Max(idea.Content.Trim().Length, second.Content.Trim().Length);
+        if (Text(answer, "content")?.Trim() is not { Length: > 0 } content || content.Length < length * 3 / 5) return IdeaWriteStatus.Failed;
+        log.LogInformation("Claude merged two ideas");
+
+        var written = false;
+        var response = await sync.PushCurrentAsync(async token =>
+        {
+            await using var db = await dbFactory.CreateDbContextAsync(token);
+            var now = await db.Set<Idea>().AsNoTracking().Where(i => (i.Id == id || i.Id == other) && i.DeletedAt == null).ToDictionaryAsync(i => i.Id, token);
+            if (!now.TryGetValue(id, out var first) || !now.TryGetValue(other, out var rest)
+                || first.Content != idea.Content || first.Title != idea.Title || rest.Content != second.Content || rest.IsArchived) return [];
+            var line = "Zusammengeführt in " + new ItemLink(ItemLink.Idea, id).ToMarkdown(first.Title ?? ItemLink.TitleFrom(content));
+            var at = SyncTime.Now(time);
+            written = true;
+            return
+            [
+                new PushEnvelope(Idea.TypeName, id, first.Version, at, false, new JsonObject
+                {
+                    ["content"] = content,
+                    ["suggestions"] = new JsonArray([.. IdeaSuggestions.Dismissed(first.Suggestions, IdeaSuggestions.Merge, other)]),
+                }),
+                new PushEnvelope(Idea.TypeName, other, rest.Version, at, false, new JsonObject
+                {
+                    ["content"] = rest.Content.TrimEnd() is { Length: > 0 } text ? text + "\n\n" + line : line,
+                    ["state"] = IdeaStates.Released,
+                    ["suggestions"] = new JsonArray([.. IdeaSuggestions.Dismissed(rest.Suggestions, IdeaSuggestions.Merge, id)]),
+                }),
+            ];
+        }, ct, new SyncAuthor(SyncAuthor.Claude, NewVersion: true));
+        return written && response.Results.All(r => r.Status == PushStatus.Accepted) ? IdeaWriteStatus.Done : IdeaWriteStatus.Changed;
     }
 
     /// <summary>AI configured for conversations and not paused.</summary>

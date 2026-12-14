@@ -501,6 +501,94 @@
         }
       }
     },
+    "/api/ideas/{id}/link": {
+      "post": {
+        "tags": [
+          "Ideas"
+        ],
+        "summary": "\"Verknüpfen\" (hint related): each of the two ideas gets a line linking to the other (unless it already links there), and the hints about the pair are dismissed on both; it arrives with the next pull. 404: one of them is gone, or a line does not fit.",
+        "operationId": "LinkIdeas",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/IdeaOtherRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        }
+      }
+    },
+    "/api/ideas/{id}/merge": {
+      "post": {
+        "tags": [
+          "Ideas"
+        ],
+        "summary": "\"Zusammenführen\" (hint merge): Claude writes the other idea (ideaId, same context, living) into this one at version; the other is released with a line linking here. Both are versions by claude and arrive with the next pull. 404: either idea gone or archived; 409: either changed meanwhile; 422: different contexts or too long; other statuses as arrange.",
+        "operationId": "MergeIdeas",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/IdeaOtherRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "409": {
+            "description": "Conflict"
+          },
+          "422": {
+            "description": "Unprocessable Entity"
+          },
+          "502": {
+            "description": "Bad Gateway"
+          },
+          "503": {
+            "description": "Service Unavailable"
+          }
+        }
+      }
+    },
     "/api/ideas/{id}/chat": {
       "post": {
         "tags": [
@@ -994,6 +1082,7 @@
           "icon",
           "touchedAt",
           "assist",
+          "suggestions",
           "id",
           "createdAt",
           "modifiedAt",
@@ -1047,6 +1136,59 @@
             },
             "description": "What the server's AI still does with the idea, null = nothing: \"title\" (a title once the content is longer than a short line), \"tidy\" (clean up dictation, once, shortly after capture), \"context\" (move it to the context it guesses, shortly after capture). Only taken on creation (\"title\" is added by the server to a new idea without one); afterwards the server ignores a value sent: a write that changes the content ends \"tidy\" and \"context\", one that changes the title ends \"title\". A write on an older version that clears the title keeps the stored one (it could not have seen it). Unknown values must be preserved."
           },
+          "suggestions": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "required": [
+                "type",
+                "ideaId",
+                "reason",
+                "dismissed",
+                "day"
+              ],
+              "type": "object",
+              "properties": {
+                "type": {
+                  "type": "string",
+                  "description": "related, merge, release, revisit; others must be preserved and not shown."
+                },
+                "ideaId": {
+                  "type": [
+                    "null",
+                    "string"
+                  ],
+                  "description": "The other idea the hint is about (for revisit: none).",
+                  "format": "uuid"
+                },
+                "reason": {
+                  "type": [
+                    "null",
+                    "string"
+                  ],
+                  "description": "Why, one short sentence by the AI."
+                },
+                "dismissed": {
+                  "type": [
+                    "null",
+                    "boolean"
+                  ],
+                  "description": "Set by a client to hide it for good."
+                },
+                "day": {
+                  "type": [
+                    "null",
+                    "string"
+                  ],
+                  "description": "revisit: the day (yyyy-MM-dd, UTC) it was chosen."
+                }
+              },
+              "description": "A hint of the server's AI at an idea"
+            },
+            "description": "Hints of the server's AI, null = none. Set by the server; a write from a client only takes the entries it marks dismissed (matched by type and ideaId), everything else it sends is ignored. Types: \"related\" (belongs with ideaId: POST /api/ideas/{id}/link), \"merge\" (the same idea as ideaId: POST /api/ideas/{id}/merge), \"release\" (overtaken by ideaId: set state \"released\"), \"revisit\" (the context's idea of the day for \"Idee von früher\", with day; not shown as a hint). Unknown types and fields must be preserved."
+          },
           "id": {
             "type": "string",
             "description": "UUIDv7, generated by the client.",
@@ -1077,6 +1219,23 @@
           }
         },
         "description": "data of entity type ideas.idea"
+      },
+      "IdeaOtherRequest": {
+        "required": [
+          "ideaId"
+        ],
+        "type": "object",
+        "properties": {
+          "ideaId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int64",
+            "default": 0
+          }
+        }
       },
       "IdeaQuestionsResponse": {
         "required": [

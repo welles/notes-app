@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using System.ComponentModel.DataAnnotations.Schema;
+using System.Text.Json.Nodes;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 using Notes.Core.Contexts;
@@ -47,6 +48,12 @@ public sealed class Idea : ContextScopedEntity
     /// creation, ended by the AI or by an edit of what it would change (<see cref="IdeaCaptureReader"/>).
     /// </summary>
     public string? Assist { get; set; }
+
+    /// <summary>
+    /// Hints of the AI's care (<see cref="IdeaSuggestions"/>) as stored JSON array, null = none. Replaced by the care job;
+    /// a client only dismisses them.
+    /// </summary>
+    public string? Suggestions { get; set; }
 
     /// <summary>
     /// Last change of title or text (not of icon, state or context), by the server's clock: the list is ordered by it. Set
@@ -103,6 +110,89 @@ public static class IdeaAssist
     public static string? With(string? stored, string job) => Store([.. Of(stored), job]);
 
     public static string? Without(string? stored, params string[] jobs) => Store(Of(stored).Except(jobs));
+}
+
+/// <summary>
+/// Hints at an idea (<see cref="Idea.Suggestions"/>): objects with <c>type</c>, <c>ideaId</c> (the other idea),
+/// <c>reason</c>, <c>dismissed</c> and (for <see cref="Revisit"/>) <c>day</c>. A hint is known by type and other idea.
+/// Unknown types and fields are kept.
+/// </summary>
+public static class IdeaSuggestions
+{
+    /// <summary>Belongs with the other idea: "Verknüpfen" sets links both ways.</summary>
+    public const string Related = "related";
+
+    /// <summary>The same idea as the other: "Zusammenführen" lets Claude merge them, the other is let go.</summary>
+    public const string Merge = "merge";
+
+    /// <summary>Not touched for long and overtaken by the other: "Loslassen".</summary>
+    public const string Release = "release";
+
+    /// <summary>The context's "Idee von früher" of a day (for the widget, not shown as a hint).</summary>
+    public const string Revisit = "revisit";
+
+    /// <summary>Field of a write by the care job: <c>suggestions</c> replaces what is stored (otherwise only dismissals are taken).</summary>
+    public const string SetField = "suggestionsSet";
+
+    public const int MaxCount = 100;
+    public const int MaxReasonLength = 1_000;
+
+    /// <summary>Hints shown at an idea, with a button.</summary>
+    public static bool IsShown(string? type) => type is Related or Merge or Release;
+
+    public static List<JsonObject> Of(string? stored)
+    {
+        if (stored is null) return [];
+        try
+        {
+            return JsonNode.Parse(stored) is JsonArray array ? [.. array.OfType<JsonObject>().Select(o => (JsonObject)o.DeepClone())] : [];
+        }
+        catch (System.Text.Json.JsonException)
+        {
+            return [];
+        }
+    }
+
+    public static string? Store(IEnumerable<JsonObject> hints) =>
+        hints.ToList() is { Count: > 0 } list ? new JsonArray([.. list.Select(h => (JsonNode)h.DeepClone())]).ToJsonString() : null;
+
+    public static string? TypeOf(JsonObject hint) => hint["type"] is JsonValue v && v.TryGetValue<string>(out var t) ? t : null;
+
+    public static Guid? IdeaOf(JsonObject hint) => hint["ideaId"] is JsonValue v && v.TryGetValue<string>(out var s) && Guid.TryParse(s, out var g) ? g : null;
+
+    public static string? ReasonOf(JsonObject hint) => hint["reason"] is JsonValue v && v.TryGetValue<string>(out var r) ? r : null;
+
+    public static bool IsDismissed(JsonObject hint) => hint["dismissed"] is JsonValue v && v.TryGetValue<bool>(out var d) && d;
+
+    public static string Key(JsonObject hint) => $"{TypeOf(hint)}|{IdeaOf(hint)}";
+
+    public static JsonObject Hint(string type, Guid other, string? reason) => new()
+    {
+        ["type"] = type,
+        ["ideaId"] = other.ToString(),
+        ["reason"] = reason,
+    };
+
+    /// <summary>The stored hints with the one of <paramref name="type"/> about <paramref name="other"/> dismissed.</summary>
+    public static List<JsonObject> Dismissed(string? stored, string type, Guid other) =>
+        [.. Of(stored).Select(h => TypeOf(h) == type && IdeaOf(h) == other ? With(h, dismissed: true) : h)];
+
+    /// <summary><paramref name="stored"/> with the dismissals among <paramref name="sent"/> (what a client may change).</summary>
+    public static string? WithDismissals(string? stored, IEnumerable<JsonObject> sent)
+    {
+        var dismissed = sent.Where(IsDismissed).Select(Key).ToHashSet();
+        var hints = Of(stored);
+        return dismissed.Count == 0 || !hints.Any(h => !IsDismissed(h) && dismissed.Contains(Key(h)))
+            ? stored
+            : Store(hints.Select(h => dismissed.Contains(Key(h)) ? With(h, dismissed: true) : h));
+    }
+
+    private static JsonObject With(JsonObject hint, bool dismissed)
+    {
+        var copy = (JsonObject)hint.DeepClone();
+        copy["dismissed"] = dismissed;
+        return copy;
+    }
 }
 
 public static class IdeaStates
@@ -190,4 +280,14 @@ public sealed record IdeaData(
     [property: Description("null = lives, \"implemented\" or \"released\" = archived. Other values must be preserved and count as living.")] string? State,
     [property: Description("Icon as SVG, same rules as tasks.task icon. Drawn by the server; a write that changes the title clears it (drawn anew) unless it brings a different icon itself.")] string? Icon,
     [property: Description("Last change of title or content, set by the server (a value sent is ignored). Lists are ordered by it, newest first.")] DateTime TouchedAt,
-    [property: Description("What the server's AI still does with the idea, null = nothing: \"title\" (a title once the content is longer than a short line), \"tidy\" (clean up dictation, once, shortly after capture), \"context\" (move it to the context it guesses, shortly after capture). Only taken on creation (\"title\" is added by the server to a new idea without one); afterwards the server ignores a value sent: a write that changes the content ends \"tidy\" and \"context\", one that changes the title ends \"title\". A write on an older version that clears the title keeps the stored one (it could not have seen it). Unknown values must be preserved.")] IReadOnlyList<string>? Assist) : SyncDataBase(Id, CreatedAt, ModifiedAt, DeletedAt, Version);
+    [property: Description("What the server's AI still does with the idea, null = nothing: \"title\" (a title once the content is longer than a short line), \"tidy\" (clean up dictation, once, shortly after capture), \"context\" (move it to the context it guesses, shortly after capture). Only taken on creation (\"title\" is added by the server to a new idea without one); afterwards the server ignores a value sent: a write that changes the content ends \"tidy\" and \"context\", one that changes the title ends \"title\". A write on an older version that clears the title keeps the stored one (it could not have seen it). Unknown values must be preserved.")] IReadOnlyList<string>? Assist,
+    [property: Description("Hints of the server's AI, null = none. Set by the server; a write from a client only takes the entries it marks dismissed (matched by type and ideaId), everything else it sends is ignored. Types: \"related\" (belongs with ideaId: POST /api/ideas/{id}/link), \"merge\" (the same idea as ideaId: POST /api/ideas/{id}/merge), \"release\" (overtaken by ideaId: set state \"released\"), \"revisit\" (the context's idea of the day for \"Idee von früher\", with day; not shown as a hint). Unknown types and fields must be preserved.")] IReadOnlyList<IdeaSuggestionData>? Suggestions) : SyncDataBase(Id, CreatedAt, ModifiedAt, DeletedAt, Version);
+
+/// <summary>One entry of <c>suggestions</c> of <c>ideas.idea</c> (API documentation).</summary>
+[Description("A hint of the server's AI at an idea")]
+public sealed record IdeaSuggestionData(
+    [property: Description("related, merge, release, revisit; others must be preserved and not shown.")] string Type,
+    [property: Description("The other idea the hint is about (for revisit: none).")] Guid? IdeaId,
+    [property: Description("Why, one short sentence by the AI.")] string? Reason,
+    [property: Description("Set by a client to hide it for good.")] bool? Dismissed,
+    [property: Description("revisit: the day (yyyy-MM-dd, UTC) it was chosen.")] string? Day);
