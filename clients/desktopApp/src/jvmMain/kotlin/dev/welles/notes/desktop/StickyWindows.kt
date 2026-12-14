@@ -420,9 +420,11 @@ private fun StickyWindowContent(
                                 scope.launch {
                                     writes.withLock {
                                         deleting = true
-                                        // What was typed last goes along, so restoring brings it back.
-                                        repository.get(stickyId)?.let { if (!it.deleted && text != it.text) repository.update(stickyId, text, it.color, it.pinned) }
-                                        repository.delete(stickyId)
+                                        runCatching {
+                                            // What was typed last goes along, so restoring brings it back (not before the text is loaded).
+                                            if (loaded != null) repository.get(stickyId)?.let { if (!it.deleted && text != it.text) repository.update(stickyId, text, it.color, it.pinned) }
+                                            repository.delete(stickyId)
+                                        }.onFailure { deleting = false }
                                     }
                                 }
                             },

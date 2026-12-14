@@ -40,7 +40,7 @@ fun ApplicationScope.AppTray(
     val image = remember { StatusNotifier.iconImage(spec) }
     val notifier = remember {
         val activate = onDoubleClick?.let { ClickDetector(ClickDetector.systemIntervalMillis(), onActivate, it)::click } ?: onActivate
-        image?.let { StatusNotifier(spec.id, tooltip, it, items.map { item -> TrayMenuItem(item.label, onUi(item.onClick)) }, onUi(activate)) }
+        image?.let { StatusNotifier(spec.id, tooltip, it, items.map { item -> TrayMenuItem(item.label, onUi(item.onClick)) }, onUi(activate), onUi(onActivate)) }
     }
     var shown by remember { mutableStateOf(false) }
     var busUp by remember { mutableStateOf(notifier != null) }
