@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using Notes.Core.Capture;
 using Notes.Core.Data;
 using Notes.Core.Sync;
+using Notes.Core.Web;
 
 namespace Notes.Modules.Ideas;
 
@@ -27,6 +28,36 @@ public sealed class IdeasService(IDbContextFactory<NotesDbContext> dbFactory, Sy
         return await db.Set<Idea>().AsNoTracking()
             .Where(i => i.ContextId == contextId && i.DeletedAt == null && (i.State == IdeaStates.Implemented || i.State == IdeaStates.Released))
             .OrderByDescending(i => i.TouchedAt).ThenByDescending(i => i.CreatedAt).ToListAsync(ct);
+    }
+
+    /// <summary>
+    /// Ideas to link to ("[["): title or first line contains the query, living ones first, last touched first; not the
+    /// idea itself.
+    /// </summary>
+    public async Task<IReadOnlyList<Idea>> SearchAsync(string query, Guid except, int max = 8, CancellationToken ct = default)
+    {
+        await using var db = await dbFactory.CreateDbContextAsync(ct);
+        var ideas = await db.Set<Idea>().AsNoTracking().Where(i => i.DeletedAt == null && i.Id != except).ToListAsync(ct);
+        var q = query.Trim();
+        return ideas.Where(i => q.Length == 0 || i.DisplayTitle.Contains(q, StringComparison.CurrentCultureIgnoreCase))
+            .OrderBy(i => i.IsArchived).ThenByDescending(i => i.TouchedAt).ThenByDescending(i => i.CreatedAt).Take(max).ToList();
+    }
+
+    /// <summary>
+    /// Ideas linked with the given one: those its text links to (in order), then those whose text links to it (last touched
+    /// first). Deleted ones are left out.
+    /// </summary>
+    public async Task<IReadOnlyList<Idea>> LinkedAsync(Guid id, string content, CancellationToken ct = default)
+    {
+        var to = ItemLink.In(content).Where(l => l.Kind == ItemLink.Idea && l.Id != id).Select(l => l.Id).ToList();
+        var key = $"{ItemLink.Idea}:{id:D}";
+        await using var db = await dbFactory.CreateDbContextAsync(ct);
+        var found = await db.Set<Idea>().AsNoTracking()
+            .Where(i => i.DeletedAt == null && i.Id != id && (to.Contains(i.Id) || i.Content.Contains(key))).ToListAsync(ct);
+        var outgoing = to.Select(t => found.FirstOrDefault(i => i.Id == t)).OfType<Idea>();
+        var incoming = found.Where(i => !to.Contains(i.Id) && ItemLink.In(i.Content).Contains(new ItemLink(ItemLink.Idea, id)))
+            .OrderByDescending(i => i.TouchedAt);
+        return [.. outgoing, .. incoming];
     }
 
     public async Task<Idea?> GetAsync(Guid id, CancellationToken ct = default)

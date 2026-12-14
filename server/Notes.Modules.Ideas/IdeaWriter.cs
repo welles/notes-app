@@ -63,7 +63,7 @@ public sealed class IdeaWriter(
         - Dezentes Markdown: Absätze, Listen, wo es Aufzählungen sind, Zwischenüberschriften (##) nur, wenn der Text lang
           genug dafür ist. Kein Fettdruck zur Zierde, keine Emojis, keine Einleitung und kein Schlusswort.
         - Sprache, Ton und möglichst auch den Wortlaut des Texts beibehalten.
-        - Links und Bilder (etwa ![](image:…) oder [Text](https://…)) unverändert übernehmen.
+        - Links und Bilder (etwa ![](image:…), [Text](https://…) oder Verweise auf andere Ideen wie [Titel](idea:…)) unverändert übernehmen.
         - Den Titel nicht als Überschrift an den Anfang setzen: Er steht schon darüber.
         - title (nur wenn verlangt): ein knapper Titel (2 bis 6 Wörter), der den Gegenstand benennt.
         """;

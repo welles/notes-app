@@ -48,6 +48,25 @@
                 <textarea id="@_inputId" class="notes-editor-input" aria-label="Idee" spellcheck="true" maxlength="@IdeaSyncHandler.MaxContentLength" @oninput="OnTextInput" readonly="@_working">@_initialText</textarea>
             </div>
         </div>
+        @if (_links.Count > 0)
+        {
+            <nav class="ideas-links" aria-label="Verknüpfte Ideen">
+                @foreach (var linked in _links)
+                {
+                    <a class="ideas-link@(linked.IsArchived ? " archived" : "")" href="/ideas/@linked.Id">
+                        @if (linked.Icon is not null)
+                        {
+                            <img src="@IconSvg.DataUrl(linked.Icon)" alt="" aria-hidden="true" />
+                        }
+                        else
+                        {
+                            <MudIcon Icon="@Icons.Material.Outlined.Lightbulb" Size="Size.Small" />
+                        }
+                        <span>@linked.DisplayTitle</span>
+                    </a>
+                }
+            </nav>
+        }
         <div class="ideas-tools">
             <MudIconButton Icon="@Icons.Material.Outlined.Image" aria-label="Bild einfügen" title="Bild einfügen" OnClick="PickImagesAsync" Disabled="@_working" />
             <MudIconButton Icon="@Icons.Material.Outlined.History" aria-label="Verlauf" title="Verlauf" OnClick="OpenHistoryAsync" />
@@ -109,6 +128,8 @@
     private Guid _contextId;
     private long _version;
     private State? _saved;
+    private IReadOnlyList<Idea> _links = [];
+    private string? _linksOf;  // the text the links were found in
 
     /// <summary>The title as stored (trimmed), so a remote change is compared with what was saved, not with stray spaces.</summary>
     private State Current => new(_title.Trim(), _text);
@@ -117,6 +138,8 @@
         _subscription = Events.Subscribe(new HashSet<string> { Idea.TypeName }, changes =>
         {
             if (changes.Any(c => c.Ref.Id == _ideaId)) _ = InvokeAsync(OnChangedElsewhereAsync);
+            // Another idea renamed, deleted or (un)linked: the links shown follow.
+            if (changes.Any(c => c.Ref.Id != _ideaId)) _ = InvokeAsync(() => RefreshLinksAsync(force: true));
         });
 
     /// <summary>Another idea in the same page (a link from one idea to another): the one shown so far is saved first.</summary>
@@ -143,6 +166,24 @@
         var first = _attachedKey < 0;
         _attachedKey = _editorKey;
         await JS.InvokeVoidAsync("notes.attachEditor", _inputId, new { label = (string?)null, focus = first && _text.Length == 0 }, _self ??= DotNetObjectReference.Create(this));
+        await JS.InvokeVoidAsync("notes.attachLinks", _inputId, _self);
+    }
+
+    /// <summary>"[[" in the text: ideas to link to.</summary>
+    [JSInvokable]
+    public async Task<IReadOnlyList<LinkChoice>> SearchLinks(string query) =>
+        (await Ideas.SearchAsync(query, _ideaId)).Select(i => new LinkChoice(i.DisplayTitle,
+            new ItemLink(ItemLink.Idea, i.Id).ToMarkdown(i.DisplayTitle))).ToList();
+
+    public sealed record LinkChoice(string Title, string Markdown);
+
+    /// <summary>The ideas linked with this one, found anew when the text changed (or another idea did).</summary>
+    private async Task RefreshLinksAsync(bool force = false)
+    {
+        if (_disposed || _missing || !_loaded || (!force && _linksOf == _text)) return;
+        _linksOf = _text;
+        _links = await Ideas.LinkedAsync(_ideaId, _text);
+        StateHasChanged();
     }
 
     private async Task LoadAsync()
@@ -157,6 +198,8 @@
         _saved = Current;
         _initialText = _text;
         _loaded = true;
+        _linksOf = _text;
+        _links = await Ideas.LinkedAsync(_ideaId, _text);
     }
 
     private void Show(Idea idea)
@@ -208,6 +251,7 @@
         {
             _saving.Release();
         }
+        await RefreshLinksAsync(force: true);
     }
 
     private void OnTitleInput(ChangeEventArgs e)
@@ -288,6 +332,7 @@
         {
             _saving.Release();
         }
+        await RefreshLinksAsync();
     }
 
     private async Task SetStateAsync(string? state)

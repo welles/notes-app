@@ -16,6 +16,7 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.withLink
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.em
+import dev.welles.notes.core.model.ItemLink
 import dev.welles.notes.core.model.Markdown
 
 /**
@@ -50,32 +51,39 @@ class MarkdownStyles(ink: Color, codeBackground: Color = ink.copy(alpha = .1f), 
     }
 }
 
-/** Rendered Markdown (markup removed, links clickable) for display, e.g. on sticky cards. */
-fun markdownAnnotated(text: String, styles: MarkdownStyles = MarkdownStyles.Paper): AnnotatedString = buildAnnotatedString {
+/**
+ * Rendered Markdown (markup removed, links clickable) for display, e.g. on sticky cards. Links to items open through
+ * [onItem]; without it they are only styled (no app to open them).
+ */
+fun markdownAnnotated(text: String, styles: MarkdownStyles = MarkdownStyles.Paper, onItem: ((ItemLink) -> Unit)? = null): AnnotatedString = buildAnnotatedString {
     Markdown.parse(text).forEachIndexed { i, block ->
         if (i > 0) append('\n')
         when (block) {
-            is Markdown.Heading -> withStyle(styles.heading(block.level)) { inlines(block.inlines, styles) }
+            is Markdown.Heading -> withStyle(styles.heading(block.level)) { inlines(block.inlines, styles, onItem) }
             is Markdown.ListItem -> {
                 append("    ".repeat(block.indent))
                 withStyle(styles.marker) {
                     append(when (block.checked) { null -> block.marker; true -> "☑"; false -> "☐" })
                 }
                 append(' ')
-                if (block.checked == true) withStyle(styles.done) { inlines(block.inlines, styles) } else inlines(block.inlines, styles)
+                if (block.checked == true) withStyle(styles.done) { inlines(block.inlines, styles, onItem) } else inlines(block.inlines, styles, onItem)
             }
             is Markdown.Rule -> withStyle(styles.syntax) { append("────────────") }
-            is Markdown.Line -> inlines(block.inlines, styles)
+            is Markdown.Line -> inlines(block.inlines, styles, onItem)
         }
     }
 }
 
-private fun AnnotatedString.Builder.inlines(nodes: List<Markdown.Inline>, styles: MarkdownStyles) {
+private fun AnnotatedString.Builder.inlines(nodes: List<Markdown.Inline>, styles: MarkdownStyles, onItem: ((ItemLink) -> Unit)?) {
     for (n in nodes) when (n) {
         is Markdown.Text -> append(n.text)
         is Markdown.Code -> withStyle(styles.code) { append(n.text) }
-        is Markdown.Styled -> withStyle(styles.of(n.style)) { inlines(n.children, styles) }
-        is Markdown.Link -> withLink(LinkAnnotation.Url(n.url, TextLinkStyles(styles.link))) { inlines(n.children, styles) }
+        is Markdown.Styled -> withStyle(styles.of(n.style)) { inlines(n.children, styles, onItem) }
+        is Markdown.Link -> when (val item = ItemLink.parse(n.url)) {
+            null -> withLink(LinkAnnotation.Url(n.url, TextLinkStyles(styles.link))) { inlines(n.children, styles, onItem) }
+            else -> if (onItem == null) withStyle(styles.link) { inlines(n.children, styles, null) }
+            else withLink(LinkAnnotation.Clickable(item.toString(), TextLinkStyles(styles.link)) { onItem(item) }) { inlines(n.children, styles, onItem) }
+        }
         is Markdown.Image -> withStyle(styles.syntax) { append(n.alt.ifEmpty { "[Bild]" }) }
     }
 }
