@@ -118,21 +118,24 @@ class MainActivity : ComponentActivity() {
         intent?.removeExtra(EXTRA_ADD); intent?.removeExtra(AppIntents.EXTRA_CONTEXT); intent?.removeExtra(EXTRA_OPEN_TASK); intent?.removeExtra(EXTRA_TODAY)
         lifecycleScope.launch {
             // Widget: show (and add to) its context. Only an existing one; Koin may be missing after a failed start.
+            var activated: String? = null
             if (context != null) try {
                 val contexts = GlobalContext.get().get<ContextRepository>()
-                if (contexts.contexts.first().any { it.id == context }) contexts.setActive(context)
+                if (contexts.contexts.first().any { it.id == context }) {
+                    contexts.setActive(context)
+                    activated = context
+                }
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
             }
             // A widget showing "Heute": the app's list of that context with "Heute" on too (sorting and grouping stay as
-            // set in the app). Only turned on: a widget without the filter leaves the app's choice alone.
-            if (today) try {
-                val koin = GlobalContext.get()
-                val contextId = koin.get<ContextRepository>().activeIdOrDefault()
-                val views = koin.get<TaskViewSettings>()
-                val view = views.get(contextId)
-                if (!view.todayOnly) views.save(contextId, view.copy(todayOnly = true))
+            // set in the app). Only turned on: a widget without the filter leaves the app's choice alone. Only for the
+            // widget's own context: if it is gone (a widget not yet refreshed), no other context gets the filter.
+            if (today && activated != null) try {
+                val views = GlobalContext.get().get<TaskViewSettings>()
+                val view = views.get(activated)
+                if (!view.todayOnly) views.save(activated, view.copy(todayOnly = true))
                 app.navigationRequests.trySend(ROUTE_TASKS)
             } catch (e: CancellationException) {
                 throw e
