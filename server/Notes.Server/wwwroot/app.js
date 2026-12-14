@@ -158,6 +158,92 @@ window.notes = {
     // MudDialog may move focus to its own focus trap right after opening.
     setTimeout(() => { if (document.activeElement !== input && input.isConnected) focus(); }, 150);
   },
+  /**
+   * "[[" in an editor searches items to link: dotNetRef.SearchLinks(query) gives [{ title, markdown }], the chosen one
+   * replaces "[[query" (arrow keys, Enter or Tab, Escape closes; a click works as well).
+   */
+  attachLinks(id, dotNetRef) {
+    const input = document.getElementById(id);
+    if (!input || input._notesLinks) return;
+    input._notesLinks = true;
+    const editor = input.closest(".notes-editor");
+    const host = editor.parentElement;
+    host.classList.add("notes-suggest-host");
+    const box = document.createElement("div");
+    box.className = "notes-suggest";
+    box.setAttribute("role", "listbox");
+    box.hidden = true;
+    host.appendChild(box);
+    let items = [], active = 0, start = -1, seq = 0;
+    const close = () => { box.hidden = true; items = []; start = -1; };
+    const render = () => {
+      box.replaceChildren(...items.map((it, i) => {
+        const row = document.createElement("div");
+        row.className = "notes-suggest-item" + (i === active ? " active" : "");
+        row.setAttribute("role", "option");
+        row.setAttribute("aria-selected", String(i === active));
+        row.textContent = it.title;
+        row.addEventListener("mousedown", (e) => { e.preventDefault(); choose(i); });
+        return row;
+      }));
+    };
+    const place = () => {
+      // Where the caret is: the highlighted copy up to it, with a marker at its end.
+      const layer = input.previousElementSibling;
+      const esc = (t) => t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+      layer.innerHTML = esc(input.value.slice(0, input.selectionStart)) + '<span class="notes-caret">\u200b</span>';
+      const caret = layer.querySelector(".notes-caret");
+      const top = editor.offsetTop + caret.offsetTop + caret.offsetHeight - editor.scrollTop;
+      const left = Math.min(editor.offsetLeft + caret.offsetLeft, Math.max(0, host.clientWidth - 280));
+      layer.innerHTML = window.notes.highlight(input.value) + "\n";
+      Object.assign(box.style, { top: top + 4 + "px", left: left + "px" });
+    };
+    const choose = (i) => {
+      const it = items[i];
+      if (!it || start < 0) return close();
+      input.focus({ preventScroll: true });
+      input.setSelectionRange(start, input.selectionStart);
+      if (!document.execCommand("insertText", false, it.markdown)) {
+        input.setRangeText(it.markdown, start, input.selectionEnd, "end");
+        input.dispatchEvent(new Event("input", { bubbles: true }));
+      }
+      close();
+    };
+    const check = async () => {
+      const caret = input.selectionStart;
+      const m = input.selectionEnd === caret && /\[\[([^\[\]\n]{0,60})$/.exec(input.value.slice(0, caret));
+      if (!m) return close();
+      const mine = ++seq;
+      let found = [];
+      try { found = await dotNetRef.invokeMethodAsync("SearchLinks", m[1]); } catch { found = []; }
+      if (mine !== seq || !input.isConnected) return;
+      if (!found.length) return close();
+      items = found;
+      active = 0;
+      start = m.index;
+      render();
+      box.hidden = false;
+      place();
+    };
+    input.addEventListener("input", check);
+    input.addEventListener("click", check);
+    input.addEventListener("blur", () => setTimeout(close, 100));
+    input.addEventListener("keydown", (e) => {
+      if (box.hidden) return;
+      if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+        e.preventDefault();
+        active = (active + (e.key === "ArrowDown" ? 1 : items.length - 1)) % items.length;
+        render();
+      } else if (e.key === "Enter" || e.key === "Tab") {
+        e.preventDefault();
+        choose(active);
+      } else if (e.key === "Escape") {
+        e.preventDefault();
+        e.stopPropagation();
+        close();
+      }
+    });
+  },
   /** Opens the file chooser of an editor attached with images. */
   pickImages(id) {
     const input = document.getElementById(id);

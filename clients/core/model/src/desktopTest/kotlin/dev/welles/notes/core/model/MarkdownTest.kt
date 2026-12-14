@@ -53,4 +53,15 @@ class MarkdownTest {
         assertEquals("Titel\n\nText", Markdown.withoutImages("Titel\n![x]($a)\n\n\nText"))
         assertEquals("`![]($a)` bleibt", Markdown.withoutImages("`![]($a)` bleibt"))
     }
+
+    @Test
+    fun item_links_are_found_once_in_order() {
+        val a = "0190a5b2-7c3d-7e4f-8a9b-0c1d2e3f4a5b"
+        val b = "0190a5b2-7c3d-7e4f-8a9b-0c1d2e3f4a5c"
+        assertEquals(
+            listOf(ItemLink(ItemLink.IDEA, b), ItemLink(ItemLink.IDEA, a)),
+            ItemLink.inText("[B](idea:$b) und **[A](idea:$a)**\n- [A](idea:$a) [x](idea:kaputt)"),
+        )
+        assertEquals("[a b](idea:$a)", ItemLink(ItemLink.IDEA, a).toMarkdown("[a]\nb"))
+    }
 }

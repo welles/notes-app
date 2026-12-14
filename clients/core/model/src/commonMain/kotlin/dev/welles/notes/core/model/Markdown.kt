@@ -7,7 +7,7 @@ package dev.welles.notes.core.model
  * headings `#`–`######`, list items `-`/`*`/`+`, numbered items `1.`/`1)`, tasks `- [ ]`/`- [x]`,
  * rules `---`, everything else is a paragraph line. Inline: `**bold**`, `*italic*`/`_italic_`,
  * `~~strike~~`, `` `code` ``, `[text](https://…)`, bare `http(s)://` links, images `![alt](image:<sha256>.webp)`
- * (uploaded, see [ImageRef]) or `![alt](https://…)`, and `\`-escapes.
+ * (uploaded, see [ImageRef]) or `![alt](https://…)`, links to other items `[Titel](idea:<id>)` (see [ItemLink]), and `\`-escapes.
  *
  * Every node keeps its range in the source, so an editor can style the raw text in place.
  */
@@ -264,7 +264,7 @@ object Markdown {
     private const val TRAILING = ".,;:!?)\"'"
 
     fun isSafeUrl(url: String): Boolean =
-        url.startsWith("https://") || url.startsWith("http://") || url.startsWith("mailto:")
+        url.startsWith("https://") || url.startsWith("http://") || url.startsWith("mailto:") || ItemLink.parse(url) != null
 
     /** Text without markup, e.g. for widgets and window titles. */
     fun toPlainText(text: String): String = parse(text).joinToString("\n") { b ->
