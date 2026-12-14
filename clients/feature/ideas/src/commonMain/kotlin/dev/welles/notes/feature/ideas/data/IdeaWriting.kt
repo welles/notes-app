@@ -23,6 +23,7 @@ enum class WriteOutcome(val message: String) {
     /** The server took longer than the connection waits: Claude's version still comes with the sync. */
     Pending("Claude arbeitet noch · kommt mit dem Sync"),
     NoAccess("Zugangsdaten prüfen"),
+    NotCreated("Nicht angelegt"),
     Gone("Diese Idee gibt es nicht mehr"),
 }
 
@@ -44,6 +45,18 @@ class IdeaWriting(private val calls: ServerCalls) {
             outcome != WriteOutcome.Done -> outcome to emptyList()
             questions.isEmpty() -> WriteOutcome.Failed to emptyList()
             else -> outcome to questions
+        }
+    }
+
+    /**
+     * "Daraus Aufgabe machen" (not Claude's work, but on the server too): a task named [title] in the default context of
+     * tasks, linking to the idea; the idea's line linking to the task arrives with the sync.
+     */
+    suspend fun makeTask(id: String, title: String): WriteOutcome {
+        val outcome = call { calls.postJson("/api/ideas/$id/task", buildJsonObject { put("title", title.trim()) }, SHORT) }.first
+        return when (outcome) {
+            WriteOutcome.Done, WriteOutcome.Offline, WriteOutcome.NoAccess, WriteOutcome.Gone -> outcome
+            else -> WriteOutcome.NotCreated
         }
     }
 

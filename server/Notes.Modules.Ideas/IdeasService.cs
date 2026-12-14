@@ -1,9 +1,9 @@
 using System.Text.Json.Nodes;
 using Microsoft.EntityFrameworkCore;
+using Notes.Core;
 using Notes.Core.Capture;
 using Notes.Core.Data;
 using Notes.Core.Sync;
-using Notes.Core.Trash;
 using Notes.Core.Web;
 
 namespace Notes.Modules.Ideas;
@@ -12,8 +12,57 @@ namespace Notes.Modules.Ideas;
 /// Idea operations for the web UI. Every write is a push through the generic <see cref="SyncService"/>, so the web uses
 /// the same versioning, conflict rules and history as the apps.
 /// </summary>
-public sealed class IdeasService(IDbContextFactory<NotesDbContext> dbFactory, SyncService sync, TimeProvider time)
+public sealed class IdeasService(IDbContextFactory<NotesDbContext> dbFactory, SyncService sync, TimeProvider time,
+    CaptureTargetRegistry targets, EntityActions actions, SyncHandlerRegistry handlers, ItemLinkTargets linkTargets)
 {
+    /// <summary>Key of the capture target "Daraus Aufgabe machen" uses (the tasks module's).</summary>
+    public const string TaskTarget = "tasks";
+
+    /// <summary>"Daraus Aufgabe machen" is there when the tasks module is.</summary>
+    public bool TasksAvailable => targets.All.Any(t => t.Key == TaskTarget);
+
+    /// <summary>The context type of tasks (null without the tasks module), for choosing where the task goes.</summary>
+    public string? TaskContextType => targets.All.FirstOrDefault(t => t.Key == TaskTarget) is { } t ? handlers.Get(t.EntityType).ContextType : null;
+
+    /// <summary>
+    /// "Daraus Aufgabe machen": a task named <paramref name="title"/> whose description links to the idea, in
+    /// <paramref name="taskContextId"/> (else the default context of tasks); the idea gets a line linking to the task.
+    /// Null if the idea does not exist or there is no tasks module.
+    /// </summary>
+    public async Task<Guid?> MakeTaskAsync(Guid id, string title, Guid? taskContextId = null, string author = SyncAuthor.Web, CancellationToken ct = default)
+    {
+        var name = title.Trim().Replace('\n', ' ');
+        if (!TasksAvailable || TaskContextType is not { } contextType || name.Length == 0) return null;
+        if (await GetAsync(id, ct) is not { DeletedAt: null } idea) return null;
+        var contexts = handlers.GetContextType(contextType);
+        var context = taskContextId is { } c && await ContextExistsAsync(contextType, c, ct) ? c : contexts.DefaultId;
+        var back = new ItemLink(ItemLink.Idea, id).ToMarkdown(idea.Title ?? ItemLink.TitleFrom(idea.Content));
+        var task = await actions.CaptureAsync(new CaptureContent(name, back, new EntityRef(Idea.TypeName, id)), context, TaskTarget, ct);
+        var line = "Aufgabe: " + new ItemLink(ItemLink.Task, task.Id).ToMarkdown(name);
+        // On the newest version, whatever was written meanwhile: only a line is added.
+        await sync.PushCurrentAsync(async token =>
+        {
+            await using var db = await dbFactory.CreateDbContextAsync(token);
+            var now = await db.Set<Idea>().AsNoTracking().FirstOrDefaultAsync(i => i.Id == id, token);
+            if (now is null) return [];
+            var content = now.Content.TrimEnd();
+            content = content.Length == 0 ? line : content + "\n\n" + line;
+            if (content.Length > IdeaSyncHandler.MaxContentLength) return [];
+            return [new PushEnvelope(Idea.TypeName, id, now.Version, SyncTime.Now(time), false, new JsonObject { ["content"] = content })];
+        }, ct, new SyncAuthor(author));
+        return task.Id;
+    }
+
+    private async Task<bool> ContextExistsAsync(string contextType, Guid id, CancellationToken ct)
+    {
+        await using var db = await dbFactory.CreateDbContextAsync(ct);
+        return await handlers.GetContextType(contextType).FindAsync(db, id, ct) is { IsDeleted: false };
+    }
+
+    /// <summary>What the links of a text into other modules (tasks …) point to, in order.</summary>
+    public Task<IReadOnlyList<LinkedItem>> LinkedItemsAsync(string content, CancellationToken ct = default) =>
+        linkTargets.FindAsync(ItemLink.In(content).Where(l => l.Kind != ItemLink.Idea), ct);
+
     /// <summary>Living ideas of a context, last touched first.</summary>
     public async Task<IReadOnlyList<Idea>> ListLivingAsync(Guid contextId, CancellationToken ct = default)
     {
@@ -42,7 +91,7 @@ public sealed class IdeasService(IDbContextFactory<NotesDbContext> dbFactory, Sy
         var ideas = await db.Set<Idea>().AsNoTracking().Where(i => i.DeletedAt == null && i.Id != except)
             .Select(i => new { i.Id, i.Title, Start = i.Content.Substring(0, 400), i.State, i.TouchedAt, i.CreatedAt }).ToListAsync(ct);
         var q = query.Trim();
-        return ideas.Select(i => (i, Title: i.Title ?? TrashExtensions.FirstLine(i.Start)))
+        return ideas.Select(i => (i, Title: i.Title ?? ItemLink.TitleFrom(i.Start)))
             .Where(x => q.Length == 0 || x.Title.Contains(q, StringComparison.OrdinalIgnoreCase))
             .OrderBy(x => IdeaStates.IsArchived(x.i.State)).ThenByDescending(x => x.i.TouchedAt).ThenByDescending(x => x.i.CreatedAt)
             .Take(max).Select(x => new IdeaChoice(x.i.Id, x.Title)).ToList();

@@ -25,7 +25,7 @@ object IdeaLinks {
 
     /** [field] with "[[…" before the caret (starting at [start]) replaced by a link to [idea]. */
     fun insert(field: TextFieldValue, start: Int, idea: Idea): TextFieldValue {
-        val link = ItemLink(ItemLink.IDEA, idea.id).toMarkdown(idea.displayTitle)
+        val link = ItemLink(ItemLink.IDEA, idea.id).toMarkdown(idea.title ?: ItemLink.titleFrom(idea.content))
         val end = field.selection.start
         return TextFieldValue(field.text.substring(0, start) + link + field.text.substring(end), TextRange(start + link.length))
     }

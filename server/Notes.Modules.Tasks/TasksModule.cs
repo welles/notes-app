@@ -29,6 +29,8 @@ public sealed class TasksModule : IModule
         services.AddSingleton<ISyncHandler, TaskItemSyncHandler>();
         services.AddSingleton<ISyncHandler, TaskPlaceSyncHandler>();
         services.AddSingleton<TasksService>();
+        services.AddSingleton<Notes.Core.Capture.ICaptureTarget, TaskCaptureTarget>();
+        services.AddSingleton<Notes.Core.Web.IItemLinkTarget, TaskLinkTarget>();
         services.AddSingleton<TaskPlacesService>();
         services.AddSingleton<TaskCalendar>();
         services.AddSingleton<TaskRescheduler>();

@@ -14,8 +14,16 @@ data class ItemLink(val kind: String, val id: String) {
 
     companion object {
         const val IDEA = "idea"
-        private val kinds = setOf(IDEA)
+        const val TASK = "task"
+        private val kinds = setOf(IDEA, TASK)
         private val rx = Regex("^([a-z]+):([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$")
+
+        /** A title for a link from free text (an item without title): its first line without markup, at most 80 characters (as the server). */
+        fun titleFrom(text: String?): String {
+            val line = (text ?: "").split('\n').map { it.trim() }.firstOrNull { it.isNotEmpty() } ?: ""
+            val plain = Markdown.toPlainText(line).trimStart('•', '☐', '☑', ' ').trim()
+            return if (plain.length <= 80) plain else plain.take(79).trimEnd() + "…"
+        }
 
         fun parse(url: String): ItemLink? =
             rx.matchEntire(url)?.takeIf { it.groupValues[1] in kinds }?.let { ItemLink(it.groupValues[1], it.groupValues[2]) }

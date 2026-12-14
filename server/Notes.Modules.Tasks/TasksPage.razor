@@ -8,6 +8,8 @@
 @inject IJSRuntime JS
 @inject TaskCalendar Calendar
 @inject TaskPlacesService Places
+@inject NavigationManager Navigation
+@inject ContextServices Contexts
 
 <PageTitle>Aufgaben · Notes</PageTitle>
 <h1 class="visually-hidden" tabindex="-1">Aufgaben</h1>
@@ -157,6 +159,9 @@
         await ReloadAsync();
     }
 
+    /// <summary>A link to a task (<c>task:</c> in a text, e.g. of an idea): opened in its context.</summary>
+    [SupplyParameterFromQuery(Name = "task")] public Guid? OpenTask { get; set; }
+
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
         if (!firstRender) return;
@@ -164,6 +169,19 @@
         await JS.InvokeVoidAsync("notes.attachCapture", "tasks-input", _ref, "Neue Aufgabe");
         await JS.InvokeVoidAsync("notes.attachInputMarks", "tasks-input", _ref);
         await LoadViewAsync();
+        if (OpenTask is { } open) await OpenLinkedAsync(open);
+    }
+
+    private async Task OpenLinkedAsync(Guid id)
+    {
+        Navigation.NavigateTo("/tasks", replace: true); // a reload does not open it again
+        if (await Tasks.GetAsync(id) is not { DeletedAt: null } task)
+        {
+            Snackbar.Add("Diese Aufgabe gibt es nicht mehr", Severity.Normal);
+            return;
+        }
+        if (task.ContextId != _contextId && await Contexts.For(TaskContext.TypeName).GetAsync(task.ContextId) is { } context) await Active.SetAsync(context);
+        await EditAsync(task);
     }
 
     private Task OnContextChanged() => InvokeAsync(async () =>

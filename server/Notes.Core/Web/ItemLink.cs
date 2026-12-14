@@ -11,11 +11,13 @@ namespace Notes.Core.Web;
 public sealed partial record ItemLink(string Kind, Guid Id)
 {
     public const string Idea = "idea";
+    public const string Task = "task";
 
     /// <summary>Kinds and the web page of an item of that kind.</summary>
     private static readonly IReadOnlyDictionary<string, string> Pages = new Dictionary<string, string>
     {
         [Idea] = "/ideas/",
+        [Task] = "/tasks?task=",
     };
 
     [GeneratedRegex("^([a-z]+):([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\\z")] private static partial Regex Rx();
@@ -28,6 +30,17 @@ public sealed partial record ItemLink(string Kind, Guid Id)
     /// <summary>The Markdown of a link, e.g. <c>[Podcast](idea:…)</c>; brackets in the title are dropped.</summary>
     public string ToMarkdown(string title) =>
         $"[{(title.Replace("[", "").Replace("]", "").Replace('\n', ' ').Trim() is { Length: > 0 } t ? t : "…")}]({this})";
+
+    /// <summary>
+    /// A title for a link from free text (an item without title): its first line without any markup, at most 80
+    /// characters (same as the clients' <c>ItemLink.titleFrom</c>).
+    /// </summary>
+    public static string TitleFrom(string? text)
+    {
+        var line = (text ?? "").Split('\n').Select(l => l.Trim()).FirstOrDefault(l => l.Length > 0) ?? "";
+        var plain = Markdown.ToPlainText(line).TrimStart('•', '☐', '☑', ' ').Trim();
+        return plain.Length <= 80 ? plain : plain[..79].TrimEnd() + "…";
+    }
 
     public static bool TryParse(string url, [NotNullWhen(true)] out ItemLink? link)
     {

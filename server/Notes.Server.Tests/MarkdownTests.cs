@@ -48,4 +48,10 @@ public class MarkdownTests
         Assert.Equal([new ItemLink(ItemLink.Idea, Guid.Parse(id))], ItemLink.In($"[Podcast](idea:{id}) und **[P](idea:{id})**"));
         Assert.Equal($"[a b](idea:{id})", new ItemLink(ItemLink.Idea, Guid.Parse(id)).ToMarkdown("[a]\nb"));
     }
+
+    [Theory]
+    [InlineData("\n- [Große Spec](idea:0190a5b2-7c3d-7e4f-8a9b-0c1d2e3f4a5b) **dazu**\nmehr", "Große Spec dazu")]
+    [InlineData("## Titel", "Titel")]
+    [InlineData("", "")]
+    public void A_link_title_from_text_has_no_markup(string text, string expected) => Assert.Equal(expected, ItemLink.TitleFrom(text));
 }

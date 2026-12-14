@@ -35,6 +35,7 @@
     { "markdown": "- [**Garten**](idea:0190a5b2-7c3d-7e4f-8a9b-0c1d2e3f4a5b)", "plain": "• Garten" },
     { "markdown": "[groß](idea:0190A5B2-7C3D-7E4F-8A9B-0C1D2E3F4A5B)", "plain": "[groß](idea:0190A5B2-7C3D-7E4F-8A9B-0C1D2E3F4A5B)" },
     { "markdown": "[kaputt](idea:0190a5b2)", "plain": "[kaputt](idea:0190a5b2)" },
+    { "markdown": "Aufgabe: [Hütte streichen](task:0190a5b2-7c3d-7e4f-8a9b-0c1d2e3f4a5b)", "plain": "Aufgabe: Hütte streichen" },
     { "markdown": "[unbekannt](memo:0190a5b2-7c3d-7e4f-8a9b-0c1d2e3f4a5b)", "plain": "[unbekannt](memo:0190a5b2-7c3d-7e4f-8a9b-0c1d2e3f4a5b)" }
   ]
 }

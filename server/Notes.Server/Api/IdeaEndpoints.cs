@@ -21,6 +21,11 @@ public sealed record IdeaQuestionsResponse(IReadOnlyList<string> Questions);
 
 public sealed record IdeaAnswersRequest(long Version, IReadOnlyList<IdeaAnswer> Answers);
 
+/// <summary>"Daraus Aufgabe machen": the task's title and, optionally, the context of tasks it goes to (else the default one).</summary>
+public sealed record IdeaTaskRequest(string Title, Guid? ContextId = null);
+
+public sealed record IdeaTaskResponse(Guid TaskId);
+
 /// <summary>
 /// The history of an idea, outside the sync (online only): the apps show it and bring back an old version. Bringing one
 /// back is a change of the idea like any other (it reaches the app with the next sync), in a version of its own.
@@ -69,6 +74,19 @@ public static class IdeaEndpoints
             .WithAssistStatuses()
             .WithName("AnswerIdeaQuestions")
             .WithSummary("Claude writes the answers to its questions into the idea (a version of its own by claude). Answers left empty are skipped; 422 if none is given. Statuses as arrange.");
+
+        app.MapPost("/api/ideas/{id:guid}/task", async (Guid id, IdeaTaskRequest request, IdeasService ideas, CancellationToken ct) =>
+                !ideas.TasksAvailable ? Results.StatusCode(StatusCodes.Status503ServiceUnavailable)
+                : string.IsNullOrWhiteSpace(request.Title) ? Results.UnprocessableEntity()
+                : await ideas.MakeTaskAsync(id, request.Title, request.ContextId, SyncAuthor.App, ct) is { } task ? Results.Ok(new IdeaTaskResponse(task))
+                : Results.NotFound())
+            .Produces<IdeaTaskResponse>()
+            .Produces(StatusCodes.Status404NotFound)
+            .Produces(StatusCodes.Status422UnprocessableEntity)
+            .Produces(StatusCodes.Status503ServiceUnavailable)
+            .WithTags("Ideas")
+            .WithName("MakeTaskFromIdea")
+            .WithSummary("\"Daraus Aufgabe machen\": a task (its description links to the idea) in the given or default context of tasks; the idea gets a line linking to the task. Both arrive with the next pull. 404: no such idea; 422: no title; 503: no tasks module.");
     }
 
     private static IResult Result(IdeaWriteStatus status, IResult done) => status switch

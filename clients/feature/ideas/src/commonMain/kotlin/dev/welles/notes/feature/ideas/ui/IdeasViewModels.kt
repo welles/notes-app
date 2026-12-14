@@ -103,6 +103,9 @@ class IdeaEditorViewModel(
         return writing.questions(id, version)
     }
 
+    /** "Daraus Aufgabe machen" (online): the idea is sent first, its line linking to the task comes back with the sync. */
+    suspend fun makeTask(id: String, title: String): WriteOutcome = onServer(id) { writing.makeTask(id, title) }
+
     /** Claude writes [answers] (question to answer) into the idea. */
     suspend fun answer(id: String, answers: List<Pair<String, String>>): WriteOutcome = onServer(id) { writing.answer(id, it, answers) }
 

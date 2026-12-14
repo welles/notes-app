@@ -10,6 +10,8 @@
 @inject ISnackbar Snackbar
 @inject IJSRuntime JS
 @inject NavigationManager Navigation
+@inject ContextServices Contexts
+@inject ActiveContext Active
 
 <PageTitle>@(_title is { Length: > 0 } t ? t : "Idee") · Ideen · Notes</PageTitle>
 
@@ -48,9 +50,9 @@
                 <textarea id="@_inputId" class="notes-editor-input" aria-label="Idee" spellcheck="true" maxlength="@IdeaSyncHandler.MaxContentLength" @oninput="OnTextInput" readonly="@_working">@_initialText</textarea>
             </div>
         </div>
-        @if (_links.Count > 0)
+        @if (_links.Count > 0 || _items.Count > 0)
         {
-            <nav class="ideas-links" aria-label="Verknüpfte Ideen">
+            <nav class="ideas-links" aria-label="Verknüpft">
                 @foreach (var linked in _links)
                 {
                     <a class="ideas-link@(linked.IsArchived ? " archived" : "")" href="/ideas/@linked.Id">
@@ -63,6 +65,20 @@
                             <MudIcon Icon="@Icons.Material.Outlined.Lightbulb" Size="Size.Small" />
                         }
                         <span>@linked.DisplayTitle</span>
+                    </a>
+                }
+                @foreach (var item in _items)
+                {
+                    <a class="ideas-link@(item.Done ? " archived" : "")" href="@item.Link.Path">
+                        @if (item.Icon is not null)
+                        {
+                            <img src="@IconSvg.DataUrl(item.Icon)" alt="" aria-hidden="true" />
+                        }
+                        else
+                        {
+                            <MudIcon Icon="@(item.Link.Kind == ItemLink.Task ? Icons.Material.Outlined.TaskAlt : Icons.Material.Outlined.Link)" Size="Size.Small" />
+                        }
+                        <span>@item.Title</span>
                     </a>
                 }
             </nav>
@@ -85,6 +101,10 @@
             }
             <MudMenu Icon="@Icons.Material.Filled.MoreVert" AriaLabel="Mehr" title="Mehr" Dense="true"
                      AnchorOrigin="Origin.BottomRight" TransformOrigin="Origin.TopRight">
+                @if (Ideas.TasksAvailable)
+                {
+                    <MudMenuItem Icon="@Icons.Material.Outlined.AddTask" OnClick="MakeTaskAsync">Daraus Aufgabe machen …</MudMenuItem>
+                }
                 <MudMenuItem Icon="@Icons.Material.Outlined.DriveFileMove" OnClick="MoveAsync">In Kontext verschieben …</MudMenuItem>
                 <MudMenuItem Icon="@Icons.Material.Outlined.Delete" OnClick="DeleteAsync">Löschen</MudMenuItem>
             </MudMenu>
@@ -129,6 +149,7 @@
     private long _version;
     private State? _saved;
     private IReadOnlyList<Idea> _links = [];
+    private IReadOnlyList<LinkedItem> _items = [];  // linked items of other modules (tasks …)
     private string? _linksOf;  // the text the links were found in
     private int _linksSeq;
 
@@ -187,9 +208,10 @@
         try
         {
             var links = await Ideas.LinkedAsync(id, text);
+            var items = await Ideas.LinkedItemsAsync(text);
             // Another idea or a newer refresh meanwhile: that one shows.
             if (_disposed || id != _ideaId || mine != _linksSeq) return;
-            _links = links;
+            (_links, _items) = (links, items);
             StateHasChanged();
         }
         catch (Exception) when (!_disposed)
@@ -213,7 +235,8 @@
         _linksOf = _text;
         var mine = ++_linksSeq;
         var links = await Ideas.LinkedAsync(_ideaId, _text);
-        if (mine == _linksSeq) _links = links;
+        var items = await Ideas.LinkedItemsAsync(_text);
+        if (mine == _linksSeq) (_links, _items) = (links, items);
     }
 
     private void Show(Idea idea)
@@ -347,6 +370,34 @@
             _saving.Release();
             await RefreshLinksAsync();
         }
+    }
+
+    /// <summary>"Daraus Aufgabe machen": the task links to the idea, the idea gets a line linking to the task.</summary>
+    private async Task MakeTaskAsync()
+    {
+        if (Ideas.TaskContextType is not { } contextType) return;
+        await FlushAsync();
+        var service = Contexts.For(contextType);
+        var suggested = _title.Trim() is { Length: > 0 } t ? t : ItemLink.TitleFrom(_text);
+        var choice = await IdeaTaskDialog.AskAsync(Dialogs, suggested,
+            await service.ListAsync(), Active.IdOf(contextType));
+        if (choice is null || _disposed) return;
+        await FlushAsync();
+        if (await Ideas.MakeTaskAsync(_ideaId, choice.Title, choice.ContextId) is not { } task)
+        {
+            Snackbar.Add("Nicht angelegt", Severity.Error);
+            return;
+        }
+        Snackbar.Add("Aufgabe angelegt", Severity.Normal, o =>
+        {
+            o.Action = "Öffnen";
+            o.ActionColor = Color.Primary;
+            o.OnClick = _ =>
+            {
+                Navigation.NavigateTo(new ItemLink(ItemLink.Task, task).Path);
+                return Task.CompletedTask;
+            };
+        });
     }
 
     private async Task SetStateAsync(string? state)

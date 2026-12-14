@@ -28,6 +28,7 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<CaptureTargetRegistry>();
         services.AddSingleton<SyncService>();
         services.AddSingleton<EntityActions>();
+        services.AddSingleton<Web.ItemLinkTargets>();
         services.AddSingleton<Trash.TrashService>();
         services.AddSingleton<ContextServices>();
         services.AddSingleton(sp => sp.GetRequiredService<ContextServices>().Core);

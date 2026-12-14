@@ -291,7 +291,7 @@ public sealed class TasksService(IDbContextFactory<NotesDbContext> dbFactory, Sy
     private static IQueryable<TaskItem> Open(NotesDbContext db, Guid contextId) =>
         db.Set<TaskItem>().Where(t => t.ContextId == contextId && t.DeletedAt == null && t.CompletedAt == null);
 
-    private static async Task<double> EndPositionAsync(NotesDbContext db, Guid contextId, CancellationToken ct) =>
+    internal static async Task<double> EndPositionAsync(NotesDbContext db, Guid contextId, CancellationToken ct) =>
         (await Open(db, contextId).MaxAsync(t => (double?)t.Position, ct) ?? -1) + 1;
 
     /// <summary>A change on the stored version (last write wins); nothing to send, nothing sent.</summary>
