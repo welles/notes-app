@@ -54,7 +54,8 @@ public sealed class IdeaIconPainter(
 
     public override async Task<DateTime?> NextRestedAsync(CancellationToken ct)
     {
-        var rested = SyncTime.Now(Time) - Settle;
+        // A few seconds of overlap with the pass just done: an idea that came to rest in between must not fall through.
+        var rested = SyncTime.Now(Time) - Settle - TimeSpan.FromSeconds(5);
         await using var db = await dbFactory.CreateDbContextAsync(ct);
         var touched = await db.Set<Idea>().AsNoTracking()
             .Where(i => i.DeletedAt == null && i.TouchedAt > rested && (i.Icon == null || !i.Icon.Contains(IconSvg.StyleMark)))

@@ -82,6 +82,15 @@ public sealed class Idea : ContextScopedEntity
 
     [NotMapped]
     public bool IsArchived => IdeaStates.IsArchived(State);
+
+    /// <summary>
+    /// A line that only repeats the title (case and closing punctuation aside), as when the title is the first line:
+    /// a preview leaves it out.
+    /// </summary>
+    public static bool RepeatsTitle(string? title, string line) =>
+        title is not null && string.Equals(Bare(title), Bare(line), StringComparison.OrdinalIgnoreCase);
+
+    private static string Bare(string s) => s.Trim().TrimEnd('.', ':', '!', '?', '…').TrimEnd();
 }
 
 /// <summary>The jobs of the AI on a freshly captured idea (<see cref="Idea.Assist"/>). Unknown ones are kept and ignored.</summary>
