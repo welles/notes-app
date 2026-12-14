@@ -1,5 +1,6 @@
 package dev.welles.notes.core.sync
 
+import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.JsonElement
@@ -22,6 +23,10 @@ class ServerCalls(private val credentials: CredentialStore, private val apiFacto
 
     /** POST [body] as JSON to [path]: the answer ([kotlinx.serialization.json.JsonNull] for none), null when not found. */
     suspend fun postJson(path: String, body: JsonElement, timeoutMillis: Long = 60_000): JsonElement? = api().postJson(path, body, timeoutMillis)
+
+    /** See [NotesApi.postEvents]; [NotConnected] (thrown when collected) without a server. */
+    fun postEvents(path: String, body: JsonElement, timeoutMillis: Long = 300_000): kotlinx.coroutines.flow.Flow<Pair<String, String>> =
+        kotlinx.coroutines.flow.flow { emitAll(api().postEvents(path, body, timeoutMillis)) }
 
     private suspend fun api(): NotesApi {
         val config = credentials.load() ?: throw NotConnected()

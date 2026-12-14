@@ -112,6 +112,20 @@ class IdeaEditorViewModel(
         return writing.makeTask(id, title).also { if (it == WriteOutcome.Done) sync.syncNow() }
     }
 
+    private var chat: IdeaChat? = null
+
+    /** The conversation about [id], as long as that idea stays open (a new one for another idea). */
+    fun chat(id: String): IdeaChat = chat?.takeIf { it.ideaId == id } ?: IdeaChat(id, writing, viewModelScope).also { chat?.close(); chat = it }
+
+    /** The idea was closed: its conversation goes. */
+    fun endChat() {
+        chat?.close()
+        chat = null
+    }
+
+    /** "Ins Dokument übernehmen": Claude writes what came out of [messages] into the idea. */
+    suspend fun adopt(id: String, messages: List<dev.welles.notes.feature.ideas.data.ChatMessage>): WriteOutcome = onServer(id) { writing.adopt(id, it, messages) }
+
     /** Claude writes [answers] (question to answer) into the idea. */
     suspend fun answer(id: String, answers: List<Pair<String, String>>): WriteOutcome = onServer(id) { writing.answer(id, it, answers) }
 
