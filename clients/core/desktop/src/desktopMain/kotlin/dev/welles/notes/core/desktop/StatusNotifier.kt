@@ -36,6 +36,8 @@ class StatusNotifier(
     private val icon: BufferedImage?,
     private val items: List<TrayMenuItem>,
     private val onActivate: () -> Unit,
+    /** Middle click; apart from [onActivate] so it never counts towards a double click. */
+    private val onSecondaryActivate: () -> Unit = onActivate,
 ) : AutoCloseable {
     @Volatile
     private var connection: DBusConnection? = null
@@ -86,7 +88,7 @@ class StatusNotifier(
     private inner class Item : StatusNotifierItem, Properties {
         override fun getObjectPath() = ITEM_PATH
         override fun Activate(x: Int, y: Int) = onActivate()
-        override fun SecondaryActivate(x: Int, y: Int) = onActivate()
+        override fun SecondaryActivate(x: Int, y: Int) = onSecondaryActivate()
         override fun ContextMenu(x: Int, y: Int) {}
         override fun Scroll(delta: Int, orientation: String) {}
 
