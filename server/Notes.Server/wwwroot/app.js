@@ -174,8 +174,13 @@ window.notes = {
     box.setAttribute("role", "listbox");
     box.hidden = true;
     host.appendChild(box);
-    let items = [], active = 0, start = -1, seq = 0;
-    const close = () => { box.hidden = true; items = []; start = -1; };
+    let items = [], active = 0, start = -1, seq = 0, timer = 0;
+    const typed = () => {
+      const caret = input.selectionStart;
+      return input.selectionEnd === caret && /\[\[([^\[\]\n]{0,60})$/.exec(input.value.slice(0, caret));
+    };
+    // ++seq: a search still running does not open it again.
+    const close = () => { clearTimeout(timer); ++seq; box.hidden = true; items = []; start = -1; };
     const render = () => {
       box.replaceChildren(...items.map((it, i) => {
         const row = document.createElement("div");
@@ -200,7 +205,9 @@ window.notes = {
     };
     const choose = (i) => {
       const it = items[i];
-      if (!it || start < 0) return close();
+      const m = typed();
+      if (!it || !m || input.readOnly) return close();
+      start = m.index;
       input.focus({ preventScroll: true });
       input.setSelectionRange(start, input.selectionStart);
       if (!document.execCommand("insertText", false, it.markdown)) {
@@ -209,10 +216,9 @@ window.notes = {
       }
       close();
     };
-    const check = async () => {
-      const caret = input.selectionStart;
-      const m = input.selectionEnd === caret && /\[\[([^\[\]\n]{0,60})$/.exec(input.value.slice(0, caret));
-      if (!m) return close();
+    const search = async () => {
+      const m = typed();
+      if (!m || input.readOnly) return close();
       const mine = ++seq;
       let found = [];
       try { found = await dotNetRef.invokeMethodAsync("SearchLinks", m[1]); } catch { found = []; }
@@ -225,11 +231,18 @@ window.notes = {
       box.hidden = false;
       place();
     };
+    // Searched once typing pauses, not on every keystroke.
+    const check = () => {
+      clearTimeout(timer);
+      if (!typed() || input.readOnly) return close();
+      timer = setTimeout(search, 120);
+    };
     input.addEventListener("input", check);
     input.addEventListener("click", check);
+    input.addEventListener("keyup", (e) => { if (["ArrowLeft", "ArrowRight", "Home", "End"].includes(e.key)) check(); });
     input.addEventListener("blur", () => setTimeout(close, 100));
     input.addEventListener("keydown", (e) => {
-      if (box.hidden) return;
+      if (box.hidden || e.isComposing) return;
       if (e.key === "ArrowDown" || e.key === "ArrowUp") {
         e.preventDefault();
         active = (active + (e.key === "ArrowDown" ? 1 : items.length - 1)) % items.length;

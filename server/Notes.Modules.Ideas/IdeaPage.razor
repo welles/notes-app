@@ -130,6 +130,7 @@
     private State? _saved;
     private IReadOnlyList<Idea> _links = [];
     private string? _linksOf;  // the text the links were found in
+    private int _linksSeq;
 
     /// <summary>The title as stored (trimmed), so a remote change is compared with what was saved, not with stray spaces.</summary>
     private State Current => new(_title.Trim(), _text);
@@ -172,8 +173,8 @@
     /// <summary>"[[" in the text: ideas to link to.</summary>
     [JSInvokable]
     public async Task<IReadOnlyList<LinkChoice>> SearchLinks(string query) =>
-        (await Ideas.SearchAsync(query, _ideaId)).Select(i => new LinkChoice(i.DisplayTitle,
-            new ItemLink(ItemLink.Idea, i.Id).ToMarkdown(i.DisplayTitle))).ToList();
+        (await Ideas.SearchAsync(query, _ideaId)).Select(i => new LinkChoice(i.Title,
+            new ItemLink(ItemLink.Idea, i.Id).ToMarkdown(i.Title))).ToList();
 
     public sealed record LinkChoice(string Title, string Markdown);
 
@@ -181,9 +182,20 @@
     private async Task RefreshLinksAsync(bool force = false)
     {
         if (_disposed || _missing || !_loaded || (!force && _linksOf == _text)) return;
-        _linksOf = _text;
-        _links = await Ideas.LinkedAsync(_ideaId, _text);
-        StateHasChanged();
+        var (id, text, mine) = (_ideaId, _text, ++_linksSeq);
+        _linksOf = text;
+        try
+        {
+            var links = await Ideas.LinkedAsync(id, text);
+            // Another idea or a newer refresh meanwhile: that one shows.
+            if (_disposed || id != _ideaId || mine != _linksSeq) return;
+            _links = links;
+            StateHasChanged();
+        }
+        catch (Exception) when (!_disposed)
+        {
+            _linksOf = null; // found anew next time; the save itself went through
+        }
     }
 
     private async Task LoadAsync()
@@ -250,7 +262,7 @@
         finally
         {
             _saving.Release();
-            await RefreshLinksAsync(force: true);
+            await RefreshLinksAsync();
         }
     }
 
