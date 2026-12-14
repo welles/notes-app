@@ -62,7 +62,9 @@ import dev.welles.notes.core.ui.ToolButton
 import dev.welles.notes.core.ui.collectAsStateCompat
 import dev.welles.notes.core.ui.pasteImages
 import dev.welles.notes.core.ui.rememberImageInsertion
+import dev.welles.notes.feature.ideas.data.IdeaRepository
 import dev.welles.notes.feature.ideas.data.IdeaStates
+import dev.welles.notes.core.model.Ids
 import dev.welles.notes.feature.ideas.data.IdeaText
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -82,7 +84,12 @@ fun IdeaEditorDialog(id: String?, onClose: () -> Unit, initialText: String = "")
     val snackbar = LocalSnackbar.current
     // Snackbars outlive the editor (it closes before "Rückgängig" can be tapped).
     val scope = LocalAppScope.current ?: rememberCoroutineScope()
+    // The id a new idea gets: fixed before the first save, so an interrupted one cannot create it twice.
+    val key = remember { id ?: Ids.newId() }
+    // Set once the idea exists.
     var ideaId by remember { mutableStateOf(id) }
+    // Where a new idea goes: the context active when the editor opened (a widget may switch it meanwhile).
+    var newContext by remember { mutableStateOf<String?>(null) }
     var loaded by remember { mutableStateOf(id == null) }
     var title by remember { mutableStateOf("") }
     var field by remember { mutableStateOf(TextFieldValue(initialText, TextRange(initialText.length))) }
@@ -103,17 +110,25 @@ fun IdeaEditorDialog(id: String?, onClose: () -> Unit, initialText: String = "")
     suspend fun save() = saving.withLock {
         val now = current
         if (finished || !loaded || now == saved) return@withLock
-        vm.save(ideaId, now.first, now.second)?.let { ideaId = it }
+        val context = contextId ?: newContext ?: return@withLock
+        if (vm.save(key, context, saved, now.first, now.second)) ideaId = key
         saved = now
     }
 
     LaunchedEffect(id) {
-        if (id != null) vm.load(id)?.let { idea ->
+        if (id != null) {
+            val idea = vm.load(id)
+            // Gone meanwhile (deleted elsewhere): nothing to edit, and nothing to save over it.
+            if (idea == null) {
+                finished = true
+                onClose()
+                return@LaunchedEffect
+            }
             title = idea.title ?: ""
             field = TextFieldValue(idea.content, TextRange(idea.content.length))
             saved = title to idea.content
             icon = idea.icon; state = idea.state; contextId = idea.contextId
-        }
+        } else newContext = vm.activeContextId()
         loaded = true
         if (id == null || field.text.isEmpty()) runCatching { focus.requestFocus() }
     }
@@ -125,7 +140,7 @@ fun IdeaEditorDialog(id: String?, onClose: () -> Unit, initialText: String = "")
         save()
     }
 
-    // Changes from elsewhere (sync, the server's icon): shown unless something is typed here.
+    // Changes from elsewhere (sync, the server's icon): a field shows them unless it was changed here and not saved yet.
     LaunchedEffect(ideaId) {
         val shown = ideaId ?: return@LaunchedEffect
         vm.observe(shown).collect { idea ->
@@ -133,18 +148,23 @@ fun IdeaEditorDialog(id: String?, onClose: () -> Unit, initialText: String = "")
             icon = idea.icon; state = idea.state; contextId = idea.contextId
             saving.withLock {
                 val remote = (idea.title ?: "") to idea.content
-                if (current == saved && remote != saved) {
-                    title = remote.first
-                    field = TextFieldValue(remote.second, TextRange(minOf(field.selection.end, remote.second.length)))
-                    saved = remote
-                }
+                val base = saved ?: return@withLock
+                if (remote == base) return@withLock
+                val titleUntouched = current.first == base.first
+                val textUntouched = current.second == base.second
+                if (titleUntouched) title = remote.first
+                if (textUntouched) field = TextFieldValue(remote.second, TextRange(minOf(field.selection.end, remote.second.length)))
+                saved = (if (titleUntouched) remote.first else base.first) to (if (textUntouched) remote.second else base.second)
             }
         }
     }
 
     // Leaving in any way saves (in the view model's scope: the dialog is gone by then).
     DisposableEffect(Unit) {
-        onDispose { if (loaded && !finished && current != saved) vm.saveLater(ideaId, current.first, current.second) }
+        onDispose {
+            val context = contextId ?: newContext
+            if (loaded && !finished && current != saved && context != null) vm.saveLater(key, context, saved, current.first, current.second)
+        }
     }
 
     val images = rememberImageInsertion(field, { field = it }) {
@@ -198,7 +218,8 @@ fun IdeaEditorDialog(id: String?, onClose: () -> Unit, initialText: String = "")
                 }
                 BasicTextField(
                     value = field,
-                    onValueChange = { field = it },
+                    // The server takes no more (a longer text would stay unsent).
+                    onValueChange = { if (it.text.length <= IdeaRepository.MAX_CONTENT || it.text.length < field.text.length) field = it },
                     textStyle = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface),
                     cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
                     visualTransformation = MarkdownHighlight,

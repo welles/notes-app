@@ -7,6 +7,7 @@ import dev.welles.notes.core.data.ContextRepository
 import dev.welles.notes.core.data.LocalStore
 import dev.welles.notes.core.data.RoomTransactionRunner
 import dev.welles.notes.core.model.NotesJson
+import dev.welles.notes.feature.ideas.data.IDEA_TYPE
 import dev.welles.notes.feature.ideas.data.IdeaHandler
 import dev.welles.notes.feature.ideas.data.IdeaRepository
 import dev.welles.notes.feature.ideas.data.IdeaStates
@@ -127,5 +128,39 @@ class IdeaRepositoryTest {
         assertTrue(repo.observeLiving(home).first().isEmpty())
         repo.restore(id)
         assertEquals(listOf(id), repo.observeLiving(home).first().map { it.id })
+    }
+
+    @Test
+    fun the_editor_creates_once_under_its_id_and_keeps_the_text_as_typed() = runTest {
+        val id = "019a9c00-0000-7000-8000-0000000000e1"
+        assertFalse(repo.edit(id, home, "" to "", "", "  "))
+        assertTrue(repo.edit(id, home, "" to "", "", "Erste Zeile\n"))
+        assertEquals("Erste Zeile\n", repo.get(id)!!.content)
+        // A save that was cut off after writing is repeated with the old base: no second idea.
+        assertTrue(repo.edit(id, home, "" to "", "", "Erste Zeile\nzweite"))
+        assertEquals(listOf(id), repo.observeLiving(home).first().map { it.id })
+        assertEquals("Erste Zeile\nzweite", repo.get(id)!!.content)
+    }
+
+    @Test
+    fun a_field_not_touched_in_the_editor_keeps_a_change_from_elsewhere() = runTest {
+        val id = repo.create(home, "Text")!!
+        // Elsewhere (sync): a title arrives while the editor, which stored ("", "Text"), is typing in the text.
+        store.change(IDEA_TYPE, id, mapOf("title" to JsonPrimitive("Gewürzregal")))
+        repo.save(id, "", "Text und mehr", base = "" to "Text")
+        assertEquals("Gewürzregal", repo.get(id)!!.title)
+        assertEquals("Text und mehr", repo.get(id)!!.content)
+        // And the other way round: only the title edited, a new text from elsewhere stays.
+        store.change(IDEA_TYPE, id, mapOf("content" to JsonPrimitive("Neu von anderswo")))
+        repo.save(id, "Regal", "Text und mehr", base = "Gewürzregal" to "Text und mehr")
+        assertEquals("Regal", repo.get(id)!!.title)
+        assertEquals("Neu von anderswo", repo.get(id)!!.content)
+    }
+
+    @Test
+    fun text_is_capped_like_on_the_server() = runTest {
+        val id = repo.create(home, "x")!!
+        repo.append(id, "y".repeat(IdeaRepository.MAX_CONTENT))
+        assertEquals(IdeaRepository.MAX_CONTENT, repo.get(id)!!.content.length)
     }
 }
