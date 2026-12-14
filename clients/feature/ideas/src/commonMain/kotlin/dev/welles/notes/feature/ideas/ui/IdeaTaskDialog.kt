@@ -20,10 +20,13 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.TextFieldValue
 
+/** Longest name of a task made from an idea (as the server). */
+const val MAX_TASK_TITLE = 200
+
 /** "Daraus Aufgabe machen": the task's title, the idea's at first (all selected, to be typed over). */
 @Composable
 fun IdeaTaskDialog(initial: String, onCreate: (String) -> Unit, onDismiss: () -> Unit) {
-    var name by remember { mutableStateOf(TextFieldValue(initial, TextRange(0, initial.length))) }
+    var name by remember { mutableStateOf(TextFieldValue(initial.take(MAX_TASK_TITLE), TextRange(0, initial.take(MAX_TASK_TITLE).length))) }
     val focus = remember { FocusRequester() }
     fun create() { if (name.text.isNotBlank()) onCreate(name.text.trim()) }
     AlertDialog(
@@ -32,7 +35,7 @@ fun IdeaTaskDialog(initial: String, onCreate: (String) -> Unit, onDismiss: () ->
         text = {
             OutlinedTextField(
                 value = name,
-                onValueChange = { name = it.copy(text = it.text.replace('\n', ' ')) },
+                onValueChange = { name = it.copy(text = it.text.replace('\n', ' ').take(MAX_TASK_TITLE)) },
                 label = { Text("Aufgabe") },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),

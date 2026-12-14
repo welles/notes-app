@@ -169,18 +169,36 @@
         await JS.InvokeVoidAsync("notes.attachCapture", "tasks-input", _ref, "Neue Aufgabe");
         await JS.InvokeVoidAsync("notes.attachInputMarks", "tasks-input", _ref);
         await LoadViewAsync();
+        _rendered = true;
         if (OpenTask is { } open) await OpenLinkedAsync(open);
+    }
+
+    private bool _rendered;
+    private Guid? _opening; // the task a link asked for, until the link is gone from the address
+
+    // A link followed while the page is already shown (e.g. from a task's description).
+    protected override void OnParametersSet()
+    {
+        if (OpenTask is null) _opening = null;
+        else if (_rendered && OpenTask != _opening) _ = InvokeAsync(() => OpenLinkedAsync(OpenTask.Value));
     }
 
     private async Task OpenLinkedAsync(Guid id)
     {
+        if (_opening == id) return;
+        _opening = id;
         Navigation.NavigateTo("/tasks", replace: true); // a reload does not open it again
         if (await Tasks.GetAsync(id) is not { DeletedAt: null } task)
         {
             Snackbar.Add("Diese Aufgabe gibt es nicht mehr", Severity.Normal);
             return;
         }
-        if (task.ContextId != _contextId && await Contexts.For(TaskContext.TypeName).GetAsync(task.ContextId) is { } context) await Active.SetAsync(context);
+        if (task.ContextId != _contextId && await Contexts.For(TaskContext.TypeName).GetAsync(task.ContextId) is { } context)
+        {
+            // As a switch in the app bar: this browser stays in the task's context.
+            await JS.InvokeVoidAsync("notes.setCookie", ActiveContext.CookieName(TaskContext.TypeName), context.Id.ToString());
+            await Active.SetAsync(context);
+        }
         await EditAsync(task);
     }
 

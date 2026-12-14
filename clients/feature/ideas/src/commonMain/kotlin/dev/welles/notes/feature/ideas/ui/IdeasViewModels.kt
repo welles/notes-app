@@ -104,7 +104,13 @@ class IdeaEditorViewModel(
     }
 
     /** "Daraus Aufgabe machen" (online): the idea is sent first, its line linking to the task comes back with the sync. */
-    suspend fun makeTask(id: String, title: String): WriteOutcome = onServer(id) { writing.makeTask(id, title) }
+    suspend fun makeTask(id: String, title: String): WriteOutcome {
+        val version = serverVersion(id)
+        // Only with everything typed sent: an older copy sent later would drop the task's line.
+        if (offline) return WriteOutcome.Offline
+        if (version == null) return WriteOutcome.NotSynced
+        return writing.makeTask(id, title).also { if (it == WriteOutcome.Done) sync.syncNow() }
+    }
 
     /** Claude writes [answers] (question to answer) into the idea. */
     suspend fun answer(id: String, answers: List<Pair<String, String>>): WriteOutcome = onServer(id) { writing.answer(id, it, answers) }

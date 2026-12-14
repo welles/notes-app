@@ -3,7 +3,7 @@
 <MudDialog>
     <TitleContent>Daraus Aufgabe machen</TitleContent>
     <DialogContent>
-        <MudTextField T="string" Label="Aufgabe" @bind-Value="_title" Immediate="true" AutoFocus="true" Variant="Variant.Outlined"
+        <MudTextField T="string" Label="Aufgabe" @bind-Value="_title" Immediate="true" AutoFocus="true" Variant="Variant.Outlined" MaxLength="@IdeasService.MaxTaskTitleLength"
                       OnKeyDown="OnKeyDown" />
         @if (Contexts.Count > 1)
         {

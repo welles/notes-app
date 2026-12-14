@@ -12,6 +12,7 @@
 @inject NavigationManager Navigation
 @inject ContextServices Contexts
 @inject ActiveContext Active
+@inject ItemLinkTargets LinkTargets
 
 <PageTitle>@(_title is { Length: > 0 } t ? t : "Idee") · Ideen · Notes</PageTitle>
 
@@ -103,7 +104,7 @@
                      AnchorOrigin="Origin.BottomRight" TransformOrigin="Origin.TopRight">
                 @if (Ideas.TasksAvailable)
                 {
-                    <MudMenuItem Icon="@Icons.Material.Outlined.AddTask" OnClick="MakeTaskAsync">Daraus Aufgabe machen …</MudMenuItem>
+                    <MudMenuItem Icon="@Icons.Material.Outlined.AddTask" Disabled="@_working" OnClick="MakeTaskAsync">Daraus Aufgabe machen …</MudMenuItem>
                 }
                 <MudMenuItem Icon="@Icons.Material.Outlined.DriveFileMove" OnClick="MoveAsync">In Kontext verschieben …</MudMenuItem>
                 <MudMenuItem Icon="@Icons.Material.Outlined.Delete" OnClick="DeleteAsync">Löschen</MudMenuItem>
@@ -157,10 +158,10 @@
     private State Current => new(_title.Trim(), _text);
 
     protected override void OnInitialized() =>
-        _subscription = Events.Subscribe(new HashSet<string> { Idea.TypeName }, changes =>
+        _subscription = Events.Subscribe(new HashSet<string>(LinkTargets.EntityTypes) { Idea.TypeName }, changes =>
         {
             if (changes.Any(c => c.Ref.Id == _ideaId)) _ = InvokeAsync(OnChangedElsewhereAsync);
-            // Another idea renamed, deleted or (un)linked: the links shown follow.
+            // Another idea or a linked task renamed, done, deleted or (un)linked: the links shown follow.
             if (changes.Any(c => c.Ref.Id != _ideaId)) _ = InvokeAsync(() => RefreshLinksAsync(force: true));
         });
 
@@ -375,14 +376,21 @@
     /// <summary>"Daraus Aufgabe machen": the task links to the idea, the idea gets a line linking to the task.</summary>
     private async Task MakeTaskAsync()
     {
-        if (Ideas.TaskContextType is not { } contextType) return;
+        if (Ideas.TaskContextType is not { } contextType || _working || _missing || _finished) return;
         await FlushAsync();
         var service = Contexts.For(contextType);
         var suggested = _title.Trim() is { Length: > 0 } t ? t : ItemLink.TitleFrom(_text);
+        if (suggested.Length > IdeasService.MaxTaskTitleLength) suggested = suggested[..IdeasService.MaxTaskTitleLength];
         var choice = await IdeaTaskDialog.AskAsync(Dialogs, suggested,
             await service.ListAsync(), Active.IdOf(contextType));
         if (choice is null || _disposed) return;
         await FlushAsync();
+        // Claude started meanwhile, or what is typed could not be saved: the line would be lost.
+        if (_working || _missing || _finished || !_loaded || Current != _saved)
+        {
+            Snackbar.Add("Nicht angelegt", Severity.Error);
+            return;
+        }
         if (await Ideas.MakeTaskAsync(_ideaId, choice.Title, choice.ContextId) is not { } task)
         {
             Snackbar.Add("Nicht angelegt", Severity.Error);

@@ -102,7 +102,7 @@ public sealed class EntityActions(
     /// entities belong to that context type, or null if there is none.
     /// </summary>
     public ICaptureTarget? DefaultTargetFor(string contextType) =>
-        targets.All.FirstOrDefault(t => handlers.Find(t.EntityType)?.ContextType == contextType);
+        targets.All.FirstOrDefault(t => t.ShellCapture && handlers.Find(t.EntityType)?.ContextType == contextType);
 
     private async Task<PushEnvelope> BuildCreateAsync(ICaptureTarget target, CaptureContent content, Guid contextId, CancellationToken ct)
     {

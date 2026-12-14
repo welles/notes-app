@@ -24,6 +24,8 @@ enum class WriteOutcome(val message: String) {
     Pending("Claude arbeitet noch · kommt mit dem Sync"),
     NoAccess("Zugangsdaten prüfen"),
     NotCreated("Nicht angelegt"),
+    /** No answer in time: the task may have been made, it then comes with the sync. */
+    Unsure("Keine Antwort · erst nach dem nächsten Sync nochmal versuchen"),
     Gone("Diese Idee gibt es nicht mehr"),
 }
 
@@ -56,6 +58,7 @@ class IdeaWriting(private val calls: ServerCalls) {
         val outcome = call { calls.postJson("/api/ideas/$id/task", buildJsonObject { put("title", title.trim()) }, SHORT) }.first
         return when (outcome) {
             WriteOutcome.Done, WriteOutcome.Offline, WriteOutcome.NoAccess, WriteOutcome.Gone -> outcome
+            WriteOutcome.Pending -> WriteOutcome.Unsure
             else -> WriteOutcome.NotCreated
         }
     }

@@ -93,4 +93,24 @@ public sealed class IdeaLinkTests
         var made = (await app.Services.GetRequiredService<Notes.Modules.Tasks.TasksService>().GetAsync(task.Id))!;
         Assert.Equal(("Reifen wechseln", "Vor dem ersten Frost", Notes.Modules.Tasks.TaskContext.DefaultId), (made.Title, made.Description, made.ContextId));
     }
+
+    [Fact]
+    public async Task No_task_without_room_for_its_line_or_with_a_long_name()
+    {
+        await using var app = await CreateAsync();
+        var full = await NewAsync(app, new string('a', IdeaSyncHandler.MaxContentLength - 20));
+        Assert.Null(await Ideas(app).MakeTaskAsync(full, "Holz"));
+        var idea = await NewAsync(app, "Gartenhaus");
+        Assert.Null(await Ideas(app).MakeTaskAsync(idea, new string('x', IdeasService.MaxTaskTitleLength + 1)));
+        Assert.Empty(await app.Services.GetRequiredService<Notes.Modules.Tasks.TasksService>().ListOpenAsync(Notes.Modules.Tasks.TaskContext.DefaultId));
+    }
+
+    [Fact]
+    public async Task Pages_with_their_own_field_have_no_shell_capture()
+    {
+        await using var app = await CreateAsync();
+        var actions = app.Services.GetRequiredService<Notes.Core.Capture.EntityActions>();
+        Assert.Null(actions.DefaultTargetFor(Notes.Modules.Tasks.TaskContext.TypeName));
+        Assert.Null(actions.DefaultTargetFor(IdeaContext.TypeName));
+    }
 }

@@ -8,6 +8,9 @@ public interface IItemLinkTarget
 {
     string Kind { get; }
 
+    /// <summary>The entity type behind the links: a change of one may change what a link shows.</summary>
+    string EntityType { get; }
+
     /// <summary>The item, or null if it does not exist (any more).</summary>
     Task<LinkedItem?> FindAsync(Guid id, CancellationToken ct = default);
 }
@@ -16,6 +19,9 @@ public interface IItemLinkTarget
 public sealed class ItemLinkTargets(IEnumerable<IItemLinkTarget> targets)
 {
     private readonly IReadOnlyDictionary<string, IItemLinkTarget> _byKind = targets.ToDictionary(t => t.Kind);
+
+    /// <summary>Entity types whose changes may change what links show.</summary>
+    public IReadOnlySet<string> EntityTypes => _byKind.Values.Select(t => t.EntityType).ToHashSet();
 
     /// <summary>The items <paramref name="links"/> point to (in order) that some module knows; missing ones are left out.</summary>
     public async Task<IReadOnlyList<LinkedItem>> FindAsync(IEnumerable<ItemLink> links, CancellationToken ct = default)

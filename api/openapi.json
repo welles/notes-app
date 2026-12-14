@@ -506,7 +506,7 @@
         "tags": [
           "Ideas"
         ],
-        "summary": "\"Daraus Aufgabe machen\": a task (its description links to the idea) in the given or default context of tasks; the idea gets a line linking to the task. Both arrive with the next pull. 404: no such idea; 422: no title; 503: no tasks module.",
+        "summary": "\"Daraus Aufgabe machen\": a task (its description links to the idea) in the given or default context of tasks; the idea gets a line linking to the task. Both arrive with the next pull. 404: no such idea, or its line would make it too long; 422: no title or longer than 200 characters; 503: no tasks module.",
         "operationId": "MakeTaskFromIdea",
         "parameters": [
           {
