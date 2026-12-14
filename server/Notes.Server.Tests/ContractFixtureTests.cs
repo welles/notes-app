@@ -8,6 +8,9 @@ public sealed class ContractFixtureTests
 {
     private static readonly (string Type, string Field)[] AddedLater = [("shopping.product", "icon")];
 
+    /// <summary>Fields the server sets by its own clock (a value sent is ignored): only that they come back is checked.</summary>
+    private static readonly (string Type, string Field)[] SetByServer = [("ideas.idea", "touchedAt")];
+
     /// <summary>Fields the server no longer knows: kept as unknown fields, but an explicit null of one is not stored.</summary>
     private static readonly (string Type, string Field)[] RemovedLater = [("shopping.item", "emoji"), ("shopping.product", "emoji")];
 
@@ -64,6 +67,12 @@ public sealed class ContractFixtureTests
                     if (envelope["entityType"]!.GetValue<string>() == type && !expected.ContainsKey(key) && actual[key] is null) actual.Remove(key);
                 foreach (var (type, key) in RemovedLater)
                     if (envelope["entityType"]!.GetValue<string>() == type && expected.TryGetPropertyValue(key, out var old) && old is null && !actual.ContainsKey(key)) expected.Remove(key);
+                foreach (var (type, key) in SetByServer)
+                    if (envelope["entityType"]!.GetValue<string>() == type)
+                    {
+                        Assert.NotNull(actual[key]);
+                        (expected[key], actual[key]) = (null, null);
+                    }
                 Assert.Equal(Normalize(expected), Normalize(actual));
                 break;
             default:

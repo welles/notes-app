@@ -263,6 +263,9 @@ namespace Notes.Server.Data.Migrations
                     b.Property<bool>("Lost")
                         .HasColumnType("INTEGER");
 
+                    b.Property<int>("Seq")
+                        .HasColumnType("INTEGER");
+
                     b.Property<string>("Title")
                         .HasColumnType("TEXT");
 
@@ -271,7 +274,8 @@ namespace Notes.Server.Data.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("IdeaId", "CreatedAt");
+                    b.HasIndex("IdeaId", "Seq")
+                        .IsUnique();
 
                     b.ToTable("ideas_revision", (string)null);
                 });

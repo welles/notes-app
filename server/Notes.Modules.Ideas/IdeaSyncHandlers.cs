@@ -17,7 +17,7 @@ public sealed class IdeaContextSyncHandler() : ContextSyncHandler<IdeaContext>(I
 /// nothing is lost and the list does not fill with copies. Icons come from the server: a write on an old copy can
 /// neither clear one nor bring back one that was cleared for redrawing, and a new title clears the icon.
 /// </summary>
-public sealed class IdeaSyncHandler : SyncHandler<Idea>
+public sealed class IdeaSyncHandler(TimeProvider time) : SyncHandler<Idea>
 {
     public const int MaxContentLength = 200_000;
 
@@ -65,6 +65,7 @@ public sealed class IdeaSyncHandler : SyncHandler<Idea>
         {
             var (title, icon) = (e.Title, e.Icon);
             apply(e);
+            e.Stale = true;
             if (e.DeletedAt is not null) return;
             e.IconRejected = false; // its icon is dropped anyway
             e.Icon = e.Title == title ? icon : null;
@@ -100,19 +101,22 @@ public sealed class IdeaSyncHandler : SyncHandler<Idea>
         };
     }
 
-    /// <summary>Every new state of title or text becomes (or extends) a version; a change that lost a conflict is kept as one too.</summary>
-    public override async Task AppliedAsync(NotesDbContext db, SyncEntity entity, SyncEntity? lost, PushOrigin origin, CancellationToken ct)
+    /// <summary>
+    /// Every new state of title or text becomes (or extends) a version; a change that lost a conflict is kept as one too. A
+    /// change not made on the stored version never extends one: the state it replaces stays a version of its own.
+    /// </summary>
+    public override async Task AppliedAsync(NotesDbContext db, SyncEntity entity, SyncEntity? lost, SyncAuthor author, CancellationToken ct)
     {
         var idea = (Idea)entity;
-        var author = SyncAuthor.Of(origin);
+        var now = SyncTime.Now(time);
         if (idea.Touched || idea.TouchedAt == default)
         {
-            idea.TouchedAt = idea.ModifiedAt;
-            if (idea.Touched) await IdeaRevisions.RecordAsync(db, idea, author, ct);
-            idea.Touched = false;
+            idea.TouchedAt = now;
+            if (idea.Touched) await IdeaRevisions.RecordAsync(db, idea, author.Name, author.NewVersion || idea.Stale, now, ct);
         }
+        (idea.Touched, idea.Stale) = (false, false);
         if (lost is Idea l && !l.IsDeleted && (l.Title != idea.Title || l.Content != idea.Content))
-            IdeaRevisions.RecordLost(db, l, author);
+            await IdeaRevisions.RecordLostAsync(db, l, author.Name, now, ct);
     }
 
     /// <summary>"Umwandeln in …" from an idea: the title becomes the heading, the text stays.</summary>

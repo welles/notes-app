@@ -43,14 +43,21 @@ public sealed class Idea : ContextScopedEntity
     public string? Icon { get; set; }
 
     /// <summary>
-    /// Last change of title or text (not of icon, state or context): the list is ordered by it. Set by the server, a
-    /// value sent by a client is ignored.
+    /// Last change of title or text (not of icon, state or context), by the server's clock: the list is ordered by it. Set
+    /// by the server, a value sent by a client is ignored.
     /// </summary>
     public DateTime TouchedAt { get; set; }
 
     /// <summary>The change being applied changes title or text (set while parsing, read by <see cref="IdeaSyncHandler.AppliedAsync"/>).</summary>
     [NotMapped]
     internal bool Touched { get; set; }
+
+    /// <summary>
+    /// The change being applied was not made on the stored version (set by <see cref="IdeaSyncHandler"/>): it starts a version
+    /// of its own, so the state it replaces is never merged away.
+    /// </summary>
+    [NotMapped]
+    internal bool Stale { get; set; }
 
     /// <summary>A write brought an icon that is not allowed (not stored).</summary>
     [NotMapped]
@@ -90,10 +97,13 @@ public sealed class IdeaRevision
 
     public Guid IdeaId { get; set; }
 
-    /// <summary>When this version started (the first edit merged into it).</summary>
+    /// <summary>Order of the versions of an idea (1, 2, …): written one at a time under the sync's write lock.</summary>
+    public int Seq { get; set; }
+
+    /// <summary>When this version started (the first edit merged into it), by the server's clock (device clocks may be off).</summary>
     public DateTime CreatedAt { get; set; }
 
-    /// <summary>The last edit merged into it.</summary>
+    /// <summary>The last edit merged into it, by the server's clock.</summary>
     public DateTime UpdatedAt { get; set; }
 
     /// <summary><see cref="SyncAuthor.App"/>, <see cref="SyncAuthor.Web"/>, <see cref="SyncAuthor.Claude"/>.</summary>
@@ -122,7 +132,7 @@ internal sealed class IdeaRevisionConfiguration : IEntityTypeConfiguration<IdeaR
     {
         e.ToTable("ideas_revision");
         e.HasKey(x => x.Id);
-        e.HasIndex(x => new { x.IdeaId, x.CreatedAt });
+        e.HasIndex(x => new { x.IdeaId, x.Seq }).IsUnique();
         // Purging an idea's tombstone takes its history with it.
         e.HasOne<Idea>().WithMany().HasForeignKey(x => x.IdeaId).OnDelete(DeleteBehavior.Cascade);
     }

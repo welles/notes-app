@@ -32,7 +32,9 @@ builder.Services.AddSingleton<Notes.Server.Devices.DeviceTokens>();
 builder.Services.AddCloudflareAccess(builder.Configuration);
 builder.Services.AddNotesOpenApi();
 builder.Services.ConfigureHttpJsonOptions(o => o.SerializerOptions.NumberHandling = System.Text.Json.Serialization.JsonNumberHandling.Strict);
-builder.Services.AddRazorComponents().AddInteractiveServerComponents();
+// An idea may hold 200,000 characters, and the editor sends its whole text on input (default limit: 32 KB).
+builder.Services.AddRazorComponents().AddInteractiveServerComponents()
+    .AddHubOptions(o => o.MaximumReceiveMessageSize = 2 * 1024 * 1024);
 builder.Services.AddMudServices(o =>
 {
     // Feedback at the bottom centre, neutral, short: it must never cover the actions it reports on.
