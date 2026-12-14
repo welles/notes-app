@@ -92,4 +92,16 @@ class IdeaWritingTest {
         val unconnected = IdeaWriting(ServerCalls(Connected(null)) { api })
         assertEquals(WriteOutcome.Offline, unconnected.arrange("i1", 1))
     }
+
+    @Test
+    fun a_task_is_made_with_its_title() = runTest {
+        var sent: Pair<String, String>? = null
+        api.reply = { path, body -> sent = path to body.toString(); kotlinx.serialization.json.buildJsonObject { put("taskId", kotlinx.serialization.json.JsonPrimitive("t1")) } }
+        assertEquals(WriteOutcome.Done, writing.makeTask("i1", " Holz bestellen "))
+        assertEquals("/api/ideas/i1/task" to "{\"title\":\"Holz bestellen\"}", sent)
+        api.reply = { _, _ -> throw ApiException.Http(503, "") }
+        assertEquals(WriteOutcome.NotCreated, writing.makeTask("i1", "x"))
+        api.reply = { _, _ -> null }
+        assertEquals(WriteOutcome.Gone, writing.makeTask("i1", "x"))
+    }
 }

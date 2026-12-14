@@ -1,0 +1,58 @@
+@* "Daraus Aufgabe machen": the task's title (the idea's at first) and, with several, the context of tasks it goes to. *@
+
+<MudDialog>
+    <TitleContent>Daraus Aufgabe machen</TitleContent>
+    <DialogContent>
+        <MudTextField T="string" Label="Aufgabe" @bind-Value="_title" Immediate="true" AutoFocus="true" Variant="Variant.Outlined"
+                      OnKeyDown="OnKeyDown" />
+        @if (Contexts.Count > 1)
+        {
+            <MudSelect T="Guid" Label="Kontext" @bind-Value="_context" Variant="Variant.Outlined" Class="mt-3">
+                @foreach (var context in Contexts)
+                {
+                    <MudSelectItem Value="context.Id">@context.Name</MudSelectItem>
+                }
+            </MudSelect>
+        }
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="() => Dialog.Cancel()">Abbrechen</MudButton>
+        <MudButton Color="Color.Primary" Disabled="@string.IsNullOrWhiteSpace(_title)" OnClick="Submit">Anlegen</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    public sealed record Choice(string Title, Guid ContextId);
+
+    [CascadingParameter] public required IMudDialogInstance Dialog { get; set; }
+
+    [Parameter] public string Title { get; set; } = "";
+    [Parameter] public IReadOnlyList<ContextEntity> Contexts { get; set; } = [];
+    [Parameter] public Guid ContextId { get; set; }
+
+    private string _title = "";
+    private Guid _context;
+
+    protected override void OnInitialized() => (_title, _context) = (Title, ContextId);
+
+    private void OnKeyDown(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter") Submit();
+    }
+
+    private void Submit()
+    {
+        if (!string.IsNullOrWhiteSpace(_title)) Dialog.Close(DialogResult.Ok(new Choice(_title.Trim(), _context)));
+    }
+
+    /// <summary>Title and context of the task, or null if cancelled.</summary>
+    public static async Task<Choice?> AskAsync(IDialogService dialogs, string title, IReadOnlyList<ContextEntity> contexts, Guid contextId)
+    {
+        var reference = await dialogs.ShowAsync<IdeaTaskDialog>(null, new DialogParameters<IdeaTaskDialog>
+        {
+            { x => x.Title, title }, { x => x.Contexts, contexts }, { x => x.ContextId, contextId },
+        }, new DialogOptions { MaxWidth = MaxWidth.ExtraSmall, FullWidth = true, CloseOnEscapeKey = true });
+        var result = await reference.Result;
+        return result is { Canceled: false, Data: Choice choice } ? choice : null;
+    }
+}

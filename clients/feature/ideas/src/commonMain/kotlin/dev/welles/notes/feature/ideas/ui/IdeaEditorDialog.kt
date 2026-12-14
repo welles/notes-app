@@ -6,6 +6,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.outlined.Lightbulb
+import androidx.compose.material.icons.outlined.AddTask
+import dev.welles.notes.core.ui.serverHas
+import dev.welles.notes.core.model.ItemLink
 import androidx.compose.material3.AssistChip
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.text.style.TextOverflow
@@ -122,6 +125,8 @@ fun IdeaEditorDialog(id: String?, onClose: () -> Unit, initialText: String = "",
     // Claude works on the idea: nothing is typed meanwhile (its answer would replace it).
     var working by remember { mutableStateOf(false) }
     var questions by remember { mutableStateOf<List<String>?>(null) }
+    var tasking by remember { mutableStateOf(false) }
+    val tasks = serverHas("tasks")
     // What was there before Claude's work ("Rückgängig").
     var before by remember { mutableStateOf("" to "") }
     val ai = serverHasAi()
@@ -244,6 +249,12 @@ fun IdeaEditorDialog(id: String?, onClose: () -> Unit, initialText: String = "",
         report(shown, outcome, "Geordnet")
     }
 
+    fun makeTask(name: String) = startWork { shown ->
+        val outcome = try { vm.makeTask(shown, name) } finally { working = false }
+        snackbar.currentSnackbarData?.dismiss()
+        snackbar.showSnackbar(if (outcome == WriteOutcome.Done) "Aufgabe angelegt" else outcome.message, duration = SnackbarDuration.Short)
+    }
+
     fun elaborate() = startWork { shown ->
         val (outcome, asked) = try { vm.questions(shown) } catch (e: Throwable) { working = false; throw e }
         if (outcome != WriteOutcome.Done) {
@@ -350,6 +361,11 @@ fun IdeaEditorDialog(id: String?, onClose: () -> Unit, initialText: String = "",
                     if (ideaId != null) Box {
                         ToolButton(Icons.Filled.MoreVert, "Mehr", { menu = true })
                         DropdownMenu(menu, { menu = false }) {
+                            if (tasks) DropdownMenuItem(
+                                text = { Text("Daraus Aufgabe machen …") }, leadingIcon = { Icon(Icons.Outlined.AddTask, null) },
+                                enabled = !working,
+                                onClick = { menu = false; tasking = true },
+                            )
                             if (contexts.size > 1) DropdownMenuItem(
                                 text = { Text("In Kontext verschieben …") }, leadingIcon = { Icon(Icons.AutoMirrored.Outlined.DriveFileMove, null) },
                                 onClick = { menu = false; moving = true },
@@ -407,6 +423,12 @@ fun IdeaEditorDialog(id: String?, onClose: () -> Unit, initialText: String = "",
             onDismiss = { questions = null; working = false },
         )
     }
+
+    if (tasking && shown != null) IdeaTaskDialog(
+        initial = title.trim().ifEmpty { ItemLink.titleFrom(field.text) },
+        onCreate = { name -> tasking = false; makeTask(name) },
+        onDismiss = { tasking = false },
+    )
 
     if (history && shown != null) IdeaHistoryDialog(
         shown, vm,

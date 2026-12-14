@@ -64,4 +64,11 @@ class MarkdownTest {
         )
         assertEquals("[a b](idea:$a)", ItemLink(ItemLink.IDEA, a).toMarkdown("[a]\nb"))
     }
+
+    @Test
+    fun a_link_title_from_text_has_no_markup() {
+        assertEquals("Große Spec dazu", ItemLink.titleFrom("\n- [Große Spec](idea:0190a5b2-7c3d-7e4f-8a9b-0c1d2e3f4a5b) **dazu**\nmehr"))
+        assertEquals("Titel", ItemLink.titleFrom("## Titel"))
+        assertEquals("", ItemLink.titleFrom(""))
+    }
 }

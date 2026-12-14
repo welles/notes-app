@@ -501,6 +501,57 @@
         }
       }
     },
+    "/api/ideas/{id}/task": {
+      "post": {
+        "tags": [
+          "Ideas"
+        ],
+        "summary": "\"Daraus Aufgabe machen\": a task (its description links to the idea) in the given or default context of tasks; the idea gets a line linking to the task. Both arrive with the next pull. 404: no such idea; 422: no title; 503: no tasks module.",
+        "operationId": "MakeTaskFromIdea",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/IdeaTaskRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IdeaTaskResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "422": {
+            "description": "Unprocessable Entity"
+          },
+          "503": {
+            "description": "Service Unavailable"
+          }
+        }
+      }
+    },
     "/api/sync/changes": {
       "get": {
         "tags": [
@@ -942,6 +993,36 @@
           },
           "content": {
             "type": "string"
+          }
+        }
+      },
+      "IdeaTaskRequest": {
+        "required": [
+          "title"
+        ],
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string"
+          },
+          "contextId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          }
+        }
+      },
+      "IdeaTaskResponse": {
+        "required": [
+          "taskId"
+        ],
+        "type": "object",
+        "properties": {
+          "taskId": {
+            "type": "string",
+            "format": "uuid"
           }
         }
       },
