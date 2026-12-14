@@ -32,26 +32,34 @@ public sealed class IdeasService(IDbContextFactory<NotesDbContext> dbFactory, Sy
     public async Task<Guid?> MakeTaskAsync(Guid id, string title, Guid? taskContextId = null, string author = SyncAuthor.Web, CancellationToken ct = default)
     {
         var name = title.Trim().Replace('\n', ' ');
-        if (!TasksAvailable || TaskContextType is not { } contextType || name.Length == 0) return null;
+        if (!TasksAvailable || TaskContextType is not { } contextType || name.Length == 0 || name.Length > MaxTaskTitleLength) return null;
         if (await GetAsync(id, ct) is not { DeletedAt: null } idea) return null;
+        // No task whose line would not fit into the idea.
+        if (Appended(idea.Content, TaskLine(Guid.Empty, name)).Length > IdeaSyncHandler.MaxContentLength) return null;
         var contexts = handlers.GetContextType(contextType);
         var context = taskContextId is { } c && await ContextExistsAsync(contextType, c, ct) ? c : contexts.DefaultId;
         var back = new ItemLink(ItemLink.Idea, id).ToMarkdown(idea.Title ?? ItemLink.TitleFrom(idea.Content));
         var task = await actions.CaptureAsync(new CaptureContent(name, back, new EntityRef(Idea.TypeName, id)), context, TaskTarget, ct);
-        var line = "Aufgabe: " + new ItemLink(ItemLink.Task, task.Id).ToMarkdown(name);
-        // On the newest version, whatever was written meanwhile: only a line is added.
+        var line = TaskLine(task.Id, name);
+        // On the newest version, whatever was written meanwhile: only a line is added. Not cancelled once the task exists.
         await sync.PushCurrentAsync(async token =>
         {
             await using var db = await dbFactory.CreateDbContextAsync(token);
             var now = await db.Set<Idea>().AsNoTracking().FirstOrDefaultAsync(i => i.Id == id, token);
             if (now is null) return [];
-            var content = now.Content.TrimEnd();
-            content = content.Length == 0 ? line : content + "\n\n" + line;
-            if (content.Length > IdeaSyncHandler.MaxContentLength) return [];
+            var content = Appended(now.Content, line);
+            if (now.DeletedAt is not null || content.Length > IdeaSyncHandler.MaxContentLength) return [];
             return [new PushEnvelope(Idea.TypeName, id, now.Version, SyncTime.Now(time), false, new JsonObject { ["content"] = content })];
-        }, ct, new SyncAuthor(author));
+        }, CancellationToken.None, new SyncAuthor(author));
         return task.Id;
     }
+
+    /// <summary>Longest name of a task made from an idea (tasks allow more, but it is also the text of a line).</summary>
+    public const int MaxTaskTitleLength = 200;
+
+    private static string TaskLine(Guid task, string name) => "Aufgabe: " + new ItemLink(ItemLink.Task, task).ToMarkdown(name);
+
+    private static string Appended(string content, string line) => content.TrimEnd() is { Length: > 0 } text ? text + "\n\n" + line : line;
 
     private async Task<bool> ContextExistsAsync(string contextType, Guid id, CancellationToken ct)
     {
@@ -201,6 +209,7 @@ public sealed class IdeaCaptureTarget : ICaptureTarget
     public string Key => IdeasModule.ModuleKey;
     public string DisplayName => "Idee";
     public string EntityType => Idea.TypeName;
+    public bool ShellCapture => false; // the page has its own field
 
     public Task<JsonObject> CreateDataAsync(NotesDbContext db, CaptureContent content, Guid contextId, CancellationToken ct)
     {

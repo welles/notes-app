@@ -20,6 +20,12 @@ public interface ICaptureTarget
     /// <summary>Entity type that gets created.</summary>
     string EntityType { get; }
 
+    /// <summary>
+    /// Whether the shell's quick capture and "Neu" create this on the module's pages. False for a module whose page has
+    /// its own field (it then is only a target of "convert to …" and of other modules).
+    /// </summary>
+    bool ShellCapture => true;
+
     /// <summary>Builds the <c>data</c> of the new entity (without <c>contextId</c>, which the core sets).</summary>
     Task<JsonObject> CreateDataAsync(NotesDbContext db, CaptureContent content, Guid contextId, CancellationToken ct);
 }

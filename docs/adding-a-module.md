@@ -14,14 +14,14 @@ Vorher lesen: Kompatibilitätsregeln in der Spec, Abschnitt 5.2 (nur additiv, un
    Vorlage: `StickyConfiguration`.
 4. **Sync-Handler** `TodoSyncHandler : SyncHandler<Todo>`: `Fields`, `Write`, `Parse` (erst alles validieren, dann zuweisen), optional `NeedsConflictCopy`/`PrepareConflictCopy`, `Export` (→ `CaptureContent`), `DataSchema`. Mit eigenem Kontexttyp zusätzlich `protected override string ScopedContextType => TodoContext.TypeName;` (siehe unten).
    Vorlage: `StickySyncHandler.cs`.
-5. **Capture-Ziel** (falls aus Text etwas entstehen kann): `ICaptureTarget`. Ab dem zweiten Ziel erscheint „Umwandeln in …“ in Web und Clients automatisch. Für „Neu“ in der Web-Shell zusätzlich einen `ICaptureEditor` registrieren, der den Editor des Moduls öffnet (Vorlage: `StickyCaptureEditor`).
+5. **Capture-Ziel** (falls aus Text etwas entstehen kann): `ICaptureTarget`. Ab dem zweiten Ziel erscheint „Umwandeln in …“ in Web und Clients automatisch. Für „Neu“ in der Web-Shell zusätzlich einen `ICaptureEditor` registrieren, der den Editor des Moduls öffnet (Vorlage: `StickyCaptureEditor`). Hat die Seite ein eigenes Eingabefeld, `ShellCapture => false` setzen: Dann bleibt das Ziel für „Umwandeln in …“ und andere Module, die Shell zeigt aber keine Schnellnotiz.
    Vorlage: `StickyCaptureTarget.cs`.
 6. **Service** für die Web-UI; alle Schreibzugriffe als Push über `SyncService.PushAsync(…, PushOrigin.Local)`.
    Vorlage: `StickyService.cs`.
 7. **`IModule`** implementieren: `Key`, `DisplayName`, `Navigation` (Seite des Moduls), `ConfigureServices` (Handler, Capture-Ziel, Service), `ConfigureModel`, Unterseiten über `Subpages`. `ContextType` ist der Kontexttyp, in dem das Modul arbeitet: Standard `core.context` (geteilt, wie Stickies), ein eigener (z. B. `todos.context`) oder `null` ohne Kontexte (wie Einkauf; dann weder Kontextwechsel noch Schnellnotiz).
    Vorlage: `StickiesModule.cs`.
 8. **Komposition**: in `Notes.Server/NotesComposition.Modules()` eintragen.
-9. **Web-UI**: Seite mit `@page "/todos"` im Modulprojekt; `ActiveContext` für den Kontext (`Active.IdOf(TodoContext.TypeName)` bei eigenem Kontexttyp, sonst `Active.Id`), `EventBus` für Live-Updates, `MoveToContextDialog.PickAsync(…, contextType: …)` für „In Kontext verschieben …“. Kontextwechsel, Kontextverwaltung, Schnellnotiz und „Neu“ der Shell folgen automatisch dem `ContextType` des Moduls (Schnellnotiz/„Neu“ nutzen das erste Capture-Ziel dieses Kontexttyps).
+9. **Web-UI**: Seite mit `@page "/todos"` im Modulprojekt; `ActiveContext` für den Kontext (`Active.IdOf(TodoContext.TypeName)` bei eigenem Kontexttyp, sonst `Active.Id`), `EventBus` für Live-Updates, `MoveToContextDialog.PickAsync(…, contextType: …)` für „In Kontext verschieben …“. Kontextwechsel, Kontextverwaltung, Schnellnotiz und „Neu“ der Shell folgen automatisch dem `ContextType` des Moduls (Schnellnotiz/„Neu“ nutzen das erste Capture-Ziel dieses Kontexttyps mit `ShellCapture`).
    Vorlage: `StickiesPage.razor`.
 10. **OpenAPI**: Data-Record (`TodoData`) anlegen und in `Notes.Server/Api/OpenApiSetup.DataSchemas` eintragen; Server bauen, `api/openapi.json` committen (nur additive Änderungen).
 11. **Migration**: `dotnet ef migrations add AddTodos -p Notes.Server -o Data/Migrations`.

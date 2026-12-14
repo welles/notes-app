@@ -90,6 +90,7 @@
     private bool _drawer = true;
     private bool _ready;
     private readonly HashSet<string> _askForContext = [];   // context types never chosen in this browser
+    private bool _openedByLink;
     private readonly HashSet<string> _staleCookies = [];    // the browser's context no longer exists: store the fallback once
     private readonly Dictionary<string, IReadOnlyList<ContextEntity>> _contexts = [];
     private IDisposable? _subscription;
@@ -156,6 +157,7 @@
 
     protected override async Task OnInitializedAsync()
     {
+        _openedByLink = new Uri(Navigation.Uri).Query.Length > 1;
         foreach (var type in Contexts.Types)
         {
             var contexts = _contexts[type] = await Contexts.For(type).ListAsync();
@@ -192,7 +194,11 @@
     /// </summary>
     private async Task AskForContextAsync()
     {
+        // Opened by a link to something (e.g. /tasks?task=…): its page picks the context. Only the first page.
+        var linked = _openedByLink;
+        _openedByLink = false;
         if (Subpage is not null || CurrentContextType is not { } type || !_askForContext.Remove(type)) return;
+        if (linked) return;
         var reference = await Dialogs.ShowAsync<ContextPickerDialog>("Kontext",
             new DialogParameters<ContextPickerDialog> { { x => x.ContextType, type } },
             new DialogOptions { MaxWidth = MaxWidth.ExtraSmall, FullWidth = true, BackdropClick = false, CloseOnEscapeKey = false, Position = DialogPosition.Center });
