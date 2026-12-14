@@ -12,9 +12,9 @@ namespace Notes.Core.Web;
 /// numbered items <c>1.</c>/<c>1)</c>, tasks <c>- [ ]</c>/<c>- [x]</c>, rules <c>---</c>, everything else is a plain line.
 /// Inline: <c>**bold**</c>, <c>*italic*</c>/<c>_italic_</c>, <c>~~strike~~</c>, <c>`code`</c>, <c>[text](https://…)</c>,
 /// bare http(s) links, images <c>![alt](image:&lt;sha256&gt;.webp)</c> (uploaded, see <see cref="ImageRef"/>) or
-/// <c>![alt](https://…)</c>, and backslash escapes.
+/// <c>![alt](https://…)</c>, links to other items <c>[Titel](idea:&lt;id&gt;)</c> (see <see cref="ItemLink"/>), and backslash escapes.
 /// </para>
-/// All text is HTML-encoded; raw HTML is never passed through and links are limited to http(s) and mailto.
+/// All text is HTML-encoded; raw HTML is never passed through and links are limited to http(s), mailto and items.
 /// </summary>
 public static partial class Markdown
 {
@@ -173,7 +173,7 @@ public static partial class Markdown
 
     public static bool IsSafeUrl(string url) =>
         url.StartsWith("https://", StringComparison.Ordinal) || url.StartsWith("http://", StringComparison.Ordinal) ||
-        url.StartsWith("mailto:", StringComparison.Ordinal);
+        url.StartsWith("mailto:", StringComparison.Ordinal) || ItemLink.TryParse(url, out _);
 
     /// <summary>Text without markup (same output as the clients' <c>Markdown.toPlainText</c>).</summary>
     public static string ToPlainText(string text) => string.Join('\n', Parse(text).Select(b => b switch
@@ -243,6 +243,11 @@ public static partial class Markdown
                     sb.Append('<').Append(tag).Append('>');
                     AppendInlines(sb, st.Children);
                     sb.Append("</").Append(tag).Append('>');
+                    break;
+                case Link l when ItemLink.TryParse(l.Url, out var item):
+                    sb.Append("<a class=\"md-item\" href=\"").Append(Enc(item.Path)).Append("\">");
+                    AppendInlines(sb, l.Children);
+                    sb.Append("</a>");
                     break;
                 case Link l:
                     sb.Append("<a href=\"").Append(Enc(l.Url)).Append("\" target=\"_blank\" rel=\"noopener noreferrer\">");
