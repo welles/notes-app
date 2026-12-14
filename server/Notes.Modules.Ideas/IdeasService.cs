@@ -91,15 +91,19 @@ public sealed class IdeasService(IDbContextFactory<NotesDbContext> dbFactory, Sy
             .OrderByDescending(r => r.Seq).ToListAsync(ct);
     }
 
-    /// <summary>Brings back an old version as a new change (a version of its own: nothing is wound back).</summary>
-    public async Task RestoreRevisionAsync(Guid id, Guid revisionId, CancellationToken ct = default)
+    /// <summary>
+    /// Brings back an old version as a new change (a version of its own: nothing is wound back), by <paramref name="author"/>
+    /// (default: the web). False if there is no such idea or version.
+    /// </summary>
+    public async Task<bool> RestoreRevisionAsync(Guid id, Guid revisionId, CancellationToken ct = default, string author = SyncAuthor.Web)
     {
         IdeaRevision? revision;
         await using (var db = await dbFactory.CreateDbContextAsync(ct))
             revision = await db.Set<IdeaRevision>().AsNoTracking().FirstOrDefaultAsync(r => r.Id == revisionId && r.IdeaId == id, ct);
-        if (revision is null || await GetAsync(id, ct) is not { } current) return;
-        await PushAsync(id, current.Version, new JsonObject { ["title"] = revision.Title, ["content"] = revision.Content }, ct,
-            new SyncAuthor(SyncAuthor.Web, NewVersion: true));
+        if (revision is null || await GetAsync(id, ct) is not { } current) return false;
+        var result = await PushAsync(id, current.Version, new JsonObject { ["title"] = revision.Title, ["content"] = revision.Content }, ct,
+            new SyncAuthor(author, NewVersion: true));
+        return result.Status != PushStatus.Rejected;
     }
 
     private async Task<PushEntryResult> PushAsync(Guid id, long baseVersion, JsonObject data, CancellationToken ct, SyncAuthor? author = null) =>

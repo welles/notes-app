@@ -266,6 +266,81 @@
         }
       }
     },
+    "/api/ideas/{id}/revisions": {
+      "get": {
+        "tags": [
+          "Ideas"
+        ],
+        "summary": "The versions of an idea, newest first (by seq). author: app, web or claude; lost: a change that lost a conflict (never the idea's text).",
+        "operationId": "GetIdeaRevisions",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/IdeaRevisionResponse"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        }
+      }
+    },
+    "/api/ideas/{id}/revisions/{revisionId}/restore": {
+      "post": {
+        "tags": [
+          "Ideas"
+        ],
+        "summary": "Brings back a version as a new change of the idea (a version of its own, by the app); it arrives with the next pull.",
+        "operationId": "RestoreIdeaRevision",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "revisionId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        }
+      }
+    },
     "/api/sync/changes": {
       "get": {
         "tags": [
@@ -592,6 +667,52 @@
           }
         },
         "description": "data of entity type ideas.idea"
+      },
+      "IdeaRevisionResponse": {
+        "required": [
+          "id",
+          "seq",
+          "createdAt",
+          "updatedAt",
+          "author",
+          "lost",
+          "title",
+          "content"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "seq": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "author": {
+            "type": "string"
+          },
+          "lost": {
+            "type": "boolean"
+          },
+          "title": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "content": {
+            "type": "string"
+          }
+        }
       },
       "JsonObject": {
         "type": "object"
@@ -1522,6 +1643,9 @@
     },
     {
       "name": "Images"
+    },
+    {
+      "name": "Ideas"
     }
   ]
 }

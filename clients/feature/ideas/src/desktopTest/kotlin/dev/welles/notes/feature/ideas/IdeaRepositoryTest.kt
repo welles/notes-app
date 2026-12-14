@@ -1,0 +1,131 @@
+package dev.welles.notes.feature.ideas
+
+import androidx.room.Room
+import androidx.sqlite.driver.bundled.BundledSQLiteDriver
+import dev.welles.notes.core.data.ContextHandler
+import dev.welles.notes.core.data.ContextRepository
+import dev.welles.notes.core.data.LocalStore
+import dev.welles.notes.core.data.RoomTransactionRunner
+import dev.welles.notes.core.model.NotesJson
+import dev.welles.notes.feature.ideas.data.IdeaHandler
+import dev.welles.notes.feature.ideas.data.IdeaRepository
+import dev.welles.notes.feature.ideas.data.IdeaStates
+import dev.welles.notes.feature.ideas.data.IdeasContextKind
+import dev.welles.notes.feature.ideas.data.IdeasDatabase
+import kotlin.test.AfterTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+import kotlin.time.Clock
+import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Instant
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+
+fun testIdeasDatabase(): IdeasDatabase = Room.inMemoryDatabaseBuilder<IdeasDatabase>()
+    .setDriver(BundledSQLiteDriver())
+    .setQueryCoroutineContext(Dispatchers.IO)
+    .build()
+
+internal class TestClock(var now: Instant = Instant.parse("2026-12-14T10:00:00Z")) : Clock {
+    override fun now() = now
+}
+
+class IdeaRepositoryTest {
+    private val clock = TestClock()
+    private val db = testIdeasDatabase()
+    private val store = LocalStore(listOf(ContextHandler(db.contextDao(), IdeasContextKind), IdeaHandler(db.ideaDao())), db.outboxDao(), RoomTransactionRunner(db), clock)
+    private val repo = IdeaRepository(db.ideaDao(), store, clock)
+    private val contexts = ContextRepository(db.contextDao(), db.localSettingsDao(), store, IdeasContextKind)
+    private val assistant = IdeaAssistant(repo, contexts)
+    private val home = IdeasContextKind.defaultId
+
+    @AfterTest
+    fun close() = db.close()
+
+    private suspend fun lastPush(): JsonObject = NotesJson.decodeFromString(JsonObject.serializer(), db.outboxDao().all().last().payload)
+
+    @Test
+    fun a_new_idea_is_living_and_last_touched_comes_first() = runTest {
+        val a = repo.create(home, "Kräuterbeet")!!
+        clock.now += 1.minutes
+        val b = repo.create(home, "Regal im Flur", title = "  Regal  ")!!
+        assertEquals(listOf(b, a), repo.observeLiving(home).first().map { it.id })
+        assertEquals("Regal", repo.get(b)!!.title)
+        assertEquals("Kräuterbeet", repo.get(a)!!.displayTitle)
+        assertNull(repo.create(home, "   "))
+    }
+
+    @Test
+    fun saving_writes_only_what_changed_and_touches_the_idea() = runTest {
+        val id = repo.create(home, "Text")!!
+        val pushes = db.outboxDao().all().size
+        repo.save(id, "", "Text")
+        assertEquals(pushes, db.outboxDao().all().size, "nothing changed, nothing pushed")
+        clock.now += 5.minutes
+        repo.save(id, "Titel", "Text")
+        val pushed = lastPush()
+        assertEquals(JsonPrimitive("Titel"), pushed["title"])
+        assertEquals(JsonPrimitive("2026-12-14T10:05:00.000Z"), pushed["touchedAt"])
+        repo.save(id, " ", "Text")
+        assertNull(repo.get(id)!!.title, "an empty title is none")
+    }
+
+    @Test
+    fun appending_adds_a_paragraph() = runTest {
+        val id = repo.create(home, "Erste Zeile\n")!!
+        repo.append(id, "  Zweiter Gedanke ")
+        assertEquals("Erste Zeile\n\nZweiter Gedanke", repo.get(id)!!.content)
+    }
+
+    @Test
+    fun archived_ideas_leave_the_list() = runTest {
+        val id = repo.create(home, "Idee")!!
+        repo.setState(id, IdeaStates.IMPLEMENTED)
+        assertTrue(repo.observeLiving(home).first().isEmpty())
+        assertEquals(listOf(id), repo.observeArchived(home).first().map { it.id })
+        repo.setState(id, null)
+        assertEquals(listOf(id), repo.observeLiving(home).first().map { it.id })
+    }
+
+    @Test
+    fun the_assistant_adds_to_the_idea_touched_last_among_matches() = runTest {
+        contexts.ensureDefaultContext()
+        val old = repo.create(home, "Gewürzregal aus Kiefer", title = "Gewürzregal")!!
+        clock.now += 1.minutes
+        val recent = repo.create(home, "Gewürzregal fürs Büro", title = "Gewürzregal Büro")!!
+        assertEquals(recent, assistant.append("regal", "lieber aus Eiche").id)
+        assertTrue(repo.get(recent)!!.content.endsWith("\n\nlieber aus Eiche"))
+        assertFalse(repo.get(old)!!.content.contains("Eiche"))
+        // An exact title wins over a newer one that only contains it.
+        assertEquals(old, assistant.append("Gewürzregal", "Maße nehmen").id)
+        // Words of the text count too.
+        assertEquals(old, assistant.append("Kiefer", "x").id)
+        assertFailsWith<AssistantException> { assistant.append("Teleskop", "x") }.also { assertTrue(it.notFound) }
+        assertFailsWith<AssistantException> { assistant.append("Gewürzregal", " ") }
+    }
+
+    @Test
+    fun the_assistant_writes_into_a_named_context() = runTest {
+        val idea = assistant.create("Neue Idee aus Gemini", null)
+        assertEquals(home, idea.contextId)
+        assertEquals("Privat", assistant.contextName(idea.contextId))
+        assertFailsWith<AssistantException> { assistant.create("x", "Mond") }.also { assertTrue(it.notFound) }
+        assertFailsWith<AssistantException> { assistant.create(" ", null) }
+    }
+
+    @Test
+    fun deleted_ideas_come_back() = runTest {
+        val id = repo.create(home, "Idee")!!
+        repo.delete(id)
+        assertTrue(repo.observeLiving(home).first().isEmpty())
+        repo.restore(id)
+        assertEquals(listOf(id), repo.observeLiving(home).first().map { it.id })
+    }
+}

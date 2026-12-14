@@ -1,0 +1,83 @@
+plugins {
+    alias(libs.plugins.android.application)
+    alias(libs.plugins.kotlin.compose)
+    alias(libs.plugins.ksp)
+}
+
+// The app "Ideen": its own APK, database (defined in feature/ideas), contexts (ideas.context) and update channel;
+// shares the core with Stickies.
+android {
+    namespace = "dev.welles.notes.ideas"
+    compileSdk = libs.versions.android.compileSdk.get().toInt()
+
+    defaultConfig {
+        applicationId = "dev.welles.notes.ideas"
+        minSdk = libs.versions.android.minSdk.get().toInt()
+        targetSdk = libs.versions.android.targetSdk.get().toInt()
+        // Set by CI for every commit on main, like the Stickies app.
+        versionCode = providers.gradleProperty("notes.versionCode").orElse("1").get().toInt()
+        versionName = providers.gradleProperty("notes.versionName").orElse("dev").get()
+    }
+
+    // Release signing from environment (CI secrets), the same key as Stickies.
+    val keystoreFile = providers.environmentVariable("NOTES_KEYSTORE_FILE").orNull
+    signingConfigs {
+        if (keystoreFile != null) create("release") {
+            storeFile = file(keystoreFile)
+            storePassword = providers.environmentVariable("NOTES_KEYSTORE_PASSWORD").get()
+            keyAlias = providers.environmentVariable("NOTES_KEY_ALIAS").get()
+            keyPassword = providers.environmentVariable("NOTES_KEY_PASSWORD").get()
+        }
+    }
+
+    buildTypes {
+        release {
+            if (keystoreFile != null) signingConfig = signingConfigs.getByName("release")
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+    buildFeatures {
+        compose = true
+        buildConfig = true
+    }
+    packaging {
+        resources.excludes += setOf("META-INF/{AL2.0,LGPL2.1}", "META-INF/versions/9/OSGI-INF/MANIFEST.MF")
+    }
+}
+
+kotlin {
+    jvmToolchain(21)
+}
+
+dependencies {
+    implementation(projects.feature.ideas)
+    implementation(projects.core.android)
+    implementation(libs.room.runtime)
+    implementation(libs.androidx.activity.compose)
+    implementation(libs.koin.android)
+    implementation(libs.kotlinx.coroutines.android)
+    implementation(libs.androidx.appfunctions)
+    implementation(libs.androidx.glance)
+    implementation(libs.cmp.lifecycle.runtime)
+    implementation(libs.cmp.icons.extended)
+    // The widget's configuration screen.
+    implementation(libs.cmp.foundation)
+    implementation(libs.cmp.material3)
+    ksp(libs.androidx.appfunctions.compiler)
+}
+
+// Release APK: ideas-<version>.apk
+androidComponents {
+    onVariants(selector().withBuildType("release")) { variant ->
+        variant.outputs.forEach { output ->
+            (output as? com.android.build.api.variant.impl.VariantOutputImpl)?.outputFileName?.set("ideas-${output.versionName.get()}.apk")
+        }
+    }
+}
