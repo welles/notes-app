@@ -162,8 +162,11 @@
         {
             if (changes.Any(c => c.Ref.Id == _ideaId)) _ = InvokeAsync(OnChangedElsewhereAsync);
             // Another idea or a linked task renamed, done, deleted or (un)linked: the links shown follow.
-            if (changes.Any(c => c.Ref.Id != _ideaId)) _ = InvokeAsync(() => RefreshLinksAsync(force: true));
+            if (changes.Any(c => c.Ref.Id != _ideaId && (c.Ref.EntityType == Idea.TypeName || LinksTo(c.Ref.Id))))
+                _ = InvokeAsync(() => RefreshLinksAsync(force: true));
         });
+
+    private bool LinksTo(Guid id) => ItemLink.In(_text).Any(l => l.Id == id);
 
     /// <summary>Another idea in the same page (a link from one idea to another): the one shown so far is saved first.</summary>
     protected override async Task OnParametersSetAsync()

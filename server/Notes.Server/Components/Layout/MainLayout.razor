@@ -90,7 +90,9 @@
     private bool _drawer = true;
     private bool _ready;
     private readonly HashSet<string> _askForContext = [];   // context types never chosen in this browser
-    private bool _openedByLink;
+    private bool _openedByLink; // the first page
+
+    private static bool OpenedByLink(string uri) => new Uri(uri).Query.Length > 1;
     private readonly HashSet<string> _staleCookies = [];    // the browser's context no longer exists: store the fallback once
     private readonly Dictionary<string, IReadOnlyList<ContextEntity>> _contexts = [];
     private IDisposable? _subscription;
@@ -135,7 +137,7 @@
         InvokeAsync(async () =>
         {
             StateHasChanged();
-            try { await AskForContextAsync(); }
+            try { await AskForContextAsync(OpenedByLink(e.Location)); }
             catch (Exception ex) when (ex is JSDisconnectedException or TaskCanceledException) { } // circuit gone
         });
 
@@ -157,7 +159,7 @@
 
     protected override async Task OnInitializedAsync()
     {
-        _openedByLink = new Uri(Navigation.Uri).Query.Length > 1;
+        _openedByLink = OpenedByLink(Navigation.Uri);
         foreach (var type in Contexts.Types)
         {
             var contexts = _contexts[type] = await Contexts.For(type).ListAsync();
@@ -186,19 +188,16 @@
         }
         await JS.InvokeVoidAsync("notes.init");
         foreach (var type in _staleCookies.ToList()) await JS.InvokeVoidAsync("notes.setCookie", ActiveContext.CookieName(type), Active.IdOf(type).ToString());
-        await AskForContextAsync();
+        await AskForContextAsync(_openedByLink);
     }
 
     /// <summary>
     /// First start in this browser: ask once per context type which context to work in – on the first page that uses one.
     /// </summary>
-    private async Task AskForContextAsync()
+    /// <remarks>Not for a page opened by a link to something (e.g. /tasks?task=…): that page picks the context.</remarks>
+    private async Task AskForContextAsync(bool linked)
     {
-        // Opened by a link to something (e.g. /tasks?task=…): its page picks the context. Only the first page.
-        var linked = _openedByLink;
-        _openedByLink = false;
-        if (Subpage is not null || CurrentContextType is not { } type || !_askForContext.Remove(type)) return;
-        if (linked) return;
+        if (Subpage is not null || CurrentContextType is not { } type || linked || !_askForContext.Remove(type)) return;
         var reference = await Dialogs.ShowAsync<ContextPickerDialog>("Kontext",
             new DialogParameters<ContextPickerDialog> { { x => x.ContextType, type } },
             new DialogOptions { MaxWidth = MaxWidth.ExtraSmall, FullWidth = true, BackdropClick = false, CloseOnEscapeKey = false, Position = DialogPosition.Center });
