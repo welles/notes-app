@@ -4,7 +4,6 @@ import android.appwidget.AppWidgetManager
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
-import android.content.res.Configuration
 import android.graphics.Bitmap
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
@@ -44,6 +43,7 @@ import androidx.glance.text.FontWeight
 import androidx.glance.text.Text
 import androidx.glance.text.TextStyle
 import androidx.glance.unit.ColorProvider
+import androidx.glance.color.ColorProvider as DayNightColorProvider
 import dev.welles.notes.core.data.ContextRepository
 import dev.welles.notes.core.data.NotesContext
 import dev.welles.notes.core.data.resolve
@@ -84,15 +84,9 @@ internal enum class WidgetBackground(val stored: String) {
     TransparentLight("light"), TransparentDark("dark");
 
     companion object {
-        fun of(stored: String?, default: WidgetBackground = TransparentLight) = entries.firstOrNull { it.stored == stored } ?: default
+        fun of(stored: String?) = ofOrNull(stored) ?: TransparentLight
 
-        /**
-         * Default of the single sticky widget, which had no ink choice before (always grey paper when empty): its
-         * empty state should stay readable without configuring it, so light text in dark mode, dark text otherwise.
-         */
-        fun bySystem(context: Context) =
-            if (context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES) TransparentLight
-            else TransparentDark
+        fun ofOrNull(stored: String?) = entries.firstOrNull { it.stored == stored }
     }
 }
 
@@ -100,8 +94,18 @@ internal enum class WidgetBackground(val stored: String) {
 private fun WidgetBackground.onWallpaper() =
     if (this == WidgetBackground.TransparentDark) NoteText else ColorProvider(Color.White)
 
+private val VariantOnDark = Color(0xDDFFFFFF)
+private val VariantOnLight = Color(0xCC202124)
+
 private fun WidgetBackground.onWallpaperVariant() =
-    ColorProvider(if (this == WidgetBackground.TransparentDark) Color(0xCC202124) else Color(0xDDFFFFFF))
+    ColorProvider(if (this == WidgetBackground.TransparentDark) VariantOnLight else VariantOnDark)
+
+/**
+ * Ink of the single sticky widget's empty state. Without a choice (that widget had none before) it follows the
+ * system: light text in dark mode, dark text otherwise, resolved by the launcher so it also follows a later switch.
+ */
+private fun WidgetBackground?.onWallpaperVariantOrSystem(): ColorProvider =
+    this?.onWallpaperVariant() ?: DayNightColorProvider(day = VariantOnLight, night = VariantOnDark)
 
 /** Per-widget settings – device-local (core_local_setting), never synchronized. */
 internal object WidgetConfig {
@@ -116,13 +120,16 @@ internal object WidgetConfig {
     /** [WidgetBackground.stored]; absent = light text. */
     fun backgroundKey(appWidgetId: Int) = "${PREFIX}background.$appWidgetId"
 
-    fun observeBackground(
-        settings: LocalSettingsDao, appWidgetId: Int, default: WidgetBackground = WidgetBackground.TransparentLight,
-    ): Flow<WidgetBackground> =
-        settings.observe(backgroundKey(appWidgetId)).map { WidgetBackground.of(it, default) }.distinctUntilChanged()
+    fun observeBackground(settings: LocalSettingsDao, appWidgetId: Int): Flow<WidgetBackground> =
+        settings.observe(backgroundKey(appWidgetId)).map(WidgetBackground::of).distinctUntilChanged()
 
-    suspend fun background(settings: LocalSettingsDao, appWidgetId: Int, default: WidgetBackground = WidgetBackground.TransparentLight) =
-        WidgetBackground.of(settings.get(backgroundKey(appWidgetId)), default)
+    /** The ink chosen for the widget, null if none was. */
+    fun observeChosenBackground(settings: LocalSettingsDao, appWidgetId: Int): Flow<WidgetBackground?> =
+        settings.observe(backgroundKey(appWidgetId)).map(WidgetBackground::ofOrNull).distinctUntilChanged()
+
+    suspend fun background(settings: LocalSettingsDao, appWidgetId: Int) = WidgetBackground.of(settings.get(backgroundKey(appWidgetId)))
+
+    suspend fun chosenBackground(settings: LocalSettingsDao, appWidgetId: Int) = WidgetBackground.ofOrNull(settings.get(backgroundKey(appWidgetId)))
 
     suspend fun setBackground(settings: LocalSettingsDao, appWidgetId: Int, background: WidgetBackground) {
         settings.put(LocalSetting(backgroundKey(appWidgetId), background.stored))
@@ -184,10 +191,9 @@ class SingleStickyWidget : GlanceAppWidget(), KoinComponent {
                     }
                 }
             }
-        val defaultBackground = WidgetBackground.bySystem(context)
-        val backgrounds = WidgetConfig.observeBackground(settings, appWidgetId, defaultBackground)
+        val backgrounds = WidgetConfig.observeChosenBackground(settings, appWidgetId)
         val initial = states.first()
-        val initialBackground = withTimeoutOrNull(5.seconds) { backgrounds.first() } ?: defaultBackground
+        val initialBackground = withTimeoutOrNull(5.seconds) { backgrounds.first() }
         provideContent {
             val state by states.collectAsState(initial)
             val background by backgrounds.collectAsState(initialBackground)
@@ -197,7 +203,7 @@ class SingleStickyWidget : GlanceAppWidget(), KoinComponent {
 
     @Composable
     /** The widget is the sticky itself: its paper, no frame around it. */
-    private fun Content(context: Context, appWidgetId: Int, state: State, background: WidgetBackground) {
+    private fun Content(context: Context, appWidgetId: Int, state: State, background: WidgetBackground?) {
         when (state) {
             is State.Show -> {
                 val s = state.sticky
@@ -216,7 +222,8 @@ class SingleStickyWidget : GlanceAppWidget(), KoinComponent {
     /** The configuration screen of this widget, to choose its sticky. */
     private fun chooseIntent(context: Context, appWidgetId: Int) =
         Intent(context, SingleStickyWidgetConfigActivity::class.java)
-            .setFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
+            // A task of its own (see its taskAffinity in the manifest): the app's task stays as it is.
+            .setFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             // Distinct per widget: otherwise the launcher reuses one PendingIntent for all of them.
             .setData(android.net.Uri.parse("stickies://widget/single/$appWidgetId/choose"))
             .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, appWidgetId)
@@ -234,8 +241,8 @@ class SingleStickyWidget : GlanceAppWidget(), KoinComponent {
 
     @Composable
     /** No sticky to show: no paper either, only icon and text on the wallpaper in the widget's ink. */
-    private fun Empty(context: Context, title: String, background: WidgetBackground, onTap: Intent) {
-        val color = background.onWallpaperVariant()
+    private fun Empty(context: Context, title: String, background: WidgetBackground?, onTap: Intent) {
+        val color = background.onWallpaperVariantOrSystem()
         Column(
             GlanceModifier.fillMaxSize().padding(12.dp).clickable(actionStartActivity(onTap)),
             verticalAlignment = Alignment.CenterVertically,
