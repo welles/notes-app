@@ -80,7 +80,7 @@ class SingleStickyWidgetConfigActivity : ComponentActivity() {
                 LaunchedEffect(Unit) {
                     stored = settings.get(WidgetConfig.key(appWidgetId))
                     if (chosen == null) chosen = stored
-                    if (background == null) background = WidgetConfig.background(settings, appWidgetId)
+                    if (background == null) background = WidgetConfig.background(settings, appWidgetId, WidgetBackground.bySystem(this@SingleStickyWidgetConfigActivity))
                     stickies = repository.observe(contexts.activeIdOrDefault()).first()
                 }
                 fun save() = scope.launch {

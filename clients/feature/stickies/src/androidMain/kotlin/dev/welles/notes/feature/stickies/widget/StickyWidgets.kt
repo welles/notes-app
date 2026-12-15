@@ -4,6 +4,7 @@ import android.appwidget.AppWidgetManager
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.content.res.Configuration
 import android.graphics.Bitmap
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
@@ -83,7 +84,15 @@ internal enum class WidgetBackground(val stored: String) {
     TransparentLight("light"), TransparentDark("dark");
 
     companion object {
-        fun of(stored: String?) = entries.firstOrNull { it.stored == stored } ?: TransparentLight
+        fun of(stored: String?, default: WidgetBackground = TransparentLight) = entries.firstOrNull { it.stored == stored } ?: default
+
+        /**
+         * Default of the single sticky widget, which had no ink choice before (always grey paper when empty): its
+         * empty state should stay readable without configuring it, so light text in dark mode, dark text otherwise.
+         */
+        fun bySystem(context: Context) =
+            if (context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES) TransparentLight
+            else TransparentDark
     }
 }
 
@@ -107,10 +116,13 @@ internal object WidgetConfig {
     /** [WidgetBackground.stored]; absent = light text. */
     fun backgroundKey(appWidgetId: Int) = "${PREFIX}background.$appWidgetId"
 
-    fun observeBackground(settings: LocalSettingsDao, appWidgetId: Int): Flow<WidgetBackground> =
-        settings.observe(backgroundKey(appWidgetId)).map(WidgetBackground::of).distinctUntilChanged()
+    fun observeBackground(
+        settings: LocalSettingsDao, appWidgetId: Int, default: WidgetBackground = WidgetBackground.TransparentLight,
+    ): Flow<WidgetBackground> =
+        settings.observe(backgroundKey(appWidgetId)).map { WidgetBackground.of(it, default) }.distinctUntilChanged()
 
-    suspend fun background(settings: LocalSettingsDao, appWidgetId: Int) = WidgetBackground.of(settings.get(backgroundKey(appWidgetId)))
+    suspend fun background(settings: LocalSettingsDao, appWidgetId: Int, default: WidgetBackground = WidgetBackground.TransparentLight) =
+        WidgetBackground.of(settings.get(backgroundKey(appWidgetId)), default)
 
     suspend fun setBackground(settings: LocalSettingsDao, appWidgetId: Int, background: WidgetBackground) {
         settings.put(LocalSetting(backgroundKey(appWidgetId), background.stored))
@@ -172,9 +184,10 @@ class SingleStickyWidget : GlanceAppWidget(), KoinComponent {
                     }
                 }
             }
-        val backgrounds = WidgetConfig.observeBackground(settings, appWidgetId)
+        val defaultBackground = WidgetBackground.bySystem(context)
+        val backgrounds = WidgetConfig.observeBackground(settings, appWidgetId, defaultBackground)
         val initial = states.first()
-        val initialBackground = withTimeoutOrNull(5.seconds) { backgrounds.first() } ?: WidgetBackground.TransparentLight
+        val initialBackground = withTimeoutOrNull(5.seconds) { backgrounds.first() } ?: defaultBackground
         provideContent {
             val state by states.collectAsState(initial)
             val background by backgrounds.collectAsState(initialBackground)
