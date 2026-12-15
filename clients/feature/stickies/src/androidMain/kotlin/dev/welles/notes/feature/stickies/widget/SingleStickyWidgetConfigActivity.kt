@@ -52,7 +52,10 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import org.koin.android.ext.android.inject
 
-/** Shown when placing (or reconfiguring) a single sticky widget: choose the sticky (from the active context). */
+/**
+ * Shown when placing (or reconfiguring) a single sticky widget: choose the sticky (from the active context) and the
+ * ink of what it shows on the wallpaper while it has no sticky to show (deleted, other context).
+ */
 class SingleStickyWidgetConfigActivity : ComponentActivity() {
     private val repository: StickyRepository by inject()
     private val contexts: ContextRepository by inject()
@@ -72,14 +75,17 @@ class SingleStickyWidgetConfigActivity : ComponentActivity() {
                 var chosen by rememberSaveable { mutableStateOf<String?>(null) }
                 // The sticky shown so far may be in another context (not in the list): keeping it is allowed.
                 var stored by remember { mutableStateOf<String?>(null) }
+                var background by rememberSaveable { mutableStateOf<WidgetBackground?>(null) }
                 val scope = rememberCoroutineScope()
                 LaunchedEffect(Unit) {
                     stored = settings.get(WidgetConfig.key(appWidgetId))
                     if (chosen == null) chosen = stored
+                    if (background == null) background = WidgetConfig.background(settings, appWidgetId)
                     stickies = repository.observe(contexts.activeIdOrDefault()).first()
                 }
                 fun save() = scope.launch {
                     chosen?.let { saveWidgetSticky(settings, appWidgetId, it) }
+                    background?.let { WidgetConfig.setBackground(settings, appWidgetId, it) }
                     finishConfiguration(appWidgetId, SingleStickyWidget())
                 }
                 Surface(Modifier.fillMaxSize()) {
@@ -90,6 +96,7 @@ class SingleStickyWidgetConfigActivity : ComponentActivity() {
                             verticalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
                             item { Text("Sticky", style = MaterialTheme.typography.titleLarge) }
+                            background?.let { current -> item { WidgetBackgroundChoice(current) { background = it } } }
                             if (stickies?.isEmpty() == true) item {
                                 Icon(Icons.Outlined.StickyNote2, "Keine Stickies", tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                     modifier = Modifier.fillMaxWidth().padding(24.dp).size(40.dp))
