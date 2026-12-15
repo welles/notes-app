@@ -1,5 +1,6 @@
 package dev.welles.notes.feature.stickies.widget
 
+import android.content.res.Configuration
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -75,12 +76,16 @@ class SingleStickyWidgetConfigActivity : ComponentActivity() {
                 var chosen by rememberSaveable { mutableStateOf<String?>(null) }
                 // The sticky shown so far may be in another context (not in the list): keeping it is allowed.
                 var stored by remember { mutableStateOf<String?>(null) }
+                // Stored only once chosen (or chosen before): without a choice the widget follows dark mode.
                 var background by rememberSaveable { mutableStateOf<WidgetBackground?>(null) }
+                var systemBackground by remember { mutableStateOf<WidgetBackground?>(null) }
                 val scope = rememberCoroutineScope()
                 LaunchedEffect(Unit) {
                     stored = settings.get(WidgetConfig.key(appWidgetId))
                     if (chosen == null) chosen = stored
-                    if (background == null) background = WidgetConfig.background(settings, appWidgetId, WidgetBackground.bySystem(this@SingleStickyWidgetConfigActivity))
+                    if (background == null) background = WidgetConfig.chosenBackground(settings, appWidgetId)
+                    val night = resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
+                    systemBackground = if (night) WidgetBackground.TransparentLight else WidgetBackground.TransparentDark
                     stickies = repository.observe(contexts.activeIdOrDefault()).first()
                 }
                 fun save() = scope.launch {
@@ -96,7 +101,7 @@ class SingleStickyWidgetConfigActivity : ComponentActivity() {
                             verticalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
                             item { Text("Sticky", style = MaterialTheme.typography.titleLarge) }
-                            background?.let { current -> item { WidgetBackgroundChoice(current) { background = it } } }
+                            (background ?: systemBackground)?.let { current -> item { WidgetBackgroundChoice(current) { background = it } } }
                             if (stickies?.isEmpty() == true) item {
                                 Icon(Icons.Outlined.StickyNote2, "Keine Stickies", tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                     modifier = Modifier.fillMaxWidth().padding(24.dp).size(40.dp))

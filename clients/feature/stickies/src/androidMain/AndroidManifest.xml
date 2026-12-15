@@ -40,6 +40,8 @@
         <activity
             android:name="dev.welles.notes.feature.stickies.widget.SingleStickyWidgetConfigActivity"
             android:exported="true"
+            android:taskAffinity=""
+            android:excludeFromRecents="true"
             android:label="Sticky auswählen"
             android:theme="@style/Theme.Notes">
             <intent-filter>
