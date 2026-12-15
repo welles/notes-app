@@ -135,7 +135,7 @@ fun IdeaEditorDialog(id: String?, onClose: () -> Unit, initialText: String = "",
     // The text as stored. A [[Titel]] typed or pasted here (not picked) gets the link of the one idea titled so, once and
     // for good (into known): a list that changes later does not change it again.
     val resolve = { shown: String -> ItemLink.unknown(shown, known).forEach { t -> IdeaLinks.byTitle(all.filter { it.id != key }, t)?.let { known[t] = it } } }
-    val text = remember(field.text) { ItemLink.expand(field.text, known) }
+    val text = ItemLink.expand(field.text, known) // not remembered: known changes with remote updates too
     var icon by remember { mutableStateOf<String?>(null) }
     var state by remember { mutableStateOf<String?>(null) }
     var contextId by remember { mutableStateOf<String?>(null) }
