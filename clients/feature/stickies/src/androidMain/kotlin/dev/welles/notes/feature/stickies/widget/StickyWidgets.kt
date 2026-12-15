@@ -191,13 +191,13 @@ class SingleStickyWidget : GlanceAppWidget(), KoinComponent {
         provideContent {
             val state by states.collectAsState(initial)
             val background by backgrounds.collectAsState(initialBackground)
-            GlanceTheme { Content(context, state, background) }
+            GlanceTheme { Content(context, appWidgetId, state, background) }
         }
     }
 
     @Composable
     /** The widget is the sticky itself: its paper, no frame around it. */
-    private fun Content(context: Context, state: State, background: WidgetBackground) {
+    private fun Content(context: Context, appWidgetId: Int, state: State, background: WidgetBackground) {
         when (state) {
             is State.Show -> {
                 val s = state.sticky
@@ -206,11 +206,20 @@ class SingleStickyWidget : GlanceAppWidget(), KoinComponent {
                     StickyText(s, NoteText, state.image)
                 }
             }
-            State.Deleted -> Empty(context, "Gelöscht", background)
-            is State.OtherContext -> Empty(context, "Anderer Kontext", background)
-            State.NotConfigured -> Empty(context, "Kein Sticky", background)
+            // Without a sticky of its own, a tap chooses one (also for a widget the launcher kept after a cancelled placement).
+            State.Deleted -> Empty(context, "Gelöscht", background, chooseIntent(context, appWidgetId))
+            is State.OtherContext -> Empty(context, "Anderer Kontext", background, appIntent(context) {})
+            State.NotConfigured -> Empty(context, "Kein Sticky", background, chooseIntent(context, appWidgetId))
         }
     }
+
+    /** The configuration screen of this widget, to choose its sticky. */
+    private fun chooseIntent(context: Context, appWidgetId: Int) =
+        Intent(context, SingleStickyWidgetConfigActivity::class.java)
+            .setFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
+            // Distinct per widget: otherwise the launcher reuses one PendingIntent for all of them.
+            .setData(android.net.Uri.parse("stickies://widget/single/$appWidgetId/choose"))
+            .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, appWidgetId)
 
     @Composable
     private fun StickyText(s: Sticky, color: ColorProvider, image: Bitmap?) {
@@ -225,10 +234,10 @@ class SingleStickyWidget : GlanceAppWidget(), KoinComponent {
 
     @Composable
     /** No sticky to show: no paper either, only icon and text on the wallpaper in the widget's ink. */
-    private fun Empty(context: Context, title: String, background: WidgetBackground) {
+    private fun Empty(context: Context, title: String, background: WidgetBackground, onTap: Intent) {
         val color = background.onWallpaperVariant()
         Column(
-            GlanceModifier.fillMaxSize().padding(12.dp).clickable(actionStartActivity(appIntent(context) {})),
+            GlanceModifier.fillMaxSize().padding(12.dp).clickable(actionStartActivity(onTap)),
             verticalAlignment = Alignment.CenterVertically,
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
