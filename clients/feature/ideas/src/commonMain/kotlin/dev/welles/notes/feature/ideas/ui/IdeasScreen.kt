@@ -1,5 +1,6 @@
 package dev.welles.notes.feature.ideas.ui
 
+import dev.welles.notes.feature.ideas.IdeasAppIcon
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -18,7 +19,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.outlined.Inventory2
-import androidx.compose.material.icons.outlined.Lightbulb
 import androidx.compose.material.icons.outlined.Mic
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -31,6 +31,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
@@ -132,7 +133,7 @@ private fun IdeaList(ideas: List<Idea>?, empty: String, onOpen: (Idea) -> Unit, 
     LazyColumn(modifier.fillMaxWidth(), contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         heading?.let { item(key = "heading") { SectionLabel(it, Modifier.padding(start = 4.dp, top = 16.dp, bottom = 4.dp)) } }
         if (ideas != null && ideas.isEmpty()) item(key = "empty") {
-            EmptyState(Icons.Outlined.Lightbulb, empty, Modifier.fillParentMaxHeight(0.6f), scrollable = false)
+            EmptyState(IdeasAppIcon, empty, Modifier.fillParentMaxHeight(0.6f), scrollable = false, tint = Color.Unspecified)
         }
         items(ideas.orEmpty(), key = { it.id }) { IdeaRow(it, onOpen = { onOpen(it) }) }
     }

@@ -16,7 +16,11 @@ public sealed class TasksModule : IModule
     public string Key => ModuleKey;
     public string DisplayName => "Aufgaben";
 
-    public ModuleNavigation Navigation { get; } = new("Aufgaben", "/tasks", MudBlazor.Icons.Material.Outlined.Checklist);
+    /// <summary>The tasks app's icon: a check mark.</summary>
+    public static readonly string AppIcon = Notes.Core.Modules.AppIcon.FromLauncher(
+        "<path fill=\"none\" stroke=\"#3949AB\" stroke-width=\"10\" stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"M34,56 L48,70 L75,40\"/>");
+
+    public ModuleNavigation Navigation { get; } = new("Aufgaben", "/tasks", AppIcon);
 
     public string? ContextType => TaskContext.TypeName;
 

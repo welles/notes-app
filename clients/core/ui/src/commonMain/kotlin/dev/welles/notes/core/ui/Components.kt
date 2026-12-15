@@ -116,15 +116,18 @@ fun ToolButton(
     else TooltipBox(TooltipDefaults.rememberPlainTooltipPositionProvider(), tooltip = { PlainTooltip { Text(label) } }, state = rememberTooltipState()) { button() }
 }
 
-/** Empty state: icon 48 + noun. Inside a lazy list pass [scrollable] = false and a bounded height. */
+/**
+ * Empty state: icon 48 + noun. Inside a lazy list pass [scrollable] = false and a bounded height. A module's own app
+ * icon keeps its colours with [tint] = [Color.Unspecified].
+ */
 @Composable
-fun EmptyState(icon: ImageVector, text: String, modifier: Modifier = Modifier, scrollable: Boolean = true) {
+fun EmptyState(icon: ImageVector, text: String, modifier: Modifier = Modifier, scrollable: Boolean = true, tint: Color = LocalContentColor.current) {
     Column(
         modifier.fillMaxSize().then(if (scrollable) Modifier.verticalScroll(rememberScrollState()) else Modifier).padding(32.dp),
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Icon(icon, null, Modifier.size(48.dp).alpha(.6f))
+        Icon(icon, null, Modifier.size(48.dp).alpha(.6f), tint = tint)
         Text(text, Modifier.padding(top = 12.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
