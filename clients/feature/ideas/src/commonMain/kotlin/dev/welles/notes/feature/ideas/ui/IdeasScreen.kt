@@ -149,8 +149,8 @@ internal fun IdeaRow(idea: Idea, onOpen: () -> Unit) {
         tonalElevation = if (long) 2.dp else 0.dp,
         modifier = Modifier.fillMaxWidth().clickable(onClickLabel = "${idea.displayTitle} öffnen", role = Role.Button, onClick = onOpen),
     ) {
-        Row(Modifier.heightIn(min = 52.dp).padding(horizontal = 8.dp, vertical = 8.dp), verticalAlignment = if (long) Alignment.Top else Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            IdeaSymbol(idea.icon, if (long) 32.dp else 24.dp)
+        Row(Modifier.heightIn(min = 52.dp).padding(horizontal = 8.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            IdeaSymbol(idea.icon, 24.dp)
             Column(Modifier.weight(1f)) {
                 Text(
                     idea.displayTitle.ifEmpty { "Idee" },

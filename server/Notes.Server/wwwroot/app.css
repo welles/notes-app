@@ -377,8 +377,7 @@ input.notes-input-marked { position: relative; z-index: 1; background: transpare
 .ideas-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ideas-preview { color: var(--mud-palette-text-secondary); font-size: .8125rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* Worked out: a card with a bigger icon and up to three lines of its text. */
-.ideas-long { align-items: flex-start; padding-top: 12px; padding-bottom: 12px; }
-.ideas-long .ideas-icon { width: 40px; height: 40px; }
+.ideas-long { padding-top: 12px; padding-bottom: 12px; }
 .ideas-long .ideas-title { font-weight: 600; white-space: normal; }
 .ideas-long .ideas-preview { white-space: normal; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; line-height: 1.4; margin-top: 2px; }
 .ideas-state { flex: none; color: var(--mud-palette-text-secondary); font-size: .75rem; }
