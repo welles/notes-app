@@ -20,6 +20,7 @@ class IdeaLinksTest {
         val field = TextFieldValue("Siehe [[gar", TextRange(11))
         assertEquals(6 to "gar", IdeaLinks.query(field))
         assertNull(IdeaLinks.query(TextFieldValue("[[a]] b", TextRange(7))))
+        assertNull(IdeaLinks.query(TextFieldValue("[[Garten]] b", TextRange(4)))) // inside a link already there
         val garden = idea(1, "Garten")
         val all = listOf(idea(2, "Gartenhaus", state = "released"), garden, idea(3, "Podcast"), idea(4, "Gartenparty"))
         assertEquals(listOf("Garten", "Gartenhaus"), IdeaLinks.search(all, "gar", except = all[3].id).map { it.title })
@@ -28,6 +29,8 @@ class IdeaLinksTest {
         assertEquals("Siehe [[Garten]]", linked.text)
         assertEquals(linked.text.length, linked.selection.start)
         assertEquals("Siehe [Garten](idea:${garden.id})", ItemLink.expand(linked.text, known))
+        assertEquals("idea:${garden.id}", IdeaLinks.byTitle(all, "garten"))
+        assertNull(IdeaLinks.byTitle(all + idea(5, "Garten"), "Garten"))
     }
 
     @Test

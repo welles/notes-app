@@ -130,8 +130,9 @@ fun IdeaEditorDialog(id: String?, onClose: () -> Unit, initialText: String = "",
     // The text as shown: links as [[Titel]], without their id. Each title's link, to store the text with it again.
     val known = remember(id) { mutableMapOf<String, String>() }
     var field by remember { mutableStateOf(TextFieldValue(initialText, TextRange(initialText.length))) }
-    // The text as stored.
-    val text = ItemLink.expand(field.text, known)
+    val all by vm.all.collectAsStateCompat()
+    // The text as stored; a [[Titel]] not picked here (copied, typed, renamed) links to the one idea titled so.
+    val text = remember(field.text, all) { ItemLink.expand(field.text, known) { IdeaLinks.byTitle(all.filter { it.id != key }, it) } }
     var icon by remember { mutableStateOf<String?>(null) }
     var state by remember { mutableStateOf<String?>(null) }
     var contextId by remember { mutableStateOf<String?>(null) }
@@ -155,7 +156,6 @@ fun IdeaEditorDialog(id: String?, onClose: () -> Unit, initialText: String = "",
     val saving = remember { Mutex() }
     val focus = remember { FocusRequester() }
     val current by rememberUpdatedState(title.trim() to text)
-    val all by vm.all.collectAsStateCompat()
     val linking = if (working) null else IdeaLinks.query(field)
     val choices = remember(all, linking, key) { linking?.let { IdeaLinks.search(all, it.second, key) }.orEmpty() }
     val linked = remember(all, text, key) { IdeaLinks.linked(all, key, text) }

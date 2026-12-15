@@ -31,6 +31,29 @@ public class ItemLinkEditorTests
     }
 
     [Fact]
+    public void A_copied_title_finds_its_link_and_text_stays_text()
+    {
+        var known = new Dictionary<string, string>();
+        Assert.Equal($"Siehe [Workshop]({A}) und [[Neu]]", ItemLink.Expand("Siehe [[Workshop]] und [[Neu]]", known, t => t == "Workshop" ? A : null));
+        Assert.Equal(["Workshop", "Neu"], ItemLink.Unknown("[[Workshop]] [[Neu]] [[Workshop]]", known));
+        // Known from before, then [[Plan]] arrives as text from elsewhere: it stays text.
+        known["Plan"] = A;
+        Assert.Equal($"[[Plan]] neben [Plan]({A})", ItemLink.Shorten($"[[Plan]] neben [Plan]({A})", known));
+        Assert.Equal($"[[Plan]] neben [Plan]({A})", ItemLink.Expand($"[[Plan]] neben [Plan]({A})", known));
+    }
+
+    [Fact]
+    public void Inside_a_short_link_is_no_search_for_a_new_one()
+    {
+        const string text = "a [[Plan]] b [[x";
+        Assert.False(ItemLink.InShortLink(text, 3)); // right after the first [
+        Assert.True(ItemLink.InShortLink(text, 4));  // right after [[
+        Assert.True(ItemLink.InShortLink(text, 8));  // before ]]
+        Assert.False(ItemLink.InShortLink(text, 10)); // after ]]
+        Assert.False(ItemLink.InShortLink(text, text.Length));
+    }
+
+    [Fact]
     public void An_unknown_title_stays_as_typed_and_a_picked_one_is_known()
     {
         var known = new Dictionary<string, string>();
