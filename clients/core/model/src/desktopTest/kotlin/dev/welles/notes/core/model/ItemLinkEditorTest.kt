@@ -29,6 +29,21 @@ class ItemLinkEditorTest {
     }
 
     @Test
+    fun a_copied_title_finds_its_link_and_text_stays_text() {
+        val known = mutableMapOf<String, String>()
+        assertEquals("Siehe [Workshop]($a) und [[Neu]]", ItemLink.expand("Siehe [[Workshop]] und [[Neu]]", known) { if (it == "Workshop") a else null })
+        known["Plan"] = a
+        assertEquals("[[Plan]] neben [Plan]($a)", ItemLink.shorten("[[Plan]] neben [Plan]($a)", known))
+        assertEquals("[[Plan]] neben [Plan]($a)", ItemLink.expand("[[Plan]] neben [Plan]($a)", known))
+    }
+
+    @Test
+    fun inside_a_short_link_is_no_search_for_a_new_one() {
+        val text = "a [[Plan]] b [[x"
+        assertEquals(listOf(false, true, true, false, false), listOf(3, 4, 8, 10, text.length).map { ItemLink.inShortLink(text, it) })
+    }
+
+    @Test
     fun an_unknown_title_stays_as_typed_and_a_picked_one_is_known() {
         val known = mutableMapOf<String, String>()
         assertEquals("[[Neu]]", ItemLink.expand("[[Neu]]", known))

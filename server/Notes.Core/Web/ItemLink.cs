@@ -64,6 +64,7 @@ public sealed partial record ItemLink(string Kind, Guid Id)
     {
         if (!markdown.Contains("](", StringComparison.Ordinal)) return markdown;
         var literal = ShortRx().Matches(markdown).Select(m => m.Groups[1].Value).ToHashSet();
+        foreach (var title in literal) known.Remove(title); // text: it must not become a link on the next save
         return LinkRx().Replace(markdown, m =>
         {
             var (title, url) = (m.Groups[1].Value, m.Groups[2].Value);
@@ -74,10 +75,24 @@ public sealed partial record ItemLink(string Kind, Guid Id)
         });
     }
 
-    /// <summary>The editor's text back as stored: <c>[[Titel]]</c> of a <paramref name="known"/> title as its link; any other stays as typed.</summary>
-    public static string Expand(string text, IReadOnlyDictionary<string, string> known) =>
+    /// <summary>
+    /// The editor's text back as stored: <c>[[Titel]]</c> of a <paramref name="known"/> title as its link, else the link
+    /// <paramref name="resolve"/> finds for it (e.g. the one idea of that title: copied from another idea, or typed); any
+    /// other stays as typed.
+    /// </summary>
+    public static string Expand(string text, IReadOnlyDictionary<string, string> known, Func<string, string?>? resolve = null) =>
         !text.Contains("[[", StringComparison.Ordinal) ? text
-            : ShortRx().Replace(text, m => known.TryGetValue(m.Groups[1].Value, out var url) ? $"[{m.Groups[1].Value}]({url})" : m.Value);
+            : ShortRx().Replace(text, m => (known.TryGetValue(m.Groups[1].Value, out var url) ? url : resolve?.Invoke(m.Groups[1].Value)) is { } found
+                ? $"[{m.Groups[1].Value}]({found})" : m.Value);
+
+    /// <summary>Titles written as <c>[[Titel]]</c> that <paramref name="known"/> has no link for.</summary>
+    public static IReadOnlyList<string> Unknown(string text, IReadOnlyDictionary<string, string> known) =>
+        !text.Contains("[[", StringComparison.Ordinal) ? []
+            : ShortRx().Matches(text).Select(m => m.Groups[1].Value).Where(t => !known.ContainsKey(t)).Distinct().ToList();
+
+    /// <summary>Whether the caret at <paramref name="at"/> is inside a <c>[[Titel]]</c> already closed (no search for a new link there).</summary>
+    public static bool InShortLink(string text, int at) =>
+        at <= text.Length && ShortRx().Matches(text).Any(m => at > m.Index + 1 && at < m.Index + m.Length - 1);
 
     /// <summary>
     /// What an editor inserts for a link to this item titled <paramref name="title"/>: the short form, known

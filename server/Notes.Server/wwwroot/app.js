@@ -159,8 +159,9 @@ window.notes = {
     setTimeout(() => { if (document.activeElement !== input && input.isConnected) focus(); }, 150);
   },
   /**
-   * "[[" in an editor searches items to link: dotNetRef.SearchLinks(query) gives [{ title, markdown }], the chosen one
-   * replaces "[[query" (arrow keys, Enter or Tab, Escape closes; a click works as well).
+   * "[[" in an editor searches items to link: dotNetRef.SearchLinks(query) gives [{ title, markdown, short, url }], the
+   * chosen one replaces "[[query" (arrow keys, Enter or Tab, Escape closes; a click works as well); one inserted as
+   * [[short]] is told to dotNetRef.LinkChosen(short, url) first.
    */
   /** Chat field: Enter sends (Shift+Enter is a new line), the field grows with its text. */
   attachChatInput(id, dotNetRef) {
@@ -206,9 +207,11 @@ window.notes = {
     box.hidden = true;
     host.appendChild(box);
     let items = [], active = 0, start = -1, seq = 0, timer = 0;
+    // Not inside a link already there ([[Titel]] as the editor shows it): that is no search.
     const typed = () => {
       const caret = input.selectionStart;
-      return input.selectionEnd === caret && /\[\[([^\[\]\n]{0,60})$/.exec(input.value.slice(0, caret));
+      if (input.selectionEnd !== caret || /^[^\[\]\n]*\]\]/.test(input.value.slice(caret))) return null;
+      return /\[\[([^\[\]\n]{0,60})$/.exec(input.value.slice(0, caret));
     };
     // ++seq: a search still running does not open it again.
     const close = () => { clearTimeout(timer); ++seq; box.hidden = true; items = []; start = -1; };
@@ -241,6 +244,8 @@ window.notes = {
       start = m.index;
       input.focus({ preventScroll: true });
       input.setSelectionRange(start, input.selectionStart);
+      // The page knows the link before the text arrives (same connection, in order).
+      if (it.short && dotNetRef) dotNetRef.invokeMethodAsync("LinkChosen", it.short, it.url).catch(() => {});
       if (!document.execCommand("insertText", false, it.markdown)) {
         input.setRangeText(it.markdown, start, input.selectionEnd, "end");
         input.dispatchEvent(new Event("input", { bubbles: true }));

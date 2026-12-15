@@ -48,6 +48,7 @@ data class ItemLink(val kind: String, val id: String) {
         fun shorten(markdown: String, known: MutableMap<String, String>): String {
             if ("](" !in markdown) return markdown
             val literal = shortRx.findAll(markdown).map { it.groupValues[1] }.toSet()
+            literal.forEach(known::remove) // text: it must not become a link on the next save
             return linkRx.replace(markdown) { m ->
                 val (title, url) = m.groupValues[1] to m.groupValues[2]
                 when {
@@ -58,10 +59,19 @@ data class ItemLink(val kind: String, val id: String) {
             }
         }
 
-        /** The editor's text back as stored: `[[Titel]]` of a [known] title as its link; any other stays as typed. */
-        fun expand(text: String, known: Map<String, String>): String =
+        /**
+         * The editor's text back as stored: `[[Titel]]` of a [known] title as its link, else the link [resolve] finds for
+         * it (e.g. the one idea of that title: copied from another idea, or typed); any other stays as typed.
+         */
+        fun expand(text: String, known: Map<String, String>, resolve: (String) -> String? = { null }): String =
             if ("[[" !in text) text
-            else shortRx.replace(text) { m -> known[m.groupValues[1]]?.let { "[${m.groupValues[1]}]($it)" } ?: m.value }
+            else shortRx.replace(text) { m ->
+                (known[m.groupValues[1]] ?: resolve(m.groupValues[1]))?.let { "[${m.groupValues[1]}]($it)" } ?: m.value
+            }
+
+        /** Whether the caret at [at] is inside a `[[Titel]]` already closed (no search for a new link there). */
+        fun inShortLink(text: String, at: Int): Boolean =
+            shortRx.findAll(text).any { at > it.range.first + 1 && at < it.range.last }
 
         fun parse(url: String): ItemLink? =
             rx.matchEntire(url)?.takeIf { it.groupValues[1] in kinds }?.let { ItemLink(it.groupValues[1], it.groupValues[2]) }

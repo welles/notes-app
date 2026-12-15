@@ -49,7 +49,7 @@
         <div class="ideas-doc" @key="_editorKey">
             <div class="notes-editor">
                 <div class="notes-editor-highlight md-source" aria-hidden="true"></div>
-                <textarea id="@_inputId" class="notes-editor-input" aria-label="Idee" spellcheck="true" maxlength="@IdeaSyncHandler.MaxContentLength" @oninput="OnTextInput" readonly="@_working">@_initialText</textarea>
+                <textarea id="@_inputId" class="notes-editor-input" aria-label="Idee" spellcheck="true" maxlength="@(IdeaSyncHandler.MaxContentLength - _linkLength)" @oninput="OnTextInput" readonly="@_working">@_initialText</textarea>
             </div>
         </div>
         @if (_links.Count > 0 || _items.Count > 0)
@@ -173,6 +173,7 @@
     private string _initialText = "";
     // Links show in the textarea as [[Titel]], without their id: each title's link, to store the text with it again.
     private readonly Dictionary<string, string> _knownLinks = [];
+    private int _linkLength;  // what the links' ids add when stored (the textarea's limit is that much lower)
     private int _editorKey;
     private int _attachedKey = -1;
 
@@ -236,10 +237,36 @@
     /// <summary>"[[" in the text: ideas to link to.</summary>
     [JSInvokable]
     public async Task<IReadOnlyList<LinkChoice>> SearchLinks(string query) =>
-        (await Ideas.SearchAsync(query, _ideaId)).Select(i => new LinkChoice(i.Title,
-            new ItemLink(ItemLink.Idea, i.Id).ToEditor(i.Title, _knownLinks))).ToList();
+        (await Ideas.SearchAsync(query, _ideaId)).Select(i =>
+        {
+            // Known only once chosen (LinkChosen): a title merely offered must not turn [[it]] elsewhere into a link.
+            var link = new ItemLink(ItemLink.Idea, i.Id);
+            var markdown = link.ToEditor(i.Title, new Dictionary<string, string>(_knownLinks));
+            return new LinkChoice(i.Title, markdown, markdown.StartsWith("[[", StringComparison.Ordinal) ? markdown[2..^2] : null, link.ToString());
+        }).ToList();
 
-    public sealed record LinkChoice(string Title, string Markdown);
+    /// <summary><c>Short</c>: the title of the short form inserted (null: the whole link is), <c>Url</c> its link.</summary>
+    public sealed record LinkChoice(string Title, string Markdown, string? Short, string Url);
+
+    /// <summary>A link picked after "[[": its short form stands for it from now on (sent before the text it inserts).</summary>
+    [JSInvokable]
+    public void LinkChosen(string title, string url)
+    {
+        if (!ItemLink.TryParse(url, out _) || (_knownLinks.TryGetValue(title, out var other) && other != url)) return;
+        _knownLinks[title] = url;
+        _text = ItemLink.Expand(_text, _knownLinks); // if the text came first after all
+    }
+
+    /// <summary>[[Titel]] not picked here (copied from another idea, typed, renamed): the link of the one idea titled so.</summary>
+    private async Task ResolveLinksAsync()
+    {
+        foreach (var title in ItemLink.Unknown(_text, _knownLinks))
+        {
+            var found = (await Ideas.SearchAsync(title, _ideaId, max: 50)).Where(i => string.Equals(i.Title, title, StringComparison.OrdinalIgnoreCase)).ToList();
+            if (found is [var only]) _knownLinks[title] = new ItemLink(ItemLink.Idea, only.Id).ToString();
+        }
+        _text = ItemLink.Expand(_text, _knownLinks);
+    }
 
     /// <summary>The ideas linked with this one, found anew when the text changed (or another idea did).</summary>
     private async Task RefreshLinksAsync(bool force = false)
@@ -407,7 +434,12 @@
     }
 
     /// <summary>The text as the textarea shows it: links as [[Titel]].</summary>
-    private string EditorText() => ItemLink.Shorten(_text, _knownLinks);
+    private string EditorText()
+    {
+        var shown = ItemLink.Shorten(_text, _knownLinks);
+        _linkLength = _text.Length - shown.Length;
+        return shown;
+    }
 
     private void OnTitleInput(ChangeEventArgs e)
     {
@@ -417,7 +449,9 @@
 
     private void OnTextInput(ChangeEventArgs e)
     {
-        _text = ItemLink.Expand(e.Value as string ?? "", _knownLinks);
+        var shown = e.Value as string ?? "";
+        _text = ItemLink.Expand(shown, _knownLinks);
+        _linkLength = _text.Length - shown.Length;
         ScheduleSave();
     }
 
@@ -447,6 +481,7 @@
         try
         {
             if (_finished || _missing || !_loaded) return;
+            if (ItemLink.Unknown(_text, _knownLinks).Count > 0) await ResolveLinksAsync();
             var state = Current;
             if (state == _saved) return;
             var result = await Ideas.SaveAsync(_ideaId, _version, state.Title, state.Text);

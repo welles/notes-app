@@ -8,9 +8,9 @@ import dev.welles.notes.core.model.ItemLink
 object IdeaLinks {
     private val typed = Regex("\\[\\[([^\\[\\]\\n]{0,60})$")
 
-    /** "[[…" right before the caret: where it starts and what is typed after it. */
+    /** "[[…" right before the caret (not inside a `[[Titel]]` already there): where it starts and what is typed after it. */
     fun query(field: TextFieldValue): Pair<Int, String>? {
-        if (!field.selection.collapsed) return null
+        if (!field.selection.collapsed || ItemLink.inShortLink(field.text, field.selection.start)) return null
         val m = typed.find(field.text.substring(0, field.selection.start)) ?: return null
         return m.range.first to m.groupValues[1]
     }
@@ -32,6 +32,10 @@ object IdeaLinks {
         val end = field.selection.start
         return TextFieldValue(field.text.substring(0, start) + link + field.text.substring(end), TextRange(start + link.length))
     }
+
+    /** The link of the one idea titled [title] (case aside), if there is exactly one: for a `[[Titel]]` not picked here. */
+    fun byTitle(all: List<Idea>, title: String): String? =
+        all.filter { it.displayTitle.equals(title, ignoreCase = true) }.singleOrNull()?.let { ItemLink(ItemLink.IDEA, it.id).toString() }
 
     /** Ideas [content] (of idea [id]) links to, in order, then those whose text links to it, last touched first. */
     fun linked(all: List<Idea>, id: String, content: String): List<Idea> {
