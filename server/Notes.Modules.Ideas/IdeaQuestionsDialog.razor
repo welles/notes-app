@@ -7,9 +7,13 @@
             @for (var i = 0; i < Questions.Count; i++)
             {
                 var index = i;
-                <MudTextField T="string" Label="@Questions[index]" Value="_answers[index]" ValueChanged="v => _answers[index] = v"
-                              Immediate="true" Lines="2" Sizing="InputSizing.Auto" MaxLines="8" Variant="Variant.Outlined"
-                              MaxLength="@IdeaWriter.MaxAnswerLength" AutoFocus="@(index == 0)" />
+                @* The question as text, not as the field's label: a label is cut off after one line. *@
+                <div class="ideas-question">
+                    <MudText Typo="Typo.body1">@Questions[index]</MudText>
+                    <MudTextField T="string" aria-label="@Questions[index]" Value="_answers[index]" ValueChanged="v => _answers[index] = v"
+                                  Immediate="true" Lines="2" Sizing="InputSizing.Auto" MaxLines="8" Variant="Variant.Outlined"
+                                  MaxLength="@IdeaWriter.MaxAnswerLength" AutoFocus="@(index == 0)" Margin="Margin.Dense" />
+                </div>
             }
         </div>
     </DialogContent>

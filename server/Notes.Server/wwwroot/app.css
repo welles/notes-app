@@ -431,6 +431,7 @@ input.notes-input-marked { position: relative; z-index: 1; background: transpare
   field-sizing: content;
 }
 .ideas-questions { display: flex; flex-direction: column; gap: 16px; padding-top: 4px; }
+.ideas-question { display: flex; flex-direction: column; gap: 4px; }
 
 .ideas-history { display: grid; grid-template-columns: minmax(150px, 200px) 1fr; gap: 16px; min-height: 40vh; }
 @media (max-width: 600px) { .ideas-history { grid-template-columns: 1fr; } }
