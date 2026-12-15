@@ -173,6 +173,7 @@
     private string _initialText = "";
     // Links show in the textarea as [[Titel]], without their id: each title's link, to store the text with it again.
     private readonly Dictionary<string, string> _knownLinks = [];
+    private readonly HashSet<string> _unresolved = [];  // [[titles]] searched for already (found ones are in _knownLinks)
     private int _linkLength;  // what the links' ids add when stored (the textarea's limit is that much lower)
     private int _editorKey;
     private int _attachedKey = -1;
@@ -255,17 +256,21 @@
         if (!ItemLink.TryParse(url, out _) || (_knownLinks.TryGetValue(title, out var other) && other != url)) return;
         _knownLinks[title] = url;
         _text = ItemLink.Expand(_text, _knownLinks); // if the text came first after all
+        _linkLength = _text.Length - ItemLink.Shorten(_text, new Dictionary<string, string>(_knownLinks)).Length;
     }
 
     /// <summary>[[Titel]] not picked here (copied from another idea, typed, renamed): the link of the one idea titled so.</summary>
     private async Task ResolveLinksAsync()
     {
-        foreach (var title in ItemLink.Unknown(_text, _knownLinks))
-        {
-            var found = (await Ideas.SearchAsync(title, _ideaId, max: 50)).Where(i => string.Equals(i.Title, title, StringComparison.OrdinalIgnoreCase)).ToList();
-            if (found is [var only]) _knownLinks[title] = new ItemLink(ItemLink.Idea, only.Id).ToString();
-        }
+        var open = ItemLink.Unknown(_text, _knownLinks).Where(_unresolved.Add).ToList(); // each title searched once
+        if (open.Count == 0) return;
+        var ideas = await Ideas.SearchAsync("", _ideaId, max: int.MaxValue);
+        foreach (var title in open)
+            if (ideas.Where(i => string.Equals(i.Title, title, StringComparison.OrdinalIgnoreCase)).ToList() is [var only])
+                _knownLinks[title] = new ItemLink(ItemLink.Idea, only.Id).ToString();
+        var shown = ItemLink.Shorten(_text, new Dictionary<string, string>(_knownLinks));
         _text = ItemLink.Expand(_text, _knownLinks);
+        _linkLength = _text.Length - shown.Length;
     }
 
     /// <summary>The ideas linked with this one, found anew when the text changed (or another idea did).</summary>
@@ -292,7 +297,8 @@
 
     private async Task LoadAsync()
     {
-        _knownLinks.Clear(); // another idea: titles stand for its links only
+        _knownLinks.Clear();
+        _unresolved.Clear(); // another idea: titles stand for its links only
         if (await Ideas.GetAsync(_ideaId) is not { DeletedAt: null } idea)
         {
             _missing = true;

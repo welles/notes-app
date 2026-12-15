@@ -40,18 +40,13 @@ public class ItemLinkEditorTests
         known["Plan"] = A;
         Assert.Equal($"[[Plan]] neben [Plan]({A})", ItemLink.Shorten($"[[Plan]] neben [Plan]({A})", known));
         Assert.Equal($"[[Plan]] neben [Plan]({A})", ItemLink.Expand($"[[Plan]] neben [Plan]({A})", known));
+        // Text from the start (loaded, synced): never resolved, also without any link beside it.
+        var loaded = new Dictionary<string, string>();
+        Assert.Equal("Nur [[Garten]]", ItemLink.Shorten("Nur [[Garten]]", loaded));
+        Assert.Equal("Nur [[Garten]]", ItemLink.Expand("Nur [[Garten]]", loaded, _ => A));
+        Assert.Empty(ItemLink.Unknown("Nur [[Garten]]", loaded));
     }
 
-    [Fact]
-    public void Inside_a_short_link_is_no_search_for_a_new_one()
-    {
-        const string text = "a [[Plan]] b [[x";
-        Assert.False(ItemLink.InShortLink(text, 3)); // right after the first [
-        Assert.True(ItemLink.InShortLink(text, 4));  // right after [[
-        Assert.True(ItemLink.InShortLink(text, 8));  // before ]]
-        Assert.False(ItemLink.InShortLink(text, 10)); // after ]]
-        Assert.False(ItemLink.InShortLink(text, text.Length));
-    }
 
     [Fact]
     public void An_unknown_title_stays_as_typed_and_a_picked_one_is_known()

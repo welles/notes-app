@@ -54,6 +54,9 @@ public sealed partial record ItemLink(string Kind, Guid Id)
 
     [GeneratedRegex(@"\[\[([^\[\]\n]+)\]\]")] private static partial Regex ShortRx();
 
+    /// <summary>What a title written as <c>[[Titel]]</c> in the stored text stands for in an editor's map: text, no link.</summary>
+    public const string Text = "";
+
     /// <summary>
     /// The text as an editor shows it: each item link as <c>[[Titel]]</c>, without its id (same as the clients'
     /// <c>ItemLink.shorten</c>). <paramref name="known"/> gets each title's link, for <see cref="Expand"/>. A link stays
@@ -62,9 +65,10 @@ public sealed partial record ItemLink(string Kind, Guid Id)
     /// </summary>
     public static string Shorten(string markdown, IDictionary<string, string> known)
     {
+        // [[Titel]] already in the text is text: known as such (empty), it never becomes a link.
+        var literal = markdown.Contains("[[", StringComparison.Ordinal) ? ShortRx().Matches(markdown).Select(m => m.Groups[1].Value).ToHashSet() : [];
+        foreach (var title in literal) known[title] = Text;
         if (!markdown.Contains("](", StringComparison.Ordinal)) return markdown;
-        var literal = ShortRx().Matches(markdown).Select(m => m.Groups[1].Value).ToHashSet();
-        foreach (var title in literal) known.Remove(title); // text: it must not become a link on the next save
         return LinkRx().Replace(markdown, m =>
         {
             var (title, url) = (m.Groups[1].Value, m.Groups[2].Value);
@@ -72,6 +76,7 @@ public sealed partial record ItemLink(string Kind, Guid Id)
             if (known.TryGetValue(title, out var other) && other != url) return m.Value;
             known[title] = url;
             return $"[[{title}]]";
+            // (a literal title is known as Text already, so its link stays whole)
         });
     }
 
@@ -82,17 +87,13 @@ public sealed partial record ItemLink(string Kind, Guid Id)
     /// </summary>
     public static string Expand(string text, IReadOnlyDictionary<string, string> known, Func<string, string?>? resolve = null) =>
         !text.Contains("[[", StringComparison.Ordinal) ? text
-            : ShortRx().Replace(text, m => (known.TryGetValue(m.Groups[1].Value, out var url) ? url : resolve?.Invoke(m.Groups[1].Value)) is { } found
+            : ShortRx().Replace(text, m => (known.TryGetValue(m.Groups[1].Value, out var url) ? url : resolve?.Invoke(m.Groups[1].Value)) is { Length: > 0 } found
                 ? $"[{m.Groups[1].Value}]({found})" : m.Value);
 
     /// <summary>Titles written as <c>[[Titel]]</c> that <paramref name="known"/> has no link for.</summary>
     public static IReadOnlyList<string> Unknown(string text, IReadOnlyDictionary<string, string> known) =>
         !text.Contains("[[", StringComparison.Ordinal) ? []
             : ShortRx().Matches(text).Select(m => m.Groups[1].Value).Where(t => !known.ContainsKey(t)).Distinct().ToList();
-
-    /// <summary>Whether the caret at <paramref name="at"/> is inside a <c>[[Titel]]</c> already closed (no search for a new link there).</summary>
-    public static bool InShortLink(string text, int at) =>
-        at <= text.Length && ShortRx().Matches(text).Any(m => at > m.Index + 1 && at < m.Index + m.Length - 1);
 
     /// <summary>
     /// What an editor inserts for a link to this item titled <paramref name="title"/>: the short form, known
