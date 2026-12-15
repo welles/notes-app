@@ -27,6 +27,9 @@ data class ItemLink(val kind: String, val id: String) {
     companion object {
         const val IDEA = "idea"
         const val TASK = "task"
+
+        /** What a title written as `[[Titel]]` in the stored text stands for in an editor's map: text, no link. */
+        const val TEXT = ""
         private val kinds = setOf(IDEA, TASK)
         private val rx = Regex("^([a-z]+):([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$")
 
@@ -46,9 +49,10 @@ data class ItemLink(val kind: String, val id: String) {
          * not come back as itself: a title already standing for another link, or written as `[[Titel]]` already.
          */
         fun shorten(markdown: String, known: MutableMap<String, String>): String {
+            // [[Titel]] already in the text is text: known as such (empty), it never becomes a link.
+            val literal = if ("[[" in markdown) shortRx.findAll(markdown).map { it.groupValues[1] }.toSet() else emptySet()
+            literal.forEach { known[it] = TEXT }
             if ("](" !in markdown) return markdown
-            val literal = shortRx.findAll(markdown).map { it.groupValues[1] }.toSet()
-            literal.forEach(known::remove) // text: it must not become a link on the next save
             return linkRx.replace(markdown) { m ->
                 val (title, url) = m.groupValues[1] to m.groupValues[2]
                 when {
@@ -66,8 +70,12 @@ data class ItemLink(val kind: String, val id: String) {
         fun expand(text: String, known: Map<String, String>, resolve: (String) -> String? = { null }): String =
             if ("[[" !in text) text
             else shortRx.replace(text) { m ->
-                (known[m.groupValues[1]] ?: resolve(m.groupValues[1]))?.let { "[${m.groupValues[1]}]($it)" } ?: m.value
+                (known[m.groupValues[1]] ?: resolve(m.groupValues[1]))?.takeIf { it.isNotEmpty() }?.let { "[${m.groupValues[1]}]($it)" } ?: m.value
             }
+
+        /** Titles written as `[[Titel]]` that [known] has nothing for (neither a link nor text). */
+        fun unknown(text: String, known: Map<String, String>): List<String> =
+            if ("[[" !in text) emptyList() else shortRx.findAll(text).map { it.groupValues[1] }.filter { it !in known }.distinct().toList()
 
         /** Whether the caret at [at] is inside a `[[Titel]]` already closed (no search for a new link there). */
         fun inShortLink(text: String, at: Int): Boolean =

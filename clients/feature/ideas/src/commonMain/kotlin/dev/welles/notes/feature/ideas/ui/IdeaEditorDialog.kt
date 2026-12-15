@@ -132,7 +132,10 @@ fun IdeaEditorDialog(id: String?, onClose: () -> Unit, initialText: String = "",
     var field by remember { mutableStateOf(TextFieldValue(initialText, TextRange(initialText.length))) }
     val all by vm.all.collectAsStateCompat()
     // The text as stored; a [[Titel]] not picked here (copied, typed, renamed) links to the one idea titled so.
-    val text = remember(field.text, all) { ItemLink.expand(field.text, known) { IdeaLinks.byTitle(all.filter { it.id != key }, it) } }
+    // The text as stored. A [[Titel]] typed or pasted here (not picked) gets the link of the one idea titled so, once and
+    // for good (into known): a list that changes later does not change it again.
+    val resolve = { shown: String -> ItemLink.unknown(shown, known).forEach { t -> IdeaLinks.byTitle(all.filter { it.id != key }, t)?.let { known[t] = it } } }
+    val text = remember(field.text) { ItemLink.expand(field.text, known) }
     var icon by remember { mutableStateOf<String?>(null) }
     var state by remember { mutableStateOf<String?>(null) }
     var contextId by remember { mutableStateOf<String?>(null) }
@@ -378,7 +381,10 @@ fun IdeaEditorDialog(id: String?, onClose: () -> Unit, initialText: String = "",
                     value = field,
                     readOnly = working,
                     // The server takes no more (a longer text would stay unsent).
-                    onValueChange = { if (ItemLink.expand(it.text, known).length <= IdeaRepository.MAX_CONTENT || it.text.length < field.text.length) field = it },
+                    onValueChange = {
+                        if (it.text != field.text) resolve(it.text)
+                        if (ItemLink.expand(it.text, known).length <= IdeaRepository.MAX_CONTENT || it.text.length < field.text.length) field = it
+                    },
                     textStyle = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface),
                     cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
                     visualTransformation = MarkdownHighlight,

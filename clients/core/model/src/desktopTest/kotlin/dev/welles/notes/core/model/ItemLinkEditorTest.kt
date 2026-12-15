@@ -35,6 +35,10 @@ class ItemLinkEditorTest {
         known["Plan"] = a
         assertEquals("[[Plan]] neben [Plan]($a)", ItemLink.shorten("[[Plan]] neben [Plan]($a)", known))
         assertEquals("[[Plan]] neben [Plan]($a)", ItemLink.expand("[[Plan]] neben [Plan]($a)", known))
+        val loaded = mutableMapOf<String, String>()
+        assertEquals("Nur [[Garten]]", ItemLink.shorten("Nur [[Garten]]", loaded))
+        assertEquals("Nur [[Garten]]", ItemLink.expand("Nur [[Garten]]", loaded) { a })
+        assertEquals(emptyList(), ItemLink.unknown("Nur [[Garten]]", loaded))
     }
 
     @Test
