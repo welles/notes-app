@@ -54,12 +54,17 @@ class LiveSyncService : Service() {
             .setOngoing(true)
             .setShowWhen(false)
             .setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_DEFERRED)
+            // A group of its own, as its summary: the system bundles an app's ungrouped notifications, and the
+            // reminders would then disappear behind this one. A summary without children shows as it is.
+            .setGroup(GROUP)
+            .setGroupSummary(true)
             .build()
     }
 
     companion object {
         private const val CHANNEL = "live-sync"
         private const val NOTIFICATION_ID = 7301
+        private const val GROUP = "live-sync"
 
         /** Starts the service unless Android forbids it right now (background start); returns whether it runs. */
         fun start(context: Context): Boolean {
