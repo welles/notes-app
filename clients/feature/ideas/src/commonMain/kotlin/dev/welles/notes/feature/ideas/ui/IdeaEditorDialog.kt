@@ -127,7 +127,11 @@ fun IdeaEditorDialog(id: String?, onClose: () -> Unit, initialText: String = "",
     var newContext by remember { mutableStateOf<String?>(null) }
     var loaded by remember { mutableStateOf(id == null) }
     var title by remember { mutableStateOf("") }
+    // The text as shown: links as [[Titel]], without their id. Each title's link, to store the text with it again.
+    val known = remember(id) { mutableMapOf<String, String>() }
     var field by remember { mutableStateOf(TextFieldValue(initialText, TextRange(initialText.length))) }
+    // The text as stored.
+    val text = ItemLink.expand(field.text, known)
     var icon by remember { mutableStateOf<String?>(null) }
     var state by remember { mutableStateOf<String?>(null) }
     var contextId by remember { mutableStateOf<String?>(null) }
@@ -150,11 +154,11 @@ fun IdeaEditorDialog(id: String?, onClose: () -> Unit, initialText: String = "",
     val ai = serverHasAi()
     val saving = remember { Mutex() }
     val focus = remember { FocusRequester() }
-    val current by rememberUpdatedState(title.trim() to field.text)
+    val current by rememberUpdatedState(title.trim() to text)
     val all by vm.all.collectAsStateCompat()
     val linking = if (working) null else IdeaLinks.query(field)
     val choices = remember(all, linking, key) { linking?.let { IdeaLinks.search(all, it.second, key) }.orEmpty() }
-    val linked = remember(all, field.text, key) { IdeaLinks.linked(all, key, field.text) }
+    val linked = remember(all, text, key) { IdeaLinks.linked(all, key, text) }
     // Hints of the server's care: about another living idea of the same context, not dismissed.
     // Dismissed here, until the sync brings it.
     var hidden by remember { mutableStateOf(emptySet<Pair<String, String?>>()) }
@@ -183,7 +187,8 @@ fun IdeaEditorDialog(id: String?, onClose: () -> Unit, initialText: String = "",
                 return@LaunchedEffect
             }
             title = idea.title ?: ""
-            field = TextFieldValue(idea.content, TextRange(idea.content.length))
+            val shown = ItemLink.shorten(idea.content, known)
+            field = TextFieldValue(shown, TextRange(shown.length))
             saved = title to idea.content
             icon = idea.icon; state = idea.state; contextId = idea.contextId
         } else newContext = vm.activeContextId()
@@ -212,7 +217,10 @@ fun IdeaEditorDialog(id: String?, onClose: () -> Unit, initialText: String = "",
                 val textUntouched = current.second == base.second
                 // Only what really changed there (a trailing space being typed or a selection stays).
                 if (titleUntouched && remote.first != base.first) title = remote.first
-                if (textUntouched && remote.second != base.second) field = TextFieldValue(remote.second, TextRange(minOf(field.selection.end, remote.second.length)))
+                if (textUntouched && remote.second != base.second) {
+                    val shown = ItemLink.shorten(remote.second, known)
+                    field = TextFieldValue(shown, TextRange(minOf(field.selection.end, shown.length)))
+                }
                 saved = (if (titleUntouched) remote.first else base.first) to (if (textUntouched) remote.second else base.second)
             }
         }
@@ -338,7 +346,7 @@ fun IdeaEditorDialog(id: String?, onClose: () -> Unit, initialText: String = "",
                 Row(Modifier.fillMaxWidth().padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
                     ToolButton(Icons.AutoMirrored.Filled.ArrowBack, "Zurück", onClose)
                     if (icon != null) IdeaSymbol(icon, 28.dp, Modifier.padding(end = 8.dp))
-                    val placeholder = IdeaText.firstLine(field.text).ifEmpty { "Titel" }
+                    val placeholder = IdeaText.firstLine(text).ifEmpty { "Titel" }
                     BasicTextField(
                         value = title,
                         onValueChange = { title = it.replace('\n', ' ').take(500) },
@@ -370,7 +378,7 @@ fun IdeaEditorDialog(id: String?, onClose: () -> Unit, initialText: String = "",
                     value = field,
                     readOnly = working,
                     // The server takes no more (a longer text would stay unsent).
-                    onValueChange = { if (it.text.length <= IdeaRepository.MAX_CONTENT || it.text.length < field.text.length) field = it },
+                    onValueChange = { if (ItemLink.expand(it.text, known).length <= IdeaRepository.MAX_CONTENT || it.text.length < field.text.length) field = it },
                     textStyle = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface),
                     cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
                     visualTransformation = MarkdownHighlight,
@@ -398,7 +406,7 @@ fun IdeaEditorDialog(id: String?, onClose: () -> Unit, initialText: String = "",
                                 val at = linking
                                 if (choices.isNotEmpty() && at != null) {
                                     // The server takes no more (a longer text would stay unsent).
-                                    IdeaLinks.insert(field, at.first, other).takeIf { it.text.length <= IdeaRepository.MAX_CONTENT }?.let { field = it }
+                                    IdeaLinks.insert(field, at.first, other, known).takeIf { ItemLink.expand(it.text, known).length <= IdeaRepository.MAX_CONTENT }?.let { field = it }
                                 }
                                 else onOpen?.invoke(other.id)
                             },
@@ -511,7 +519,7 @@ fun IdeaEditorDialog(id: String?, onClose: () -> Unit, initialText: String = "",
     )
 
     if (tasking && shown != null) IdeaTaskDialog(
-        initial = title.trim().ifEmpty { ItemLink.titleFrom(field.text) },
+        initial = title.trim().ifEmpty { ItemLink.titleFrom(text) },
         onCreate = { name -> tasking = false; makeTask(name) },
         onDismiss = { tasking = false },
     )

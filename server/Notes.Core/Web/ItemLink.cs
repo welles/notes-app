@@ -49,6 +49,49 @@ public sealed partial record ItemLink(string Kind, Guid Id)
         return link is not null;
     }
 
+    [GeneratedRegex(@"(?<!!)\[([^\[\]\n]+)\]\(([a-z]+:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\)")]
+    private static partial Regex LinkRx();
+
+    [GeneratedRegex(@"\[\[([^\[\]\n]+)\]\]")] private static partial Regex ShortRx();
+
+    /// <summary>
+    /// The text as an editor shows it: each item link as <c>[[Titel]]</c>, without its id (same as the clients'
+    /// <c>ItemLink.shorten</c>). <paramref name="known"/> gets each title's link, for <see cref="Expand"/>. A link stays
+    /// whole where its short form would not come back as itself: a title already standing for another link, or written
+    /// as <c>[[Titel]]</c> in the text already.
+    /// </summary>
+    public static string Shorten(string markdown, IDictionary<string, string> known)
+    {
+        if (!markdown.Contains("](", StringComparison.Ordinal)) return markdown;
+        var literal = ShortRx().Matches(markdown).Select(m => m.Groups[1].Value).ToHashSet();
+        return LinkRx().Replace(markdown, m =>
+        {
+            var (title, url) = (m.Groups[1].Value, m.Groups[2].Value);
+            if (!TryParse(url, out _) || literal.Contains(title)) return m.Value;
+            if (known.TryGetValue(title, out var other) && other != url) return m.Value;
+            known[title] = url;
+            return $"[[{title}]]";
+        });
+    }
+
+    /// <summary>The editor's text back as stored: <c>[[Titel]]</c> of a <paramref name="known"/> title as its link; any other stays as typed.</summary>
+    public static string Expand(string text, IReadOnlyDictionary<string, string> known) =>
+        !text.Contains("[[", StringComparison.Ordinal) ? text
+            : ShortRx().Replace(text, m => known.TryGetValue(m.Groups[1].Value, out var url) ? $"[{m.Groups[1].Value}]({url})" : m.Value);
+
+    /// <summary>
+    /// What an editor inserts for a link to this item titled <paramref name="title"/>: the short form, known
+    /// from now on, or the whole link if the title already stands for another one.
+    /// </summary>
+    public string ToEditor(string title, IDictionary<string, string> known)
+    {
+        var markdown = ToMarkdown(title);
+        var shortTitle = markdown[1..markdown.IndexOf("](", StringComparison.Ordinal)];
+        if (known.TryGetValue(shortTitle, out var other) && other != ToString()) return markdown;
+        known[shortTitle] = ToString();
+        return $"[[{shortTitle}]]";
+    }
+
     /// <summary>All item links of a Markdown text, in order (each once).</summary>
     public static IReadOnlyList<ItemLink> In(string? markdown)
     {

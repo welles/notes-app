@@ -393,7 +393,9 @@ window.notes = {
       .replace(/(~~)([^~]+)(~~)/g, '<span class="md-syn">$1</span><s>$2</s><span class="md-syn">$3</span>')
       .replace(/!\[[^\]]*\]\((?:image:[0-9a-f]{64}\.(?:webp|jpg|png|gif)|https:\/\/[^)\s]+)\)/g, '<span class="md-syn">$&</span>')
       .replace(/(!?)(\[)([^\]]+)(\]\()([^)]+)(\))/g, (m, bang, a, label, b, url, c) =>
-        bang ? m : `<span class="md-syn">${a}</span><u>${label}</u><span class="md-syn">${b}${url}${c}</span>`);
+        bang ? m : `<span class="md-syn">${a}</span><u>${label}</u><span class="md-syn">${b}${url}${c}</span>`)
+      // A link as an editor shows it, without its id: [[Titel]].
+      .replace(/(\[\[)([^\[\]\n]+)(\]\])/g, '<span class="md-syn">$1</span><u>$2</u><span class="md-syn">$3</span>');
     return text.split("\n").map((line) => {
       let m;
       if ((m = /^(#{1,3} )(.*)$/.exec(line))) return `<span class="md-syn">${esc(m[1])}</span><b>${inline(m[2])}</b>`;

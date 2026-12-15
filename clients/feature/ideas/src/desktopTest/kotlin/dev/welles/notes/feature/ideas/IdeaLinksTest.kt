@@ -3,6 +3,7 @@ package dev.welles.notes.feature.ideas
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import dev.welles.notes.feature.ideas.data.Idea
+import dev.welles.notes.core.model.ItemLink
 import dev.welles.notes.feature.ideas.data.IdeaLinks
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -22,9 +23,11 @@ class IdeaLinksTest {
         val garden = idea(1, "Garten")
         val all = listOf(idea(2, "Gartenhaus", state = "released"), garden, idea(3, "Podcast"), idea(4, "Gartenparty"))
         assertEquals(listOf("Garten", "Gartenhaus"), IdeaLinks.search(all, "gar", except = all[3].id).map { it.title })
-        val linked = IdeaLinks.insert(field, 6, garden)
-        assertEquals("Siehe [Garten](idea:${garden.id})", linked.text)
+        val known = mutableMapOf<String, String>()
+        val linked = IdeaLinks.insert(field, 6, garden, known)
+        assertEquals("Siehe [[Garten]]", linked.text)
         assertEquals(linked.text.length, linked.selection.start)
+        assertEquals("Siehe [Garten](idea:${garden.id})", ItemLink.expand(linked.text, known))
     }
 
     @Test
