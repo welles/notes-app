@@ -15,7 +15,13 @@ public sealed class ShoppingModule : IModule
     public string Key => ModuleKey;
     public string DisplayName => "Einkauf";
 
-    public ModuleNavigation Navigation { get; } = new("Einkauf", "/shopping", MudBlazor.Icons.Material.Outlined.ShoppingCart);
+    /// <summary>The shopping app's icon: a basket.</summary>
+    public static readonly string AppIcon = Notes.Core.Modules.AppIcon.FromLauncher(
+        "<path fill=\"none\" stroke=\"#2E7D32\" stroke-width=\"5\" stroke-linecap=\"round\" d=\"M42,46 L50,30 M66,46 L58,30\"/>"
+        + "<path fill=\"#66BB6A\" d=\"M28,46h52a3,3 0,0 1,2.9 3.8l-6.6,24A4,4 0,0 1,72.4 77H35.6a4,4 0,0 1,-3.9 -3.2l-6.6,-24A3,3 0,0 1,28 46z\"/>"
+        + "<path fill=\"none\" stroke=\"#1B5E20\" stroke-width=\"4\" stroke-linecap=\"round\" d=\"M42,56v12M54,56v12M66,56v12\"/>");
+
+    public ModuleNavigation Navigation { get; } = new("Einkauf", "/shopping", AppIcon);
 
     public string? ContextType => null;
 

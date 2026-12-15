@@ -56,6 +56,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
@@ -233,7 +234,7 @@ fun NotesShell(
                     for (f in features) NavigationBarItem(
                         selected = path == f.route,
                         onClick = { nav.resetTo(f.route) },
-                        icon = { Icon(f.icon, null) },
+                        icon = { Icon(f.icon, null, tint = Color.Unspecified) },
                         label = { Text(f.title) },
                     )
                 }
@@ -242,7 +243,7 @@ fun NotesShell(
             Box(Modifier.padding(padding).fillMaxSize()) {
                 when {
                     path == ROUTE_SETTINGS -> SettingsScreen(sections, contexts.size, nav)
-                    path == ROUTE_CONTEXTS -> ContextsScreen()
+                    path == ROUTE_CONTEXTS -> ContextsScreen(features.singleOrNull()?.icon)
                     path == ROUTE_TRASH -> TrashScreen()
                     section != null -> section.Content(nav)
                     else -> routes.screens[path]?.invoke(routeArgs(nav.current), nav) ?: LaunchedEffect(path) { nav.resetTo(features.first().route) }

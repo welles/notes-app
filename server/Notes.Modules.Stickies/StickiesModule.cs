@@ -14,7 +14,13 @@ public sealed class StickiesModule : IModule
     public string Key => ModuleKey;
     public string DisplayName => "Stickies";
 
-    public ModuleNavigation Navigation { get; } = new("Stickies", "/stickies", MudBlazor.Icons.Material.Outlined.StickyNote2);
+    /// <summary>The stickies app's icon: a sticky note with a folded corner.</summary>
+    public static readonly string AppIcon = Notes.Core.Modules.AppIcon.FromLauncher(
+        "<path fill=\"#FFD54F\" d=\"M32,30h44a4,4 0,0 1,4 4v28L62,80H32a4,4 0,0 1,-4 -4V34a4,4 0,0 1,4 -4z\"/>"
+        + "<path fill=\"#F9A825\" d=\"M80,62H66a4,4 0,0 0,-4 4v14z\"/>"
+        + "<path fill=\"none\" stroke=\"#6D4C00\" stroke-width=\"4\" stroke-linecap=\"round\" d=\"M38,44h32M38,54h32M38,64h16\"/>");
+
+    public ModuleNavigation Navigation { get; } = new("Stickies", "/stickies", AppIcon);
 
     public void ConfigureServices(IServiceCollection services)
     {

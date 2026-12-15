@@ -1,7 +1,5 @@
 package dev.welles.notes.feature.stickies
 
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.StickyNote2
 import dev.welles.notes.core.data.CaptureTarget
 import dev.welles.notes.core.data.LocalEntityHandler
 import dev.welles.notes.core.ui.ClientFeature
@@ -28,7 +26,7 @@ import org.koin.dsl.module
 object StickiesFeature : ClientFeature {
     override val key = "stickies"
     override val title = "Stickies"
-    override val icon = Icons.Outlined.StickyNote2
+    override val icon = StickiesAppIcon
     override val route = "stickies"
     /** "Neu" floats a fresh sticky over the board; the board stays as it is. */
     override val creator: @Composable (initialText: String, onClose: () -> Unit) -> Unit = { text, onClose -> StickyEditorDialog(null, onClose, initialText = text) }

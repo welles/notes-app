@@ -1,7 +1,5 @@
 package dev.welles.notes.feature.ideas
 
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Lightbulb
 import androidx.compose.runtime.Composable
 import dev.welles.notes.core.data.CaptureTarget
 import dev.welles.notes.core.data.LocalEntityHandler
@@ -38,7 +36,7 @@ import org.koin.dsl.module
 object IdeasFeature : ClientFeature {
     override val key = "ideas"
     override val title = "Ideen"
-    override val icon = Icons.Outlined.Lightbulb
+    override val icon = IdeasAppIcon
     override val route = ROUTE_IDEAS
 
     /** "Neu" (and the widget) opens the editor for a new idea over the list. */

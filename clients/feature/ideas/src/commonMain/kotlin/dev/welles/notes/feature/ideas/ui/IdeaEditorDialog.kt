@@ -7,11 +7,13 @@ import androidx.compose.material.icons.automirrored.outlined.CallMerge
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Link
 import androidx.compose.material3.IconButton
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.withStyle
+import dev.welles.notes.feature.ideas.IdeasAppIcon
 import dev.welles.notes.feature.ideas.data.Idea
 import dev.welles.notes.feature.ideas.data.IdeaHint
 import dev.welles.notes.feature.ideas.data.IdeaHints
@@ -20,7 +22,6 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material.icons.outlined.Lightbulb
 import androidx.compose.material.icons.outlined.AddTask
 import androidx.compose.material.icons.outlined.Forum
 import dev.welles.notes.core.ui.serverHas
@@ -419,7 +420,7 @@ fun IdeaEditorDialog(id: String?, onClose: () -> Unit, initialText: String = "",
                             label = { Text(other.displayTitle, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                             leadingIcon = {
                                 if (other.icon != null) IdeaSymbol(other.icon, 18.dp)
-                                else Icon(Icons.Outlined.Lightbulb, null, Modifier.size(18.dp))
+                                else Icon(IdeasAppIcon, null, Modifier.size(18.dp), tint = Color.Unspecified)
                             },
                             modifier = Modifier.widthIn(max = 240.dp).alpha(if (other.archived && choices.isEmpty()) .6f else 1f),
                         )

@@ -1,5 +1,6 @@
 package dev.welles.notes.feature.shopping.ui
 
+import dev.welles.notes.feature.shopping.ShoppingAppIcon
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -17,7 +18,6 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.outlined.ShoppingCart
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.AssistChipDefaults
 import androidx.compose.material3.Checkbox
@@ -36,6 +36,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -145,7 +146,7 @@ fun ShoppingScreen(vm: ShoppingViewModel = koinViewModel(), focusInput: Boolean 
                 }
             }
             if (!state.loading && state.empty) item(key = "empty") {
-                EmptyState(Icons.Outlined.ShoppingCart, "Nichts zu kaufen", Modifier.fillParentMaxHeight(0.6f), scrollable = false)
+                EmptyState(ShoppingAppIcon, "Nichts zu kaufen", Modifier.fillParentMaxHeight(0.6f), scrollable = false, tint = Color.Unspecified)
             }
             for ((category, list) in state.groups) {
                 if (category != null) item(key = "h-$category") {

@@ -45,6 +45,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.CustomAccessibilityAction
@@ -61,10 +63,11 @@ import sh.calvin.reorderable.rememberReorderableLazyListState
 
 /**
  * Manage contexts. One row each: [grip] [colour] [name] [count] [✓ active] [⋮: Umbenennen, Alles verschieben …, Löschen].
- * Drag the grip to reorder; deleting is immediate with "Rückgängig".
+ * Drag the grip to reorder; deleting is immediate with "Rückgängig". [moduleIcon]: the app icon of the module whose
+ * entries are counted (in its colours), else a neutral icon.
  */
 @Composable
-fun ContextsScreen() {
+fun ContextsScreen(moduleIcon: ImageVector? = null) {
     val vm: ContextsViewModel = koinViewModel()
     val rows by vm.rows.collectAsStateCompat()
     val active = LocalActiveContext.current
@@ -97,6 +100,7 @@ fun ContextsScreen() {
                 ReorderableItem(reorder, key = row.context.id) { isDragging ->
                     Surface(tonalElevation = if (isDragging) 4.dp else 0.dp, shadowElevation = if (isDragging) 4.dp else 0.dp) {
                         ContextRow(
+                            moduleIcon = moduleIcon,
                             row = row,
                             isActive = row.context.id == active.id,
                             grip = Modifier.draggableHandle(
@@ -155,6 +159,7 @@ fun ContextsScreen() {
 
 @Composable
 private fun ContextRow(
+    moduleIcon: ImageVector?,
     row: ContextsViewModel.Row,
     isActive: Boolean,
     grip: Modifier,
@@ -183,7 +188,8 @@ private fun ContextRow(
                 row.context.name, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f).clickable(onClickLabel = "Umbenennen", onClick = onRename).padding(vertical = 12.dp, horizontal = 4.dp),
             )
-            Icon(Icons.Outlined.StickyNote2, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (moduleIcon != null) Icon(moduleIcon, null, Modifier.size(16.dp), tint = Color.Unspecified)
+            else Icon(Icons.Outlined.StickyNote2, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
             Spacer(Modifier.width(4.dp))
             Text("${row.count}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Box(Modifier.size(40.dp), contentAlignment = Alignment.Center) {

@@ -1,7 +1,5 @@
 package dev.welles.notes.feature.tasks
 
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.TaskAlt
 import androidx.compose.runtime.Composable
 import dev.welles.notes.core.data.CaptureTarget
 import dev.welles.notes.core.data.LocalEntityHandler
@@ -43,7 +41,7 @@ import org.koin.dsl.module
 object TasksFeature : ClientFeature {
     override val key = "tasks"
     override val title = "Aufgaben"
-    override val icon = Icons.Outlined.TaskAlt
+    override val icon = TasksAppIcon
     override val route = ROUTE_TASKS
 
     /** "Neu" opens the editor for a new task over the list. */

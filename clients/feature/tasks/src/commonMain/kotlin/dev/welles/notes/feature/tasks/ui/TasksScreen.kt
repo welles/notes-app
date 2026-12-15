@@ -1,5 +1,6 @@
 package dev.welles.notes.feature.tasks.ui
 
+import dev.welles.notes.feature.tasks.TasksAppIcon
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -35,7 +36,6 @@ import dev.welles.notes.core.ui.LocalSnackbar
 import dev.welles.notes.feature.tasks.RecurrenceLabel
 import androidx.compose.runtime.rememberCoroutineScope
 import kotlinx.coroutines.launch
-import androidx.compose.material.icons.outlined.TaskAlt
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.DropdownMenu
@@ -187,7 +187,7 @@ fun TasksScreen(vm: TasksViewModel = koinViewModel(), openRequests: TaskOpenRequ
                 contentPadding = PaddingValues(bottom = 16.dp),
             ) {
                 if (!state.loading && groups.isEmpty()) item(key = "empty") {
-                    EmptyState(Icons.Outlined.TaskAlt, "Keine Aufgaben", Modifier.fillParentMaxHeight(0.6f), scrollable = false)
+                    EmptyState(TasksAppIcon, "Keine Aufgaben", Modifier.fillParentMaxHeight(0.6f), scrollable = false, tint = Color.Unspecified)
                 }
                 // Groups by priority without headings: the boxes' colours tell them apart, a gap separates them.
                 groups.forEachIndexed { i, group ->
