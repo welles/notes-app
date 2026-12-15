@@ -23,6 +23,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
@@ -94,7 +95,8 @@ private val dismissedVersion = MutableStateFlow(0)
 /**
  * The update as an eye-catching card (as in the weight tracker): icon, version and size, the button for the current
  * step, its progress, or what went wrong. Nothing while there is no update (also not for a failed manual check without
- * a release: that is shown in the settings). With [dismissible] it can be put off ("Später") until a newer version.
+ * a release: that is shown in the settings). With [dismissible] it can be put off ("Später", not while loading or
+ * installing) until the app starts again or a newer version comes.
  * With [installWhenReady] a download started while the card is on screen installs right away; otherwise
  * [UpdateState.Ready] waits for "Jetzt installieren", so the app is not ended in the middle of an edit.
  */
@@ -110,11 +112,19 @@ fun UpdateBanner(updater: AppUpdater, modifier: Modifier = Modifier, dismissible
     }
     val s = state
     val release = s.release() ?: return
-    if (dismissible && s is UpdateState.Available && dismissed >= release.versionCode) return
+    // While loading or installing the card stays (the user just started it); otherwise it can be put off.
+    val busy = s is UpdateState.Downloading || s is UpdateState.Installing
+    if (dismissible && !busy && dismissed >= release.versionCode) return
+    val later: @Composable () -> Unit = {
+        if (dismissible) TextButton(
+            onClick = { dismissedVersion.value = release.versionCode },
+            colors = ButtonDefaults.textButtonColors(contentColor = LocalContentColor.current),
+        ) { Text("Später") }
+    }
     when (s) {
         is UpdateState.Available -> Banner(modifier, Icons.Default.SystemUpdate, "Update verfügbar", details(release)) {
             Actions {
-                if (dismissible) TextButton(onClick = { dismissedVersion.value = release.versionCode }) { Text("Später") }
+                later()
                 Button(onClick = updater::install) {
                     Icon(Icons.Default.Download, null, Modifier.size(18.dp))
                     Text("Aktualisieren", Modifier.padding(start = 6.dp))
@@ -123,18 +133,18 @@ fun UpdateBanner(updater: AppUpdater, modifier: Modifier = Modifier, dismissible
         }
         is UpdateState.NeedsPermission -> Banner(modifier, Icons.Outlined.Security, "Update verfügbar", details(release)) {
             Text("Android muss der App einmal erlauben, Apps zu installieren.", style = MaterialTheme.typography.bodySmall)
-            Actions { Button(onClick = updater::install) { Text("Erlauben") } }
+            Actions { later(); Button(onClick = updater::install) { Text("Erlauben") } }
         }
         is UpdateState.Downloading -> {
             val progress = s.progress
-            val line = if (progress != null) "${(progress * 100).toInt()} % von ${megabytes(release.size)}" else "Version ${release.versionName}"
+            val line = if (progress != null) "${(progress * 100).toInt()} %" + if (release.size > 0) " von ${megabytes(release.size)}" else "" else "Version ${release.versionName}"
             Banner(modifier, Icons.Default.Download, "Update wird geladen", line) {
                 if (progress != null) LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth(), trackColor = track())
                 else LinearProgressIndicator(Modifier.fillMaxWidth(), trackColor = track())
             }
         }
         is UpdateState.Ready -> Banner(modifier, Icons.Default.CheckCircle, "Update bereit", details(release)) {
-            Actions { Button(onClick = updater::install) { Text("Jetzt installieren") } }
+            Actions { later(); Button(onClick = updater::install) { Text("Jetzt installieren") } }
         }
         is UpdateState.Installing -> Banner(modifier, Icons.Default.SystemUpdate, "Update wird installiert", "Die App wird dabei beendet.") {
             LinearProgressIndicator(Modifier.fillMaxWidth(), trackColor = track())
@@ -142,6 +152,7 @@ fun UpdateBanner(updater: AppUpdater, modifier: Modifier = Modifier, dismissible
         }
         is UpdateState.Failed -> Banner(modifier, Icons.Default.ErrorOutline, "Update fehlgeschlagen", s.message.ifBlank { details(release) }, error = true) {
             Actions {
+                later()
                 TextButton(
                     onClick = updater::install,
                     colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.onErrorContainer),

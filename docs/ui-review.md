@@ -222,7 +222,7 @@ Markdown H1 1,25 em, H2 1,1 em, H3 fett, überall gleich. Keine Großbuchstaben-
 - **Karte:** Pin sichtbar wenn angepinnt; Maus: Hover Pin + ⋮; Touch: ⋮ immer, 48; fokussierbar (Enter öffnet, Entf löscht, Rechtsklick ⋮).
 - **Kontext wechseln:** Chip → Menü; Snackbar mit Name; Akzentlinie wechselt. Erststart zentriert, max. 480, automatische Farbe.
 - **Sync-Status:** synchron = nichts; > 1 s = Spinner; offline = `CloudOff` + Zähler; Zugangsdaten = `Key` rot; Fehler = `SyncProblem` rot. Tipp öffnet Popover (Zustand, zuletzt, wartend, „Jetzt synchronisieren“, „Verbindung …“). Pull-to-Refresh nur Android, nur eigene Geste. Web: `CloudOff` bei getrenntem Circuit, deutsche Reconnect-Anzeige.
-- **Updates:** ein Icon `SystemUpdateAlt` im Slot (rot bei „nötig“); ein Ort Einstellungen › App mit Primärknopf je Zustand.
+- **Updates:** ein Icon `SystemUpdateAlt` im Slot (rot bei „nötig“); Karte (Version, Größe, Primärknopf je Zustand, „Später“) oben auf den Startseiten der Module; dieselbe Karte ohne „Später“ in Einstellungen › App.
 - **Verbindung einrichten:** nicht verbunden: ein Primärweg (QR / Einfügen), Felder unter „Manuell“; verbunden: Zusammenfassung mit Host, Haken, „Zuletzt …“, „Ändern“; Testergebnis inline; Einfüge-Fehler am Feld.
 - **Kontexte verwalten:** Zeile `[Griff] [Farbpunkt] [Name] [Sticky-Icon + Zahl] [✓ aktiv] [⋮: Umbenennen, Alles verschieben …, Löschen]`; Drag statt Pfeile.
 
