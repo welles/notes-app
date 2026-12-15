@@ -46,6 +46,9 @@ builder.Services.AddMudServices(o =>
     o.SnackbarConfiguration.NewestOnTop = true;
     o.SnackbarConfiguration.MaxDisplayedSnackbars = 2;
     o.SnackbarConfiguration.VisibleStateDuration = 2000;
+    // MudBlazor 9 keeps a snackbar with an action (Rückgängig) until it is clicked; ours go after their time, and with
+    // at most two shown, two waiting undos would hold back every later message. One that must stay says so itself.
+    o.SnackbarConfiguration.RequireInteraction = false;
     o.SnackbarConfiguration.ShowTransitionDuration = 150;
     o.SnackbarConfiguration.HideTransitionDuration = 150;
 });
