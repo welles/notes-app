@@ -222,8 +222,9 @@ class SingleStickyWidget : GlanceAppWidget(), KoinComponent {
     /** The configuration screen of this widget, to choose its sticky. */
     private fun chooseIntent(context: Context, appWidgetId: Int) =
         Intent(context, SingleStickyWidgetConfigActivity::class.java)
-            // A task of its own (see its taskAffinity in the manifest): the app's task stays as it is.
-            .setFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            // A task of its own (see its taskAffinity in the manifest): the app's task stays as it is. Cleared, so
+            // a chooser left with Home comes back with a fresh list.
+            .setFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
             // Distinct per widget: otherwise the launcher reuses one PendingIntent for all of them.
             .setData(android.net.Uri.parse("stickies://widget/single/$appWidgetId/choose"))
             .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, appWidgetId)
