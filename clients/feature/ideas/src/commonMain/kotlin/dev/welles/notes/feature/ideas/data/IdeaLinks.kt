@@ -23,9 +23,12 @@ object IdeaLinks {
             .take(max)
     }
 
-    /** [field] with "[[…" before the caret (starting at [start]) replaced by a link to [idea]. */
-    fun insert(field: TextFieldValue, start: Int, idea: Idea): TextFieldValue {
-        val link = ItemLink(ItemLink.IDEA, idea.id).toMarkdown(idea.title ?: ItemLink.titleFrom(idea.content))
+    /**
+     * [field] (as the editor shows it) with "[[…" before the caret (starting at [start]) replaced by a link to [idea]: as
+     * `[[Titel]]`, its link added to [known] (see `ItemLink.toEditor`).
+     */
+    fun insert(field: TextFieldValue, start: Int, idea: Idea, known: MutableMap<String, String>): TextFieldValue {
+        val link = ItemLink(ItemLink.IDEA, idea.id).toEditor(idea.title ?: ItemLink.titleFrom(idea.content), known)
         val end = field.selection.start
         return TextFieldValue(field.text.substring(0, start) + link + field.text.substring(end), TextRange(start + link.length))
     }

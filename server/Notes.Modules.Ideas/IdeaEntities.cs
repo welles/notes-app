@@ -6,6 +6,7 @@ using Microsoft.EntityFrameworkCore.Metadata.Builders;
 using Notes.Core.Contexts;
 using Notes.Core.Sync;
 using Notes.Core.Trash;
+using Notes.Core.Web;
 
 namespace Notes.Modules.Ideas;
 
@@ -76,9 +77,9 @@ public sealed class Idea : ContextScopedEntity
     [NotMapped]
     internal bool IconRejected { get; set; }
 
-    /// <summary>The title, else the first line of the text.</summary>
+    /// <summary>The title, else the first line of the text without markup (a link shows as its title).</summary>
     [NotMapped]
-    public string DisplayTitle => Title ?? TrashExtensions.FirstLine(Content);
+    public string DisplayTitle => Title ?? ItemLink.TitleFrom(Content);
 
     [NotMapped]
     public bool IsArchived => IdeaStates.IsArchived(State);

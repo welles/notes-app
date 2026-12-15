@@ -171,6 +171,8 @@
 
     // The textarea's content is only set when the idea is (re)loaded: re-rendering it would lose keystrokes typed meanwhile.
     private string _initialText = "";
+    // Links show in the textarea as [[Titel]], without their id: each title's link, to store the text with it again.
+    private readonly Dictionary<string, string> _knownLinks = [];
     private int _editorKey;
     private int _attachedKey = -1;
 
@@ -235,7 +237,7 @@
     [JSInvokable]
     public async Task<IReadOnlyList<LinkChoice>> SearchLinks(string query) =>
         (await Ideas.SearchAsync(query, _ideaId)).Select(i => new LinkChoice(i.Title,
-            new ItemLink(ItemLink.Idea, i.Id).ToMarkdown(i.Title))).ToList();
+            new ItemLink(ItemLink.Idea, i.Id).ToEditor(i.Title, _knownLinks))).ToList();
 
     public sealed record LinkChoice(string Title, string Markdown);
 
@@ -263,6 +265,7 @@
 
     private async Task LoadAsync()
     {
+        _knownLinks.Clear(); // another idea: titles stand for its links only
         if (await Ideas.GetAsync(_ideaId) is not { DeletedAt: null } idea)
         {
             _missing = true;
@@ -271,7 +274,7 @@
         }
         Show(idea);
         _saved = Current;
-        _initialText = _text;
+        _initialText = EditorText();
         _loaded = true;
         _linksOf = _text;
         var mine = ++_linksSeq;
@@ -353,7 +356,7 @@
     private void Show(Idea idea)
     {
         (_title, _text, _icon, _state, _contextId, _version) = (idea.Title ?? "", idea.Content, idea.Icon, idea.State, idea.ContextId, idea.Version);
-        _titlePlaceholder = idea.Title is null && TrashExtensions.FirstLine(idea.Content) is { Length: > 0 } first ? first : "Titel";
+        _titlePlaceholder = idea.Title is null && ItemLink.TitleFrom(idea.Content) is { Length: > 0 } first ? first : "Titel";
     }
 
     /// <summary>
@@ -389,7 +392,7 @@
                 _saved = Current;
                 if (_text != shown)
                 {
-                    _initialText = _text;
+                    _initialText = EditorText();
                     _editorKey++; // the textarea shows the new text
                 }
             }
@@ -403,6 +406,9 @@
         }
     }
 
+    /// <summary>The text as the textarea shows it: links as [[Titel]].</summary>
+    private string EditorText() => ItemLink.Shorten(_text, _knownLinks);
+
     private void OnTitleInput(ChangeEventArgs e)
     {
         _title = e.Value as string ?? "";
@@ -411,7 +417,7 @@
 
     private void OnTextInput(ChangeEventArgs e)
     {
-        _text = e.Value as string ?? "";
+        _text = ItemLink.Expand(e.Value as string ?? "", _knownLinks);
         ScheduleSave();
     }
 
@@ -458,7 +464,7 @@
             _version = stored.Version;
             // A new title clears the icon on the server (drawn anew); the placeholder follows the first line.
             _icon = stored.Data["icon"]?.GetValue<string>();
-            _titlePlaceholder = stored.Data["title"] is null && TrashExtensions.FirstLine(state.Text) is { Length: > 0 } first ? first : "Titel";
+            _titlePlaceholder = stored.Data["title"] is null && ItemLink.TitleFrom(state.Text) is { Length: > 0 } first ? first : "Titel";
             if (result.Status != PushStatus.Conflict || result.Winner != ConflictWinner.Server || _disposed) return;
             if (Current != state)
             {
@@ -472,7 +478,7 @@
             {
                 Show(idea);
                 _saved = Current;
-                _initialText = _text;
+                _initialText = EditorText();
                 _editorKey++;
                 StateHasChanged();
             }

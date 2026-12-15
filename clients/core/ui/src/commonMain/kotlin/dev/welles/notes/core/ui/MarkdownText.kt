@@ -117,6 +117,16 @@ data class MarkdownHighlighter(val ink: Color) : VisualTransformation {
             is Markdown.Rule -> addStyle(styles.syntax, block.start, block.end)
             is Markdown.Line -> inlines(block.inlines)
         }
+        // A link as an editor shows it, without its id: [[Titel]] (ItemLink.shorten).
+        for (m in shortLink.findAll(source)) {
+            addStyle(styles.syntax, m.range.first, m.range.first + 2)
+            addStyle(styles.link, m.range.first + 2, m.range.last - 1)
+            addStyle(styles.syntax, m.range.last - 1, m.range.last + 1)
+        }
+    }
+
+    private companion object {
+        val shortLink = Regex("\\[\\[([^\\[\\]\\n]+)\\]\\]")
     }
 
     private fun AnnotatedString.Builder.inlines(nodes: List<Markdown.Inline>) {

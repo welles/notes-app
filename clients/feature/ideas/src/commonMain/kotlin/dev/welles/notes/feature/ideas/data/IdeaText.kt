@@ -1,12 +1,12 @@
 package dev.welles.notes.feature.ideas.data
 
-import dev.welles.notes.core.data.Trash
+import dev.welles.notes.core.model.ItemLink
 import dev.welles.notes.core.model.Markdown
 
 /** Title and preview of an idea's text (as on the web). */
 object IdeaText {
-    /** First line without markup (as the server shows an idea without title). */
-    fun firstLine(content: String): String = Trash.firstLine(content)
+    /** First line without markup, a link as its title (as the server shows an idea without title). */
+    fun firstLine(content: String): String = ItemLink.titleFrom(content)
 
     /** The text's lines without markup, without the line an untitled idea takes its title from (or that repeats the title). */
     fun lines(title: String?, content: String): List<String> {

@@ -12,6 +12,18 @@ data class ItemLink(val kind: String, val id: String) {
     fun toMarkdown(title: String): String =
         "[${title.replace("[", "").replace("]", "").replace('\n', ' ').trim().ifEmpty { "…" }}]($this)"
 
+    /**
+     * What an editor inserts for a link to this item titled [title]: the short form `[[Titel]]`, known from now on, or
+     * the whole link if the title already stands for another one (as the server's `ItemLink.ToEditor`).
+     */
+    fun toEditor(title: String, known: MutableMap<String, String>): String {
+        val markdown = toMarkdown(title)
+        val shortTitle = markdown.substring(1, markdown.indexOf("]("))
+        if (known[shortTitle]?.let { it != toString() } == true) return markdown
+        known[shortTitle] = toString()
+        return "[[$shortTitle]]"
+    }
+
     companion object {
         const val IDEA = "idea"
         const val TASK = "task"
@@ -24,6 +36,32 @@ data class ItemLink(val kind: String, val id: String) {
             val plain = Markdown.toPlainText(line).trimStart('•', '☐', '☑', ' ').trim()
             return if (plain.length <= 80) plain else plain.take(79).trimEnd() + "…"
         }
+
+        private val linkRx = Regex("(?<!!)\\[([^\\[\\]\\n]+)\\]\\(([a-z]+:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\\)")
+        private val shortRx = Regex("\\[\\[([^\\[\\]\\n]+)\\]\\]")
+
+        /**
+         * The text as an editor shows it: each item link as `[[Titel]]`, without its id (as the server's
+         * `ItemLink.Shorten`). [known] gets each title's link, for [expand]. A link stays whole where its short form would
+         * not come back as itself: a title already standing for another link, or written as `[[Titel]]` already.
+         */
+        fun shorten(markdown: String, known: MutableMap<String, String>): String {
+            if ("](" !in markdown) return markdown
+            val literal = shortRx.findAll(markdown).map { it.groupValues[1] }.toSet()
+            return linkRx.replace(markdown) { m ->
+                val (title, url) = m.groupValues[1] to m.groupValues[2]
+                when {
+                    parse(url) == null || title in literal -> m.value
+                    known[title]?.let { it != url } == true -> m.value
+                    else -> { known[title] = url; "[[$title]]" }
+                }
+            }
+        }
+
+        /** The editor's text back as stored: `[[Titel]]` of a [known] title as its link; any other stays as typed. */
+        fun expand(text: String, known: Map<String, String>): String =
+            if ("[[" !in text) text
+            else shortRx.replace(text) { m -> known[m.groupValues[1]]?.let { "[${m.groupValues[1]}]($it)" } ?: m.value }
 
         fun parse(url: String): ItemLink? =
             rx.matchEntire(url)?.takeIf { it.groupValues[1] in kinds }?.let { ItemLink(it.groupValues[1], it.groupValues[2]) }
