@@ -511,6 +511,7 @@
         {
             o.Action = "Öffnen";
             o.ActionColor = Color.Primary;
+            o.VisibleStateDuration = 5000;
             o.OnClick = _ =>
             {
                 Navigation.NavigateTo(new ItemLink(ItemLink.Task, task).Path);
