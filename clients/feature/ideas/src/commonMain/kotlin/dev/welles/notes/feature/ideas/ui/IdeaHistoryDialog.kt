@@ -1,5 +1,6 @@
 package dev.welles.notes.feature.ideas.ui
 
+import dev.welles.notes.core.model.ItemLink
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -128,7 +129,10 @@ private fun RevisionRow(revision: IdeaRevision, time: String, current: Boolean, 
 /** Title and text of [revision] against [before], line by line: removed lines struck through on red, added ones on green. */
 @Composable
 private fun RevisionDiff(revision: IdeaRevision, before: IdeaRevision?) {
-    val lines = remember(revision.id, before?.id) { LineDiff.compare(before?.content ?: "", revision.content) }
+    // Links as the editor shows them: [[Titel]], without their ids.
+    val lines = remember(revision.id, before?.id) {
+        LineDiff.compare(ItemLink.shorten(before?.content ?: "", mutableMapOf()), ItemLink.shorten(revision.content, mutableMapOf()))
+    }
     val removed = Color(0x33E53935)
     val added = Color(0x3343A047)
     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {

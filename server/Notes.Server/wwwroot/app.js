@@ -279,7 +279,9 @@ window.notes = {
     input.addEventListener("keyup", (e) => { if (["ArrowLeft", "ArrowRight", "Home", "End"].includes(e.key)) check(); });
     input.addEventListener("blur", () => setTimeout(close, 100));
     input.addEventListener("keydown", (e) => {
-      if (box.hidden || e.isComposing) return;
+      if (e.isComposing) return;
+      // Escape before the suggestions came: they do not come anymore.
+      if (box.hidden) { if (e.key === "Escape") close(); return; }
       if (e.key === "ArrowDown" || e.key === "ArrowUp") {
         e.preventDefault();
         active = (active + (e.key === "ArrowDown" ? 1 : items.length - 1)) % items.length;
