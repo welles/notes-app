@@ -103,7 +103,8 @@ private val PRIORITY_CHOICES = listOf(1, 2, 3, null)
 
 /**
  * Creating and editing a task: title, priority, description (Markdown, edit or preview). Closing in any way (Fertig,
- * back, tap next to it) saves; [id] null creates a new task in the active context (only with a title).
+ * back, tap next to it) saves; [id] null creates a new task in the active context (only with a title), unless
+ * "Abbrechen" drops it.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -418,6 +419,8 @@ fun TaskEditorDialog(id: String?, onClose: () -> Unit, initialTitle: String = ""
                         })
                     }
                     Spacer(Modifier.weight(1f))
+                    // A new task can be dropped: closing saves it otherwise.
+                    if (id == null) TextButton(onClick = { finished = true; onClose() }) { Text("Abbrechen") }
                     TextButton(onClick = onClose) { Text("Fertig") }
                 }
             }
