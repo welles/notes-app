@@ -65,6 +65,8 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlin.time.Duration.Companion.seconds
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
 
@@ -170,16 +172,19 @@ class SingleStickyWidget : GlanceAppWidget(), KoinComponent {
                     }
                 }
             }
+        val backgrounds = WidgetConfig.observeBackground(settings, appWidgetId)
         val initial = states.first()
+        val initialBackground = withTimeoutOrNull(5.seconds) { backgrounds.first() } ?: WidgetBackground.TransparentLight
         provideContent {
             val state by states.collectAsState(initial)
-            GlanceTheme { Content(context, state) }
+            val background by backgrounds.collectAsState(initialBackground)
+            GlanceTheme { Content(context, state, background) }
         }
     }
 
     @Composable
     /** The widget is the sticky itself: its paper, no frame around it. */
-    private fun Content(context: Context, state: State) {
+    private fun Content(context: Context, state: State, background: WidgetBackground) {
         when (state) {
             is State.Show -> {
                 val s = state.sticky
@@ -188,9 +193,9 @@ class SingleStickyWidget : GlanceAppWidget(), KoinComponent {
                     StickyText(s, NoteText, state.image)
                 }
             }
-            State.Deleted -> Empty(context, "Gelöscht")
-            is State.OtherContext -> Empty(context, "Anderer Kontext")
-            State.NotConfigured -> Empty(context, "Kein Sticky")
+            State.Deleted -> Empty(context, "Gelöscht", background)
+            is State.OtherContext -> Empty(context, "Anderer Kontext", background)
+            State.NotConfigured -> Empty(context, "Kein Sticky", background)
         }
     }
 
@@ -206,12 +211,11 @@ class SingleStickyWidget : GlanceAppWidget(), KoinComponent {
     }
 
     @Composable
-    /** Grey paper: still a sticky shape, so readable on any wallpaper. */
-    private fun Empty(context: Context, title: String) {
-        val color = NoteText
+    /** No sticky to show: no paper either, only icon and text on the wallpaper in the widget's ink. */
+    private fun Empty(context: Context, title: String, background: WidgetBackground) {
+        val color = background.onWallpaperVariant()
         Column(
-            GlanceModifier.fillMaxSize().cornerRadius(16.dp).background(NoteColors.background("gray")).padding(12.dp)
-                .clickable(actionStartActivity(appIntent(context) {})),
+            GlanceModifier.fillMaxSize().padding(12.dp).clickable(actionStartActivity(appIntent(context) {})),
             verticalAlignment = Alignment.CenterVertically,
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
