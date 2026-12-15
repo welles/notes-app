@@ -74,6 +74,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.welles.notes.core.data.NotesContext
 import dev.welles.notes.core.data.Trash
+import dev.welles.notes.core.sync.AppUpdater
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.launch
@@ -109,6 +110,7 @@ fun NotesShell(
     val topBarActions = remember { koin.getAll<TopBarAction>() }
     val sections = remember { koin.getAll<SettingsSection>().sortedBy { it.order } }
     val trash = remember { koin.get<Trash>() }
+    val updater = remember { koin.getOrNull<AppUpdater>() }
     val shell: ShellViewModel = koinViewModel()
     val active by shell.active.collectAsStateCompat()
     val contexts by shell.contextList.collectAsStateCompat()
@@ -240,13 +242,17 @@ fun NotesShell(
                 }
             },
         ) { padding ->
-            Box(Modifier.padding(padding).fillMaxSize()) {
-                when {
-                    path == ROUTE_SETTINGS -> SettingsScreen(sections, contexts.size, nav)
-                    path == ROUTE_CONTEXTS -> ContextsScreen(features.singleOrNull()?.icon)
-                    path == ROUTE_TRASH -> TrashScreen()
-                    section != null -> section.Content(nav)
-                    else -> routes.screens[path]?.invoke(routeArgs(nav.current), nav) ?: LaunchedEffect(path) { nav.resetTo(features.first().route) }
+            Column(Modifier.padding(padding).fillMaxSize()) {
+                // On the modules' start screens the update offer as a card (only Android has an updater).
+                if (currentFeature != null) updater?.let { UpdateBanner(it, Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) }
+                Box(Modifier.weight(1f).fillMaxWidth()) {
+                    when {
+                        path == ROUTE_SETTINGS -> SettingsScreen(sections, contexts.size, nav)
+                        path == ROUTE_CONTEXTS -> ContextsScreen(features.singleOrNull()?.icon)
+                        path == ROUTE_TRASH -> TrashScreen()
+                        section != null -> section.Content(nav)
+                        else -> routes.screens[path]?.invoke(routeArgs(nav.current), nav) ?: LaunchedEffect(path) { nav.resetTo(features.first().route) }
+                    }
                 }
             }
         }
