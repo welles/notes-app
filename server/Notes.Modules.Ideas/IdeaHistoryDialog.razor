@@ -98,7 +98,8 @@
         if (revision == _selected) return;
         _selected = revision;
         _before = Before(revision);
-        _diff = LineDiff.Compare(_before?.Content ?? "", revision.Content);
+        // Links as the editor shows them: [[Titel]], without their ids.
+        _diff = LineDiff.Compare(ItemLink.Shorten(_before?.Content ?? "", new Dictionary<string, string>()), ItemLink.Shorten(revision.Content, new Dictionary<string, string>()));
     }
 
     /// <summary>The newest version that was stored before <paramref name="revision"/> (a lost change compares to what it lost against).</summary>
