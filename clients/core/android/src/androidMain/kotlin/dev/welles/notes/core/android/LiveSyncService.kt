@@ -24,6 +24,7 @@ class LiveSyncService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         try {
             startForeground(NOTIFICATION_ID, notification(), ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
+            getSystemService(NotificationManager::class.java).notify(SUMMARY_ID, summary())
         } catch (_: RuntimeException) {
             // Restarted by the system while the app may not start one: the next app start or periodic sync tries again.
             stopSelf()
@@ -54,16 +55,32 @@ class LiveSyncService : Service() {
             .setOngoing(true)
             .setShowWhen(false)
             .setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_DEFERRED)
-            // A group of its own, as its summary: the system bundles an app's ungrouped notifications, and the
-            // reminders would then disappear behind this one. A summary without children shows as it is.
+            // A group of its own: the system bundles an app's ungrouped notifications, and the reminders would then
+            // disappear behind this one. A complete group (summary and one child) is left alone and shows as the child;
+            // a summary without children or a child without one counts as ungrouped again since Android 16.
             .setGroup(GROUP)
-            .setGroupSummary(true)
             .build()
+    }
+
+    /** The summary of the notification's own group: not shown while its one child is there. */
+    private fun summary(): Notification = Notification.Builder(this, CHANNEL)
+        .setSmallIcon(R.drawable.ic_live_sync)
+        .setContentTitle(applicationInfo.loadLabel(packageManager))
+        .setOngoing(true)
+        .setShowWhen(false)
+        .setGroup(GROUP)
+        .setGroupSummary(true)
+        .build()
+
+    override fun onDestroy() {
+        getSystemService(NotificationManager::class.java).cancel(SUMMARY_ID)
+        super.onDestroy()
     }
 
     companion object {
         private const val CHANNEL = "live-sync"
         private const val NOTIFICATION_ID = 7301
+        private const val SUMMARY_ID = 7302
         private const val GROUP = "live-sync"
 
         /** Starts the service unless Android forbids it right now (background start); returns whether it runs. */
