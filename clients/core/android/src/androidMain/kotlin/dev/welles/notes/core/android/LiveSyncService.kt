@@ -38,6 +38,7 @@ class LiveSyncService : Service() {
             return START_NOT_STICKY
         }
         getSystemService(NotificationManager::class.java).notify(SUMMARY_ID, summary())
+        running = true
         GlobalContext.getOrNull()?.getOrNull<LiveSync>()?.start()
         return START_STICKY
     }
@@ -86,6 +87,7 @@ class LiveSyncService : Service() {
         .build()
 
     override fun onDestroy() {
+        running = false
         getSystemService(NotificationManager::class.java).cancel(SUMMARY_ID)
         super.onDestroy()
     }
@@ -94,6 +96,10 @@ class LiveSyncService : Service() {
         private const val CHANNEL = "live-sync"
         private const val NOTIFICATION_ID = 7301
         private const val SUMMARY_ID = 7302
+
+        /** The service runs in this process with its summary shown; false in a new process after a crash or kill. */
+        @Volatile
+        private var running = false
         private const val GROUP = "live-sync"
 
         /** Starts the service unless Android forbids it right now (background start); returns whether it runs. */
@@ -105,8 +111,9 @@ class LiveSyncService : Service() {
                 // Not allowed right now (background start restrictions) – the next app start or periodic sync tries again.
                 false
             }
-            // Left over from a process that died without onDestroy (crash, low-memory kill): it would stand alone.
-            if (!started) context.getSystemService(NotificationManager::class.java).cancel(SUMMARY_ID)
+            // Left over from a process that died without onDestroy (crash, low-memory kill): it would stand alone. Not
+            // that of a service still running, whose further start is merely refused in the background.
+            if (!started && !running) context.getSystemService(NotificationManager::class.java).cancel(SUMMARY_ID)
             return started
         }
     }
