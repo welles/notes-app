@@ -40,6 +40,8 @@ abstract class ClientApplication : Application() {
     protected abstract val versionName: String
     /** Debug builds are signed with another key: no self-update. */
     protected abstract val debug: Boolean
+    /** False in the Google Play build (flavor "play"): Play updates the app and does not allow it to install its own updates. */
+    protected open val selfUpdate: Boolean get() = true
     protected abstract val syncWorker: Class<out PeriodicSyncWorker>
     /** Unique name of the periodic sync in WorkManager (kept across updates). */
     protected abstract val syncWorkName: String
@@ -108,7 +110,7 @@ abstract class ClientApplication : Application() {
             single { ImageStore(java.io.File(filesDir, "images").path) }
             single<QrScanner> { GmsQrScanner(get()) }
         },
-        if (debug) null else module {
+        if (debug || !selfUpdate) null else module {
             single<AppUpdater> { AndroidAppUpdater(get(), get(), spec, versionCode, versionName) }
             single { AppUpdateSection(get()) } bind SettingsSection::class
         },

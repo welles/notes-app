@@ -96,7 +96,7 @@ Aufgaben auf dem Desktop (Daten unter `$XDG_DATA_HOME/notes-tasks/`):
 Android-Debug-APK bauen und installieren:
 
 ```bash
-./gradlew :androidApp:assembleDebug && adb install -r androidApp/build/outputs/apk/debug/androidApp-debug.apk
+./gradlew :androidApp:assembleSelfhostedDebug && adb install -r androidApp/build/outputs/apk/selfhosted/debug/androidApp-selfhosted-debug.apk
 ```
 
 Tests (gemeinsamer Code läuft auf JVM; Room in-memory):
@@ -235,6 +235,8 @@ Es gibt keine App-Releases: Die Server-Action baut bei jedem Commit auf `main` d
 **Erste Installation:** In der Web-App unter *Einstellungen → App* (`/api/app/stickies/stickies.apk`, `/api/app/shopping/shopping.apk` `/api/app/tasks/tasks.apk` bzw. `/api/app/ideas/ideas.apk`, hinter Cloudflare Access wie die Web-App). Jede App wird einzeln verbunden (QR-Code oder Einfügen); ein Gerät kann für alle denselben Service-Token nehmen.
 
 **Updates:** Die App fragt beim Wechsel in den Vordergrund (höchstens alle fünf Minuten) und über *Einstellungen → App-Version → Nach Updates suchen* den Server (`/api/app/stickies`, `/api/app/shopping`, `/api/app/tasks` bzw. `/api/app/ideas`, mit dem Service-Token der Synchronisation). Bringt er eine neuere App mit, erscheint ein Download-Symbol in der App-Leiste; *Aktualisieren* lädt die APK und prüft Größe, SHA-256 und Paketnamen. Bleibt man dabei in den Einstellungen, startet die Installation sofort, sonst erst mit *Installieren* – das Update beendet die App, und ein gerade offenes Sticky soll nicht verloren gehen. Android prüft die Signatur und fragt beim ersten Mal nach der Berechtigung „Unbekannte Apps installieren“ für Stickies. Stickies installiert sich ohne Rückfrage, sobald es sich einmal selbst installiert hat. Ein Update erscheint erst, wenn der Server die neue Version läuft. Debug-Builds haben die Funktion nicht (anderer Schlüssel).
+
+**Google Play:** Jede App gibt es in zwei Varianten: `selfhosted` (Standard) ist die APK oben; `play` ist das Bundle für den internen Test in Google Play (`./gradlew :<modul>:bundlePlayRelease`), dort ist jede App eine eigene App im selben Entwicklerkonto. Play aktualisiert die Apps selbst und erlaubt ihnen keine eigenen Updates, darum fehlen dieser Variante das Selbst-Update und seine Berechtigungen (`src/play/AndroidManifest.xml` der Apps, `selfUpdate` in `ClientApplication`). Die Server-Action baut beide; ein Push auf `main`, dessen `versionCode` neuer ist als der des internen Tests einer App, lädt deren Bundle dorthin hoch (Job `play`, je App ein Lauf; Secret `PLAY_SERVICE_ACCOUNT_JSON`: JSON-Schlüssel eines Google-Cloud-Dienstkontos nur für dieses Repo, das in der Play Console Release-Rechte für die vier Apps hat; ohne das Secret wird nichts hochgeladen). Der Release-Schlüssel ist der Upload-Schlüssel; Play signiert die Apps mit einem eigenen, darum ersetzen sich eine selfhosted- und eine Play-Installation nicht gegenseitig: Zum Wechseln die App deinstallieren. Die erste Version jeder App wurde von Hand in der Play Console hochgeladen.
 
 ### Signaturschlüssel
 
