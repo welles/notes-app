@@ -103,7 +103,7 @@ private val PRIORITY_CHOICES = listOf(1, 2, 3, null)
 
 /**
  * Creating and editing a task: title, priority, description (Markdown, edit or preview). Closing in any way (Fertig,
- * back, tap next to it) saves; [id] null creates a new task in the active context (only with a title), unless
+ * back, tap next to it, Enter in the title) saves; [id] null creates a new task in the active context (only with a title), unless
  * "Abbrechen" drops it.
  */
 @OptIn(ExperimentalLayoutApi::class)
@@ -248,7 +248,13 @@ fun TaskEditorDialog(id: String?, onClose: () -> Unit, initialTitle: String = ""
                     live?.icon?.let { TaskSymbol(it, 32.dp) }
                     OutlinedTextField(
                         value = title,
-                        onValueChange = { title = it.replace('\n', ' ') },
+                        // Enter saves, as "Fertig" (a hardware key types a line break; the soft keyboard's key is Done).
+                        // A pasted line break stays a space.
+                        onValueChange = {
+                            val typedEnter = it.count { c -> c == '\n' } == 1 && it.replace("\n", "") == title
+                            title = if (typedEnter) title else it.replace('\n', ' ')
+                            if (typedEnter) onClose()
+                        },
                         label = { Text("Titel") },
                         visualTransformation = shownMarks,
                         supportingText = recognised()?.let { p -> {
@@ -257,7 +263,8 @@ fun TaskEditorDialog(id: String?, onClose: () -> Unit, initialTitle: String = ""
                                 Text("Als Text lassen", color = MaterialTheme.colorScheme.primary, modifier = Modifier.clickable { keepText = true }.padding(start = 8.dp))
                             }
                         } },
-                        keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
+                        keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
+                        keyboardActions = KeyboardActions(onDone = { onClose() }),
                         modifier = Modifier.weight(1f).focusRequester(focus),
                     )
                 }
