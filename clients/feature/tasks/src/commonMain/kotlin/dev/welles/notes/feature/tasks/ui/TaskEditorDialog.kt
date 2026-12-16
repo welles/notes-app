@@ -42,6 +42,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
@@ -248,13 +253,7 @@ fun TaskEditorDialog(id: String?, onClose: () -> Unit, initialTitle: String = ""
                     live?.icon?.let { TaskSymbol(it, 32.dp) }
                     OutlinedTextField(
                         value = title,
-                        // Enter saves, as "Fertig" (a hardware key types a line break; the soft keyboard's key is Done).
-                        // A pasted line break stays a space.
-                        onValueChange = {
-                            val typedEnter = it.count { c -> c == '\n' } == 1 && it.replace("\n", "") == title
-                            title = if (typedEnter) title else it.replace('\n', ' ')
-                            if (typedEnter) onClose()
-                        },
+                        onValueChange = { title = it.replace('\n', ' ') },
                         label = { Text("Titel") },
                         visualTransformation = shownMarks,
                         supportingText = recognised()?.let { p -> {
@@ -265,7 +264,12 @@ fun TaskEditorDialog(id: String?, onClose: () -> Unit, initialTitle: String = ""
                         } },
                         keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
                         keyboardActions = KeyboardActions(onDone = { onClose() }),
-                        modifier = Modifier.weight(1f).focusRequester(focus),
+                        // Enter saves, as "Fertig": the soft keyboard's key is Done, a hardware key is caught before it types.
+                        modifier = Modifier.weight(1f).focusRequester(focus).onPreviewKeyEvent { e ->
+                            val enter = e.key == Key.Enter || e.key == Key.NumPadEnter
+                            if (enter && e.type == KeyEventType.KeyDown) onClose()
+                            enter
+                        },
                     )
                 }
                 SectionLabel("Priorität")
