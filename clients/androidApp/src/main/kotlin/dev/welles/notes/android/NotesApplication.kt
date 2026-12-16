@@ -21,6 +21,7 @@ class NotesApplication : ClientApplication() {
     override val versionCode get() = BuildConfig.VERSION_CODE
     override val versionName: String get() = BuildConfig.VERSION_NAME
     override val debug get() = BuildConfig.DEBUG
+    override val selfUpdate get() = BuildConfig.SELF_UPDATE
     override val syncWorker = SyncWorker::class.java
     override val syncWorkName = "notes-sync"
 
