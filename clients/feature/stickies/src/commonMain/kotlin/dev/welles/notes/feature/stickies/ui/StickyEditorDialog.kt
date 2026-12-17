@@ -21,6 +21,7 @@ import androidx.compose.material.icons.automirrored.outlined.Undo
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PushPin
+import androidx.compose.material.icons.outlined.CenterFocusStrong
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.DriveFileMove
 import androidx.compose.material.icons.outlined.Palette
@@ -88,6 +89,7 @@ fun StickyEditorDialog(id: String?, onClose: () -> Unit, initialText: String = "
     // Snackbars outlive the editor (it closes before "Rückgängig" can be tapped).
     val scope = LocalAppScope.current ?: rememberCoroutineScope()
     val desktop: StickyDesktopPlacement? = getKoin().getOrNull()
+    val onDesktop by (desktop?.onDesktop ?: noneOnDesktop).collectAsStateCompat()
     var loaded by remember { mutableStateOf(id == null) }
     var field by remember { mutableStateOf(TextFieldValue(if (id == null) initialText else "", TextRange(if (id == null) initialText.length else 0))) }
     val text = field.text
@@ -183,8 +185,13 @@ fun StickyEditorDialog(id: String?, onClose: () -> Unit, initialText: String = "
                                     onClick = { menu = false; moving = true },
                                 )
                                 if (id != null && desktop != null) DropdownMenuItem(
-                                    text = { Text("Auf den Desktop legen") }, leadingIcon = { Icon(Icons.Outlined.PictureInPictureAlt, null) },
+                                    text = { Text(if (id in onDesktop) "Auf dem Desktop zeigen" else "Auf den Desktop legen") },
+                                    leadingIcon = { Icon(Icons.Outlined.PictureInPictureAlt, null) },
                                     onClick = { menu = false; onClose(); desktop.place(id) },
+                                )
+                                if (id != null && desktop != null && id in onDesktop) DropdownMenuItem(
+                                    text = { Text("Auf diesen Bildschirm holen") }, leadingIcon = { Icon(Icons.Outlined.CenterFocusStrong, null) },
+                                    onClick = { menu = false; onClose(); desktop.rescue(id) },
                                 )
                                 DropdownMenuItem(
                                     text = { Text("Änderungen verwerfen") }, leadingIcon = { Icon(Icons.AutoMirrored.Outlined.Undo, null) },

@@ -180,6 +180,51 @@ class DesktopStickyWindows(
         }
     }
 
+    override fun rescue(stickyId: String) {
+        scope.launch(Dispatchers.Swing) {
+            restored.await()
+            lock.withLock {
+                val window = windows[stickyId] ?: return@launch
+                val (x, y, w, h) = centredOnPointerScreen(window.width, window.height)
+                // The component listener stores the new bounds.
+                window.setBounds(x, y, w, h)
+                window.toFront()
+                window.requestFocus()
+            }
+        }
+    }
+
+    /** All desktop stickies of the active context to the middle of the pointer's screen, slightly fanned out (tray). */
+    fun rescueAll() {
+        scope.launch(Dispatchers.Swing) {
+            restored.await()
+            lock.withLock {
+                windows.values.forEachIndexed { i, window ->
+                    val (x, y, w, h) = centredOnPointerScreen(window.width, window.height, offset = 30 * (i % 8))
+                    window.setBounds(x, y, w, h)
+                    window.toFront()
+                }
+            }
+        }
+    }
+
+    /**
+     * Bounds of a [width]×[height] window in the middle of the usable area (without panels) of the screen under the
+     * pointer, shrunk to fit if it is larger than the screen.
+     */
+    private fun centredOnPointerScreen(width: Int, height: Int, offset: Int = 0): IntArray {
+        val config = runCatching { MouseInfo.getPointerInfo().device.defaultConfiguration }.getOrNull()
+            ?: java.awt.GraphicsEnvironment.getLocalGraphicsEnvironment().defaultScreenDevice.defaultConfiguration
+        val bounds = config.bounds
+        val insets = runCatching { java.awt.Toolkit.getDefaultToolkit().getScreenInsets(config) }.getOrNull() ?: java.awt.Insets(0, 0, 0, 0)
+        val area = java.awt.Rectangle(bounds.x + insets.left, bounds.y + insets.top, bounds.width - insets.left - insets.right, bounds.height - insets.top - insets.bottom)
+        val w = width.coerceAtMost(area.width)
+        val h = height.coerceAtMost(area.height)
+        val x = (area.x + (area.width - w) / 2 + offset).coerceIn(area.x, area.x + area.width - w)
+        val y = (area.y + (area.height - h) / 2 + offset).coerceIn(area.y, area.y + area.height - h)
+        return intArrayOf(x, y, w, h)
+    }
+
     /**
      * A new empty sticky in the active context, straight onto the desktop under the mouse pointer, ready for typing
      * (global shortcut `notes --new-desktop-sticky`). Taken off the desktop while still empty, it is deleted again.

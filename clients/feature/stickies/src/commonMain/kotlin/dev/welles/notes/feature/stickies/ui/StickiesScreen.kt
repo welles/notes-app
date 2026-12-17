@@ -29,6 +29,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PushPin
+import androidx.compose.material.icons.outlined.CenterFocusStrong
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.DriveFileMove
 import androidx.compose.material.icons.outlined.PictureInPictureAlt
@@ -254,6 +255,7 @@ fun StickiesScreen(navigator: Navigator, routeEdit: EditRequest? = null) {
                                 onConvert = { converting = sticky to it },
                                 onDelete = { delete(sticky) },
                                 onPlaceOnDesktop = desktop?.let { d -> { d.place(sticky.id) } },
+                                onRescue = desktop?.let { d -> { d.rescue(sticky.id) } },
                                 onDesktop = sticky.id in onDesktop,
                             )
                         }
@@ -286,7 +288,7 @@ fun StickiesScreen(navigator: Navigator, routeEdit: EditRequest? = null) {
 }
 
 /** Without a desktop client nothing lies on the desktop. */
-private val noneOnDesktop: StateFlow<Set<String>> = MutableStateFlow(emptySet())
+internal val noneOnDesktop: StateFlow<Set<String>> = MutableStateFlow(emptySet())
 
 /** Which sticky the editor shows; [id] null = a new one. */
 data class EditRequest(val id: String?)
@@ -294,7 +296,8 @@ data class EditRequest(val id: String?)
 /**
  * A sticky on the board. The whole card opens it (tap, Enter); Entf deletes. Pin shows when pinned; with a mouse
  * pin and ⋮ appear on hover, on touch ⋮ stays visible (48 dp).
- * Menu: colour row · Anpinnen/Lösen · In Kontext verschieben … · Auf den Desktop legen · Umwandeln in … · Löschen.
+ * Menu: colour row · Anpinnen/Lösen · In Kontext verschieben … · Auf den Desktop legen (zeigen) · Auf diesen Bildschirm holen
+ * (only on the desktop) · Umwandeln in … · Löschen.
  */
 @Composable
 private fun StickyCard(
@@ -309,6 +312,7 @@ private fun StickyCard(
     onConvert: (CaptureTarget) -> Unit,
     onDelete: () -> Unit,
     onPlaceOnDesktop: (() -> Unit)? = null,
+    onRescue: (() -> Unit)? = null,
     onDesktop: Boolean = false,
 ) {
     var menu by remember { mutableStateOf(false) }
@@ -367,8 +371,12 @@ private fun StickyCard(
                         )
                         if (onMove != null) DropdownMenuItem(text = { Text("In Kontext verschieben …") }, leadingIcon = { Icon(Icons.Outlined.DriveFileMove, null) }, onClick = { menu = false; onMove() })
                         if (onPlaceOnDesktop != null) DropdownMenuItem(
-                            text = { Text(if (onDesktop) "Auf dem Desktop zeigen" else "Auf den Desktop legen") },leadingIcon = { Icon(Icons.Outlined.PictureInPictureAlt, null) },
+                            text = { Text(if (onDesktop) "Auf dem Desktop zeigen" else "Auf den Desktop legen") }, leadingIcon = { Icon(Icons.Outlined.PictureInPictureAlt, null) },
                             onClick = { menu = false; onPlaceOnDesktop() },
+                        )
+                        if (onDesktop && onRescue != null) DropdownMenuItem(
+                            text = { Text("Auf diesen Bildschirm holen") }, leadingIcon = { Icon(Icons.Outlined.CenterFocusStrong, null) },
+                            onClick = { menu = false; onRescue() },
                         )
                         for (t in convertTargets) DropdownMenuItem(
                             text = { Text("Umwandeln in ${t.displayName} …") }, leadingIcon = { Icon(Icons.Outlined.Transform, null) }, onClick = { menu = false; onConvert(t) },
