@@ -3,6 +3,13 @@ package dev.welles.notes.desktop
 import androidx.compose.foundation.background
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.wrapContentHeight
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
+import kotlin.math.ceil
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PushPin
@@ -115,7 +122,8 @@ data class StickyWindowState(
     val x: Int,
     val y: Int,
     val width: Int = 260,
-    val height: Int = 240,
+    /** Follows the content (see [StickyWindowContent]); kept so the window opens at its last height. */
+    val height: Int = 80,
     val layer: X11Hints.Layer = X11Hints.Layer.Normal,
 )
 
@@ -430,6 +438,16 @@ private fun StickyWindowContent(
         window.title = "Sticky: " + Markdown.toPlainText(sticky?.text.orEmpty()).lineSequence().firstOrNull { it.isNotBlank() }.orEmpty().trim().take(40)
     }
 
+    // The window is as tall as its content (at least one line), up to the bottom of its screen; beyond that it scrolls.
+    val density = LocalDensity.current
+    var windowY by remember { mutableStateOf(window.y) }
+    DisposableEffect(window) {
+        val listener = object : ComponentAdapter() { override fun componentMoved(e: ComponentEvent) { windowY = window.y } }
+        window.addComponentListener(listener)
+        onDispose { window.removeComponentListener(listener) }
+    }
+    val maxHeight = remember(windowY) { availableHeight(window).dp }
+
     val s = sticky ?: return
     StickyPaper(
         color = s.color,
@@ -439,10 +457,17 @@ private fun StickyWindowContent(
             .onPointerEvent(PointerEventType.Enter) { hovered = true }
             .onPointerEvent(PointerEventType.Exit) { hovered = false },
     ) {
-    Column(Modifier.fillMaxSize()) {
+    Column(
+        Modifier.fillMaxWidth().wrapContentHeight(Alignment.Top, unbounded = true)
+            .onSizeChanged { size ->
+                // Compose pixels → AWT units (the same as dp: Compose's density is the window's scale).
+                val h = ceil(size.height / density.density).toInt()
+                if (h > 0 && h != window.height) window.setSize(window.width, h)
+            },
+    ) {
         // Drag bar (moves the window) + tools, visible on hover.
         Row(
-            Modifier.fillMaxWidth().height(36.dp).moveWindow(window).padding(horizontal = 4.dp),
+            Modifier.fillMaxWidth().height(BarHeight).moveWindow(window).padding(horizontal = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Spacer(Modifier.weight(1f))
@@ -497,11 +522,13 @@ private fun StickyWindowContent(
                 }
             }
         }
-        val style = TextStyle(color = NoteColors.text, fontSize = 14.sp)
+        val style = TextStyle(color = NoteColors.text, fontSize = 14.sp, fontFamily = MaterialTheme.typography.bodyMedium.fontFamily)
+        // Text field: scrolls itself once it hits the limit (and keeps the cursor in view).
+        val content = Modifier.fillMaxWidth().heightIn(max = (maxHeight - BarHeight - GripHeight).coerceAtLeast(MinContent))
         if (hasImages && !editing) {
             // With images: shown rendered until clicked, then the Markdown source as everywhere else.
             Box(
-                Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState())
+                content.verticalScroll(rememberScrollState())
                     .clickable(remember { MutableInteractionSource() }, indication = null, onClickLabel = "Bearbeiten") { editing = true }
                     .padding(horizontal = 12.dp, vertical = 2.dp),
             ) {
@@ -512,7 +539,7 @@ private fun StickyWindowContent(
             textStyle = style,
             cursorBrush = SolidColor(NoteColors.text),
             visualTransformation = MarkdownHighlight,
-            modifier = Modifier.fillMaxWidth().weight(1f).padding(horizontal = 12.dp, vertical = 2.dp).focusRequester(focusRequester)
+            modifier = content.padding(horizontal = 12.dp, vertical = 2.dp).focusRequester(focusRequester)
                 .pasteImages(images.paste)
                 // Back to the rendered view once the focus has left (not on the first, unfocused report).
                 .onFocusChanged { if (it.isFocused) { hadFocus = true; editing = true } else if (hadFocus) { hadFocus = false; editing = false } },
@@ -526,14 +553,27 @@ private fun StickyWindowContent(
         LaunchedEffect(windowFocused) {
             if (windowFocused) { windowHadFocus = true; if (hadFocus) editing = true } else if (windowHadFocus) editing = false
         }
-        Box(Modifier.fillMaxWidth().height(16.dp)) {
-            Box(Modifier.align(Alignment.BottomEnd).size(16.dp).resizeWindow(window).pointerHoverIcon(PointerIcon(java.awt.Cursor(java.awt.Cursor.SE_RESIZE_CURSOR)))) {
+        Box(Modifier.fillMaxWidth().height(GripHeight)) {
+            // Only the width: the height follows the content.
+            Box(Modifier.align(Alignment.BottomEnd).size(GripHeight).resizeWindow(window).pointerHoverIcon(PointerIcon(java.awt.Cursor(java.awt.Cursor.E_RESIZE_CURSOR)))) {
                 if (hovered) ResizeGrip(Modifier.fillMaxSize().padding(3.dp))
             }
         }
     }
     }
 }
+
+private val BarHeight = 36.dp
+private val GripHeight = 16.dp
+private val MinContent = 40.dp
+
+/** From the window's top edge to the bottom of the usable area (without panels) of its screen, in AWT units. */
+private fun availableHeight(window: ComposeWindow): Int = runCatching {
+    val config = window.graphicsConfiguration
+    val screen = config.bounds
+    val insets = java.awt.Toolkit.getDefaultToolkit().getScreenInsets(config)
+    screen.y + screen.height - insets.bottom - window.y
+}.getOrDefault(600).coerceAtLeast(120)
 
 private fun layerLabel(l: X11Hints.Layer) = when (l) { X11Hints.Layer.Normal -> "Normal"; X11Hints.Layer.Above -> "Immer oben"; X11Hints.Layer.Below -> "Auf dem Desktop" }
 
@@ -562,11 +602,11 @@ private fun Modifier.moveWindow(window: ComposeWindow) = pointerInput(Unit) {
 }
 
 private fun Modifier.resizeWindow(window: ComposeWindow) = pointerInput(Unit) {
-    var start = Point(); var size = java.awt.Dimension()
-    detectDragGestures(onDragStart = { start = MouseInfo.getPointerInfo().location; size = window.size }) { change, _ ->
+    var start = Point(); var width = 0
+    detectDragGestures(onDragStart = { start = MouseInfo.getPointerInfo().location; width = window.width }) { change, _ ->
         change.consume()
         val now = MouseInfo.getPointerInfo().location
-        window.setSize((size.width + now.x - start.x).coerceAtLeast(140), (size.height + now.y - start.y).coerceAtLeast(100))
+        window.setSize((width + now.x - start.x).coerceAtLeast(140), window.height)
     }
 }
 

@@ -1,0 +1,98 @@
+package dev.welles.notes.core.ui
+
+import androidx.compose.ui.text.ExperimentalTextApi
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.platform.SystemFont
+import java.io.File
+import java.util.concurrent.TimeUnit
+import org.jetbrains.skia.FontMgr
+
+internal actual val platformSansFamily: FontFamily? by lazy { SystemFonts.names.sans?.let(SystemFonts::family) }
+
+actual val monospaceFamily: FontFamily by lazy { SystemFonts.names.mono?.let(SystemFonts::family) ?: FontFamily.Monospace }
+
+/**
+ * The desktop's own fonts. Compose fixes the Linux default to "Noto Sans" (then DejaVu Sans, Arial) and ignores what the
+ * desktop is set to. In this order:
+ * 1. `NOTES_FONT` / `NOTES_MONO_FONT` (family names), for tests and as a manual override;
+ * 2. the font setting of the desktop in `XDG_CURRENT_DESKTOP`: KDE (`kdeglobals`), Cinnamon, MATE, XFCE, GNOME and its
+ *    relatives (gsettings / xfconf, Pango font descriptions like `'Ubuntu Bold 11'`);
+ * 3. fontconfig's `sans-serif` / `monospace` (`fc-match`).
+ * A family that Skia does not find is skipped. Only the family is taken over (not the size: the app keeps its type
+ * scale); read once at start.
+ */
+internal object SystemFonts {
+    data class Names(val sans: String?, val mono: String?)
+
+    val names: Names by lazy { detect().let { Names(it.sans?.takeIf(::installed), it.mono?.takeIf(::installed)) } }
+
+    @OptIn(ExperimentalTextApi::class)
+    fun family(name: String): FontFamily = FontFamily(
+        listOf(FontWeight.Normal, FontWeight.Medium, FontWeight.SemiBold, FontWeight.Bold).flatMap { w ->
+            listOf(SystemFont(name, w, FontStyle.Normal), SystemFont(name, w, FontStyle.Italic))
+        },
+    )
+
+    private fun installed(name: String): Boolean = runCatching {
+        FontMgr.default.matchFamilyStyle(name, org.jetbrains.skia.FontStyle.NORMAL)?.familyName.equals(name, ignoreCase = true)
+    }.getOrDefault(false)
+
+    fun detect(env: (String) -> String? = System::getenv, run: (List<String>) -> String? = ::output, configHome: File = defaultConfigHome()): Names {
+        val override = Names(env("NOTES_FONT")?.trim()?.ifEmpty { null }, env("NOTES_MONO_FONT")?.trim()?.ifEmpty { null })
+        val desktops = env("XDG_CURRENT_DESKTOP").orEmpty().split(':').map { it.trim().uppercase() }
+        fun gsettings(schema: String, key: String) = run(listOf("gsettings", "get", schema, key))?.let(::pangoFamily)
+        fun xfconf(property: String) = run(listOf("xfconf-query", "-c", "xsettings", "-p", property))?.let(::pangoFamily)
+        val fromDesktop = when {
+            "KDE" in desktops -> kdeFonts(File(configHome, "kdeglobals"))
+            desktops.any { it == "X-CINNAMON" || it == "CINNAMON" } ->
+                Names(gsettings("org.cinnamon.desktop.interface", "font-name"), gsettings("org.gnome.desktop.interface", "monospace-font-name"))
+            "MATE" in desktops -> Names(gsettings("org.mate.interface", "font-name"), gsettings("org.mate.interface", "monospace-font-name"))
+            "XFCE" in desktops -> Names(xfconf("/Gtk/FontName"), xfconf("/Gtk/MonospaceFontName"))
+            desktops.any { it in setOf("GNOME", "UNITY", "BUDGIE", "PANTHEON", "GNOME-CLASSIC", "GNOME-FLASHBACK") } ->
+                Names(gsettings("org.gnome.desktop.interface", "font-name"), gsettings("org.gnome.desktop.interface", "monospace-font-name"))
+            else -> Names(null, null)
+        }
+        fun fcMatch(pattern: String) = run(listOf("fc-match", "-f", "%{family[0]}", pattern))?.trim()?.ifEmpty { null }
+        return Names(
+            sans = override.sans ?: fromDesktop.sans ?: fcMatch("sans-serif"),
+            mono = override.mono ?: fromDesktop.mono ?: fcMatch("monospace"),
+        )
+    }
+
+    private val pangoWords = setOf(
+        "normal", "regular", "roman", "oblique", "italic", "small-caps", "thin", "ultra-light", "extra-light", "light",
+        "semi-light", "demi-light", "book", "medium", "semi-bold", "demi-bold", "bold", "ultra-bold", "extra-bold", "heavy",
+        "black", "ultra-heavy", "extra-heavy", "ultra-condensed", "extra-condensed", "condensed", "semi-condensed",
+        "semi-expanded", "expanded", "extra-expanded", "ultra-expanded",
+    )
+
+    /** Family of a Pango font description: `'Ubuntu Bold 11'` → Ubuntu, `"Cantarell, Noto Sans 11"` → Cantarell. */
+    internal fun pangoFamily(description: String): String? {
+        var words = description.trim().trim('\'', '"').trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
+        if (words.lastOrNull()?.matches(Regex("""\d+(\.\d+)?(px)?""")) == true) words = words.dropLast(1)
+        while (words.size > 1 && words.last().lowercase() in pangoWords) words = words.dropLast(1)
+        return words.joinToString(" ").substringBefore(',').trim().ifEmpty { null }
+    }
+
+    /** `[General] font=Noto Sans,10,-1,5,50,0,0,0,0,0` and `fixed=Hack,10,…`. */
+    internal fun kdeFonts(file: File): Names {
+        if (!file.exists()) return Names(null, null)
+        val lines = runCatching { file.readLines() }.getOrNull() ?: return Names(null, null)
+        val section = lines.indexOfFirst { it.trim() == "[General]" }
+        if (section < 0) return Names(null, null)
+        val general = lines.drop(section + 1).takeWhile { !it.trim().startsWith("[") }
+        fun value(key: String) = general.firstOrNull { it.startsWith("$key=") }?.substringAfter('=')?.substringBefore(',')?.trim()?.ifEmpty { null }
+        return Names(value("font"), value("fixed"))
+    }
+
+    private fun defaultConfigHome() = File(System.getenv("XDG_CONFIG_HOME") ?: (System.getProperty("user.home") + "/.config"))
+
+    /** Output of a short command, null if it is missing, fails or hangs. */
+    private fun output(command: List<String>): String? = runCatching {
+        val p = ProcessBuilder(command).redirectErrorStream(true).start()
+        if (!p.waitFor(2, TimeUnit.SECONDS)) { p.destroyForcibly(); return null }
+        p.inputStream.bufferedReader().readText().takeIf { p.exitValue() == 0 }
+    }.getOrNull()
+}

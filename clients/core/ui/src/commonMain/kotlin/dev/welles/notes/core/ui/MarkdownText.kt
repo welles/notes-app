@@ -6,7 +6,6 @@ import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLinkStyles
 import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.OffsetMapping
@@ -31,7 +30,7 @@ class MarkdownStyles(ink: Color, codeBackground: Color = ink.copy(alpha = .1f), 
     val strong = SpanStyle(fontWeight = FontWeight.Bold)
     val emphasis = SpanStyle(fontStyle = FontStyle.Italic)
     val strike = SpanStyle(textDecoration = TextDecoration.LineThrough)
-    val code = SpanStyle(fontFamily = FontFamily.Monospace, background = codeBackground, fontSize = .92.em)
+    val code = SpanStyle(fontFamily = monospaceFamily, background = codeBackground, fontSize = .92.em)
     val link = SpanStyle(textDecoration = TextDecoration.Underline)
     val done = SpanStyle(textDecoration = TextDecoration.LineThrough, color = ink.copy(alpha = .6f))
     val marker = SpanStyle(color = ink.copy(alpha = .7f))
