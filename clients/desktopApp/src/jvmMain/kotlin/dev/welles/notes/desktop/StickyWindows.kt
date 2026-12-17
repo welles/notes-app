@@ -132,6 +132,8 @@ class DesktopStickyWindows(
 ) : StickyDesktopPlacement {
     private val json = Json { ignoreUnknownKeys = true }
     private val windows = mutableMapOf<String, ComposeWindow>()
+    /** Each window's layer, also shown in its layer menu (changed there or by a rescue). */
+    private val layers = mutableMapOf<String, MutableStateFlow<X11Hints.Layer>>()
     private val desktopIds = MutableStateFlow(emptySet<String>())
     override val onDesktop: StateFlow<Set<String>> = desktopIds.asStateFlow()
     private var states = mutableListOf<StickyWindowState>()
@@ -188,7 +190,7 @@ class DesktopStickyWindows(
                 val (x, y, w, h) = centredOnPointerScreen(window.width, window.height)
                 // The component listener stores the new bounds.
                 window.setBounds(x, y, w, h)
-                window.toFront()
+                raise(stickyId)
                 window.requestFocus()
             }
         }
@@ -199,13 +201,22 @@ class DesktopStickyWindows(
         scope.launch(Dispatchers.Swing) {
             restored.await()
             lock.withLock {
-                windows.values.forEachIndexed { i, window ->
+                windows.entries.toList().forEachIndexed { i, (id, window) ->
                     val (x, y, w, h) = centredOnPointerScreen(window.width, window.height, offset = 30 * (i % 8))
                     window.setBounds(x, y, w, h)
-                    window.toFront()
+                    raise(id)
                 }
             }
         }
+    }
+
+    /**
+     * Brings a rescued window to the front. One on the "Auf dem Desktop" layer would stay below the other windows
+     * (behind the main window), so it is put on the normal layer for good.
+     */
+    private fun raise(id: String) {
+        if (layers[id]?.value == X11Hints.Layer.Below) setLayer(id, X11Hints.Layer.Normal)
+        windows[id]?.toFront()
     }
 
     /**
@@ -258,6 +269,7 @@ class DesktopStickyWindows(
 
     private fun open(state: StickyWindowState, focus: Boolean = false) {
         val window = ComposeWindow()
+        val layer = MutableStateFlow(state.layer).also { layers[state.stickyId] = it }
         window.isUndecorated = true
         window.title = "Sticky"
         window.type = java.awt.Window.Type.NORMAL
@@ -268,7 +280,7 @@ class DesktopStickyWindows(
                 StickyWindowContent(
                     stickyId = state.stickyId,
                     window = window,
-                    initialLayer = state.layer,
+                    layerState = layer,
                     focus = focus,
                     repository = repository,
                     onLayer = { setLayer(state.stickyId, it) },
@@ -305,6 +317,7 @@ class DesktopStickyWindows(
         val window = windows[id] ?: return
         window.isAlwaysOnTop = layer == X11Hints.Layer.Above
         X11Hints.setLayer(window, layer)
+        layers[id]?.value = layer
         val i = states.indexOfFirst { it.stickyId == id }
         if (i >= 0) states[i] = states[i].copy(layer = layer)
         save()
@@ -317,6 +330,7 @@ class DesktopStickyWindows(
     fun close(id: String, text: String? = null) {
         scope.launch(Dispatchers.Swing) {
             windows.remove(id)?.dispose()
+            layers.remove(id)
             desktopIds.value = windows.keys.toSet()
             states.removeAll { it.stickyId == id }
             save()
@@ -332,6 +346,7 @@ class DesktopStickyWindows(
     private fun closeAll(persist: Boolean) {
         windows.values.forEach { it.dispose() }
         windows.clear()
+        layers.clear()
         desktopIds.value = emptySet()
         if (persist) save()
     }
@@ -358,7 +373,7 @@ class DesktopStickyWindows(
 private fun StickyWindowContent(
     stickyId: String,
     window: ComposeWindow,
-    initialLayer: X11Hints.Layer,
+    layerState: StateFlow<X11Hints.Layer>,
     focus: Boolean,
     repository: StickyRepository,
     onLayer: (X11Hints.Layer) -> Unit,
@@ -377,7 +392,7 @@ private fun StickyWindowContent(
     // Autosave and delete one after the other: a save that comes after the delete would bring the sticky back.
     val writes = remember { Mutex() }
     var deleting by remember { mutableStateOf(false) }
-    var layer by remember { mutableStateOf(initialLayer) }
+    val layer by layerState.collectAsState()
     val focusRequester = remember { FocusRequester() }
     // The field's cursor and composition; replaced by the end of the text when the text changes elsewhere.
     var editorValue by remember { mutableStateOf(TextFieldValue()) }
@@ -442,7 +457,7 @@ private fun StickyWindowContent(
                             text = { Text(layerLabel(l)) },
                             leadingIcon = { Icon(layerIcon(l), null) },
                             trailingIcon = { if (l == layer) Icon(Icons.Filled.Check, "aktiv") },
-                            onClick = { layerMenu = false; layer = l; onLayer(l) },
+                            onClick = { layerMenu = false; onLayer(l) },
                         )
                     }
                 }
