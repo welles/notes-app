@@ -50,5 +50,23 @@ class SystemFontsTest {
         assertEquals(SystemFonts.Names("Inter", "DejaVu Sans Mono"), overridden)
     }
 
+    @Test
+    fun missing_font_asks_the_next_source() {
+        val run: (List<String>) -> String? = { cmd ->
+            when {
+                cmd.first() == "fc-match" -> if (cmd.last() == "monospace") "DejaVu Sans Mono" else "DejaVu Sans"
+                cmd.last() == "font-name" -> "'Cantarell 11'"
+                else -> "'Source Code Pro 10'"
+            }
+        }
+        val names = SystemFonts.detect(
+            env = { mapOf("NOTES_FONT" to "Typo", "XDG_CURRENT_DESKTOP" to "GNOME")[it] },
+            run = run,
+            configHome = none,
+            installed = { it.startsWith("DejaVu") || it == "Source Code Pro" },
+        )
+        assertEquals(SystemFonts.Names("DejaVu Sans", "Source Code Pro"), names)
+    }
+
     private fun createTempDirectory(): File = kotlin.io.path.createTempDirectory("fonts").toFile().also { it.deleteOnExit() }
 }
