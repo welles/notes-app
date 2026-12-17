@@ -7,11 +7,20 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.platform.SystemFont
 import java.io.File
 import java.util.concurrent.TimeUnit
+import kotlin.concurrent.thread
 import org.jetbrains.skia.FontMgr
 
 internal actual val platformSansFamily: FontFamily? by lazy { SystemFonts.names.sans?.let(SystemFonts::family) }
 
 actual val monospaceFamily: FontFamily by lazy { SystemFonts.names.mono?.let(SystemFonts::family) ?: FontFamily.Monospace }
+
+/**
+ * Looks the fonts up on a background thread, called at start before the first window: the lookup runs commands
+ * (up to 2 s each when the session bus hangs), and the theme would otherwise wait for it on the UI thread.
+ */
+fun preloadSystemFonts() {
+    thread(isDaemon = true, name = "system-fonts") { runCatching { platformSansFamily; monospaceFamily } }
+}
 
 /**
  * The desktop's own fonts. Compose fixes the Linux default to "Noto Sans" (then DejaVu Sans, Arial) and ignores what the
@@ -67,18 +76,19 @@ internal object SystemFonts {
         )
     }
 
+    /** Pango's style words, compared without hyphens (Pango accepts `SemiBold` as well as `Semi-Bold`). */
     private val pangoWords = setOf(
-        "normal", "regular", "roman", "oblique", "italic", "small-caps", "thin", "ultra-light", "extra-light", "light",
-        "semi-light", "demi-light", "book", "medium", "semi-bold", "demi-bold", "bold", "ultra-bold", "extra-bold", "heavy",
-        "black", "ultra-heavy", "extra-heavy", "ultra-condensed", "extra-condensed", "condensed", "semi-condensed",
-        "semi-expanded", "expanded", "extra-expanded", "ultra-expanded",
+        "normal", "regular", "roman", "oblique", "italic", "smallcaps", "thin", "ultralight", "extralight", "light",
+        "semilight", "demilight", "book", "medium", "semibold", "demibold", "bold", "ultrabold", "extrabold", "heavy",
+        "black", "ultraheavy", "extraheavy", "ultrablack", "extrablack", "ultracondensed", "extracondensed", "condensed",
+        "semicondensed", "semiexpanded", "expanded", "extraexpanded", "ultraexpanded",
     )
 
     /** Family of a Pango font description: `'Ubuntu Bold 11'` → Ubuntu, `"Cantarell, Noto Sans 11"` → Cantarell. */
     internal fun pangoFamily(description: String): String? {
         var words = description.trim().trim('\'', '"').trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
         if (words.lastOrNull()?.matches(Regex("""\d+(\.\d+)?(px)?""")) == true) words = words.dropLast(1)
-        while (words.size > 1 && words.last().lowercase() in pangoWords) words = words.dropLast(1)
+        while (words.size > 1 && words.last().lowercase().replace("-", "") in pangoWords) words = words.dropLast(1)
         return words.joinToString(" ").substringBefore(',').trim().ifEmpty { null }
     }
 
