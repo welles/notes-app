@@ -296,7 +296,11 @@ class DesktopStickyWindows(
         window.isVisible = true
         // Some WMs (Muffin) take skip-taskbar/sticky from the pre-map property but the layer only via client message.
         X11Hints.reassert(window)
-        if (state.layer != X11Hints.Layer.Normal) scope.launch(Dispatchers.Swing) { delay(200.milliseconds); X11Hints.setLayer(window, state.layer) }
+        // The current layer, not the one at opening: a rescue within the delay must not be undone.
+        if (state.layer != X11Hints.Layer.Normal) scope.launch(Dispatchers.Swing) {
+            delay(200.milliseconds)
+            if (windows[state.stickyId] === window) X11Hints.setLayer(window, layer.value)
+        }
         if (focus) { window.toFront(); window.requestFocus() }
         window.addComponentListener(object : ComponentAdapter() {
             override fun componentMoved(e: ComponentEvent) = boundsChanged(state.stickyId, window)
