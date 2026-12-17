@@ -11,7 +11,8 @@ interface StickyDesktopPlacement {
 
     /**
      * "Auf diesen Bildschirm holen": moves the sticky's desktop window to the middle of the screen under the mouse
-     * pointer and brings it to the front (a window lost off-screen, e.g. after unplugging a monitor).
+     * pointer and raises it (a window lost off-screen, e.g. after unplugging a monitor). Its layer stays: one on the
+     * "Auf dem Desktop" layer is still kept below normal windows by the window manager.
      */
     fun rescue(stickyId: String)
 
