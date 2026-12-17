@@ -15,8 +15,9 @@ internal actual val platformSansFamily: FontFamily? by lazy { SystemFonts.names.
 actual val monospaceFamily: FontFamily by lazy { SystemFonts.names.mono?.let(SystemFonts::family) ?: FontFamily.Monospace }
 
 /**
- * Looks the fonts up on a background thread, called at start before the first window: the lookup runs commands
- * (up to 2 s each when the session bus hangs), and the theme would otherwise wait for it on the UI thread.
+ * Starts looking the fonts up on a background thread, called at start once the process is the running instance: the
+ * lookup runs commands (up to 2 s each when the session bus hangs). Usually done before the first window; if not, the
+ * theme waits for the rest of it.
  */
 fun preloadSystemFonts() {
     thread(isDaemon = true, name = "system-fonts") { runCatching { platformSansFamily; monospaceFamily } }
@@ -56,23 +57,24 @@ internal object SystemFonts {
     ): Names {
         val override = Names(env("NOTES_FONT")?.trim()?.ifEmpty { null }, env("NOTES_MONO_FONT")?.trim()?.ifEmpty { null })
         val desktops = env("XDG_CURRENT_DESKTOP").orEmpty().split(':').map { it.trim().uppercase() }
-        fun gsettings(schema: String, key: String) = run(listOf("gsettings", "get", schema, key))?.let(::pangoFamily)
-        fun xfconf(property: String) = run(listOf("xfconf-query", "-c", "xsettings", "-p", property))?.let(::pangoFamily)
-        val fromDesktop by lazy { when {
-            "KDE" in desktops -> kdeFonts(File(configHome, "kdeglobals"))
+        // Candidates per setting: a Pango description gives several (see pangoCandidates), the first installed one wins.
+        fun gsettings(schema: String, key: String) = run(listOf("gsettings", "get", schema, key))?.let(::pangoCandidates).orEmpty()
+        fun xfconf(property: String) = run(listOf("xfconf-query", "-c", "xsettings", "-p", property))?.let(::pangoCandidates).orEmpty()
+        val fromDesktop: Pair<List<String>, List<String>> by lazy { when {
+            "KDE" in desktops -> kdeFonts(File(configHome, "kdeglobals")).let { listOfNotNull(it.sans) to listOfNotNull(it.mono) }
             desktops.any { it == "X-CINNAMON" || it == "CINNAMON" } ->
-                Names(gsettings("org.cinnamon.desktop.interface", "font-name"), gsettings("org.gnome.desktop.interface", "monospace-font-name"))
-            "MATE" in desktops -> Names(gsettings("org.mate.interface", "font-name"), gsettings("org.mate.interface", "monospace-font-name"))
-            "XFCE" in desktops -> Names(xfconf("/Gtk/FontName"), xfconf("/Gtk/MonospaceFontName"))
+                gsettings("org.cinnamon.desktop.interface", "font-name") to gsettings("org.gnome.desktop.interface", "monospace-font-name")
+            "MATE" in desktops -> gsettings("org.mate.interface", "font-name") to gsettings("org.mate.interface", "monospace-font-name")
+            "XFCE" in desktops -> xfconf("/Gtk/FontName") to xfconf("/Gtk/MonospaceFontName")
             desktops.any { it in setOf("GNOME", "UNITY", "BUDGIE", "PANTHEON", "GNOME-CLASSIC", "GNOME-FLASHBACK") } ->
-                Names(gsettings("org.gnome.desktop.interface", "font-name"), gsettings("org.gnome.desktop.interface", "monospace-font-name"))
-            else -> Names(null, null)
+                gsettings("org.gnome.desktop.interface", "font-name") to gsettings("org.gnome.desktop.interface", "monospace-font-name")
+            else -> emptyList<String>() to emptyList()
         } }
-        fun fcMatch(pattern: String) = run(listOf("fc-match", "-f", "%{family[0]}", pattern))?.trim()?.ifEmpty { null }
-        fun first(vararg candidates: () -> String?) = candidates.asSequence().mapNotNull { it() }.firstOrNull(installed)
+        fun fcMatch(pattern: String) = listOfNotNull(run(listOf("fc-match", "-f", "%{family[0]}", pattern))?.trim()?.ifEmpty { null })
+        fun first(vararg sources: () -> List<String>) = sources.asSequence().flatMap { it() }.firstOrNull(installed)
         return Names(
-            sans = first({ override.sans }, { fromDesktop.sans }, { fcMatch("sans-serif") }),
-            mono = first({ override.mono }, { fromDesktop.mono }, { fcMatch("monospace") }),
+            sans = first({ listOfNotNull(override.sans) }, { fromDesktop.first }, { fcMatch("sans-serif") }),
+            mono = first({ listOfNotNull(override.mono) }, { fromDesktop.second }, { fcMatch("monospace") }),
         )
     }
 
@@ -84,12 +86,19 @@ internal object SystemFonts {
         "semicondensed", "semiexpanded", "expanded", "extraexpanded", "ultraexpanded",
     )
 
-    /** Family of a Pango font description: `'Ubuntu Bold 11'` → Ubuntu, `"Cantarell, Noto Sans 11"` → Cantarell. */
-    internal fun pangoFamily(description: String): String? {
+    /**
+     * Families to try for a Pango font description (`[FAMILY-LIST] [STYLE-OPTIONS] [SIZE]`), in order: each family of the
+     * list as written, then without trailing style words, as the style may belong to the name (`Ubuntu Condensed`,
+     * `Arial Black`) or not (`Noto Sans SemiBold`). `'Cantarell, Noto Sans Bold 11'` → Cantarell, Noto Sans Bold, Noto Sans.
+     */
+    internal fun pangoCandidates(description: String): List<String> {
         var words = description.trim().trim('\'', '"').trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
         if (words.lastOrNull()?.matches(Regex("""\d+(\.\d+)?(px)?""")) == true) words = words.dropLast(1)
-        while (words.size > 1 && words.last().lowercase().replace("-", "") in pangoWords) words = words.dropLast(1)
-        return words.joinToString(" ").substringBefore(',').trim().ifEmpty { null }
+        return words.joinToString(" ").split(',').map { it.trim() }.filter { it.isNotEmpty() }.flatMap { family ->
+            var w = family.split(' ')
+            while (w.size > 1 && w.last().lowercase().replace("-", "") in pangoWords) w = w.dropLast(1)
+            listOf(family, w.joinToString(" ")).distinct()
+        }
     }
 
     /** `[General] font=Noto Sans,10,-1,5,50,0,0,0,0,0` and `fixed=Hack,10,…`. */

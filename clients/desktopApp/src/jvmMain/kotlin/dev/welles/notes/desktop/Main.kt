@@ -65,13 +65,14 @@ fun main(args: Array<String>) {
     val spec = StickiesDesktop
     // WM_CLASS "notes" for the main window; sticky windows use "notes-sticky".
     setWmClass(spec.wmClass)
-    preloadSystemFonts()
     if ("--help" in argList || "-h" in argList) return println(USAGE)
 
     // A second start hands its arguments to the running instance and exits.
     val instance = SingleInstance(spec.socketName)
     if (instance.forward(argList.ifEmpty { listOf("--show") })) return
     if ("--quit" in argList) return
+    // Only the running instance shows windows (a forwarding start exits right away).
+    preloadSystemFonts()
 
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     var quit: () -> Unit = { exitProcess(0) }

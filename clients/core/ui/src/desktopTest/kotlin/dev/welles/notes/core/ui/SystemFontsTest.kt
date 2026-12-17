@@ -3,21 +3,31 @@ package dev.welles.notes.core.ui
 import java.io.File
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertNull
 
 class SystemFontsTest {
     private val none = File("/nonexistent")
 
     @Test
     fun pango_descriptions() {
-        assertEquals("Ubuntu", SystemFonts.pangoFamily("'Ubuntu 10'\n"))
-        assertEquals("Noto Sans", SystemFonts.pangoFamily("'Noto Sans Bold Italic 11'"))
-        assertEquals("Ubuntu Mono", SystemFonts.pangoFamily("'Ubuntu Mono 13'"))
-        assertEquals("Cantarell", SystemFonts.pangoFamily("'Cantarell, Noto Sans 11'"))
-        assertEquals("Source Sans 3", SystemFonts.pangoFamily("Source Sans 3 Semi-Bold 10.5"), "a number in the name stays when a size follows")
-        assertEquals("Noto Sans", SystemFonts.pangoFamily("'Noto Sans SemiBold 10'"))
-        assertEquals("Inter", SystemFonts.pangoFamily("'Inter Ultra-Black 10'"))
-        assertNull(SystemFonts.pangoFamily("''"))
+        assertEquals(listOf("Ubuntu"), SystemFonts.pangoCandidates("'Ubuntu 10'\n"))
+        assertEquals(listOf("Noto Sans Bold Italic", "Noto Sans"), SystemFonts.pangoCandidates("'Noto Sans Bold Italic 11'"))
+        assertEquals(listOf("Noto Sans SemiBold", "Noto Sans"), SystemFonts.pangoCandidates("'Noto Sans SemiBold 10'"))
+        assertEquals(listOf("Inter Ultra-Black", "Inter"), SystemFonts.pangoCandidates("'Inter Ultra-Black 10'"))
+        assertEquals(listOf("Ubuntu Mono"), SystemFonts.pangoCandidates("'Ubuntu Mono 13'"))
+        assertEquals(listOf("Cantarell", "Noto Sans Bold", "Noto Sans"), SystemFonts.pangoCandidates("'Cantarell, Noto Sans Bold 11'"))
+        assertEquals(listOf("Source Sans 3 Semi-Bold", "Source Sans 3"), SystemFonts.pangoCandidates("Source Sans 3 Semi-Bold 10.5"))
+        assertEquals(emptyList(), SystemFonts.pangoCandidates("''"))
+    }
+
+    @Test
+    fun style_word_in_the_family_name_stays_when_installed() {
+        val run: (List<String>) -> String? = { cmd -> if (cmd.last() == "font-name") "'Ubuntu Condensed 11'" else "'Hack 10'" }
+        val env: (String) -> String? = { mapOf("XDG_CURRENT_DESKTOP" to "GNOME")[it] }
+        assertEquals("Ubuntu Condensed", SystemFonts.detect(env, run, none) { it != "Ubuntu" }.sans)
+        assertEquals("Ubuntu", SystemFonts.detect(env, run, none) { it != "Ubuntu Condensed" }.sans)
+        // The second family of a list when the first is missing.
+        val list: (List<String>) -> String? = { cmd -> if (cmd.last() == "font-name") "'Cantarell, Noto Sans 11'" else null }
+        assertEquals("Noto Sans", SystemFonts.detect(env, list, none) { it == "Noto Sans" }.sans)
     }
 
     @Test
