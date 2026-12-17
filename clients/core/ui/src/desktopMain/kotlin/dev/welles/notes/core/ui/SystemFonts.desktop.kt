@@ -112,7 +112,8 @@ internal object SystemFonts {
         return Names(value("font"), value("fixed"))
     }
 
-    private fun defaultConfigHome() = File(System.getenv("XDG_CONFIG_HOME") ?: (System.getProperty("user.home") + "/.config"))
+    /** Empty counts as unset (XDG). */
+    private fun defaultConfigHome() = File(System.getenv("XDG_CONFIG_HOME")?.ifEmpty { null } ?: (System.getProperty("user.home") + "/.config"))
 
     /** Output of a short command, null if it is missing, fails or hangs. */
     private fun output(command: List<String>): String? = runCatching {

@@ -376,14 +376,19 @@ private fun StickyWindowContent(
 
     // The window is as tall as its content (at least one line), up to the bottom of its screen; beyond that it scrolls.
     val density = LocalDensity.current
-    // Position (x too: another screen can have another height or panel).
-    var windowAt by remember { mutableStateOf(window.location) }
+    // Recomputed on every move (x too: another screen can have another height or panel) and once the window is shown:
+    // before it is mapped, AWT may still report the default screen.
+    var screenCheck by remember { mutableStateOf(0) }
     DisposableEffect(window) {
-        val listener = object : ComponentAdapter() { override fun componentMoved(e: ComponentEvent) { windowAt = window.location } }
+        val listener = object : ComponentAdapter() {
+            override fun componentMoved(e: ComponentEvent) { screenCheck++ }
+            override fun componentShown(e: ComponentEvent) { screenCheck++ }
+        }
         window.addComponentListener(listener)
         onDispose { window.removeComponentListener(listener) }
     }
-    val maxHeight = remember(windowAt) { availableHeight(window).dp }
+    LaunchedEffect(Unit) { delay(300.milliseconds); screenCheck++ }
+    val maxHeight = remember(screenCheck) { availableHeight(window).dp }
     var contentHeight by remember { mutableStateOf(0) }
     // Clicked into the rendered view of a sticky with images: keeps that height while editing, so the window does not
     // collapse away under the pointer (with focus follows mouse it would lose the focus and flip back and forth).
