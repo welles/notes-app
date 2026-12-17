@@ -9,6 +9,12 @@ import kotlinx.coroutines.flow.StateFlow
 interface StickyDesktopPlacement {
     fun place(stickyId: String)
 
+    /**
+     * "Auf diesen Bildschirm holen": moves the sticky's desktop window to the middle of the screen under the mouse
+     * pointer and brings it to the front (a window lost off-screen, e.g. after unplugging a monitor).
+     */
+    fun rescue(stickyId: String)
+
     /** Ids of the stickies that lie on the desktop now (windows of the active context). */
     val onDesktop: StateFlow<Set<String>>
 }

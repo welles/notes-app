@@ -161,6 +161,7 @@ fun main(args: Array<String>) {
             listOf(
                 TrayMenuItem("Stickies öffnen") { showMain.value = true },
                 TrayMenuItem("Neues Sticky auf dem Desktop") { stickyWindows?.createOnDesktop() },
+                TrayMenuItem("Stickies auf diesen Bildschirm holen") { stickyWindows?.rescueAll() },
                 TrayMenuItem("Schnell notieren") { captureOpen.value = true },
                 TrayMenuItem("Beenden") { exitApplication() },
             ),
