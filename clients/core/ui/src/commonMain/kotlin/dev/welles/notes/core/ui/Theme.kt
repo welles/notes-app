@@ -10,6 +10,7 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -21,6 +22,12 @@ expect fun dynamicColorSchemeOrNull(dark: Boolean): ColorScheme?
 /** Whether the system uses dark mode (desktop: follows the desktop environment where detectable). */
 @Composable
 expect fun systemDarkMode(): Boolean
+
+/** The desktop's UI font (desktop: as set in the desktop environment), null → Compose's default. */
+internal expect val platformSansFamily: FontFamily?
+
+/** Monospace font for code (desktop: the desktop's monospace font). */
+expect val monospaceFamily: FontFamily
 
 /** Touch first (Android): pull-to-refresh, long-press drag, 48 dp targets. Desktop: mouse first. */
 expect val touchFirst: Boolean
@@ -57,8 +64,8 @@ private fun style(size: Int, line: Int, weight: FontWeight, spacing: Double = 0.
     TextStyle(fontSize = size.sp, lineHeight = line.sp, fontWeight = weight, letterSpacing = spacing.sp)
 
 /** Titel 20/28 · Abschnitt 12/16 · Notiz 15/22 · Editor 16/24 · Label 14/20 · Klein 12/16. */
-private val NotesTypography = Typography().let { t ->
-    t.copy(
+private val NotesTypography by lazy {
+    withFamily(Typography().copy(
         headlineSmall = style(20, 28, FontWeight.Medium),
         titleLarge = style(20, 28, FontWeight.Medium),
         titleMedium = style(16, 24, FontWeight.Medium),
@@ -69,8 +76,19 @@ private val NotesTypography = Typography().let { t ->
         labelLarge = style(14, 20, FontWeight.Medium),
         labelMedium = style(12, 16, FontWeight.Medium, 0.5),
         labelSmall = style(12, 16, FontWeight.Normal),
-    )
+    ), platformSansFamily)
 }
+
+private fun withFamily(t: Typography, family: FontFamily?): Typography = if (family == null) t else t.copy(
+    displayLarge = t.displayLarge.copy(fontFamily = family), displayMedium = t.displayMedium.copy(fontFamily = family),
+    displaySmall = t.displaySmall.copy(fontFamily = family), headlineLarge = t.headlineLarge.copy(fontFamily = family),
+    headlineMedium = t.headlineMedium.copy(fontFamily = family), headlineSmall = t.headlineSmall.copy(fontFamily = family),
+    titleLarge = t.titleLarge.copy(fontFamily = family), titleMedium = t.titleMedium.copy(fontFamily = family),
+    titleSmall = t.titleSmall.copy(fontFamily = family), bodyLarge = t.bodyLarge.copy(fontFamily = family),
+    bodyMedium = t.bodyMedium.copy(fontFamily = family), bodySmall = t.bodySmall.copy(fontFamily = family),
+    labelLarge = t.labelLarge.copy(fontFamily = family), labelMedium = t.labelMedium.copy(fontFamily = family),
+    labelSmall = t.labelSmall.copy(fontFamily = family),
+)
 
 /** Paper 2 · controls 8 · menus and dialogs 12 · chips round. */
 private val NotesShapes = Shapes(

@@ -9,6 +9,7 @@
   copyDesktopItems,
   libsecret,
   glib,
+  fontconfig,
   imagemagick,
   dist,
   runtimeLibs,
@@ -42,7 +43,8 @@ stdenvNoCC.mkDerivation {
     magick -background none -density 384 ${iconSvg} -resize 256x256 \
       $out/share/icons/hicolor/256x256/apps/${bin}.png
 
-    # Runs via XWayland under Wayland (AWT/X11 backend); secret-tool for the Secret Service, gdbus/gsettings for dark mode.
+    # Runs via XWayland under Wayland (AWT/X11 backend); secret-tool for the Secret Service, gdbus/gsettings for dark mode and the desktop's
+    # font, fc-match for the fontconfig font.
     # Cinnamon still sets GNOME_DESKTOP_SESSION_ID ("this-is-deprecated"); AWT then takes the desktop for GNOME Shell and
     # switches the tray off although Cinnamon has one. On GNOME itself XDG_CURRENT_DESKTOP keeps it off.
     makeWrapper ${jdk}/bin/java $out/bin/${bin} \
@@ -50,7 +52,7 @@ stdenvNoCC.mkDerivation {
       --add-flags "-Dnotes.version=${dist.version}" \
       --add-flags "-cp '$out/share/${bin}/lib/*' ${mainClass}" \
       --prefix LD_LIBRARY_PATH : ${lib.makeLibraryPath runtimeLibs} \
-      --prefix PATH : ${lib.makeBinPath [ libsecret glib ]} \
+      --prefix PATH : ${lib.makeBinPath [ libsecret glib fontconfig ]} \
       --set-default GDK_BACKEND x11 \
       --unset WAYLAND_DISPLAY \
       --unset GNOME_DESKTOP_SESSION_ID
