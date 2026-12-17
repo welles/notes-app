@@ -440,13 +440,25 @@ private fun StickyWindowContent(
 
     // The window is as tall as its content (at least one line), up to the bottom of its screen; beyond that it scrolls.
     val density = LocalDensity.current
-    var windowY by remember { mutableStateOf(window.y) }
+    // Position (x too: another screen can have another height or panel).
+    var windowAt by remember { mutableStateOf(window.location) }
     DisposableEffect(window) {
-        val listener = object : ComponentAdapter() { override fun componentMoved(e: ComponentEvent) { windowY = window.y } }
+        val listener = object : ComponentAdapter() { override fun componentMoved(e: ComponentEvent) { windowAt = window.location } }
         window.addComponentListener(listener)
         onDispose { window.removeComponentListener(listener) }
     }
-    val maxHeight = remember(windowY) { availableHeight(window).dp }
+    val maxHeight = remember(windowAt) { availableHeight(window).dp }
+    var contentHeight by remember { mutableStateOf(0) }
+    // Clicked into the rendered view of a sticky with images: keeps that height while editing, so the window does not
+    // collapse away under the pointer (with focus follows mouse it would lose the focus and flip back and forth).
+    var editFloor by remember { mutableStateOf(0) }
+    LaunchedEffect(editing) { if (!editing) editFloor = 0 }
+    // The menus are drawn inside the window: while one is open, it gets room for them.
+    val menuOpen = colorMenu || layerMenu || moreMenu
+    LaunchedEffect(contentHeight, editFloor, menuOpen) {
+        val h = maxOf(contentHeight, editFloor, if (menuOpen) MenuRoom else 0)
+        if (h > 0 && h != window.height) window.setSize(window.width, h)
+    }
 
     val s = sticky ?: return
     StickyPaper(
@@ -459,11 +471,8 @@ private fun StickyWindowContent(
     ) {
     Column(
         Modifier.fillMaxWidth().wrapContentHeight(Alignment.Top, unbounded = true)
-            .onSizeChanged { size ->
-                // Compose pixels → AWT units (the same as dp: Compose's density is the window's scale).
-                val h = ceil(size.height / density.density).toInt()
-                if (h > 0 && h != window.height) window.setSize(window.width, h)
-            },
+            // Compose pixels → AWT units (the same as dp: Compose's density is the window's scale).
+            .onSizeChanged { contentHeight = ceil(it.height / density.density).toInt() },
     ) {
         // Drag bar (moves the window) + tools, visible on hover.
         Row(
@@ -529,7 +538,7 @@ private fun StickyWindowContent(
             // With images: shown rendered until clicked, then the Markdown source as everywhere else.
             Box(
                 content.verticalScroll(rememberScrollState())
-                    .clickable(remember { MutableInteractionSource() }, indication = null, onClickLabel = "Bearbeiten") { editing = true }
+                    .clickable(remember { MutableInteractionSource() }, indication = null, onClickLabel = "Bearbeiten") { editFloor = window.height; editing = true }
                     .padding(horizontal = 12.dp, vertical = 2.dp),
             ) {
                 CompositionLocalProvider(LocalContentColor provides NoteColors.text) { MarkdownContent(text, style = style, imageMaxHeight = 600.dp) }
@@ -566,6 +575,8 @@ private fun StickyWindowContent(
 private val BarHeight = 36.dp
 private val GripHeight = 16.dp
 private val MinContent = 40.dp
+/** Window height while a menu of the bar is open (bar + the longest menu, the layer menu with three entries). */
+private const val MenuRoom = 36 + 8 + 3 * 48 + 8 + 16
 
 /** From the window's top edge to the bottom of the usable area (without panels) of its screen, in AWT units. */
 private fun availableHeight(window: ComposeWindow): Int = runCatching {

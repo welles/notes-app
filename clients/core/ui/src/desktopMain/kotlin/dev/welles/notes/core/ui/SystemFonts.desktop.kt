@@ -20,13 +20,13 @@ actual val monospaceFamily: FontFamily by lazy { SystemFonts.names.mono?.let(Sys
  * 2. the font setting of the desktop in `XDG_CURRENT_DESKTOP`: KDE (`kdeglobals`), Cinnamon, MATE, XFCE, GNOME and its
  *    relatives (gsettings / xfconf, Pango font descriptions like `'Ubuntu Bold 11'`);
  * 3. fontconfig's `sans-serif` / `monospace` (`fc-match`).
- * A family that Skia does not find is skipped. Only the family is taken over (not the size: the app keeps its type
+ * A family that Skia does not find is skipped (the next source is asked). Only the family is taken over (not the size: the app keeps its type
  * scale); read once at start.
  */
 internal object SystemFonts {
     data class Names(val sans: String?, val mono: String?)
 
-    val names: Names by lazy { detect().let { Names(it.sans?.takeIf(::installed), it.mono?.takeIf(::installed)) } }
+    val names: Names by lazy { detect(installed = ::installed) }
 
     @OptIn(ExperimentalTextApi::class)
     fun family(name: String): FontFamily = FontFamily(
@@ -39,12 +39,17 @@ internal object SystemFonts {
         FontMgr.default.matchFamilyStyle(name, org.jetbrains.skia.FontStyle.NORMAL)?.familyName.equals(name, ignoreCase = true)
     }.getOrDefault(false)
 
-    fun detect(env: (String) -> String? = System::getenv, run: (List<String>) -> String? = ::output, configHome: File = defaultConfigHome()): Names {
+    fun detect(
+        env: (String) -> String? = System::getenv,
+        run: (List<String>) -> String? = ::output,
+        configHome: File = defaultConfigHome(),
+        installed: (String) -> Boolean = { true },
+    ): Names {
         val override = Names(env("NOTES_FONT")?.trim()?.ifEmpty { null }, env("NOTES_MONO_FONT")?.trim()?.ifEmpty { null })
         val desktops = env("XDG_CURRENT_DESKTOP").orEmpty().split(':').map { it.trim().uppercase() }
         fun gsettings(schema: String, key: String) = run(listOf("gsettings", "get", schema, key))?.let(::pangoFamily)
         fun xfconf(property: String) = run(listOf("xfconf-query", "-c", "xsettings", "-p", property))?.let(::pangoFamily)
-        val fromDesktop = when {
+        val fromDesktop by lazy { when {
             "KDE" in desktops -> kdeFonts(File(configHome, "kdeglobals"))
             desktops.any { it == "X-CINNAMON" || it == "CINNAMON" } ->
                 Names(gsettings("org.cinnamon.desktop.interface", "font-name"), gsettings("org.gnome.desktop.interface", "monospace-font-name"))
@@ -53,11 +58,12 @@ internal object SystemFonts {
             desktops.any { it in setOf("GNOME", "UNITY", "BUDGIE", "PANTHEON", "GNOME-CLASSIC", "GNOME-FLASHBACK") } ->
                 Names(gsettings("org.gnome.desktop.interface", "font-name"), gsettings("org.gnome.desktop.interface", "monospace-font-name"))
             else -> Names(null, null)
-        }
+        } }
         fun fcMatch(pattern: String) = run(listOf("fc-match", "-f", "%{family[0]}", pattern))?.trim()?.ifEmpty { null }
+        fun first(vararg candidates: () -> String?) = candidates.asSequence().mapNotNull { it() }.firstOrNull(installed)
         return Names(
-            sans = override.sans ?: fromDesktop.sans ?: fcMatch("sans-serif"),
-            mono = override.mono ?: fromDesktop.mono ?: fcMatch("monospace"),
+            sans = first({ override.sans }, { fromDesktop.sans }, { fcMatch("sans-serif") }),
+            mono = first({ override.mono }, { fromDesktop.mono }, { fcMatch("monospace") }),
         )
     }
 
@@ -91,7 +97,8 @@ internal object SystemFonts {
 
     /** Output of a short command, null if it is missing, fails or hangs. */
     private fun output(command: List<String>): String? = runCatching {
-        val p = ProcessBuilder(command).redirectErrorStream(true).start()
+        // stderr apart: a GLib warning must not end up in the font name.
+        val p = ProcessBuilder(command).redirectError(ProcessBuilder.Redirect.DISCARD).start()
         if (!p.waitFor(2, TimeUnit.SECONDS)) { p.destroyForcibly(); return null }
         p.inputStream.bufferedReader().readText().takeIf { p.exitValue() == 0 }
     }.getOrNull()
