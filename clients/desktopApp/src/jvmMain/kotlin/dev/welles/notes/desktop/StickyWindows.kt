@@ -392,7 +392,8 @@ private fun StickyWindowContent(
     // The menus are drawn inside the window: while one is open, it gets room for them.
     val menuOpen = colorMenu || layerMenu || moreMenu
     LaunchedEffect(contentHeight, editFloor, menuOpen) {
-        val h = maxOf(contentHeight, editFloor, if (menuOpen) MenuRoom else 0)
+        // Menu room only down to the bottom of the screen (the menu then opens upwards or shifts inside the window).
+        val h = maxOf(contentHeight, editFloor, if (menuOpen) minOf(MenuRoom, availableHeight(window)) else 0)
         if (h > 0 && h != window.height) window.setSize(window.width, h)
     }
 

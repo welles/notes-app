@@ -67,13 +67,14 @@ fun main(args: Array<String>) {
     val argList = args.toList()
     val spec = TasksDesktop
     setWmClass(spec.wmClass)
-    preloadSystemFonts()
     if ("--help" in argList || "-h" in argList) return println(USAGE)
 
     // A second start hands its arguments to the running instance and exits.
     val instance = SingleInstance(spec.socketName)
     if (instance.forward(argList.ifEmpty { listOf("--show") })) return
     if ("--quit" in argList) return
+    // Only the running instance shows windows (a forwarding start exits right away).
+    preloadSystemFonts()
 
     var quit: () -> Unit = { exitProcess(0) }
     val startupError = runCatching {
