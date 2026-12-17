@@ -15,6 +15,8 @@ class SystemFontsTest {
         assertEquals("Ubuntu Mono", SystemFonts.pangoFamily("'Ubuntu Mono 13'"))
         assertEquals("Cantarell", SystemFonts.pangoFamily("'Cantarell, Noto Sans 11'"))
         assertEquals("Source Sans 3", SystemFonts.pangoFamily("Source Sans 3 Semi-Bold 10.5"), "a number in the name stays when a size follows")
+        assertEquals("Noto Sans", SystemFonts.pangoFamily("'Noto Sans SemiBold 10'"))
+        assertEquals("Inter", SystemFonts.pangoFamily("'Inter Ultra-Black 10'"))
         assertNull(SystemFonts.pangoFamily("''"))
     }
 

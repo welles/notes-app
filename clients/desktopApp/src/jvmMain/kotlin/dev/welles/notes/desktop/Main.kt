@@ -20,6 +20,7 @@ import dev.welles.notes.core.desktop.AppTray
 import dev.welles.notes.core.desktop.TrayMenuItem
 import dev.welles.notes.core.desktop.desktopPlatformModule
 import dev.welles.notes.core.desktop.setWmClass
+import dev.welles.notes.core.ui.preloadSystemFonts
 import dev.welles.notes.core.desktop.startDesktopSync
 import dev.welles.notes.core.model.CaptureContent
 import dev.welles.notes.core.sync.SyncController
@@ -64,6 +65,7 @@ fun main(args: Array<String>) {
     val spec = StickiesDesktop
     // WM_CLASS "notes" for the main window; sticky windows use "notes-sticky".
     setWmClass(spec.wmClass)
+    preloadSystemFonts()
     if ("--help" in argList || "-h" in argList) return println(USAGE)
 
     // A second start hands its arguments to the running instance and exits.
