@@ -14,6 +14,7 @@ import android.util.Log
 import com.google.android.gms.location.Geofence
 import com.google.android.gms.location.GeofencingRequest
 import com.google.android.gms.location.LocationServices
+import dev.welles.notes.core.data.ContextRepository
 import dev.welles.notes.core.data.LocalSetting
 import dev.welles.notes.core.data.LocalSettingsDao
 import dev.welles.notes.feature.tasks.ReminderPlanner
@@ -48,13 +49,17 @@ private const val TAG = "Reminders"
  * Notifications for reminders, on this device only (docs/task-reminders.md). Everything goes through [check]: it shows
  * what came due since the last check (time reminders, "Später", the morning summary), takes back notifications of tasks
  * that are done or gone, sets one exact alarm for the next check and keeps the geofences of the places in step. It is
- * called by that alarm, after a reboot or a change of the clock, and whenever tasks, places or settings change.
+ * called by that alarm, after a reboot or a change of the clock, and whenever tasks, places, settings or the active
+ * context change. Only tasks of the device's active context remind (a private phone on "Privat" shows nothing of
+ * "Arbeit"); the others are planned all the same and count as shown, so switching contexts does not bring up a day of
+ * missed reminders.
  */
 class Reminders(
     private val context: Context,
     private val tasks: TaskDao,
     private val places: PlaceDao,
     private val settings: LocalSettingsDao,
+    private val contexts: ContextRepository,
     private val clock: Clock = Clock.System,
 ) {
     private val lock = Mutex()
@@ -85,10 +90,13 @@ class Reminders(
         // The very first check (no bookkeeping yet) takes everything past as shown.
         val plan = ReminderPlanner.plan(open, shown?.toSet() ?: if (last == null) null else emptySet(), last, now, morning(), snoozes, zone)
         val placeList = places.all().map { it.toModel() }
+        val active = contexts.activeIdOrDefault()
+        val mine = open.filter { it.contextId == active }
 
-        notifier.keepOnly(open.associate { it.id to it.dueDate }, now.date)
-        for (due in plan.due) notifier.task(due.task, text(due.task, due.reminder, placeList))
-        if (plan.morning) notifier.morning(ReminderPlanner.morningTasks(open, now.date), dates)
+        // Takes back notifications of other contexts too (after switching).
+        notifier.keepOnly(mine.associate { it.id to it.dueDate }, now.date)
+        for (due in plan.due) if (due.task.contextId == active) notifier.task(due.task, text(due.task, due.reminder, placeList))
+        if (plan.morning) notifier.morning(ReminderPlanner.morningTasks(mine, now.date), dates)
         val edit = prefs.edit()
         // Nothing synced yet (a new install before its first pull): the first real check, with the tasks, is the one
         // that takes everything past as shown.
@@ -101,7 +109,7 @@ class Reminders(
         edit.apply()
 
         schedule(plan.next?.toInstant(zone)?.toEpochMilliseconds())
-        runCatching { geofences(open, placeList) }.onFailure { Log.w(TAG, "Geofences not updated", it) }
+        runCatching { geofences(mine, placeList) }.onFailure { Log.w(TAG, "Geofences not updated", it) }
     }
 
     /** "Später": shown again in an hour (on this device). */
@@ -118,7 +126,9 @@ class Reminders(
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val nowMs = clock.now().toEpochMilliseconds()
         val placeList = places.all().map { it.toModel() }
+        val active = contexts.activeIdOrDefault()
         for (task in tasks.listAllOpen().map { it.toModel() }) {
+            if (task.contextId != active) continue
             val r = task.reminders.filterIsInstance<TaskReminder.Place>().firstOrNull { it.placeId in placeIds && it.on == on } ?: continue
             val key = "$PLACE${task.id}.${r.placeId}.$on"
             if (nowMs - prefs.getLong(key, 0) < 1.hours.inWholeMilliseconds) continue

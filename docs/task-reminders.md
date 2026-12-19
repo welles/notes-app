@@ -9,9 +9,9 @@ Stand: 2026-12-12. Umgesetzt: alle Schritte (1 Server-Kern, 2 Web, 3a Apps: Edit
 | **Datum & Uhrzeit** | „14.12. um 15:00“ | einmal, zu diesem Zeitpunkt |
 | **Am Tag der Aufgabe** | „am Tag um 19:00“, „1 Tag vorher um 18:00“ | relativ zum Tag der Aufgabe; wandert mit, wenn sich der Tag ändert (auch beim Abhaken einer wiederkehrenden Aufgabe) |
 | **Ort** | „Ankunft Zuhause“, „Verlassen Arbeit“ | jedes Mal beim Ankommen bzw. Verlassen, solange die Aufgabe offen ist (höchstens einmal pro Stunde je Aufgabe und Ort) |
-| **Morgens** | „Heute: 4 Aufgaben“ um 8:00 | täglich eine Sammelmeldung über alle offenen Aufgaben, die heute (oder früher) fällig sind, aus allen Kontexten |
+| **Morgens** | „Heute: 4 Aufgaben“ um 8:00 | täglich eine Sammelmeldung über alle offenen Aufgaben, die heute (oder früher) fällig sind, im aktiven Kontext des Geräts |
 
-Benachrichtigt wird **nur auf Android** (Entscheidung 2026-12-12). Einstellen und Anzeigen geht überall: Web, Android, Desktop.
+Benachrichtigt wird **nur auf Android** (Entscheidung 2026-12-12). Einstellen und Anzeigen geht überall: Web, Android, Desktop. Erinnert wird nur an Aufgaben im **aktiven Kontext des Geräts** (Entscheidung 2026-12-19): ein privates Handy auf „Privat“ meldet nichts aus „Arbeit“.
 
 ## Feld `reminders` an `tasks.task`
 
