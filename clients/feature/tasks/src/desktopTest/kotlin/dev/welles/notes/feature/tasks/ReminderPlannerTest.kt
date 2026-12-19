@@ -124,4 +124,46 @@ class ReminderPlannerTest {
         )
         assertEquals(listOf("p1", "first", "late"), list.map { it.id })
     }
+
+    private fun inContext(t: Task, context: String) = t.copy(contextId = context)
+
+    @Test
+    fun only_the_active_context_reminds_and_the_others_count_as_shown() {
+        val work = inContext(task("w", TaskReminder.At(LocalDateTime(2026, 12, 12, 9, 30))), "work")
+        val home = inContext(task("h", TaskReminder.At(LocalDateTime(2026, 12, 12, 9, 45))), "home")
+        val later = inContext(task("l", TaskReminder.At(LocalDateTime(2026, 12, 12, 11, 0))), "work")
+        val p = ReminderPlanner.plan(listOf(work, home, later), emptySet(), LocalDateTime(2026, 12, 12, 9, 0), now, null, zone = zone, context = "home")
+        assertEquals(listOf("h"), p.due.map { it.task.id })
+        // Switching to "work" afterwards does not bring up what came while on "home".
+        assertEquals(setOf("w|2026-12-12T09:30", "h|2026-12-12T09:45"), p.shown)
+        assertTrue(ReminderPlanner.plan(listOf(work, home), p.shown, now, now, null, zone = zone, context = "work").due.isEmpty())
+        // The next check follows the other contexts too (harmless, and nothing to redo after a switch).
+        assertEquals(LocalDateTime(2026, 12, 12, 11, 0), p.next)
+    }
+
+    @Test
+    fun a_snooze_of_another_context_waits_for_it() {
+        val work = inContext(task("w"), "work")
+        val home = inContext(task("h"), "home")
+        val snoozed = mapOf("w" to LocalDateTime(2026, 12, 12, 9, 30), "h" to LocalDateTime(2026, 12, 12, 9, 45), "gone" to LocalDateTime(2026, 12, 12, 11, 0))
+        val p = ReminderPlanner.plan(listOf(work, home), emptySet(), now, now, null, snoozed, zone, context = "home")
+        assertEquals(listOf("h"), p.due.map { it.task.id })
+        assertNull(p.due.single().reminder)
+        assertEquals(setOf("h", "gone"), p.snoozesUsed)
+        // Back on "work": it comes then.
+        val back = ReminderPlanner.plan(listOf(work, home), p.shown, now, now, null, snoozed - p.snoozesUsed, zone, context = "work")
+        assertEquals(listOf("w"), back.due.map { it.task.id })
+        assertEquals(setOf("w"), back.snoozesUsed)
+    }
+
+    @Test
+    fun the_morning_summary_lists_the_active_context_only() {
+        val today = LocalDate(2026, 12, 12)
+        val list = ReminderPlanner.morningTasks(
+            listOf(inContext(task("w", due = today), "work"), inContext(task("h", due = today), "home")),
+            today,
+            "home",
+        )
+        assertEquals(listOf("h"), list.map { it.id })
+    }
 }

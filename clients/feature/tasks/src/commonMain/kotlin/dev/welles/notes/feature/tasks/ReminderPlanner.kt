@@ -33,6 +33,8 @@ object ReminderPlanner {
         val next: LocalDateTime?,
         /** What counts as shown after this check ([key]s within [CATCH_UP]): pass it to the next one. */
         val shown: Set<String>,
+        /** Snoozes that are used up (shown now, or the task is done or gone): forget them. */
+        val snoozesUsed: Set<String> = emptySet(),
     )
 
     /** A reminder of a task at a time, as remembered between checks. */
@@ -42,6 +44,8 @@ object ReminderPlanner {
      * [shown]: keys of reminders already shown; null on the very first check, which takes everything past as shown (a
      * new install does not bring up old reminders). [lastCheck]: when the previous check ran, for the morning summary
      * (once a day, not caught up). [morning]: its time, null = off. [snoozed]: tasks put off with "Später", until when.
+     * [context]: only tasks of this context (the active one of the device) come; null = all. Reminders of the others
+     * count as shown all the same, so switching contexts does not bring up a day of missed ones; their snoozes wait.
      */
     fun plan(
         open: List<Task>,
@@ -51,12 +55,14 @@ object ReminderPlanner {
         morning: LocalTime?,
         snoozed: Map<String, LocalDateTime> = emptyMap(),
         zone: TimeZone = TimeZone.currentSystemDefault(),
+        context: String? = null,
     ): Plan {
         val earliest = (now.toInstant(zone) - CATCH_UP).toLocalDateTime(zone)
         val due = mutableListOf<Due>()
         val nowShown = mutableSetOf<String>()
         var next: LocalDateTime? = null
         fun later(t: LocalDateTime) { if (t > now && (next == null || t < next!!)) next = t }
+        fun mine(task: Task) = context == null || task.contextId == context
         for (task in open) {
             if (task.completed) continue
             // The latest of several that came at once: one notification per task.
@@ -76,6 +82,7 @@ object ReminderPlanner {
                 if (latestAt == null || at > latestAt) { latest = r; latestAt = at }
             }
             val snooze = snoozed[task.id]
+            if (!mine(task)) { snooze?.let(::later); continue }
             if (latest != null) due += Due(task, latest)
             else if (snooze != null && snooze <= now) due += Due(task, null)
             snooze?.let(::later)
@@ -88,11 +95,12 @@ object ReminderPlanner {
         }
         // Kept for the window as well: a task completed and reopened, or the clock set back, does not bring them again.
         shown?.filterTo(nowShown) { k -> k.substringAfter('|').let(TaskReminders::parseAt)?.let { it > earliest } == true }
-        return Plan(due, morningDue, next, nowShown)
+        val snoozesUsed = snoozed.filter { (id, until) -> open.firstOrNull { it.id == id }?.let { it.completed || (until <= now && mine(it)) } ?: true }.keys
+        return Plan(due, morningDue, next, nowShown, snoozesUsed)
     }
 
     /** Open tasks of the morning summary: planned for today or a past day, highest priority first, then in list order. */
-    fun morningTasks(open: List<Task>, today: LocalDate): List<Task> = open
-        .filter { !it.completed && it.dueDate != null && it.dueDate <= today }
+    fun morningTasks(open: List<Task>, today: LocalDate, context: String? = null): List<Task> = open
+        .filter { (context == null || it.contextId == context) && !it.completed && it.dueDate != null && it.dueDate <= today }
         .sortedWith(compareBy<Task> { it.priority ?: 4 }.thenBy { it.position })
 }
