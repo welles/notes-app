@@ -166,4 +166,15 @@ class ReminderPlannerTest {
         )
         assertEquals(listOf("h"), list.map { it.id })
     }
+
+    @Test
+    fun a_waiting_snooze_of_another_context_runs_out_after_a_day() {
+        val work = inContext(task("w"), "work")
+        // Put off on Friday, back on "work" on Monday: not caught up, like any reminder older than a day.
+        val snoozed = mapOf("w" to LocalDateTime(2026, 12, 9, 15, 0))
+        val p = ReminderPlanner.plan(listOf(work), emptySet(), now, now, null, snoozed, zone, context = "work")
+        assertTrue(p.due.isEmpty())
+        assertEquals(setOf("w"), p.snoozesUsed)
+        assertEquals(setOf("w"), ReminderPlanner.plan(listOf(work), emptySet(), now, now, null, snoozed, zone, context = "home").snoozesUsed)
+    }
 }

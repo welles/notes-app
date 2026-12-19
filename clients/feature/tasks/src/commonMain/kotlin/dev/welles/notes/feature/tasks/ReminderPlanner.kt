@@ -45,7 +45,7 @@ object ReminderPlanner {
      * new install does not bring up old reminders). [lastCheck]: when the previous check ran, for the morning summary
      * (once a day, not caught up). [morning]: its time, null = off. [snoozed]: tasks put off with "Später", until when.
      * [context]: only tasks of this context (the active one of the device) come; null = all. Reminders of the others
-     * count as shown all the same, so switching contexts does not bring up a day of missed ones; their snoozes wait.
+     * count as shown all the same, so switching contexts does not bring up a day of missed ones; their snoozes wait (for [CATCH_UP], like everything else).
      */
     fun plan(
         open: List<Task>,
@@ -84,7 +84,7 @@ object ReminderPlanner {
             val snooze = snoozed[task.id]
             if (!mine(task)) { snooze?.let(::later); continue }
             if (latest != null) due += Due(task, latest)
-            else if (snooze != null && snooze <= now) due += Due(task, null)
+            else if (snooze != null && snooze <= now && snooze > earliest) due += Due(task, null)
             snooze?.let(::later)
         }
         var morningDue = false
@@ -95,7 +95,7 @@ object ReminderPlanner {
         }
         // Kept for the window as well: a task completed and reopened, or the clock set back, does not bring them again.
         shown?.filterTo(nowShown) { k -> k.substringAfter('|').let(TaskReminders::parseAt)?.let { it > earliest } == true }
-        val snoozesUsed = snoozed.filter { (id, until) -> open.firstOrNull { it.id == id }?.let { it.completed || (until <= now && mine(it)) } ?: true }.keys
+        val snoozesUsed = snoozed.filter { (id, until) -> open.firstOrNull { it.id == id }?.let { it.completed || until <= earliest || (until <= now && mine(it)) } ?: true }.keys
         return Plan(due, morningDue, next, nowShown, snoozesUsed)
     }
 
