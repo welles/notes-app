@@ -52,7 +52,7 @@ private const val TAG = "Reminders"
  * called by that alarm, after a reboot or a change of the clock, and whenever tasks, places, settings or the active
  * context change. Only tasks of the device's active context remind (a private phone on "Privat" shows nothing of
  * "Arbeit"); the others are planned all the same and count as shown, so switching contexts does not bring up a day of
- * missed reminders.
+ * missed reminders. Unread notifications a switch takes back are kept and come again with their context.
  */
 class Reminders(
     private val context: Context,
@@ -88,23 +88,38 @@ class Reminders(
         val shown = prefs.getStringSet(KEY_SHOWN, null)
         val last = prefs.getString(KEY_LAST, null)?.let(TaskReminders::parseAt)
         // The very first check (no bookkeeping yet) takes everything past as shown.
-        val plan = ReminderPlanner.plan(open, shown?.toSet() ?: if (last == null) null else emptySet(), last, now, morning(), snoozes, zone)
-        val placeList = places.all().map { it.toModel() }
         val active = contexts.activeIdOrDefault()
+        val plan = ReminderPlanner.plan(open, shown?.toSet() ?: if (last == null) null else emptySet(), last, now, morning(), snoozes, zone, active)
+        val placeList = places.all().map { it.toModel() }
         val mine = open.filter { it.contextId == active }
-
-        // Takes back notifications of other contexts too (after switching).
-        notifier.keepOnly(mine.associate { it.id to it.dueDate }, now.date)
-        for (due in plan.due) if (due.task.contextId == active) notifier.task(due.task, text(due.task, due.reminder, placeList))
-        if (plan.morning) notifier.morning(ReminderPlanner.morningTasks(mine, now.date), dates)
+        val nowMs = clock.now().toEpochMilliseconds()
         val edit = prefs.edit()
+
+        // Notifications of another context (after switching) are taken back but kept: they come again, unread, once
+        // their context is active again (a tap on another context's widget must not lose them).
+        val parked = prefs.all.mapNotNull { (k, v) -> if (k.startsWith(PARKED)) (v as? String)?.let(::unpark)?.let { k.removePrefix(PARKED) to it } else null }.toMap()
+        for (p in notifier.keepOnly(open.associate { it.id to it.dueDate }, mine.mapTo(HashSet()) { it.id }, now.date)) {
+            edit.putString(PARKED + p.taskId, "$nowMs|${p.day.orEmpty()}|${p.text}")
+        }
+        for ((id, p) in parked) {
+            val task = open.firstOrNull { it.id == id }
+            when {
+                task == null || nowMs - p.atMs >= ReminderPlanner.CATCH_UP.inWholeMilliseconds || movedOn(p.day, task.dueDate, now.date) -> edit.remove(PARKED + id)
+                task.contextId == active -> { notifier.task(task, p.text); edit.remove(PARKED + id) }
+            }
+        }
+        for (due in plan.due) {
+            notifier.task(due.task, text(due.task, due.reminder, placeList))
+            edit.remove(PARKED + due.task.id)
+        }
+        notifier.keepMorning(active)
+        if (plan.morning) notifier.morning(ReminderPlanner.morningTasks(open, now.date, active), dates, active)
         // Nothing synced yet (a new install before its first pull): the first real check, with the tasks, is the one
         // that takes everything past as shown.
         if (last != null || open.isNotEmpty()) edit.putString(KEY_LAST, TaskReminders.formatAt(now)).putStringSet(KEY_SHOWN, plan.shown)
-        // Shown (or the task is gone): "Später" is used up.
-        for ((id, until) in snoozes) if (until <= now || open.none { it.id == id }) edit.remove(SNOOZE + id)
+        // Shown (or the task is gone): "Später" is used up. One of another context waits for it.
+        for (id in plan.snoozesUsed) edit.remove(SNOOZE + id)
         // Arrivals older than the hour they block.
-        val nowMs = clock.now().toEpochMilliseconds()
         for ((k, v) in prefs.all) if (k.startsWith(PLACE) && nowMs - ((v as? Long) ?: 0) >= 1.hours.inWholeMilliseconds) edit.remove(k)
         edit.apply()
 
@@ -139,6 +154,14 @@ class Reminders(
 
     /** After a reboot the geofences are gone: registered anew with the next check. */
     fun forgetGeofences() = prefs().edit().remove(KEY_FENCES).apply()
+
+    private class Parked(val atMs: Long, val day: String?, val text: String)
+
+    private fun unpark(value: String): Parked? {
+        val parts = value.split('|', limit = 3)
+        if (parts.size < 3) return null
+        return Parked(parts[0].toLongOrNull() ?: return null, parts[1].ifEmpty { null }, parts[2])
+    }
 
     private fun prefs() = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
@@ -213,6 +236,8 @@ class Reminders(
         private const val SNOOZE = "snooze."
         private const val KEY_SHOWN = "shown"
         private const val PLACE = "place."
+        /** A notification taken back by a switch of the context: `parkedAtMillis|day|text`, kept for [ReminderPlanner.CATCH_UP]. */
+        private const val PARKED = "parked."
         private const val PREFS = "reminders"
         private const val KEY_FENCES = "fences"
         /** Android allows 100 per app. */
@@ -248,7 +273,7 @@ class ReminderNotifier(private val context: Context) {
         manager.notify(task.id, ID_TASK, n)
     }
 
-    fun morning(tasks: List<Task>, dates: TaskDates) {
+    fun morning(tasks: List<Task>, dates: TaskDates, contextId: String) {
         if (tasks.isEmpty() || !ReminderPermissions.notifications(context)) return
         val title = if (tasks.size == 1) "Heute: 1 Aufgabe" else "Heute: ${tasks.size} Aufgaben"
         val style = Notification.InboxStyle()
@@ -261,17 +286,39 @@ class ReminderNotifier(private val context: Context) {
             .setStyle(style)
             .setAutoCancel(true)
             .setContentIntent(PendingIntent.getActivity(context, 0, Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE))
+            // Its context: after switching to another, it goes.
+            .addExtras(android.os.Bundle().apply { putString(EXTRA_CONTEXT, contextId) })
             .build()
         manager.notify(TAG_MORNING, ID_MORNING, n)
     }
 
     fun cancel(taskId: String) = manager.cancel(taskId, ID_TASK)
 
-    /** Takes back notifications of tasks that are done or gone, or whose day moved on since (also when that happened on another device). */
-    fun keepOnly(open: Map<String, LocalDate?>, today: LocalDate) {
+    /** A notification taken back because its task is in another context than the active one, to show again later. */
+    data class Parked(val taskId: String, val day: String?, val text: String)
+
+    /**
+     * Takes back notifications of tasks that are done or gone, or whose day moved on since (also when that happened on
+     * another device), and those of open tasks outside [active] (another context): returned, to show again.
+     */
+    fun keepOnly(open: Map<String, LocalDate?>, active: Set<String>, today: LocalDate): List<Parked> {
+        val parked = mutableListOf<Parked>()
         for (n in runCatching { manager.activeNotifications }.getOrDefault(emptyArray())) {
             if (n.id != ID_TASK || n.tag == null) continue
-            if (n.tag !in open || movedOn(n.notification.extras.getString(EXTRA_DAY), open[n.tag], today)) manager.cancel(n.tag, ID_TASK)
+            val day = n.notification.extras.getString(EXTRA_DAY)
+            if (n.tag !in open || movedOn(day, open[n.tag], today)) manager.cancel(n.tag, ID_TASK)
+            else if (n.tag !in active) {
+                n.notification.extras.getCharSequence(Notification.EXTRA_TEXT)?.let { parked += Parked(n.tag, day, it.toString()) }
+                manager.cancel(n.tag, ID_TASK)
+            }
+        }
+        return parked
+    }
+
+    /** Takes back the morning summary of another context than [activeContext] (after switching). */
+    fun keepMorning(activeContext: String) {
+        for (n in runCatching { manager.activeNotifications }.getOrDefault(emptyArray())) {
+            if (n.id == ID_MORNING && n.notification.extras.getString(EXTRA_CONTEXT) != activeContext) manager.cancel(n.tag, ID_MORNING)
         }
     }
 
@@ -289,6 +336,7 @@ class ReminderNotifier(private val context: Context) {
         private const val TAG_MORNING = "morning"
         private const val MORNING_LINES = 6
         private const val EXTRA_DAY = "dev.welles.notes.tasks.DAY"
+        private const val EXTRA_CONTEXT = "dev.welles.notes.tasks.CONTEXT"
     }
 }
 
