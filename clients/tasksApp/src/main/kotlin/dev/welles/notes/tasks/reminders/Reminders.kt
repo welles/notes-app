@@ -104,7 +104,8 @@ class Reminders(
             val task = open.firstOrNull { it.id == id }
             when {
                 task == null || nowMs - p.atMs >= ReminderPlanner.CATCH_UP.inWholeMilliseconds || movedOn(p.day, task.dueDate, now.date) -> edit.remove(PARKED + id)
-                task.contextId == active -> { notifier.task(task, p.text, postedAt = p.postedMs); edit.remove(PARKED + id) }
+                // Kept while it cannot be shown (notifications off): the day limit clears it.
+                task.contextId == active -> if (notifier.task(task, p.text, postedAt = p.postedMs)) edit.remove(PARKED + id)
             }
         }
         // After the old ones: a task taken back again now keeps its new entry.
@@ -283,9 +284,9 @@ class ReminderNotifier(private val context: Context) {
         manager.createNotificationChannel(NotificationChannel(CHANNEL_MORNING, "Morgens", NotificationManager.IMPORTANCE_DEFAULT))
     }
 
-    /** [postedAt]: shown again after a switch of the context, quietly and with the time it first came. */
-    fun task(task: Task, text: String, postedAt: Long? = null) {
-        if (!ReminderPermissions.notifications(context)) return
+    /** [postedAt]: shown again after a switch of the context, quietly and with the time it first came. False: not shown (notifications off). */
+    fun task(task: Task, text: String, postedAt: Long? = null): Boolean {
+        if (!ReminderPermissions.notifications(context)) return false
         val day = task.dueDate?.toString()
         val n = Notification.Builder(context, CHANNEL)
             .setSmallIcon(R.drawable.ic_notification)
@@ -302,6 +303,7 @@ class ReminderNotifier(private val context: Context) {
             .addExtras(android.os.Bundle().apply { putString(EXTRA_DAY, day) })
             .build()
         manager.notify(task.id, ID_TASK, n)
+        return true
     }
 
     fun morning(tasks: List<Task>, dates: TaskDates, contextId: String, silent: Boolean) {
