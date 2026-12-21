@@ -39,6 +39,7 @@ import dev.welles.notes.feature.stickies.ui.StickyPaper
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -49,7 +50,8 @@ import kotlinx.coroutines.launch
  */
 class StickyFontSetting(private val settings: LocalSettingsDao, scope: CoroutineScope, initial: String?) {
     /** The stored family name; null → default. */
-    val name: StateFlow<String?> = settings.observe(KEY).map { it?.trim()?.ifEmpty { null } }.stateIn(scope, SharingStarted.Eagerly, initial)
+    val name: StateFlow<String?> = settings.observe(KEY).map { it?.trim()?.ifEmpty { null } }
+        .catch { }.stateIn(scope, SharingStarted.Eagerly, initial)
 
     /** The font to use; null when unset or not installed (then the default). */
     val family = name.map { it?.let(::installedFontFamily) }.stateIn(scope, SharingStarted.Eagerly, initial?.let(::installedFontFamily))
