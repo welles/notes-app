@@ -73,7 +73,7 @@ public sealed class ChecklistIconPainter(
             .. templates,
             // A run with a living template gets the template's icon (CopyTemplateIconsAsync).
             .. runs.Where(r => r.TemplateId is not { } t || !templateIds.Contains(t)).Select(r => r.Subject),
-            .. sections.Concat(items).Select(text => (Id: ChecklistText.IconId(text), Text: text)).DistinctBy(t => t.Id)
+            .. sections.Concat(items).Select(text => (Id: ChecklistText.IconId(text), Text: ChecklistText.Bare(text))).DistinctBy(t => t.Id)
                 .Select(t => icons.GetValueOrDefault(t.Id) ?? new Subject(Kind.Text, t.Id, t.Text, false, false, 0)),
         ];
     }
@@ -104,7 +104,8 @@ public sealed class ChecklistIconPainter(
             var runs = await RunsMissingTheTemplateIcon(db).AsNoTracking()
                 .Join(db.Set<ChecklistTemplate>().AsNoTracking(), r => r.TemplateId, t => t.Id, (r, t) => new { Run = r, t.Icon })
                 .ToListAsync(token);
-            return [.. runs.Select(x => Icon(ChecklistRun.TypeName, x.Run, x.Icon!))];
+            // Through today's allowlist (the run's handler checks it again): an icon it no longer takes is not copied.
+            return [.. runs.Select(x => (x.Run, Icon: IconSvg.Sanitize(x.Icon))).Where(x => x.Icon is not null).Select(x => Icon(ChecklistRun.TypeName, x.Run, x.Icon!))];
         }, ct);
         return response.Results.Count(r => r.Status == PushStatus.Accepted);
     }
@@ -140,7 +141,8 @@ public sealed class ChecklistIconPainter(
                 return run.DeletedAt is null && run.Title == name && !IconSvg.IsCurrent(run.Icon) ? [Icon(ChecklistRun.TypeName, run, icon)] : [];
             var stored = await db.Set<ChecklistIcon>().AsNoTracking().FirstOrDefaultAsync(i => i.Id == id, token);
             if (stored is { DeletedAt: null }) return IconSvg.IsCurrent(stored.Icon) ? [] : [Icon(ChecklistIcon.TypeName, stored, icon)];
-            if (ChecklistText.IconId(name) != id) return [];
+            // A new entry only while a living template or run still uses the text (renamed or deleted meanwhile: no entry).
+            if (ChecklistText.IconId(name) != id || !(await SubjectsAsync(db, token)).Any(s => s.Id == id)) return [];
             var now = SyncTime.Now(Time);
             return [new PushEnvelope(ChecklistIcon.TypeName, id, stored?.Version, now, false, new JsonObject
             {

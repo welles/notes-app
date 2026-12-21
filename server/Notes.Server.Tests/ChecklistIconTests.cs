@@ -74,7 +74,7 @@ public sealed class ChecklistIconTests
         await c.DeleteTemplateAsync(gone);
 
         Assert.Equal(5, await Painter(app).RunAsync());
-        Assert.Equal(["Packliste", "Umzug", "Bad", "Zahnbürste", "3× T-Shirt"], ai.Asked);
+        Assert.Equal(["Packliste", "Umzug", "Bad", "Zahnbürste", "T-Shirt"], ai.Asked); // without the count
         Assert.Contains("Checklisten", ai.Prompt);
         Assert.Equal(0, await Painter(app).RunAsync());
 
@@ -194,5 +194,12 @@ public sealed class ChecklistIconTests
         var stale = await app.PushOneAsync(new PushEnvelope(ChecklistIcon.TypeName, id, created.Server.Version, t0.AddMinutes(2), false, Data("pass", null)));
         Assert.NotEqual(PushStatus.Rejected, stale.Status);
         Assert.Equal(Drawn, (await app.Sync.GetAsync(new EntityRef(ChecklistIcon.TypeName, id)))!.Data["icon"]!.GetValue<string>());
+
+        // Another text under this id is refused, on the current version as on an old one.
+        var current = (await app.Sync.GetAsync(new EntityRef(ChecklistIcon.TypeName, id)))!;
+        Assert.Equal(PushStatus.Rejected, (await app.PushOneAsync(new PushEnvelope(ChecklistIcon.TypeName, id, current.Version, t0.AddMinutes(3), false, Data("Bad", null)))).Status);
+        Assert.Equal(PushStatus.Rejected, (await app.PushOneAsync(new PushEnvelope(ChecklistIcon.TypeName, id, created.Server.Version, t0.AddMinutes(4), false, Data("Bad", null)))).Status);
+        // The same text again (only the icon) passes.
+        Assert.Equal(PushStatus.Accepted, (await app.PushOneAsync(new PushEnvelope(ChecklistIcon.TypeName, id, current.Version, t0.AddMinutes(5), false, Data("Pass", null)))).Status);
     }
 }
