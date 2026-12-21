@@ -72,16 +72,40 @@ public sealed class ChecklistIconPainter(
         ];
     }
 
+    /// <summary>
+    /// Before asking what to draw: runs of a living template that has its icon but they have none (started or restored
+    /// while it was not drawn yet, pushed by an app without it) get the template's, without drawing.
+    /// </summary>
     protected override async Task<IReadOnlyList<Candidate>> CandidatesAsync(CancellationToken ct)
     {
+        await CopyTemplateIconsAsync(ct);
         await using var db = await dbFactory.CreateDbContextAsync(ct);
         return [.. (await SubjectsAsync(db, ct)).Where(s => !IconSvg.IsCurrent(s.Icon)).Select(s => new Candidate(s.Id, s.Name, s.Icon is not null, s.Version))];
     }
 
+    internal async Task<int> CopyTemplateIconsAsync(CancellationToken ct = default)
+    {
+        var response = await sync.PushCurrentAsync(async token =>
+        {
+            await using var db = await dbFactory.CreateDbContextAsync(token);
+            var runs = await db.Set<ChecklistRun>().AsNoTracking().Where(r => r.DeletedAt == null && r.Icon == null && r.TemplateId != null)
+                .Join(db.Set<ChecklistTemplate>().AsNoTracking().Where(t => t.DeletedAt == null && t.Icon != null), r => r.TemplateId, t => t.Id, (r, t) => new { Run = r, t.Icon })
+                .ToListAsync(token);
+            return [.. runs.Where(x => IconSvg.IsCurrent(x.Icon)).Select(x => Icon(ChecklistRun.TypeName, x.Run, x.Icon!))];
+        }, ct);
+        return response.Results.Count(r => r.Status == PushStatus.Accepted);
+    }
+
+    /// <summary>Looked up by id (no need to gather everything): a template, a run, else the icon of a text.</summary>
     protected override async Task<long?> StillMissingAsync(Guid id, CancellationToken ct)
     {
         await using var db = await dbFactory.CreateDbContextAsync(ct);
-        return (await SubjectsAsync(db, ct)).FirstOrDefault(s => s.Id == id) is { } subject && !IconSvg.IsCurrent(subject.Icon) ? subject.Version : null;
+        if (await db.Set<ChecklistTemplate>().AsNoTracking().FirstOrDefaultAsync(t => t.Id == id, ct) is { } template)
+            return template.DeletedAt is null && !IconSvg.IsCurrent(template.Icon) ? template.Version : null;
+        if (await db.Set<ChecklistRun>().AsNoTracking().FirstOrDefaultAsync(r => r.Id == id, ct) is { } run)
+            return run.DeletedAt is null && !IconSvg.IsCurrent(run.Icon) ? run.Version : null;
+        var icon = await db.Set<ChecklistIcon>().AsNoTracking().FirstOrDefaultAsync(i => i.Id == id && i.DeletedAt == null, ct);
+        return IconSvg.IsCurrent(icon?.Icon) ? null : icon?.Version ?? 0;
     }
 
     /// <summary>

@@ -15,6 +15,7 @@ public sealed class ChecklistIconTests
     private sealed class FakeAi : IStructuredAi
     {
         public List<string> Asked { get; } = [];
+        public HashSet<string> Fails { get; } = [];
         public string Prompt { get; private set; } = "";
         public bool Enabled => true;
         public bool IsAvailable(AiOptions options) => true;
@@ -24,7 +25,7 @@ public sealed class ChecklistIconTests
             if (!schema["properties"]!.AsObject().ContainsKey("svg")) return Task.FromResult<JsonObject?>(null);
             Asked.Add(input);
             Prompt = instructions;
-            return Task.FromResult<JsonObject?>(new JsonObject { ["svg"] = ShoppingIconSvgTests.Small });
+            return Task.FromResult<JsonObject?>(new JsonObject { ["svg"] = Fails.Contains(input) ? "kein svg" : ShoppingIconSvgTests.Small });
         }
     }
 
@@ -110,6 +111,46 @@ public sealed class ChecklistIconTests
         await c.RedrawTemplateIconAsync(template);
         Assert.Equal(1, await Painter(app).RunAsync());
         Assert.Equal(["Packliste Strand"], ai.Asked);
+    }
+
+    [Fact]
+    public async Task A_run_restored_after_its_template_was_drawn_gets_the_template_icon_without_drawing()
+    {
+        var (app, ai) = await CreateAsync();
+        await using var _ = app;
+        var c = Checklists(app);
+        var template = await c.CreateTemplateAsync(Privat, "Packliste");
+        var run = (await c.StartRunAsync(template, "Reise"))!.Value;
+        await c.CloseRunAsync(run);
+        Assert.Equal(1, await Painter(app).RunAsync());
+        Assert.True((await app.Services.GetRequiredService<Notes.Core.Trash.TrashService>().RestoreAsync(new EntityRef(ChecklistRun.TypeName, run))).Restored);
+        Assert.Null((await c.GetRunAsync(run))!.Icon);
+
+        ai.Asked.Clear();
+        Assert.Equal(0, await Painter(app).RunAsync());
+        Assert.Empty(ai.Asked);
+        Assert.Equal(Drawn, (await c.GetRunAsync(run))!.Icon);
+    }
+
+    [Fact]
+    public async Task Redrawing_a_text_whose_drawing_failed_tries_again_at_once()
+    {
+        var (app, ai) = await CreateAsync();
+        await using var _ = app;
+        var c = Checklists(app);
+        var template = await c.CreateTemplateAsync(Privat, "Packliste");
+        await c.AddItemAsync(ChecklistParent.OfTemplate(template), null, "Pass");
+        ai.Fails.Add("Pass");
+        Assert.Equal(1, await Painter(app).RunAsync()); // the template; "Pass" failed
+        ai.Asked.Clear();
+        Assert.Equal(0, await Painter(app).RunAsync());
+        Assert.Empty(ai.Asked); // waits after the failure
+
+        ai.Fails.Clear();
+        await c.RedrawTextIconAsync("Pass");
+        Assert.Equal(1, await Painter(app).RunAsync());
+        Assert.Equal(["Pass"], ai.Asked);
+        Assert.Equal(Drawn, (await c.TemplateTreeAsync(template))!.Icons.Of("Pass"));
     }
 
     [Fact]
