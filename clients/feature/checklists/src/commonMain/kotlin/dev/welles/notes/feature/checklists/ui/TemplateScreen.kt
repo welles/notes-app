@@ -120,7 +120,7 @@ fun TemplateScreen(id: String, navigator: Navigator) {
                     onRename = { dialog = TemplateDialog.RenameSection(section) },
                     onUp = { vm.moveSectionBy(section.id, -1) },
                     onDown = { vm.moveSectionBy(section.id, 1) },
-                    onDelete = { vm.deleteSection(section.id) },
+                    onDelete = { if (group.items.isEmpty()) vm.deleteSection(section.id) else dialog = TemplateDialog.DeleteSection(section, group.items.size) },
                 )
             }
             items(group.items, key = { "i-" + it.id }) { item ->
@@ -149,6 +149,10 @@ fun TemplateScreen(id: String, navigator: Navigator) {
             vm.startRun(id, name) { navigator.navigate(runRoute(it)) }
         }, { dialog = null })
         TemplateDialog.Move -> MoveToContextDialog(contexts, template.contextId, onPick = { vm.moveTemplate(id, it); dialog = null; navigator.back() }, onDismiss = { dialog = null })
+        is TemplateDialog.DeleteSection -> ConfirmDialog(
+            "Abschnitt löschen", "„${d.section.title}“ mit ${points(d.count)} löschen?", "Löschen",
+            onConfirm = { vm.deleteSection(d.section.id); dialog = null }, onDismiss = { dialog = null },
+        )
         is TemplateDialog.RenameSection -> NameDialog("Abschnitt umbenennen", d.section.title, "Umbenennen", { vm.renameSection(d.section.id, it); dialog = null }, { dialog = null })
         is TemplateDialog.EditItem -> ItemDialog(d.item.title, d.item.note,
             onSave = { t, n -> vm.updateItem(d.item.id, t, n); dialog = null },
@@ -169,8 +173,12 @@ private sealed interface TemplateDialog {
     data object Start : TemplateDialog
     data object Move : TemplateDialog
     data class RenameSection(val section: Section) : TemplateDialog
+    data class DeleteSection(val section: Section, val count: Int) : TemplateDialog
     data class EditItem(val item: Item) : TemplateDialog
 }
+
+/** "einem Punkt", "3 Punkten". */
+fun points(count: Int) = if (count == 1) "einem Punkt" else "$count Punkten"
 
 /** Title and note of a point. */
 @Composable

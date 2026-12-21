@@ -42,6 +42,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -85,7 +86,9 @@ fun RunScreen(id: String, navigator: Navigator) {
     var alsoInTemplate by remember { mutableStateOf(true) }
     val collapsed = remember { mutableStateListOf<String>() }
     // Ticked here a moment ago: still shown while ticked points are hidden.
-    val lingering = remember { mutableStateListOf<String>() }
+    // id → the tick that keeps it: a later tick of the same point keeps it for its own 1.5 s.
+    val lingering = remember { mutableStateMapOf<String, Int>() }
+    var tickCount by remember { mutableStateOf(0) }
     val snackbar = LocalSnackbar.current
     val appScope = LocalAppScope.current
 
@@ -105,8 +108,9 @@ fun RunScreen(id: String, navigator: Navigator) {
 
     fun set(item: Item, state: String?) {
         if (state != null && hideChecked) {
-            lingering += item.id
-            appScope?.launch { delay(1500); lingering -= item.id }
+            val tick = ++tickCount
+            lingering[item.id] = tick
+            appScope?.launch { delay(1500); if (lingering[item.id] == tick) lingering.remove(item.id) }
         }
         vm.setState(item.id, state) {
             undoable("${item.title}: " + when (state) {
@@ -158,7 +162,7 @@ fun RunScreen(id: String, navigator: Navigator) {
                     section, tree.icons.of(section.title),
                     onRename = { dialog = RunDialog.RenameSection(section) },
                     onUp = null, onDown = null,
-                    onDelete = { vm.deleteSection(section.id) },
+                    onDelete = { if (group.items.isEmpty()) vm.deleteSection(section.id) else dialog = RunDialog.DeleteSection(section, group.items.size) },
                     modifier = Modifier.clickable(role = Role.Button, onClickLabel = if (isCollapsed) "Aufklappen" else "Zuklappen") {
                         if (isCollapsed) collapsed -= section.id else collapsed += section.id
                     },
@@ -173,7 +177,7 @@ fun RunScreen(id: String, navigator: Navigator) {
                 )
             }
             if (!isCollapsed) {
-                val shown = group.items.filter { !hideChecked || !it.checked || it.id in lingering }
+                val shown = group.items.filter { !hideChecked || !it.checked || it.id in lingering.keys }
                 items(shown, key = { "i-" + it.id }) { item ->
                     RunItemRow(
                         item, tree, icon = tree.icons.of(item.title),
@@ -217,6 +221,10 @@ fun RunScreen(id: String, navigator: Navigator) {
                 onDismiss = { dialog = null },
             )
         }
+        is RunDialog.DeleteSection -> ConfirmDialog(
+            "Abschnitt löschen", "„${d.section.title}“ mit ${points(d.count)} aus diesem Lauf löschen?", "Löschen",
+            onConfirm = { vm.deleteSection(d.section.id); dialog = null }, onDismiss = { dialog = null },
+        )
         is RunDialog.RenameSection -> NameDialog("Abschnitt umbenennen", d.section.title, "Umbenennen", { vm.renameSection(d.section.id, it); dialog = null }, { dialog = null })
         is RunDialog.EditItem -> ItemDialog(d.item.title, d.item.note,
             onSave = { t, n -> vm.updateItem(d.item.id, t, n); dialog = null },
@@ -230,6 +238,7 @@ private sealed interface RunDialog {
     data object SaveAsTemplate : RunDialog
     data object Close : RunDialog
     data class RenameSection(val section: Section) : RunDialog
+    data class DeleteSection(val section: Section, val count: Int) : RunDialog
     data class EditItem(val item: Item) : RunDialog
 }
 
