@@ -15,11 +15,11 @@ internal static class ChecklistFields
 {
     public const string IconRejected = "'icon' must be an SVG icon (viewBox 0 0 64 64, basic shapes only, at most 8 KB).";
 
-    public static string Title(JsonNode? node)
+    public static string Title(JsonNode? node, string name = "title")
     {
-        var title = JsonFields.String(node, "title")?.Trim();
-        if (string.IsNullOrEmpty(title)) throw new SyncDataException("'title' must not be empty.");
-        if (title.Length > ChecklistLimits.MaxTitleLength) throw new SyncDataException($"'title' must be at most {ChecklistLimits.MaxTitleLength} characters.");
+        var title = JsonFields.String(node, name)?.Trim();
+        if (string.IsNullOrEmpty(title)) throw new SyncDataException($"'{name}' must not be empty.");
+        if (title.Length > ChecklistLimits.MaxTitleLength) throw new SyncDataException($"'{name}' must be at most {ChecklistLimits.MaxTitleLength} characters.");
         return title;
     }
 
@@ -272,5 +272,59 @@ public sealed class ChecklistItemSyncHandler : SyncHandler<ChecklistItem>
         var note = JsonFields.String(node, "note");
         if (!stored && note is { Length: > ChecklistLimits.MaxNoteLength }) throw new SyncDataException($"'note' must be at most {ChecklistLimits.MaxNoteLength} characters.");
         return string.IsNullOrWhiteSpace(note) ? null : note;
+    }
+}
+
+/// <summary>
+/// The icon of a text. Icons come from the server: a write on an old copy keeps the stored icon (it cannot clear a drawn one
+/// or bring back one cleared for redrawing). The id must be the text's (<see cref="ChecklistText.IconId"/>), so every device
+/// finds the same entity for the same text.
+/// </summary>
+public sealed class ChecklistIconSyncHandler : SyncHandler<ChecklistIcon>
+{
+    public override Type DataSchema => typeof(ChecklistIconData);
+
+    protected override IReadOnlyCollection<string> Fields { get; } = ["text", "icon"];
+
+    protected override string? Invalid(ChecklistIcon e) =>
+        e.IconRejected ? ChecklistFields.IconRejected
+        : e.Text.Length == 0 ? "'text' is required."
+        : e.Id != ChecklistText.IconId(e.Text) ? "'id' must be the icon id of 'text' (see api/checklist-icon-ids.json)." : null;
+
+    protected override void Write(ChecklistIcon e, JsonObject data)
+    {
+        data["text"] = e.Text;
+        data["icon"] = e.Icon;
+    }
+
+    protected override Action<ChecklistIcon> Parse(JsonObject data) => Parse(data, stored: false);
+
+    protected override Action<ChecklistIcon> ParseStored(JsonObject data) => Parse(data, stored: true);
+
+    protected override Action<ChecklistIcon> ParseStale(JsonObject data)
+    {
+        var apply = Parse(data, stored: false);
+        return e =>
+        {
+            var icon = e.Icon;
+            apply(e);
+            if (e.DeletedAt is not null) return;
+            e.IconRejected = false;
+            e.Icon = icon;
+        };
+    }
+
+    private static Action<ChecklistIcon> Parse(JsonObject data, bool stored)
+    {
+        var hasText = JsonFields.Has(data, "text", out var textNode);
+        var text = hasText ? ChecklistFields.Title(textNode, "text") : "";
+        var hasIcon = JsonFields.Has(data, "icon", out var iconNode);
+        var (icon, rejected) = hasIcon ? ChecklistFields.Icon(iconNode, stored) : (null, false);
+        return e =>
+        {
+            if (hasText) e.Text = text;
+            if (rejected) e.IconRejected = true;
+            else if (hasIcon) e.Icon = icon;
+        };
     }
 }

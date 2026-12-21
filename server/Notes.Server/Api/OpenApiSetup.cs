@@ -72,5 +72,6 @@ public static class OpenApiSetup
         (ChecklistRun.TypeName, typeof(ChecklistRunData)),
         (ChecklistSection.TypeName, typeof(ChecklistSectionData)),
         (ChecklistItem.TypeName, typeof(ChecklistItemData)),
+        (ChecklistIcon.TypeName, typeof(ChecklistIconData)),
     ];
 }

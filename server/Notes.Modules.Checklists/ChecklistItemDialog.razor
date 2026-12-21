@@ -11,7 +11,11 @@
         </div>
     </DialogContent>
     <DialogActions>
-        <MudButton StartIcon="@Icons.Material.Outlined.Delete" OnClick="() => Dialog.Close(DialogResult.Ok(Delete))" Class="mr-auto">Löschen</MudButton>
+        <MudButton StartIcon="@Icons.Material.Outlined.Delete" OnClick="() => Dialog.Close(DialogResult.Ok(Delete))" Class="@(Redraw ? "" : "mr-auto")">Löschen</MudButton>
+        @if (Redraw)
+        {
+            <MudButton StartIcon="@Icons.Material.Outlined.Brush" OnClick="() => Dialog.Close(DialogResult.Ok(RedrawIcon))" Class="mr-auto">Piktogramm neu</MudButton>
+        }
         <MudButton OnClick="() => Dialog.Cancel()">Abbrechen</MudButton>
         <MudButton Color="Color.Primary" Disabled="@string.IsNullOrWhiteSpace(_title)" OnClick="Submit">Speichern</MudButton>
     </DialogActions>
@@ -21,6 +25,9 @@
     /// <summary>What the dialog saves.</summary>
     public sealed record Edit(string Title, string? Note);
 
+    /// <summary>"Piktogramm neu zeichnen" was chosen.</summary>
+    public static readonly object RedrawIcon = new();
+
     /// <summary>"Löschen" was chosen.</summary>
     public static readonly object Delete = new();
 
@@ -28,6 +35,9 @@
 
     [Parameter] public string Title { get; set; } = "";
     [Parameter] public string? Note { get; set; }
+
+    /// <summary>Offer "Piktogramm neu zeichnen" (for a point without a menu of its own).</summary>
+    [Parameter] public bool Redraw { get; set; }
 
     private string _title = "";
     private string? _note;
@@ -44,12 +54,12 @@
         if (!string.IsNullOrWhiteSpace(_title)) Dialog.Close(DialogResult.Ok(new Edit(_title.Trim(), string.IsNullOrWhiteSpace(_note) ? null : _note)));
     }
 
-    /// <summary>An <see cref="Edit"/>, <see cref="Delete"/>, or null if cancelled.</summary>
-    public static async Task<object?> ShowAsync(IDialogService dialogs, ChecklistItem item)
+    /// <summary>An <see cref="Edit"/>, <see cref="Delete"/>, <see cref="RedrawIcon"/>, or null if cancelled.</summary>
+    public static async Task<object?> ShowAsync(IDialogService dialogs, ChecklistItem item, bool redraw = false)
     {
         var reference = await dialogs.ShowAsync<ChecklistItemDialog>(null, new DialogParameters<ChecklistItemDialog>
         {
-            { x => x.Title, item.Title }, { x => x.Note, item.Note },
+            { x => x.Title, item.Title }, { x => x.Note, item.Note }, { x => x.Redraw, redraw },
         }, new DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true, CloseOnEscapeKey = true });
         var result = await reference.Result;
         return result is { Canceled: false } ? result.Data : null;

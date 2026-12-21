@@ -1,0 +1,19 @@
+{
+  "description": "Icon of a text of sections and points; the id is the UUIDv5 of the normalised text",
+  "expect": "roundtrip",
+  "envelope": {
+    "entityType": "checklists.icon",
+    "id": "73d2a01c-9fea-59ce-aa04-d08a54933e37",
+    "version": 70,
+    "deleted": false,
+    "data": {
+      "id": "73d2a01c-9fea-59ce-aa04-d08a54933e37",
+      "createdAt": "2026-12-21T09:00:00.000Z",
+      "modifiedAt": "2026-12-21T09:30:00.123Z",
+      "deletedAt": null,
+      "version": 70,
+      "text": "Zahnbürste",
+      "icon": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 64 64\" id=\"notes-icon-2\"><circle cx=\"32\" cy=\"32\" r=\"20\" fill=\"#ffffff\" /></svg>"
+    }
+  }
+}

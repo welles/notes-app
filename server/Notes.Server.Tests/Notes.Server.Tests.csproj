@@ -20,6 +20,7 @@
     <None Include="..\..\api\task-recurrence-input-cases.json" Link="task-recurrence-input-cases.json" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\..\api\task-reminder-input-cases.json" Link="task-reminder-input-cases.json" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\..\api\shopping-product-ids.json" Link="shopping-product-ids.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\api\checklist-icon-ids.json" Link="checklist-icon-ids.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
   <ItemGroup>
     <Using Include="Xunit" />

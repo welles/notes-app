@@ -49,6 +49,10 @@
                 {
                     <MudMenuItem Icon="@Icons.Material.Outlined.SaveAs" OnClick="SaveAsTemplateAsync">Als Vorlage speichern …</MudMenuItem>
                 }
+                @if (_tree.Template is null && Checklists.IconsAvailable)
+                {
+                    <MudMenuItem Icon="@Icons.Material.Outlined.Brush" OnClick="() => Checklists.RedrawRunIconAsync(Id)">Piktogramm neu zeichnen</MudMenuItem>
+                }
                 <MudMenuItem Icon="@Icons.Material.Outlined.DoneAll" OnClick="CloseAsync">Abschließen</MudMenuItem>
             </MudMenu>
         </div>
@@ -64,6 +68,7 @@
                         <button type="button" class="checklists-section-toggle @(collapsed ? "collapsed" : "")" aria-expanded="@(collapsed ? "false" : "true")"
                                 @onclick="() => Toggle(section.Id)">
                             <svg viewBox="0 0 24 24" aria-hidden="true">@((MarkupString)Icons.Material.Filled.ExpandMore)</svg>
+                            @ChecklistsPage.SmallIcon(_tree.Icons.Of(section.Title))
                             <span class="checklists-title">@section.Title</span>
                             <span class="checklists-section-count">@group.Checked/@group.Items.Count</span>
                         </button>
@@ -73,6 +78,10 @@
                                          OnClick="() => SkipOpenAsync(section)">Alle offenen: nicht zutreffend</MudMenuItem>
                             <MudMenuItem Icon="@Icons.Material.Outlined.Edit" OnClick="() => RenameSectionAsync(section)">Umbenennen …</MudMenuItem>
                             <MudMenuItem Icon="@Icons.Material.Outlined.Delete" OnClick="() => DeleteSectionAsync(group)">Abschnitt löschen</MudMenuItem>
+                            @if (Checklists.IconsAvailable)
+                            {
+                                <MudMenuItem Icon="@Icons.Material.Outlined.Brush" OnClick="() => Checklists.RedrawTextIconAsync(section.Title)">Piktogramm neu zeichnen</MudMenuItem>
+                            }
                         </MudMenu>
                     </div>
                 }
@@ -118,7 +127,7 @@
 
     private const string HideKey = "notes-checklists-hide-checked";
 
-    private static readonly HashSet<string> Types = [ChecklistRun.TypeName, ChecklistTemplate.TypeName, ChecklistSection.TypeName, ChecklistItem.TypeName];
+    private static readonly HashSet<string> Types = [ChecklistRun.TypeName, ChecklistTemplate.TypeName, ChecklistSection.TypeName, ChecklistItem.TypeName, ChecklistIcon.TypeName];
 
     private IReadOnlyList<ChecklistGroup> Groups => _tree!.Groups.Count > 0 ? _tree.Groups : [new ChecklistGroup(null, [])];
 
@@ -141,6 +150,7 @@
                     @onclick="() => SetStateAsync(item, state is null ? ChecklistStates.Done : null)">
                 <svg viewBox="0 0 24 24" aria-hidden="true">@((MarkupString)CheckIcon(state))</svg>
             </button>
+            @ChecklistsPage.SmallIcon(_tree?.Icons.Of(item.Title))
             <button type="button" class="checklists-text" tabindex="-1" @oncontextmenu="() => ToggleSkippedAsync(item)" @oncontextmenu:preventDefault="true" @onclick="() => SetStateAsync(item, state is null ? ChecklistStates.Done : null)">
                 <span class="checklists-item-title">@item.Title</span>
                 @if (item.Note is { } note)
@@ -173,6 +183,10 @@
                         }
                         <MudMenuItem Icon="@Icons.Material.Outlined.BookmarkRemove" OnClick="() => RemoveFromTemplateAsync(item)">Aus Vorlage entfernen</MudMenuItem>
                     }
+                }
+                @if (Checklists.IconsAvailable)
+                {
+                    <MudMenuItem Icon="@Icons.Material.Outlined.Brush" OnClick="() => Checklists.RedrawTextIconAsync(item.Title)">Piktogramm neu zeichnen</MudMenuItem>
                 }
                 <MudMenuItem Icon="@Icons.Material.Outlined.Delete" OnClick="() => DeleteAsync(item)">Löschen</MudMenuItem>
             </MudMenu>
