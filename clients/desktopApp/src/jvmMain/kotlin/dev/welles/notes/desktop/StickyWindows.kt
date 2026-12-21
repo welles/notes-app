@@ -195,10 +195,8 @@ class DesktopStickyWindows(
             restored.await()
             lock.withLock {
                 val window = windows[stickyId] ?: return@launch
-                // Back to the default width; the height follows the content (see StickyWindowContent).
-                val (x, y, w, h) = centredOnPointerScreen(DefaultWidth, contentHeightOf(window))
                 // The component listener stores the new bounds.
-                window.setBounds(x, y, w, h)
+                centreOn(pointerScreenArea(), window)
                 raise(stickyId)
                 window.requestFocus()
             }
@@ -210,9 +208,9 @@ class DesktopStickyWindows(
         scope.launch(Dispatchers.Swing) {
             restored.await()
             lock.withLock {
+                val area = pointerScreenArea()
                 windows.entries.toList().forEachIndexed { i, (id, window) ->
-                    val (x, y, w, h) = centredOnPointerScreen(DefaultWidth, contentHeightOf(window), offset = 30 * (i % 8))
-                    window.setBounds(x, y, w, h)
+                    centreOn(area, window, offset = 30 * (i % 8))
                     raise(id)
                 }
             }
@@ -232,20 +230,37 @@ class DesktopStickyWindows(
     private fun contentHeightOf(window: ComposeWindow) = window.minimumSize.height.takeIf { it > MinHeight } ?: window.height
 
     /**
-     * Bounds of a [width]×[height] window in the middle of the usable area (without panels) of the screen under the
-     * pointer, shrunk to fit if it is larger than the screen.
+     * Puts [window] at the default width into the middle of [area]; the height follows the content. At the new width the
+     * text wraps differently and the window grows or shrinks downwards, so it is centred once more after that.
      */
-    private fun centredOnPointerScreen(width: Int, height: Int, offset: Int = 0): IntArray {
+    private fun centreOn(area: java.awt.Rectangle, window: ComposeWindow, offset: Int = 0) {
+        window.bounds = centredIn(area, DefaultWidth, contentHeightOf(window), offset)
+        val placed = window.bounds
+        scope.launch(Dispatchers.Swing) {
+            delay(300.milliseconds)
+            // Not if it was moved, resized or closed in the meantime.
+            if (!window.isDisplayable || window.x != placed.x || window.y != placed.y || window.width != placed.width) return@launch
+            val again = centredIn(area, placed.width, contentHeightOf(window), offset)
+            if (again.y != window.y) window.setLocation(again.x, again.y)
+        }
+    }
+
+    /** The usable area (without panels) of the screen under the pointer. */
+    private fun pointerScreenArea(): java.awt.Rectangle {
         val config = runCatching { MouseInfo.getPointerInfo().device.defaultConfiguration }.getOrNull()
             ?: java.awt.GraphicsEnvironment.getLocalGraphicsEnvironment().defaultScreenDevice.defaultConfiguration
         val bounds = config.bounds
         val insets = runCatching { java.awt.Toolkit.getDefaultToolkit().getScreenInsets(config) }.getOrNull() ?: java.awt.Insets(0, 0, 0, 0)
-        val area = java.awt.Rectangle(bounds.x + insets.left, bounds.y + insets.top, bounds.width - insets.left - insets.right, bounds.height - insets.top - insets.bottom)
+        return java.awt.Rectangle(bounds.x + insets.left, bounds.y + insets.top, bounds.width - insets.left - insets.right, bounds.height - insets.top - insets.bottom)
+    }
+
+    /** Bounds of a [width]×[height] window in the middle of [area], shrunk to fit if it is larger. */
+    private fun centredIn(area: java.awt.Rectangle, width: Int, height: Int, offset: Int = 0): java.awt.Rectangle {
         val w = width.coerceAtMost(area.width)
         val h = height.coerceAtMost(area.height)
         val x = (area.x + (area.width - w) / 2 + offset).coerceIn(area.x, area.x + area.width - w)
         val y = (area.y + (area.height - h) / 2 + offset).coerceIn(area.y, area.y + area.height - h)
-        return intArrayOf(x, y, w, h)
+        return java.awt.Rectangle(x, y, w, h)
     }
 
     /**
@@ -473,6 +488,7 @@ private fun StickyWindowContent(
     // That height is also the window's minimum size: the window manager (Alt+drag, edges) cannot make the window smaller
     // than its content, and if it does anyway, the window gets its height back right away.
     var applied by remember { mutableStateOf(0) }
+    var corrections by remember { androidx.compose.runtime.mutableIntStateOf(0) }
     LaunchedEffect(contentHeight, editFloor, menuOpen) {
         // Menu room only down to the bottom of the screen (the menu then opens upwards or shifts inside the window).
         val h = maxOf(contentHeight, editFloor, if (menuOpen) minOf(MenuRoom, availableHeight(window)) else 0)
@@ -481,11 +497,14 @@ private fun StickyWindowContent(
         window.minimumSize = java.awt.Dimension(MinWidth, h)
         if (h != window.height || window.width < MinWidth) window.setSize(window.width.coerceAtLeast(MinWidth), h)
         applied = h
+        corrections = 0
     }
     LaunchedEffect(resized) {
-        // Only too small is corrected: insisting on the exact height could fight a window manager that insists too.
-        if (applied > 0 && (window.height < applied || window.width < MinWidth))
-            window.setSize(window.width.coerceAtLeast(MinWidth), maxOf(window.height, applied))
+        // Only too small is corrected, and only a few times in a row: a window manager that insists on its size (tiling)
+        // would otherwise answer each correction with the next resize. A new content height allows it again.
+        if (applied > 0 && (window.height < applied || window.width < MinWidth)) {
+            if (corrections++ < MaxCorrections) window.setSize(window.width.coerceAtLeast(MinWidth), maxOf(window.height, applied))
+        } else corrections = 0
     }
 
     val s = sticky ?: return
@@ -604,6 +623,8 @@ private const val DefaultWidth = 260
 private const val MinWidth = 140
 /** Minimum height before the content is measured: bar + one line + grip. */
 private const val MinHeight = 36 + 20 + 16
+/** Corrections of a too small window in a row before the window manager is left its size. */
+private const val MaxCorrections = 3
 private val BarHeight = 36.dp
 private val GripHeight = 16.dp
 private val MinContent = 40.dp
