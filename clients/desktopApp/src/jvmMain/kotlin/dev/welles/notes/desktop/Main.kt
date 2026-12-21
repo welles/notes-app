@@ -1,5 +1,6 @@
 package dev.welles.notes.desktop
 
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -21,6 +22,9 @@ import dev.welles.notes.core.desktop.TrayMenuItem
 import dev.welles.notes.core.desktop.desktopPlatformModule
 import dev.welles.notes.core.desktop.setWmClass
 import dev.welles.notes.core.ui.preloadSystemFonts
+import dev.welles.notes.core.ui.SettingsSection
+import dev.welles.notes.core.data.LocalSettingsDao
+import dev.welles.notes.feature.stickies.ui.LocalStickyFont
 import dev.welles.notes.core.desktop.startDesktopSync
 import dev.welles.notes.core.model.CaptureContent
 import dev.welles.notes.core.sync.SyncController
@@ -78,7 +82,10 @@ fun main(args: Array<String>) {
     var quit: () -> Unit = { exitProcess(0) }
     val platform = module {
         includes(desktopPlatformModule(spec) { quit() })
-        single { DesktopStickyWindows(get(), get(), get(), scope) } bind StickyDesktopPlacement::class
+        // The stored font is read once here, so the first windows already use it.
+        single { StickyFontSetting(get(), scope, runBlocking { get<LocalSettingsDao>().get(StickyFontSetting.KEY) }) }
+        single { StickyFontSection(get()) } bind SettingsSection::class
+        single { DesktopStickyWindows(get(), get(), get(), get(), scope) } bind StickyDesktopPlacement::class
     }
     val startupError = runCatching {
         startKoin { modules(notesModules(platform = platform, database = desktopDatabaseModule(spec.dirs.data))) }
@@ -139,7 +146,11 @@ fun main(args: Array<String>) {
 
         // The main window stays in the composition (hidden when closed) so Stickies keeps running in the background.
         DesktopMainWindow(spec, mainVisible, onCloseRequest = { showMain.value = false }, sync, newRequests, navigation, raise) {
-            NotesApp(startupError = startupError, captureRequests = newRequests, navigationRequests = navigation)
+            // The font chosen for stickies (settings), for the cards and the editor of the main window.
+            val stickyFont = remember { if (startupError == null) runCatching { koin?.get<StickyFontSetting>()?.family }.getOrNull() else null }?.collectAsState()
+            CompositionLocalProvider(LocalStickyFont provides stickyFont?.value) {
+                NotesApp(startupError = startupError, captureRequests = newRequests, navigationRequests = navigation)
+            }
         }
 
         if (capturing && koin != null) {

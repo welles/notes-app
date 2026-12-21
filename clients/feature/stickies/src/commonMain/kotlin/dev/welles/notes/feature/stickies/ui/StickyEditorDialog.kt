@@ -142,7 +142,7 @@ fun StickyEditorDialog(id: String?, onClose: () -> Unit, initialText: String = "
                     BasicTextField(
                         value = field,
                         onValueChange = { field = it },
-                        textStyle = MaterialTheme.typography.bodyLarge.copy(color = NoteColors.text),
+                        textStyle = MaterialTheme.typography.bodyLarge.inStickyFont().copy(color = NoteColors.text),
                         cursorBrush = SolidColor(NoteColors.text),
                         visualTransformation = MarkdownHighlight,
                         minLines = 8,

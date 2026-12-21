@@ -3,9 +3,22 @@ package dev.welles.notes.core.ui
 import java.io.File
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
 
 class SystemFontsTest {
     private val none = File("/nonexistent")
+
+    @Test
+    fun installed_families_resolve_and_unknown_ones_do_not() {
+        assertNull(installedFontFamily(""))
+        assertNull(installedFontFamily("Keine Schrift 4711"))
+        // Whatever Skia lists can be used, also in other case (the machine may have no fonts at all).
+        installedFontFamilies().firstOrNull()?.let { name ->
+            assertNotNull(installedFontFamily(name))
+            assertNotNull(installedFontFamily(" ${name.uppercase()} "))
+        }
+    }
 
     @Test
     fun pango_descriptions() {

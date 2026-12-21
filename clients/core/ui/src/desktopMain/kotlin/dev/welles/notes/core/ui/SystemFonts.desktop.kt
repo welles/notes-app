@@ -14,6 +14,17 @@ internal actual val platformSansFamily: FontFamily? by lazy { SystemFonts.names.
 
 actual val monospaceFamily: FontFamily by lazy { SystemFonts.names.mono?.let(SystemFonts::family) ?: FontFamily.Monospace }
 
+/** The font families installed on this machine (as Skia sees them), sorted and without duplicates. */
+fun installedFontFamilies(): List<String> = runCatching {
+    val mgr = FontMgr.default
+    (0 until mgr.familiesCount).map(mgr::getFamilyName).filter { it.isNotBlank() && !it.startsWith(".") }
+        .distinct().sortedWith(String.CASE_INSENSITIVE_ORDER)
+}.getOrDefault(emptyList())
+
+/** The installed family [name] (any case), null if it is not installed. */
+fun installedFontFamily(name: String): FontFamily? =
+    name.trim().takeIf { it.isNotEmpty() }?.let(SystemFonts::installedName)?.let(SystemFonts::family)
+
 /**
  * Starts looking the fonts up on a background thread, called at start once the process is the running instance: the
  * lookup runs commands (up to 2 s each when the session bus hangs). Usually done before the first window; if not, the
@@ -45,9 +56,12 @@ internal object SystemFonts {
         },
     )
 
-    private fun installed(name: String): Boolean = runCatching {
-        FontMgr.default.matchFamilyStyle(name, org.jetbrains.skia.FontStyle.NORMAL)?.familyName.equals(name, ignoreCase = true)
-    }.getOrDefault(false)
+    private fun installed(name: String): Boolean = installedName(name) != null
+
+    /** The family name as installed (its own spelling), null if Skia does not have [name]. */
+    fun installedName(name: String): String? = runCatching {
+        FontMgr.default.matchFamilyStyle(name, org.jetbrains.skia.FontStyle.NORMAL)?.familyName?.takeIf { it.equals(name, ignoreCase = true) }
+    }.getOrNull()
 
     fun detect(
         env: (String) -> String? = System::getenv,
