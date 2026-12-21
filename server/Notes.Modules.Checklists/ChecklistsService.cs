@@ -153,9 +153,22 @@ public sealed class ChecklistsService(IDbContextFactory<NotesDbContext> dbFactor
     public Task RedrawRunIconAsync(Guid id, CancellationToken ct = default) =>
         EditAsync<ChecklistRun>(id, r => r.Icon is null ? null : new JsonObject { ["icon"] = null }, ct);
 
-    /// <summary>"Piktogramm neu zeichnen" for a section or point: anew for this text everywhere.</summary>
+    /// <summary>
+    /// "Piktogramm neu zeichnen" for a section or point: anew for this text everywhere. Also when there is no icon yet (its
+    /// drawing failed): the entry is made or written again, its new version lets the painter try afresh.
+    /// </summary>
     public Task RedrawTextIconAsync(string text, CancellationToken ct = default) =>
-        EditAsync<ChecklistIcon>(ChecklistText.IconId(text), i => i.Icon is null ? null : new JsonObject { ["icon"] = null }, ct);
+        PushAsync(async (db, now, c) =>
+        {
+            var id = ChecklistText.IconId(text);
+            var stored = await db.Set<ChecklistIcon>().AsNoTracking().FirstOrDefaultAsync(i => i.Id == id, c);
+            return stored is { DeletedAt: null }
+                ? [Edit(ChecklistIcon.TypeName, stored, now, new JsonObject { ["icon"] = null })]
+                : [new PushEnvelope(ChecklistIcon.TypeName, id, stored?.Version, now, false, new JsonObject
+                {
+                    ["createdAt"] = JsonFields.Value(now), ["text"] = CleanTitle(text), ["icon"] = null,
+                })];
+        }, ct);
 
     private static IQueryable<ChecklistSection> SectionsOf(NotesDbContext db, ChecklistParent parent) =>
         db.Set<ChecklistSection>().AsNoTracking().Where(s => s.DeletedAt == null && s.TemplateId == parent.TemplateId && s.RunId == parent.RunId);
