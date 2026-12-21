@@ -128,7 +128,8 @@
     {
         @if (_tree?.Template is not null)
         {
-            <MudCheckBox T="bool" @bind-Value="_alsoInTemplate" Dense="true" Size="Size.Small" Class="checklists-also" Label="auch in Vorlage" />
+            @* Focusable wrapper: a click on the label keeps the focus in the row, so the toggle stays shown (it only shows while the row has focus). *@
+            <span class="checklists-also" tabindex="-1"><MudCheckBox T="bool" @bind-Value="_alsoInTemplate" Dense="true" Size="Size.Small" Label="auch in Vorlage" /></span>
         }
     };
 
