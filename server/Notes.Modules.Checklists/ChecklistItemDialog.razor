@@ -14,7 +14,8 @@
         <MudButton StartIcon="@Icons.Material.Outlined.Delete" OnClick="() => Dialog.Close(DialogResult.Ok(Delete))" Class="@(Redraw ? "" : "mr-auto")">Löschen</MudButton>
         @if (Redraw)
         {
-            <MudButton StartIcon="@Icons.Material.Outlined.Brush" OnClick="() => Dialog.Close(DialogResult.Ok(RedrawIcon))" Class="mr-auto">Piktogramm neu</MudButton>
+            <MudButton StartIcon="@Icons.Material.Outlined.Brush" OnClick="() => Dialog.Close(DialogResult.Ok(RedrawIcon))" Class="mr-auto"
+                       Disabled="@Edited" title="@(Edited ? "Erst speichern" : null)">Piktogramm neu</MudButton>
         }
         <MudButton OnClick="() => Dialog.Cancel()">Abbrechen</MudButton>
         <MudButton Color="Color.Primary" Disabled="@string.IsNullOrWhiteSpace(_title)" OnClick="Submit">Speichern</MudButton>
@@ -43,6 +44,9 @@
     private string? _note;
 
     protected override void OnInitialized() => (_title, _note) = (Title, Note);
+
+    /// <summary>Title or note changed here: "Piktogramm neu" would drop the change, so it waits until saved.</summary>
+    private bool Edited => _title.Trim() != Title || (string.IsNullOrWhiteSpace(_note) ? null : _note) != Note;
 
     private void OnKeyDown(KeyboardEventArgs e)
     {

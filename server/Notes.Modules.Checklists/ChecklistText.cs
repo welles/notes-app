@@ -14,12 +14,13 @@ public static partial class ChecklistText
     public static readonly Guid IconNamespace = new("774fa3bc-2fb2-4fa3-a49e-85905deaa772");
 
     /// <summary>
-    /// NFC, trimmed, a leading count ("3×", "2 x") dropped, inner whitespace collapsed to one space, lower case (invariant):
-    /// "3× T-Shirt" draws the same as "T-Shirt".
+    /// NFC; every run of white space (the characters of <see cref="Space"/>, the same set on every platform) to one space,
+    /// trimmed; a leading count of ASCII digits with "×" or "x" ("3×", "3 x", "3X ") dropped unless nothing would be left;
+    /// lower case per character (invariant, simple mapping). "3× T-Shirt" draws the same as "T-Shirt".
     /// </summary>
     public static string Normalize(string text)
     {
-        var clean = Whitespace().Replace(text.Normalize(NormalizationForm.FormC).Trim(), " ");
+        var clean = Whitespace().Replace(text.Normalize(NormalizationForm.FormC), " ").Trim(' ');
         var bare = Count().Replace(clean, "");
         return (bare.Length > 0 ? bare : clean).ToLowerInvariant();
     }
@@ -34,9 +35,12 @@ public static partial class ChecklistText
         return new Guid(hash.AsSpan(0, 16), bigEndian: true);
     }
 
-    [GeneratedRegex(@"\s+")]
+    /// <summary>White space as .NET's <c>\s</c> knows it, spelled out so that other platforms use exactly the same.</summary>
+    public const string Space = "\t\n\u000B\f\r \u0085\u00A0\u1680\u2000-\u200A\u2028\u2029\u202F\u205F\u3000";
+
+    [GeneratedRegex("[" + Space + "]+", RegexOptions.CultureInvariant)]
     private static partial Regex Whitespace();
 
-    [GeneratedRegex(@"^\d+\s?(?:×\s?|x\s)(?=\S)", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"^[0-9]+ ?(?:× ?|[xX] )(?=[^ ])", RegexOptions.CultureInvariant)]
     private static partial Regex Count();
 }

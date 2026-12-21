@@ -140,6 +140,10 @@ public sealed class ChecklistIcon : SyncEntity
 
     [NotMapped]
     internal bool IconRejected { get; set; }
+
+    /// <summary>The write being applied sets a new text (or creates the entry): only then is the id checked against it.</summary>
+    [NotMapped]
+    internal bool TextChanged { get; set; }
 }
 
 public static class ChecklistLimits
