@@ -87,6 +87,43 @@ private fun AnnotatedString.Builder.inlines(nodes: List<Markdown.Inline>, styles
     }
 }
 
+/**
+ * For each position of [markdownAnnotated]`(text)` (0..length), the position in [text] it shows, e.g. to put the
+ * cursor of an editor where the rendered text was clicked. Exact inside text and code; markup that is drawn
+ * differently (list markers, rules, images) maps to the start of its content. Must follow [markdownAnnotated] exactly.
+ */
+fun markdownSourceOffsets(text: String): IntArray {
+    val map = ArrayList<Int>(text.length + 1)
+    fun at(source: Int, count: Int, contiguous: Boolean) = repeat(count) { map += if (contiguous) source + it else source }
+    fun inlines(nodes: List<Markdown.Inline>) {
+        for (n in nodes) when (n) {
+            is Markdown.Text -> at(n.start, n.text.length, contiguous = n.text.length == n.end - n.start)
+            is Markdown.Code -> at(n.start + 1, n.text.length, contiguous = true)
+            is Markdown.Styled -> inlines(n.children)
+            is Markdown.Link -> inlines(n.children)
+            is Markdown.Image -> at(n.start, n.alt.ifEmpty { "[Bild]" }.length, contiguous = false)
+        }
+    }
+    var end = 0
+    Markdown.parse(text).forEachIndexed { i, block ->
+        // The line break after a line: its end.
+        if (i > 0) at(end, 1, contiguous = false)
+        when (block) {
+            is Markdown.Heading -> inlines(block.inlines)
+            is Markdown.ListItem -> {
+                val marker = when (block.checked) { null -> block.marker; else -> "☐" }
+                at(block.contentStart, 4 * block.indent + marker.length + 1, contiguous = false)
+                inlines(block.inlines)
+            }
+            is Markdown.Rule -> at(block.start, "────────────".length, contiguous = false)
+            is Markdown.Line -> inlines(block.inlines)
+        }
+        end = block.end
+    }
+    map += end
+    return map.toIntArray()
+}
+
 /** [MarkdownHighlighter] on sticky paper. */
 val MarkdownHighlight = MarkdownHighlighter(NoteColors.text)
 

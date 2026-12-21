@@ -15,7 +15,8 @@ class SystemFontsTest {
         assertNull(installedFontFamily("Keine Schrift 4711"))
         // Every listed family can be used (secondary names are left out), also in other case; the machine may have no fonts.
         installedFontFamilies().forEach { assertNotNull(installedFontFamily(it), it) }
-        installedFontFamilies().firstOrNull()?.let { name ->
+        // Case only for ASCII names: fontconfig folds no other case, and e.g. ß upper-cases to SS.
+        installedFontFamilies().firstOrNull { n -> n.all { it.code < 128 } }?.let { name ->
             assertNotNull(installedFontFamily(name))
             assertNotNull(installedFontFamily(" ${name.uppercase()} "))
         }

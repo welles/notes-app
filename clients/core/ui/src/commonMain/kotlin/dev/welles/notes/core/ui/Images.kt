@@ -17,9 +17,15 @@ import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.runtime.key
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.ImageBitmap
@@ -199,7 +205,8 @@ private fun onlyMarkers(source: String): Boolean =
 
 /**
  * A note's Markdown for display: text (markup removed, links clickable) with its images in between. [maxParts] cuts
- * long notes (e.g. on cards); each text piece shows at most [maxLines].
+ * long notes (e.g. on cards); each text piece shows at most [maxLines]. [onTextClick]: a click on the text (not on a
+ * link) with the position in [text] it shows (see [markdownSourceOffsets]).
  */
 @Composable
 fun MarkdownContent(
@@ -209,18 +216,36 @@ fun MarkdownContent(
     maxLines: Int = Int.MAX_VALUE,
     maxParts: Int = Int.MAX_VALUE,
     imageMaxHeight: Dp = 320.dp,
+    onTextClick: ((sourceOffset: Int) -> Unit)? = null,
 ) {
     val parts = remember(text) { markdownParts(text) }
+    val currentClick by rememberUpdatedState(onTextClick)
+    // Where each text piece starts in [text] (the pieces come in order).
+    val starts = remember(text, parts) {
+        var from = 0
+        parts.map { p -> if (p is MarkdownPart.Text) text.indexOf(p.source, from).coerceAtLeast(0).also { from = it + p.source.length } else from }
+    }
     val ink = style.color.takeOrElse { LocalContentColor.current }
     val styles = remember(ink) { MarkdownStyles(ink) }
     Column(modifier) {
         parts.take(maxParts).forEachIndexed { i, part ->
             val gap = if (i == 0) Modifier else Modifier.padding(top = 6.dp)
             key(i, part) { when (part) {
-                is MarkdownPart.Text -> Text(
-                    remember(part.source, styles) { markdownAnnotated(part.source, styles) }, gap, style = style, maxLines = maxLines,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                is MarkdownPart.Text -> {
+                    var layout by remember { mutableStateOf<TextLayoutResult?>(null) }
+                    val click = if (onTextClick == null) Modifier else Modifier.pointerInput(part.source, starts[i]) {
+                        val offsets = markdownSourceOffsets(part.source)
+                        // Links consume their taps first, so these stay links.
+                        detectTapGestures { pos ->
+                            val at = layout?.getOffsetForPosition(pos) ?: return@detectTapGestures
+                            currentClick?.invoke(starts[i] + offsets[at.coerceIn(0, offsets.size - 1)])
+                        }
+                    }
+                    Text(
+                        remember(part.source, styles) { markdownAnnotated(part.source, styles) }, gap.then(click), style = style, maxLines = maxLines,
+                        overflow = TextOverflow.Ellipsis, onTextLayout = { layout = it },
+                    )
+                }
                 is MarkdownPart.Image -> NotesImage(part.url, part.alt, gap, imageMaxHeight)
             } }
         }

@@ -16,15 +16,18 @@ actual val monospaceFamily: FontFamily by lazy { SystemFonts.names.mono?.let(Sys
 
 /**
  * The font families installed on this machine that [installedFontFamily] accepts, sorted and without duplicates.
+ * Looked up once per process (one match per family: call it off the UI thread).
  * Fontconfig also lists secondary names of a font (e.g. "DejaVu Sans Condensed" for a face of "DejaVu Sans"), which
  * Skia then matches under its primary name: those are left out.
  */
-fun installedFontFamilies(): List<String> = runCatching {
+fun installedFontFamilies(): List<String> = installedFamilies
+
+private val installedFamilies: List<String> by lazy { runCatching {
     val mgr = FontMgr.default
     (0 until mgr.familiesCount).map(mgr::getFamilyName).filter { it.isNotBlank() && !it.startsWith(".") }
         .mapNotNull(SystemFonts::installedName)
         .distinct().sortedWith(String.CASE_INSENSITIVE_ORDER)
-}.getOrDefault(emptyList())
+}.getOrDefault(emptyList()) }
 
 /** The installed family [name] (any case), null if it is not installed. */
 fun installedFontFamily(name: String): FontFamily? =
