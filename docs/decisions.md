@@ -508,4 +508,6 @@ Entwurf: `docs/checklists.md`.
 - **Tipp auf einen Punkt:** offen → erledigt, sonst (erledigt oder nicht zutreffend) → wieder offen. Ohne die App zu öffnen, sofort gesendet (`syncSoon`). „Nicht zutreffend“ und Hinzufügen nur in der App.
 - **Welcher Lauf:** fest gewählt im Widget selbst, nicht im Einstellungsdialog. Ohne Wahl, oder wenn der Lauf abgeschlossen oder gelöscht ist, listet das Widget die offenen Läufe des aktiven Kontexts der App zum Antippen. Der gewählte bleibt, auch wenn die App den Kontext wechselt. Der Knopf ⇄ oben rechts wählt einen anderen.
 - **Einstellungen pro Widget** (gerätelokal): Schriftfarbe wie bei den anderen Widgets und „Abgehakte ausblenden“. Beim Platzieren optional, später über „Widget anpassen“.
-- **Aktualisiert** nach jeder Synchronisation und nach eigenen Änderungen (Läufe, Haken, Bilder; 0,5 s gebündelt).
+- **Aktualisiert** nach jeder Synchronisation und nach eigenen Änderungen: alles, was das Widget zeigt (Läufe, Punkte und Abschnitte von Läufen samt Namen, Zustand und Reihenfolge, Bilder), 0,5 s gebündelt.
+- **Mit „Abgehakte ausblenden“** bleibt ein im Widget abgehakter Punkt 4 s durchgestrichen stehen, damit ein Fehltipp zurückgenommen werden kann (nur im Speicher).
+- **Noch kein Kontext gewählt** (App nie geöffnet): Das Widget zeigt die Läufe des Standardkontexts statt zu laden.

@@ -208,6 +208,10 @@ data class SectionEntity(
 
 @Dao
 interface SectionDao {
+    /** Sections of all runs (deleted ones included: a deletion changes the list). */
+    @Query("SELECT * FROM checklists_section WHERE runId IS NOT NULL")
+    fun observeOfRuns(): Flow<List<SectionEntity>>
+
     @Query("SELECT * FROM checklists_section WHERE templateId = :templateId AND deletedAt IS NULL")
     fun observeOfTemplate(templateId: String): Flow<List<SectionEntity>>
 
@@ -276,6 +280,10 @@ data class ItemEntity(
 
 @Dao
 interface ItemDao {
+    /** Points of all runs (deleted ones included: a deletion changes the list). */
+    @Query("SELECT * FROM checklists_item WHERE runId IS NOT NULL")
+    fun observeOfRuns(): Flow<List<ItemEntity>>
+
     @Query("SELECT * FROM checklists_item WHERE templateId = :templateId AND deletedAt IS NULL")
     fun observeOfTemplate(templateId: String): Flow<List<ItemEntity>>
 

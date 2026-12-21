@@ -68,6 +68,10 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.delay
+import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
@@ -162,11 +166,13 @@ class RunWidget : GlanceAppWidget(), KoinComponent {
         val appWidgetId = GlanceAppWidgetManager(context).getAppWidgetId(id)
         val iconPx = (ICON_SIZE.value * context.resources.displayMetrics.density).roundToInt()
         fun render(svg: String?) = svg?.let { SvgIcons.render(it, iconPx)?.asShared() }
-        val states: Flow<State> = RunWidgetConfig.observe(settings, appWidgetId, WidgetInk.night(context)).flatMapLatest { config ->
+        val config = combine(RunWidgetConfig.observe(settings, appWidgetId, WidgetInk.night(context)), WidgetTicks.lingering) { c, l -> c to l }
+        val states: Flow<State> = config.flatMapLatest { (config, lingering) ->
             val tree = config.run?.let { repository.runTree(it) } ?: flowOf(null)
             tree.flatMapLatest { t ->
-                if (t != null) flowOf(show(config, t, ::render))
-                else contexts.active.filterNotNull().flatMapLatest { repository.overview(it.id) }.map { o ->
+                if (t != null) flowOf(show(config, t, lingering, ::render))
+                // Before a context was ever chosen (app not opened yet): the default one, so the widget never stays loading.
+                else contexts.active.map { it?.id ?: contexts.defaultId }.distinctUntilChanged().flatMapLatest { repository.overview(it) }.map { o ->
                     State.Pick(config.ink, o.runs, withContext(Dispatchers.Default) { o.runs.mapNotNull { r -> render(r.run.icon)?.let { r.run.id to it } }.toMap() })
                 }
             }
@@ -178,11 +184,11 @@ class RunWidget : GlanceAppWidget(), KoinComponent {
         }
     }
 
-    private suspend fun show(config: RunWidgetConfig.Settings, tree: RunTree, render: (String?) -> Bitmap?): State.Show {
+    private suspend fun show(config: RunWidgetConfig.Settings, tree: RunTree, lingering: Set<String>, render: (String?) -> Bitmap?): State.Show {
         val rows = buildList {
             var count = 0
             for (group in tree.groups) {
-                val items = group.items.filter { !config.hideChecked || !it.checked }
+                val items = group.items.filter { !config.hideChecked || !it.checked || it.id in lingering }
                 if (items.isEmpty() || count >= MAX_ITEMS) continue
                 group.section?.let { add(WidgetRow.Heading(it.id, it.title, "${group.checked}/${group.items.size}")) }
                 for (item in items) {
@@ -193,7 +199,7 @@ class RunWidget : GlanceAppWidget(), KoinComponent {
             }
         }
         val shown = rows.filterIsInstance<WidgetRow.Point>()
-        val total = tree.groups.sumOf { g -> g.items.count { !config.hideChecked || !it.checked } }
+        val total = tree.groups.sumOf { g -> g.items.count { !config.hideChecked || !it.checked || it.id in lingering } }
         return withContext(Dispatchers.Default) {
             State.Show(
                 config.ink, tree, rows, total - shown.size, render(tree.run.icon),
@@ -324,14 +330,43 @@ class TickAction : ActionCallback, KoinComponent {
         val id = parameters[ItemId] ?: return
         val repository = get<ChecklistRepository>()
         val current = repository.item(id) ?: return
-        repository.setState(id, if (ChecklistStates.known(current.state) == null) ChecklistStates.DONE else null)
+        val done = ChecklistStates.known(current.state) == null
+        // Ticked while ticked ones are hidden: still shown struck through for a moment, so a mis-tap can be taken back.
+        val token = if (done) WidgetTicks.keep(id) else null.also { WidgetTicks.release(id) }
+        repository.setState(id, if (done) ChecklistStates.DONE else null)
         runCatching { RunWidget().update(context, glanceId) }
         runCatching { PeriodicSyncWorker.syncSoon(context, SyncWorker::class.java, ChecklistsApplication.SYNC_WORK_NAME) }
             .onFailure { get<SyncController>().requestSync() }
+        if (token != null) {
+            delay(WidgetTicks.LINGER)
+            if (WidgetTicks.release(id, token)) runCatching { RunWidget().update(context, glanceId) }
+        }
     }
 
     companion object {
         val ItemId = ActionParameters.Key<String>("itemId")
+    }
+}
+
+/**
+ * Points ticked in a widget a moment ago ([LINGER]): still shown, struck through, while the widget hides ticked ones.
+ * In memory only: after the process is gone they are hidden like any other.
+ */
+internal object WidgetTicks {
+    val LINGER = 4.seconds
+    private val kept = MutableStateFlow<Map<String, Long>>(emptyMap())
+    private var next = 0L
+
+    val lingering: Flow<Set<String>> = kept.map { it.keys }.distinctUntilChanged()
+
+    @Synchronized fun keep(id: String): Long = (++next).also { t -> kept.update { it + (id to t) } }
+
+    /** Lets [id] go, if [token] is still the tick that keeps it (null: any). True when it was let go. */
+    @Synchronized fun release(id: String, token: Long? = null): Boolean {
+        val current = kept.value[id] ?: return false
+        if (token != null && current != token) return false
+        kept.update { it - id }
+        return true
     }
 }
 

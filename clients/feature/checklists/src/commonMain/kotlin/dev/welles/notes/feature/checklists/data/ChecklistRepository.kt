@@ -150,8 +150,19 @@ class ChecklistRepository(
     private suspend fun livingTemplate(id: String?) = id?.let { templates.get(it) }?.takeIf { it.deletedAt == null }
     private suspend fun livingRun(id: String?) = id?.let { runs.get(it) }?.takeIf { it.deletedAt == null }
 
-    /** Changes whenever a run, a tick or an icon changes (widgets refresh on it). */
-    fun changes(): Flow<Int> = combine(runs.observeAll(), runs.observeCounts(), icons.observeDrawn()) { r, c, i -> listOf(r, c, i.size).hashCode() }
+    /**
+     * Changes whenever something a widget shows changes: a run, a point or section of a run (title, state, place,
+     * deleted) or an icon. Rows compare by their version and time of change, so a rename or a switch from done to
+     * "nicht zutreffend" counts too.
+     */
+    fun changes(): Flow<Int> = combine(runs.observeAll(), sections.observeOfRuns(), items.observeOfRuns(), icons.observeDrawn()) { r, s, i, ic ->
+        listOf(
+            r.map { it.id to it.modifiedAt + it.version },
+            s.map { it.id to it.modifiedAt + it.version },
+            i.map { it.id to it.modifiedAt + it.version },
+            ic.map { it.id to it.icon.hashCode() },
+        ).hashCode()
+    }
 
     // ---- Templates -------------------------------------------------------------------------------------------------
 
