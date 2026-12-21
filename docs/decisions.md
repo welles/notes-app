@@ -509,5 +509,5 @@ Entwurf: `docs/checklists.md`.
 - **Welcher Lauf:** fest gewählt im Widget selbst, nicht im Einstellungsdialog. Ohne Wahl, oder wenn der Lauf abgeschlossen oder gelöscht ist, listet das Widget die offenen Läufe des aktiven Kontexts der App zum Antippen. Der gewählte bleibt, auch wenn die App den Kontext wechselt. Der Knopf ⇄ oben rechts wählt einen anderen.
 - **Einstellungen pro Widget** (gerätelokal): Schriftfarbe wie bei den anderen Widgets und „Abgehakte ausblenden“. Beim Platzieren optional, später über „Widget anpassen“.
 - **Aktualisiert** nach jeder Synchronisation und nach eigenen Änderungen: alles, was das Widget zeigt (Läufe, Punkte und Abschnitte von Läufen samt Namen, Zustand und Reihenfolge, Bilder), 0,5 s gebündelt.
-- **Mit „Abgehakte ausblenden“** bleibt ein im Widget abgehakter Punkt 4 s durchgestrichen stehen, damit ein Fehltipp zurückgenommen werden kann (nur im Speicher).
-- **Noch kein Kontext gewählt** (App nie geöffnet): Das Widget zeigt die Läufe des Standardkontexts statt zu laden.
+- **Mit „Abgehakte ausblenden“** bleibt ein im Widget abgehakter Punkt 4 s durchgestrichen stehen, damit ein Fehltipp zurückgenommen werden kann (nur im Speicher). Das Warten läuft außerhalb des Tipps: Der Launcher stellt den nächsten Tipp erst zu, wenn der vorige fertig ist.
+- **Noch kein Kontext gewählt** (App nie geöffnet): Das Widget zeigt die Läufe des Standardkontexts statt zu laden. Wechselt die App den Kontext, folgt die Auswahl im Widget.

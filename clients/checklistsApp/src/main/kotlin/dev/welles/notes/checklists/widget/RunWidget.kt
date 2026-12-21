@@ -71,6 +71,9 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
@@ -331,16 +334,15 @@ class TickAction : ActionCallback, KoinComponent {
         val repository = get<ChecklistRepository>()
         val current = repository.item(id) ?: return
         val done = ChecklistStates.known(current.state) == null
-        // Ticked while ticked ones are hidden: still shown struck through for a moment, so a mis-tap can be taken back.
-        val token = if (done) WidgetTicks.keep(id) else null.also { WidgetTicks.release(id) }
+        // Ticked while this widget hides ticked ones: still shown struck through for a moment, so a mis-tap can be taken back.
+        val hides = runCatching { RunWidgetConfig.get(get(), GlanceAppWidgetManager(context).getAppWidgetId(glanceId), false).hideChecked }.getOrDefault(false)
+        val token = if (done && hides) WidgetTicks.keep(id) else null.also { WidgetTicks.release(id) }
         repository.setState(id, if (done) ChecklistStates.DONE else null)
         runCatching { RunWidget().update(context, glanceId) }
         runCatching { PeriodicSyncWorker.syncSoon(context, SyncWorker::class.java, ChecklistsApplication.SYNC_WORK_NAME) }
             .onFailure { get<SyncController>().requestSync() }
-        if (token != null) {
-            delay(WidgetTicks.LINGER)
-            if (WidgetTicks.release(id, token)) runCatching { RunWidget().update(context, glanceId) }
-        }
+        // Not awaited here: the launcher delivers the next tap only once this returns.
+        if (token != null) WidgetTicks.releaseLater(context.applicationContext, glanceId, id, token)
     }
 
     companion object {
@@ -360,6 +362,16 @@ internal object WidgetTicks {
     val lingering: Flow<Set<String>> = kept.map { it.keys }.distinctUntilChanged()
 
     @Synchronized fun keep(id: String): Long = (++next).also { t -> kept.update { it + (id to t) } }
+
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+
+    /** After [LINGER], lets [id] go (unless ticked again meanwhile) and redraws the widget; outside the tap's callback. */
+    fun releaseLater(context: Context, glanceId: GlanceId, id: String, token: Long) {
+        scope.launch {
+            delay(LINGER)
+            if (release(id, token)) runCatching { RunWidget().update(context, glanceId) }
+        }
+    }
 
     /** Lets [id] go, if [token] is still the tick that keeps it (null: any). True when it was let go. */
     @Synchronized fun release(id: String, token: Long? = null): Boolean {
