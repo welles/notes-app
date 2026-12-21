@@ -119,15 +119,27 @@
     private async Task NewTemplateAsync()
     {
         if (await ChecklistNameDialog.AskAsync(Dialogs, "Neue Vorlage", "", "Anlegen") is not { } name) return;
-        var id = await Checklists.CreateTemplateAsync(_contextId, name);
+        if (await SavedAsync(() => Checklists.CreateTemplateAsync(_contextId, name)) is not { } id) return;
         Navigation.NavigateTo($"/checklists/templates/{id}");
     }
 
     private async Task NewRunAsync()
     {
         if (await ChecklistNameDialog.AskAsync(Dialogs, "Leerer Lauf", "Checkliste", "Anlegen") is not { } name) return;
-        var id = await Checklists.CreateEmptyRunAsync(_contextId, name);
+        if (await SavedAsync(() => Checklists.CreateEmptyRunAsync(_contextId, name)) is not { } id) return;
         Navigation.NavigateTo($"/checklists/runs/{id}");
+    }
+
+    /// <summary>The new id, or null with a message when the server refused (e.g. the context was deleted meanwhile).</summary>
+    private async Task<Guid?> SavedAsync(Func<Task<Guid>> create)
+    {
+        try { return await create(); }
+        catch (SyncRejectedException)
+        {
+            Snackbar.Add("Nicht gespeichert", Severity.Warning);
+            await ReloadAsync();
+            return null;
+        }
     }
 
     private async Task StartAsync(ChecklistTemplate template)

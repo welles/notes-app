@@ -220,7 +220,7 @@ public sealed class ChecklistsService(IDbContextFactory<NotesDbContext> dbFactor
             {
                 New(ChecklistRun.TypeName, id, now, new JsonObject
                 {
-                    ["contextId"] = template.ContextId.ToString(), ["templateId"] = templateId.ToString(), ["title"] = clean, ["icon"] = template.Icon,
+                    ["contextId"] = template.ContextId.ToString(), ["templateId"] = templateId.ToString(), ["title"] = clean, ["icon"] = CopyIcon(template.Icon),
                 }),
             };
             foreach (var group in groups)
@@ -281,7 +281,7 @@ public sealed class ChecklistsService(IDbContextFactory<NotesDbContext> dbFactor
             {
                 New(ChecklistTemplate.TypeName, id, now, new JsonObject
                 {
-                    ["contextId"] = run.ContextId.ToString(), ["title"] = clean, ["icon"] = run.Icon, ["position"] = await EndOfTemplatesAsync(db, run.ContextId, c),
+                    ["contextId"] = run.ContextId.ToString(), ["title"] = clean, ["icon"] = CopyIcon(run.Icon), ["position"] = await EndOfTemplatesAsync(db, run.ContextId, c),
                 }),
                 Edit(ChecklistRun.TypeName, run, now, new JsonObject { ["templateId"] = id.ToString() }),
             };
@@ -630,12 +630,22 @@ public sealed class ChecklistsService(IDbContextFactory<NotesDbContext> dbFactor
         _ => false,
     };
 
-    private Task PushAsync(Func<NotesDbContext, DateTime, CancellationToken, Task<IReadOnlyList<PushEnvelope>>> build, CancellationToken ct) =>
-        sync.PushCurrentAsync(async c =>
+    /// <summary>
+    /// Pushes what <paramref name="build"/> makes of the current state. Throws <see cref="SyncRejectedException"/> when an entry is
+    /// rejected (e.g. its context is gone): callers report success only after this returned.
+    /// </summary>
+    private async Task PushAsync(Func<NotesDbContext, DateTime, CancellationToken, Task<IReadOnlyList<PushEnvelope>>> build, CancellationToken ct)
+    {
+        var response = await sync.PushCurrentAsync(async c =>
         {
             await using var db = await dbFactory.CreateDbContextAsync(c);
             return await build(db, SyncTime.Now(time), c);
         }, ct);
+        if (response.Results.Any(r => r.Status == PushStatus.Rejected)) throw new SyncRejectedException(response.Results);
+    }
+
+    /// <summary>An icon copied to another entity: what the allowlist takes now (a stored one may predate a stricter one).</summary>
+    private static string? CopyIcon(string? icon) => icon is null ? null : Notes.Core.Ai.IconSvg.Sanitize(icon);
 
     private Task EditAsync<T>(Guid id, Func<T, JsonObject?> change, CancellationToken ct) where T : SyncEntity =>
         PushAsync(async (db, now, c) =>
