@@ -1,6 +1,6 @@
 # Checklisten – Entwurf
 
-Stand: 2026-12-21. Umgesetzt: Schritt 1 (Server-Kern und Web). Ergebnis eines Gesprächs; Entscheidungen, die beim Bauen fallen, stehen in `docs/decisions.md` („Checklisten“).
+Stand: 2026-12-21. Umgesetzt: Schritt 1 (Server-Kern und Web) und 2 (Piktogramme). Ergebnis eines Gesprächs; Entscheidungen, die beim Bauen fallen, stehen in `docs/decisions.md` („Checklisten“).
 
 ## Wozu
 
@@ -113,8 +113,8 @@ Eigener Kontexttyp wie `tasks.context` und `ideas.context` (siehe `adding-a-modu
 
 Vorlagen, Abschnitte und Punkte bekommen Piktogramme (Opus über `IconPainter`, Stil wie Einkauf, Aufgaben und Ideen).
 
-- **Pro Text gemerkt**, wie die Produkte im Einkauf: eigener Typ `checklists.icon` mit normalisiertem Text (getrimmt, Kleinschreibung) und SVG. „Zahnbürste“ wird einmal gezeichnet, egal in wie vielen Vorlagen und Läufen sie vorkommt. Der Cache ist kontextübergreifend; er enthält keine Inhalte, nur Bilder zu Wörtern.
-- Vorlagen speichern ihr Piktogramm selbst (aus dem Titel), Läufe übernehmen es.
+- **Pro Text gemerkt**, wie die Produkte im Einkauf: eigener Typ `checklists.icon`, dessen ID die UUIDv5 des normalisierten Texts ist (NFC, getrimmt, Leerraum zusammengefasst, eine führende Anzahl wie „3×“ entfernt, Kleinschreibung; gemeinsame Testfälle in `api/checklist-icon-ids.json`). „Zahnbürste“ wird einmal gezeichnet, egal in wie vielen Vorlagen und Läufen sie vorkommt, „3× T-Shirt“ teilt sich das Bild mit „T-Shirt“. Der Speicher ist kontextübergreifend; er enthält keine Inhalte, nur Bilder zu Wörtern.
+- Vorlagen speichern ihr Piktogramm selbst (aus dem Titel), Läufe übernehmen es beim Start; ein Lauf, der vor dem Zeichnen gestartet wurde, bekommt es mit. Läufe ohne (lebende) Vorlage bekommen eins aus ihrem Titel.
 - Bis ein Piktogramm da ist, steht ein neutraler Platzhalter.
 - **„Piktogramm neu zeichnen“** im Menü von Vorlage, Abschnitt und Punkt (bei Abschnitt und Punkt: neu für diesen Text überall).
 - Eigenes Tageslimit `Notes:Ai:ChecklistIconsPerDay`. Ohne KI-Schlüssel funktioniert alles, nur mit Platzhaltern.
@@ -172,7 +172,7 @@ Wie in den anderen Modulen (`AddTrash`): gelöschte Vorlagen, abgeschlossene Lä
 ## Schritte
 
 1. **Server-Kern und Web** (umgesetzt): Typen `checklists.context`, `.template`, `.run`, `.section`, `.item`; Liste, Vorlage, Lauf (Abhaken, Wischen, Rückgängig, Abschnitts-Menü, „auch in Vorlage“, Abschließen), Papierkorb. Fixtures, OpenAPI.
-2. **Piktogramme:** `checklists.icon`, Painter für Vorlagen, Abschnitte und Punkte, Neu zeichnen.
+2. **Piktogramme** (umgesetzt): `checklists.icon`, Painter für Vorlagen, Abschnitte und Punkte, Neu zeichnen.
 3. **Android-App:** Liste, Vorlage, Lauf, Wischen, Papierkorb.
 4. **Widget „Lauf“.**
 

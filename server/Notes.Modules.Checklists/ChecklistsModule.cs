@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Notes.Core.Ai;
 using Notes.Core.Contexts;
 using Notes.Core.Modules;
 using Notes.Core.Sync;
@@ -35,6 +36,8 @@ public sealed class ChecklistsModule : IModule
         services.AddSingleton<ISyncHandler, ChecklistRunSyncHandler>();
         services.AddSingleton<ISyncHandler, ChecklistSectionSyncHandler>();
         services.AddSingleton<ISyncHandler, ChecklistItemSyncHandler>();
+        services.AddSingleton<ISyncHandler, ChecklistIconSyncHandler>();
+        services.AddIconPainter<ChecklistIconPainter>();
         services.AddSingleton<ChecklistsService>();
         services.AddSingleton<ChecklistCleanup>();
         services.AddHostedService<ChecklistCleanupService>();
@@ -49,5 +52,6 @@ public sealed class ChecklistsModule : IModule
         modelBuilder.ApplyConfiguration(new ChecklistRunConfiguration());
         modelBuilder.ApplyConfiguration(new ChecklistSectionConfiguration());
         modelBuilder.ApplyConfiguration(new ChecklistItemConfiguration());
+        modelBuilder.ApplyConfiguration(new ChecklistIconConfiguration());
     }
 }

@@ -1,0 +1,61 @@
+{
+  "description": "Ids of checklists.icon: UUIDv5 of the normalised text (NFC, trimmed, any whitespace run collapsed to one space, a leading count like \"3×\", \"3 x\" or \"3x \" dropped unless nothing would be left, lower case) in namespace 774fa3bc-2fb2-4fa3-a49e-85905deaa772. Every platform must produce exactly these.",
+  "namespace": "774fa3bc-2fb2-4fa3-a49e-85905deaa772",
+  "cases": [
+    {
+      "text": "Zahnbürste",
+      "normalized": "zahnbürste",
+      "id": "73d2a01c-9fea-59ce-aa04-d08a54933e37"
+    },
+    {
+      "text": "  zahnbürste ",
+      "normalized": "zahnbürste",
+      "id": "73d2a01c-9fea-59ce-aa04-d08a54933e37"
+    },
+    {
+      "text": "3× T-Shirt",
+      "normalized": "t-shirt",
+      "id": "be7f3986-9fec-5ede-93cc-450b7cf0623c"
+    },
+    {
+      "text": "3 x T-Shirt",
+      "normalized": "t-shirt",
+      "id": "be7f3986-9fec-5ede-93cc-450b7cf0623c"
+    },
+    {
+      "text": "3x T-Shirt",
+      "normalized": "t-shirt",
+      "id": "be7f3986-9fec-5ede-93cc-450b7cf0623c"
+    },
+    {
+      "text": "T-Shirt",
+      "normalized": "t-shirt",
+      "id": "be7f3986-9fec-5ede-93cc-450b7cf0623c"
+    },
+    {
+      "text": "2xl Pulli",
+      "normalized": "2xl pulli",
+      "id": "7a618170-dfb8-5a55-b2cc-041fed478e7a"
+    },
+    {
+      "text": "3×",
+      "normalized": "3×",
+      "id": "41d67cfa-cee3-57d5-b364-665a9f169ce2"
+    },
+    {
+      "text": "Grüner\tTee",
+      "normalized": "grüner tee",
+      "id": "048eb02c-eada-5ee0-bd56-560b8935b8ec"
+    },
+    {
+      "text": "Zahnbürste",
+      "normalized": "zahnbürste",
+      "id": "73d2a01c-9fea-59ce-aa04-d08a54933e37"
+    },
+    {
+      "text": "Bad",
+      "normalized": "bad",
+      "id": "f9ba1fc7-a771-561a-8fdb-2d30302d618b"
+    }
+  ]
+}

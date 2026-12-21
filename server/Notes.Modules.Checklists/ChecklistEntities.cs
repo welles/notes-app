@@ -123,6 +123,25 @@ public sealed class ChecklistItem : SyncEntity
     public bool IsChecked => ChecklistStates.IsChecked(State);
 }
 
+/// <summary>
+/// The icon of a text of sections and points (<see cref="ChecklistText.IconId"/>): drawn once per text and shared by every
+/// template and run, in every context (it holds no content, only a picture for a word). Entity type <c>checklists.icon</c>.
+/// </summary>
+[SyncEntityType(TypeName)]
+public sealed class ChecklistIcon : SyncEntity
+{
+    public const string TypeName = "checklists.icon";
+
+    /// <summary>The text as first drawn (trimmed); its id is <see cref="ChecklistText.IconId"/> of it.</summary>
+    public string Text { get; set; } = "";
+
+    /// <summary>Sanitised SVG; null = to be drawn (again).</summary>
+    public string? Icon { get; set; }
+
+    [NotMapped]
+    internal bool IconRejected { get; set; }
+}
+
 public static class ChecklistLimits
 {
     public const int MaxTitleLength = 500;
@@ -171,6 +190,11 @@ internal sealed class ChecklistSectionConfiguration : IEntityTypeConfiguration<C
         e.HasIndex(x => x.TemplateId);
         e.HasIndex(x => x.RunId);
     }
+}
+
+internal sealed class ChecklistIconConfiguration : IEntityTypeConfiguration<ChecklistIcon>
+{
+    public void Configure(EntityTypeBuilder<ChecklistIcon> e) => e.ToTable("checklists_icon");
 }
 
 internal sealed class ChecklistItemConfiguration : IEntityTypeConfiguration<ChecklistItem>
@@ -232,3 +256,11 @@ public sealed record ChecklistItemData(
     [property: Description("Order within its section, ascending.")] double Position,
     [property: Description("Only in a run: null = open, \"done\" = done, \"skipped\" = does not apply. Other values must be preserved and count as open.")] string? State,
     [property: Description("When it was last ticked off; null when open.")] DateTime? CheckedAt) : SyncDataBase(Id, CreatedAt, ModifiedAt, DeletedAt, Version);
+
+/// <summary><c>data</c> of <c>checklists.icon</c> (API documentation).</summary>
+[Description("data of entity type checklists.icon")]
+public sealed record ChecklistIconData(
+    Guid Id,
+    DateTime CreatedAt, DateTime ModifiedAt, DateTime? DeletedAt, long Version,
+    [property: Description("The text it was drawn for (title of a section or point), trimmed. The id must be the UUIDv5 of the normalised text (see api/checklist-icon-ids.json); a write with another id is rejected.")] string Text,
+    [property: Description("Icon as SVG, same rules as tasks.task icon. Drawn by the server; set it to null to have it drawn again. A write on an older version keeps the stored icon.")] string? Icon) : SyncDataBase(Id, CreatedAt, ModifiedAt, DeletedAt, Version);

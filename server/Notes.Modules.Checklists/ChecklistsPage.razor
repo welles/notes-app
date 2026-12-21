@@ -93,6 +93,19 @@
         }
     };
 
+    /// <summary>The icon of a section or point (or its empty space while there is none).</summary>
+    internal static RenderFragment SmallIcon(string? icon) => __builder =>
+    {
+        @if (icon is not null)
+        {
+            <img class="checklists-icon small" src="@IconSvg.DataUrl(icon)" alt="" aria-hidden="true" />
+        }
+        else
+        {
+            <span class="checklists-icon small" aria-hidden="true"></span>
+        }
+    };
+
     internal static int Percent(int part, int total) => total == 0 ? 0 : (int)Math.Round(100.0 * part / total);
 
     protected override async Task OnInitializedAsync()

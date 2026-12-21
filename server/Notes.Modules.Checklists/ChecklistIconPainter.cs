@@ -1,0 +1,118 @@
+using System.Text.Json.Nodes;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Logging;
+using Notes.Core.Ai;
+using Notes.Core.Data;
+using Notes.Core.Sync;
+
+namespace Notes.Modules.Checklists;
+
+/// <summary>
+/// Draws the icons of the checklists (see <see cref="IconPainter"/>), in this order: templates (from the title; their runs
+/// without an icon get it too), runs without a living template (from their title), then the texts of sections and points
+/// (<see cref="ChecklistIcon"/>, one per text, shared everywhere). Only what belongs to a living template or run. One
+/// daily cap for all of it: <c>Notes:Ai:ChecklistIconsPerDay</c>.
+/// </summary>
+public sealed class ChecklistIconPainter(
+    IDbContextFactory<NotesDbContext> dbFactory,
+    SyncService sync,
+    IStructuredAi ai,
+    TimeProvider time,
+    ILogger<ChecklistIconPainter> log,
+    IConfiguration? config = null) : IconPainter(ai, time, log, config, "Notes:Ai:ChecklistIconsPerDay")
+{
+    internal static readonly string Instructions = BuildPrompt(
+        "Du zeichnest Icons für Checklisten (Packlisten, Abläufe), als SVG. Du bekommst den Namen einer Checkliste, eines Abschnitts oder eines Punkts darin.",
+        """
+        - Ein Symbol für den Gegenstand oder die Tätigkeit, das jeder sofort damit verbindet: »Zahnbürste« → Zahnbürste,
+          »Pass« → Reisepass, »Fenster schließen« → Fenster, »Bad« → Badewanne, »Packliste Strand« → Koffer oder
+          Sonnenschirm, »Wochenreview« → Kalenderblatt. Kein Häkchen, keine Checkbox, keine Liste, keine Person.
+        """);
+
+    private static readonly HashSet<string> Types =
+        [ChecklistTemplate.TypeName, ChecklistRun.TypeName, ChecklistSection.TypeName, ChecklistItem.TypeName, ChecklistIcon.TypeName];
+
+    public override IReadOnlySet<string> WatchedTypes => Types;
+
+    protected override string Prompt => Instructions;
+
+    private enum Kind { Template, Run, Text }
+
+    private sealed record Subject(Kind Kind, Guid Id, string Name, string? Icon, long Version);
+
+    /// <summary>Everything that should have an icon now, in drawing order (several texts with one icon id count once).</summary>
+    private async Task<List<Subject>> SubjectsAsync(NotesDbContext db, CancellationToken ct)
+    {
+        var templates = await db.Set<ChecklistTemplate>().AsNoTracking().Where(t => t.DeletedAt == null)
+            .OrderBy(t => t.CreatedAt).ThenBy(t => t.Id).ToListAsync(ct);
+        var templateIds = templates.Select(t => t.Id).ToHashSet();
+        var runs = await db.Set<ChecklistRun>().AsNoTracking().Where(r => r.DeletedAt == null)
+            .OrderBy(r => r.CreatedAt).ThenBy(r => r.Id).ToListAsync(ct);
+        var runIds = runs.Select(r => r.Id).ToHashSet();
+        bool Living(Guid? template, Guid? run) => template is { } t ? templateIds.Contains(t) : run is { } r && runIds.Contains(r);
+
+        var sections = (await db.Set<ChecklistSection>().AsNoTracking().Where(s => s.DeletedAt == null)
+                .OrderBy(s => s.CreatedAt).Select(s => new { s.TemplateId, s.RunId, s.Title }).ToListAsync(ct))
+            .Where(s => Living(s.TemplateId, s.RunId)).Select(s => s.Title);
+        var items = (await db.Set<ChecklistItem>().AsNoTracking().Where(i => i.DeletedAt == null)
+                .OrderBy(i => i.CreatedAt).Select(i => new { i.TemplateId, i.RunId, i.Title }).ToListAsync(ct))
+            .Where(i => Living(i.TemplateId, i.RunId)).Select(i => i.Title);
+        var icons = await db.Set<ChecklistIcon>().AsNoTracking().Where(i => i.DeletedAt == null).ToDictionaryAsync(i => i.Id, ct);
+
+        return
+        [
+            .. templates.Select(t => new Subject(Kind.Template, t.Id, t.Title, t.Icon, t.Version)),
+            // A run with a living template gets the template's icon when that is drawn.
+            .. runs.Where(r => r.TemplateId is not { } t || !templateIds.Contains(t)).Select(r => new Subject(Kind.Run, r.Id, r.Title, r.Icon, r.Version)),
+            .. sections.Concat(items).Select(text => (Id: ChecklistText.IconId(text), Text: text)).DistinctBy(t => t.Id)
+                .Select(t => icons.TryGetValue(t.Id, out var icon)
+                    ? new Subject(Kind.Text, t.Id, icon.Text, icon.Icon, icon.Version)
+                    : new Subject(Kind.Text, t.Id, t.Text, null, 0)),
+        ];
+    }
+
+    protected override async Task<IReadOnlyList<Candidate>> CandidatesAsync(CancellationToken ct)
+    {
+        await using var db = await dbFactory.CreateDbContextAsync(ct);
+        return [.. (await SubjectsAsync(db, ct)).Where(s => !IconSvg.IsCurrent(s.Icon)).Select(s => new Candidate(s.Id, s.Name, s.Icon is not null, s.Version))];
+    }
+
+    protected override async Task<long?> StillMissingAsync(Guid id, CancellationToken ct)
+    {
+        await using var db = await dbFactory.CreateDbContextAsync(ct);
+        return (await SubjectsAsync(db, ct)).FirstOrDefault(s => s.Id == id) is { } subject && !IconSvg.IsCurrent(subject.Icon) ? subject.Version : null;
+    }
+
+    /// <summary>
+    /// On the subject as drawn: a template or run renamed meanwhile is drawn anew. Written with the entity's own time, so a
+    /// real edit made after it (even offline) still wins.
+    /// </summary>
+    protected override async Task<bool> StoreAsync(Guid id, string name, string icon, CancellationToken ct)
+    {
+        var response = await sync.PushCurrentAsync(async token =>
+        {
+            await using var db = await dbFactory.CreateDbContextAsync(token);
+            if (await db.Set<ChecklistTemplate>().AsNoTracking().FirstOrDefaultAsync(t => t.Id == id, token) is { } template)
+            {
+                if (template.DeletedAt is not null || template.Title != name || IconSvg.IsCurrent(template.Icon)) return [];
+                var runs = await db.Set<ChecklistRun>().AsNoTracking().Where(r => r.TemplateId == id && r.DeletedAt == null && r.Icon == null).ToListAsync(token);
+                return [Icon(ChecklistTemplate.TypeName, template, icon), .. runs.Select(r => Icon(ChecklistRun.TypeName, r, icon))];
+            }
+            if (await db.Set<ChecklistRun>().AsNoTracking().FirstOrDefaultAsync(r => r.Id == id, token) is { } run)
+                return run.DeletedAt is null && run.Title == name && !IconSvg.IsCurrent(run.Icon) ? [Icon(ChecklistRun.TypeName, run, icon)] : [];
+            var stored = await db.Set<ChecklistIcon>().AsNoTracking().FirstOrDefaultAsync(i => i.Id == id, token);
+            if (stored is { DeletedAt: null }) return IconSvg.IsCurrent(stored.Icon) ? [] : [Icon(ChecklistIcon.TypeName, stored, icon)];
+            if (ChecklistText.IconId(name) != id) return [];
+            var now = SyncTime.Now(Time);
+            return [new PushEnvelope(ChecklistIcon.TypeName, id, stored?.Version, now, false, new JsonObject
+            {
+                ["createdAt"] = JsonFields.Value(now), ["text"] = name.Trim(), ["icon"] = icon,
+            })];
+        }, ct);
+        return response.Results.Any(r => r.Status == PushStatus.Accepted);
+    }
+
+    private static PushEnvelope Icon(string type, SyncEntity entity, string icon) =>
+        new(type, entity.Id, entity.Version, entity.ModifiedAt, false, new JsonObject { ["icon"] = icon });
+}

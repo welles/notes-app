@@ -20,8 +20,17 @@ public sealed record ChecklistGroup(ChecklistSection? Section, IReadOnlyList<Che
     public int Checked => Items.Count(i => i.IsChecked);
 }
 
+/// <summary>The drawn icons of the texts of sections and points, by <see cref="ChecklistText.IconId"/>.</summary>
+public sealed record ChecklistIcons(IReadOnlyDictionary<Guid, string> ById)
+{
+    public static readonly ChecklistIcons None = new(new Dictionary<Guid, string>());
+
+    /// <summary>The icon of a title, null while there is none.</summary>
+    public string? Of(string title) => ById.GetValueOrDefault(ChecklistText.IconId(title));
+}
+
 /// <summary>A template with its sections and points.</summary>
-public sealed record ChecklistTemplateTree(ChecklistTemplate Template, IReadOnlyList<ChecklistGroup> Groups);
+public sealed record ChecklistTemplateTree(ChecklistTemplate Template, IReadOnlyList<ChecklistGroup> Groups, ChecklistIcons Icons);
 
 /// <summary>
 /// A run with its sections and points, and its template if that still exists (<see cref="Template"/>, with
@@ -29,7 +38,7 @@ public sealed record ChecklistTemplateTree(ChecklistTemplate Template, IReadOnly
 /// it differs).
 /// </summary>
 public sealed record ChecklistRunTree(ChecklistRun Run, ChecklistTemplate? Template, IReadOnlyList<ChecklistGroup> Groups,
-    IReadOnlyDictionary<Guid, ChecklistItem> TemplateItems)
+    IReadOnlyDictionary<Guid, ChecklistItem> TemplateItems, ChecklistIcons Icons)
 {
     public int Checked => Groups.Sum(g => g.Checked);
     public int Total => Groups.Sum(g => g.Items.Count);
@@ -60,8 +69,11 @@ public sealed record ChecklistTick(Guid ItemId, string? State, DateTime? Checked
 /// built from what is stored at that moment (<see cref="SyncService.PushCurrentAsync"/>). Sections and points are entities
 /// of their own, so ticking on several devices at once never loses a tick.
 /// </summary>
-public sealed class ChecklistsService(IDbContextFactory<NotesDbContext> dbFactory, SyncService sync, TimeProvider time)
+public sealed class ChecklistsService(IDbContextFactory<NotesDbContext> dbFactory, SyncService sync, TimeProvider time, Notes.Core.Ai.IStructuredAi ai)
 {
+    /// <summary>Icons are drawn (an AI key is configured): "Piktogramm neu zeichnen" makes sense.</summary>
+    public bool IconsAvailable => ai.Enabled;
+
     private const double MinGap = 1e-6;
 
     // ---- Reading ---------------------------------------------------------------------------------------------------
@@ -102,7 +114,8 @@ public sealed class ChecklistsService(IDbContextFactory<NotesDbContext> dbFactor
     {
         await using var db = await dbFactory.CreateDbContextAsync(ct);
         if (await db.Set<ChecklistTemplate>().AsNoTracking().FirstOrDefaultAsync(t => t.Id == id && t.DeletedAt == null, ct) is not { } template) return null;
-        return new(template, await GroupsAsync(db, ChecklistParent.OfTemplate(id), ct));
+        var groups = await GroupsAsync(db, ChecklistParent.OfTemplate(id), ct);
+        return new(template, groups, await IconsAsync(db, groups, ct));
     }
 
     /// <summary>A living run with its sections and points (and its template's points); null if it is gone.</summary>
@@ -113,13 +126,36 @@ public sealed class ChecklistsService(IDbContextFactory<NotesDbContext> dbFactor
         var template = await LivingTemplateAsync(db, run, ct);
         var templateItems = template is null ? new Dictionary<Guid, ChecklistItem>()
             : await db.Set<ChecklistItem>().AsNoTracking().Where(i => i.TemplateId == template.Id && i.DeletedAt == null).ToDictionaryAsync(i => i.Id, ct);
-        return new(run, template, await GroupsAsync(db, ChecklistParent.OfRun(id), ct), templateItems);
+        var groups = await GroupsAsync(db, ChecklistParent.OfRun(id), ct);
+        return new(run, template, groups, templateItems, await IconsAsync(db, groups, ct));
     }
 
     private static async Task<ChecklistTemplate?> LivingTemplateAsync(NotesDbContext db, ChecklistRun run, CancellationToken ct) =>
         run.TemplateId is { } templateId
             ? await db.Set<ChecklistTemplate>().AsNoTracking().FirstOrDefaultAsync(t => t.Id == templateId && t.DeletedAt == null, ct)
             : null;
+
+    private static async Task<ChecklistIcons> IconsAsync(NotesDbContext db, IReadOnlyList<ChecklistGroup> groups, CancellationToken ct)
+    {
+        var ids = groups.SelectMany(g => g.Items.Select(i => i.Title).Concat(g.Section is { } s ? [s.Title] : [])).Select(ChecklistText.IconId).Distinct().ToList();
+        if (ids.Count == 0) return ChecklistIcons.None;
+        return new(await db.Set<ChecklistIcon>().AsNoTracking().Where(i => ids.Contains(i.Id) && i.DeletedAt == null && i.Icon != null)
+            .ToDictionaryAsync(i => i.Id, i => i.Icon!, ct));
+    }
+
+    // ---- Icons -----------------------------------------------------------------------------------------------------
+
+    /// <summary>"Piktogramm neu zeichnen" for a template (its runs keep theirs).</summary>
+    public Task RedrawTemplateIconAsync(Guid id, CancellationToken ct = default) =>
+        EditAsync<ChecklistTemplate>(id, t => t.Icon is null ? null : new JsonObject { ["icon"] = null }, ct);
+
+    /// <summary>"Piktogramm neu zeichnen" for a run without a template (one with a template shows the template's).</summary>
+    public Task RedrawRunIconAsync(Guid id, CancellationToken ct = default) =>
+        EditAsync<ChecklistRun>(id, r => r.Icon is null ? null : new JsonObject { ["icon"] = null }, ct);
+
+    /// <summary>"Piktogramm neu zeichnen" for a section or point: anew for this text everywhere.</summary>
+    public Task RedrawTextIconAsync(string text, CancellationToken ct = default) =>
+        EditAsync<ChecklistIcon>(ChecklistText.IconId(text), i => i.Icon is null ? null : new JsonObject { ["icon"] = null }, ct);
 
     private static IQueryable<ChecklistSection> SectionsOf(NotesDbContext db, ChecklistParent parent) =>
         db.Set<ChecklistSection>().AsNoTracking().Where(s => s.DeletedAt == null && s.TemplateId == parent.TemplateId && s.RunId == parent.RunId);

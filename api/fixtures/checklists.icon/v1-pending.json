@@ -1,0 +1,19 @@
+{
+  "description": "Icon to be drawn (again)",
+  "expect": "roundtrip",
+  "envelope": {
+    "entityType": "checklists.icon",
+    "id": "f9ba1fc7-a771-561a-8fdb-2d30302d618b",
+    "version": 71,
+    "deleted": false,
+    "data": {
+      "id": "f9ba1fc7-a771-561a-8fdb-2d30302d618b",
+      "createdAt": "2026-12-21T09:00:00.000Z",
+      "modifiedAt": "2026-12-21T09:30:00.123Z",
+      "deletedAt": null,
+      "version": 71,
+      "text": "Bad",
+      "icon": null
+    }
+  }
+}
