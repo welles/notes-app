@@ -39,17 +39,23 @@ public sealed class ChecklistIconPainter(
 
     private enum Kind { Template, Run, Text }
 
-    private sealed record Subject(Kind Kind, Guid Id, string Name, string? Icon, long Version);
+    /// <summary>A subject as far as the painter needs it: whether it has an icon and whether that is in today's style (no SVG loaded).</summary>
+    private sealed record Subject(Kind Kind, Guid Id, string Name, bool HasIcon, bool Current, long Version);
 
     /// <summary>Everything that should have an icon now, in drawing order (several texts with one icon id count once).</summary>
     private async Task<List<Subject>> SubjectsAsync(NotesDbContext db, CancellationToken ct)
     {
+        var mark = IconSvg.StyleMark;
         var templates = await db.Set<ChecklistTemplate>().AsNoTracking().Where(t => t.DeletedAt == null)
-            .OrderBy(t => t.CreatedAt).ThenBy(t => t.Id).ToListAsync(ct);
+            .OrderBy(t => t.CreatedAt).ThenBy(t => t.Id)
+            .Select(t => new Subject(Kind.Template, t.Id, t.Title, t.Icon != null, t.Icon != null && t.Icon.Contains(mark), t.Version))
+            .ToListAsync(ct);
         var templateIds = templates.Select(t => t.Id).ToHashSet();
         var runs = await db.Set<ChecklistRun>().AsNoTracking().Where(r => r.DeletedAt == null)
-            .OrderBy(r => r.CreatedAt).ThenBy(r => r.Id).ToListAsync(ct);
-        var runIds = runs.Select(r => r.Id).ToHashSet();
+            .OrderBy(r => r.CreatedAt).ThenBy(r => r.Id)
+            .Select(r => new { r.TemplateId, Subject = new Subject(Kind.Run, r.Id, r.Title, r.Icon != null, r.Icon != null && r.Icon.Contains(mark), r.Version) })
+            .ToListAsync(ct);
+        var runIds = runs.Select(r => r.Subject.Id).ToHashSet();
         bool Living(Guid? template, Guid? run) => template is { } t ? templateIds.Contains(t) : run is { } r && runIds.Contains(r);
 
         var sections = (await db.Set<ChecklistSection>().AsNoTracking().Where(s => s.DeletedAt == null)
@@ -58,17 +64,17 @@ public sealed class ChecklistIconPainter(
         var items = (await db.Set<ChecklistItem>().AsNoTracking().Where(i => i.DeletedAt == null)
                 .OrderBy(i => i.CreatedAt).Select(i => new { i.TemplateId, i.RunId, i.Title }).ToListAsync(ct))
             .Where(i => Living(i.TemplateId, i.RunId)).Select(i => i.Title);
-        var icons = await db.Set<ChecklistIcon>().AsNoTracking().Where(i => i.DeletedAt == null).ToDictionaryAsync(i => i.Id, ct);
+        var icons = await db.Set<ChecklistIcon>().AsNoTracking().Where(i => i.DeletedAt == null)
+            .Select(i => new Subject(Kind.Text, i.Id, i.Text, i.Icon != null, i.Icon != null && i.Icon.Contains(mark), i.Version))
+            .ToDictionaryAsync(i => i.Id, ct);
 
         return
         [
-            .. templates.Select(t => new Subject(Kind.Template, t.Id, t.Title, t.Icon, t.Version)),
-            // A run with a living template gets the template's icon when that is drawn.
-            .. runs.Where(r => r.TemplateId is not { } t || !templateIds.Contains(t)).Select(r => new Subject(Kind.Run, r.Id, r.Title, r.Icon, r.Version)),
+            .. templates,
+            // A run with a living template gets the template's icon (CopyTemplateIconsAsync).
+            .. runs.Where(r => r.TemplateId is not { } t || !templateIds.Contains(t)).Select(r => r.Subject),
             .. sections.Concat(items).Select(text => (Id: ChecklistText.IconId(text), Text: text)).DistinctBy(t => t.Id)
-                .Select(t => icons.TryGetValue(t.Id, out var icon)
-                    ? new Subject(Kind.Text, t.Id, icon.Text, icon.Icon, icon.Version)
-                    : new Subject(Kind.Text, t.Id, t.Text, null, 0)),
+                .Select(t => icons.GetValueOrDefault(t.Id) ?? new Subject(Kind.Text, t.Id, t.Text, false, false, 0)),
         ];
     }
 
@@ -80,18 +86,25 @@ public sealed class ChecklistIconPainter(
     {
         await CopyTemplateIconsAsync(ct);
         await using var db = await dbFactory.CreateDbContextAsync(ct);
-        return [.. (await SubjectsAsync(db, ct)).Where(s => !IconSvg.IsCurrent(s.Icon)).Select(s => new Candidate(s.Id, s.Name, s.Icon is not null, s.Version))];
+        return [.. (await SubjectsAsync(db, ct)).Where(s => !s.Current).Select(s => new Candidate(s.Id, s.Name, s.HasIcon, s.Version))];
     }
 
+    private IQueryable<ChecklistRun> RunsMissingTheTemplateIcon(NotesDbContext db) =>
+        db.Set<ChecklistRun>().Where(r => r.DeletedAt == null && r.Icon == null && r.TemplateId != null
+            && db.Set<ChecklistTemplate>().Any(t => t.Id == r.TemplateId && t.DeletedAt == null && t.Icon != null && t.Icon.Contains(IconSvg.StyleMark)));
+
+    /// <summary>Copies the templates' icons to their runs that have none; the write lock only when there are any.</summary>
     internal async Task<int> CopyTemplateIconsAsync(CancellationToken ct = default)
     {
+        await using (var db = await dbFactory.CreateDbContextAsync(ct))
+            if (!await RunsMissingTheTemplateIcon(db).AnyAsync(ct)) return 0;
         var response = await sync.PushCurrentAsync(async token =>
         {
             await using var db = await dbFactory.CreateDbContextAsync(token);
-            var runs = await db.Set<ChecklistRun>().AsNoTracking().Where(r => r.DeletedAt == null && r.Icon == null && r.TemplateId != null)
-                .Join(db.Set<ChecklistTemplate>().AsNoTracking().Where(t => t.DeletedAt == null && t.Icon != null), r => r.TemplateId, t => t.Id, (r, t) => new { Run = r, t.Icon })
+            var runs = await RunsMissingTheTemplateIcon(db).AsNoTracking()
+                .Join(db.Set<ChecklistTemplate>().AsNoTracking(), r => r.TemplateId, t => t.Id, (r, t) => new { Run = r, t.Icon })
                 .ToListAsync(token);
-            return [.. runs.Where(x => IconSvg.IsCurrent(x.Icon)).Select(x => Icon(ChecklistRun.TypeName, x.Run, x.Icon!))];
+            return [.. runs.Select(x => Icon(ChecklistRun.TypeName, x.Run, x.Icon!))];
         }, ct);
         return response.Results.Count(r => r.Status == PushStatus.Accepted);
     }

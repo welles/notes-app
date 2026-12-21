@@ -289,7 +289,8 @@ public sealed class ChecklistIconSyncHandler : SyncHandler<ChecklistIcon>
     protected override string? Invalid(ChecklistIcon e) =>
         e.IconRejected ? ChecklistFields.IconRejected
         : e.Text.Length == 0 ? "'text' is required."
-        : e.Id != ChecklistText.IconId(e.Text) ? "'id' must be the icon id of 'text' (see api/checklist-icon-ids.json)." : null;
+        // Only for a new text: a later change of the normalisation must not lock the entries already stored.
+        : e.TextChanged && e.Id != ChecklistText.IconId(e.Text) ? "'id' must be the icon id of 'text' (see api/checklist-icon-ids.json)." : null;
 
     protected override void Write(ChecklistIcon e, JsonObject data)
     {
@@ -322,6 +323,7 @@ public sealed class ChecklistIconSyncHandler : SyncHandler<ChecklistIcon>
         var (icon, rejected) = hasIcon ? ChecklistFields.Icon(iconNode, stored) : (null, false);
         return e =>
         {
+            if (hasText && !stored && text != e.Text) e.TextChanged = true;
             if (hasText) e.Text = text;
             if (rejected) e.IconRejected = true;
             else if (hasIcon) e.Icon = icon;

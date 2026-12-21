@@ -1,5 +1,5 @@
 {
-  "description": "Ids of checklists.icon: UUIDv5 of the normalised text (NFC, trimmed, any whitespace run collapsed to one space, a leading count like \"3×\", \"3 x\" or \"3x \" dropped unless nothing would be left, lower case) in namespace 774fa3bc-2fb2-4fa3-a49e-85905deaa772. Every platform must produce exactly these.",
+  "description": "Ids of checklists.icon: UUIDv5 (namespace below) of the UTF-8 of the normalised text. Normalising: NFC; every run of white space to one space, then leading and trailing spaces removed (white space is exactly: U+0009-U+000D, U+0020, U+0085, U+00A0, U+1680, U+2000-U+200A, U+2028, U+2029, U+202F, U+205F, U+3000); a leading count dropped unless nothing would be left: ASCII digits 0-9, an optional space, then \"×\" with an optional space or \"x\"/\"X\" with a space, followed by a non-space; lower case per character with the simple mapping, a character whose lower case would be longer stays (U+0130 İ stays İ). Every platform must produce exactly these.",
   "namespace": "774fa3bc-2fb2-4fa3-a49e-85905deaa772",
   "cases": [
     {
@@ -28,6 +28,16 @@
       "id": "be7f3986-9fec-5ede-93cc-450b7cf0623c"
     },
     {
+      "text": "3X T-Shirt",
+      "normalized": "t-shirt",
+      "id": "be7f3986-9fec-5ede-93cc-450b7cf0623c"
+    },
+    {
+      "text": "3×T-Shirt",
+      "normalized": "t-shirt",
+      "id": "be7f3986-9fec-5ede-93cc-450b7cf0623c"
+    },
+    {
       "text": "T-Shirt",
       "normalized": "t-shirt",
       "id": "be7f3986-9fec-5ede-93cc-450b7cf0623c"
@@ -43,14 +53,49 @@
       "id": "41d67cfa-cee3-57d5-b364-665a9f169ce2"
     },
     {
+      "text": "12 Flaschen",
+      "normalized": "12 flaschen",
+      "id": "aad6fc43-d8d9-55d2-97e5-f1d6280b5f69"
+    },
+    {
       "text": "Grüner\tTee",
       "normalized": "grüner tee",
       "id": "048eb02c-eada-5ee0-bd56-560b8935b8ec"
     },
     {
+      "text": "Grüner Tee",
+      "normalized": "grüner tee",
+      "id": "048eb02c-eada-5ee0-bd56-560b8935b8ec"
+    },
+    {
+      "text": "Grüner 　Tee",
+      "normalized": "grüner tee",
+      "id": "048eb02c-eada-5ee0-bd56-560b8935b8ec"
+    },
+    {
+      "text": " Pass ",
+      "normalized": "pass",
+      "id": "f41b86e1-8db0-59d1-b3e5-0127bfc5b558"
+    },
+    {
       "text": "Zahnbürste",
       "normalized": "zahnbürste",
       "id": "73d2a01c-9fea-59ce-aa04-d08a54933e37"
+    },
+    {
+      "text": "٣× T-Shirt",
+      "normalized": "٣× t-shirt",
+      "id": "531187c3-ce85-5b1b-83f7-af2925aa61f7"
+    },
+    {
+      "text": "İstanbul",
+      "normalized": "İstanbul",
+      "id": "694b83c4-f0aa-5372-8618-11d8b6e9e864"
+    },
+    {
+      "text": "STRASSE",
+      "normalized": "strasse",
+      "id": "fc1c8f08-fd58-5c2f-8c3b-4bbeefe43097"
     },
     {
       "text": "Bad",

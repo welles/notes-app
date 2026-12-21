@@ -154,6 +154,27 @@ public sealed class ChecklistIconTests
     }
 
     [Fact]
+    public async Task Redrawing_a_template_or_run_whose_drawing_failed_tries_again_at_once()
+    {
+        var (app, ai) = await CreateAsync();
+        await using var _ = app;
+        var c = Checklists(app);
+        var template = await c.CreateTemplateAsync(Privat, "Packliste");
+        var run = await c.CreateEmptyRunAsync(Privat, "Umzug");
+        ai.Fails.UnionWith(["Packliste", "Umzug"]);
+        Assert.Equal(0, await Painter(app).RunAsync());
+        ai.Asked.Clear();
+        Assert.Equal(0, await Painter(app).RunAsync());
+        Assert.Empty(ai.Asked);
+
+        ai.Fails.Clear();
+        await c.RedrawTemplateIconAsync(template);
+        await c.RedrawRunIconAsync(run);
+        Assert.Equal(2, await Painter(app).RunAsync());
+        Assert.Equal((Drawn, Drawn), ((await c.GetTemplateAsync(template))!.Icon, (await c.GetRunAsync(run))!.Icon));
+    }
+
+    [Fact]
     public async Task An_icon_belongs_to_the_id_of_its_text_and_an_old_copy_keeps_the_drawn_one()
     {
         var (app, _) = await CreateAsync();

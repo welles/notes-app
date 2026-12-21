@@ -145,13 +145,16 @@ public sealed class ChecklistsService(IDbContextFactory<NotesDbContext> dbFactor
 
     // ---- Icons -----------------------------------------------------------------------------------------------------
 
-    /// <summary>"Piktogramm neu zeichnen" for a template (its runs keep theirs).</summary>
+    /// <summary>
+    /// "Piktogramm neu zeichnen" for a template (its runs keep theirs). Written also when there is no icon (its drawing
+    /// failed): the new version lets the painter try again at once.
+    /// </summary>
     public Task RedrawTemplateIconAsync(Guid id, CancellationToken ct = default) =>
-        EditAsync<ChecklistTemplate>(id, t => t.Icon is null ? null : new JsonObject { ["icon"] = null }, ct);
+        EditAsync<ChecklistTemplate>(id, _ => new JsonObject { ["icon"] = null }, ct);
 
     /// <summary>"Piktogramm neu zeichnen" for a run without a template (one with a template shows the template's).</summary>
     public Task RedrawRunIconAsync(Guid id, CancellationToken ct = default) =>
-        EditAsync<ChecklistRun>(id, r => r.Icon is null ? null : new JsonObject { ["icon"] = null }, ct);
+        EditAsync<ChecklistRun>(id, _ => new JsonObject { ["icon"] = null }, ct);
 
     /// <summary>
     /// "Piktogramm neu zeichnen" for a section or point: anew for this text everywhere. Also when there is no icon yet (its
