@@ -447,3 +447,19 @@ class ChecklistRepository(
         }
     }
 }
+
+/**
+ * Quick capture into checklists (the app's own pages have their own buttons; the shell needs a target): an empty run
+ * named after the title or the first line of the text.
+ */
+class ChecklistCaptureTarget : dev.welles.notes.core.data.CaptureTarget {
+    override val key = "checklists"
+    override val displayName = "Checkliste"
+    override val entityType = RUN_TYPE
+
+    override suspend fun createData(content: dev.welles.notes.core.model.CaptureContent, contextId: String) = jsonOf(
+        "templateId" to null,
+        "title" to ((content.title ?: content.text.lineSequence().firstOrNull { it.isNotBlank() })?.trim()?.take(MAX_TITLE)?.takeIf { it.isNotEmpty() } ?: "Checkliste"),
+        "icon" to null,
+    )
+}

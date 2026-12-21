@@ -27,14 +27,14 @@ jobs:
       - name: Android SDK components
         run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.0" "build-tools;36.0.0" "build-tools;37.0.0" > /dev/null
       - name: Tests (shared code on JVM, Room in-memory, contract + fixtures)
-        run: ./gradlew :core:model:desktopTest :core:sync:desktopTest :app:desktopTest :feature:shopping:desktopTest :feature:tasks:desktopTest :feature:ideas:desktopTest :desktopApp:jvmTest :tasksDesktopApp:jvmTest --continue
+        run: ./gradlew :core:model:desktopTest :core:sync:desktopTest :app:desktopTest :feature:shopping:desktopTest :feature:tasks:desktopTest :feature:ideas:desktopTest :feature:checklists:desktopTest :desktopApp:jvmTest :tasksDesktopApp:jvmTest --continue
       # Einkauf and Aufgaben also as release (unsigned without the NOTES_* secrets) so R8 runs on every PR, as in the release build.
       - name: Build Android + desktop
-        run: ./gradlew :androidApp:assembleSelfhostedDebug :shoppingApp:assembleSelfhostedDebug :shoppingApp:assembleSelfhostedRelease :tasksApp:assembleSelfhostedDebug :tasksApp:assembleSelfhostedRelease :ideasApp:assembleSelfhostedDebug :ideasApp:assembleSelfhostedRelease :desktopApp:createDistributable :tasksDesktopApp:createDistributable
+        run: ./gradlew :androidApp:assembleSelfhostedDebug :shoppingApp:assembleSelfhostedDebug :shoppingApp:assembleSelfhostedRelease :tasksApp:assembleSelfhostedDebug :tasksApp:assembleSelfhostedRelease :ideasApp:assembleSelfhostedDebug :ideasApp:assembleSelfhostedRelease :checklistsApp:assembleSelfhostedDebug :checklistsApp:assembleSelfhostedRelease :desktopApp:createDistributable :tasksDesktopApp:createDistributable
       - name: Room schemas are committed
         run: |
-          changed=$(git status --porcelain -- app/schemas shoppingApp/schemas feature/tasks/schemas feature/ideas/schemas)
-          if [ -n "$changed" ]; then echo "$changed"; echo "::error::Room schema changed – commit clients/app/schemas, clients/shoppingApp/schemas, clients/feature/tasks/schemas and clients/feature/ideas/schemas."; exit 1; fi
+          changed=$(git status --porcelain -- app/schemas shoppingApp/schemas feature/tasks/schemas feature/ideas/schemas feature/checklists/schemas)
+          if [ -n "$changed" ]; then echo "$changed"; echo "::error::Room schema changed – commit clients/app/schemas, clients/shoppingApp/schemas, clients/feature/tasks/schemas, clients/feature/ideas/schemas and clients/feature/checklists/schemas."; exit 1; fi
 
   nix-desktop:
     runs-on: ubuntu-latest
