@@ -325,6 +325,87 @@ public sealed class ChecklistsTests
 
     private static ChecklistItem Loose(string title, Guid sectionId) => new() { Id = Guid.CreateVersion7(), Title = title, SectionId = sectionId, Position = 99 };
 
+    private static readonly string Icon = Notes.Core.Ai.IconSvg.Mark(ShoppingIconSvgTests.Small);
+
+    /// <summary>The server draws an icon (as the painter will): a write on the current version.</summary>
+    private static async Task<SyncEntity> DrawAsync(TestApp app, string type, Guid id)
+    {
+        var stored = (await app.Sync.GetAsync(new EntityRef(type, id)))!;
+        var result = (await app.Sync.PushAsync([new PushEnvelope(type, id, stored.Version, JsonFields.DateTime(stored.Data["modifiedAt"], "modifiedAt")!.Value.AddSeconds(1), false,
+            new JsonObject { ["icon"] = Icon })], PushOrigin.Local)).Results.Single();
+        Assert.Equal(PushStatus.Accepted, result.Status);
+        await using var db = await app.Db.CreateDbContextAsync();
+        return (await app.Handlers.Get(type).FindAsync(db, id, default))!;
+    }
+
+    [Fact]
+    public async Task A_write_on_an_old_copy_of_a_template_keeps_its_icon_unless_it_renames_it()
+    {
+        await using var app = await CreateAsync();
+        var id = await Checklists(app).CreateTemplateAsync(Privat, "Packliste");
+        var old = (await Checklists(app).GetTemplateAsync(id))!;
+        var drawn = await DrawAsync(app, ChecklistTemplate.TypeName, id);
+
+        // An app that has not seen the icon moves the template (and sends the icon it knows: none).
+        var moved = await app.PushOneAsync(new PushEnvelope(ChecklistTemplate.TypeName, id, old.Version, drawn.ModifiedAt.AddSeconds(1), false,
+            new JsonObject { ["title"] = "Packliste", ["icon"] = null, ["position"] = 7 }));
+        Assert.Equal((PushStatus.Conflict, ConflictWinner.Client), (moved.Status, moved.Winner));
+        var template = (await Checklists(app).GetTemplateAsync(id))!;
+        Assert.Equal((7.0, Icon), (template.Position, template.Icon));
+
+        // Renamed on an old copy: the icon showed the old title and is drawn anew.
+        await app.PushOneAsync(new PushEnvelope(ChecklistTemplate.TypeName, id, old.Version, template.ModifiedAt.AddSeconds(1), false,
+            new JsonObject { ["title"] = "Packliste Strand", ["icon"] = null }));
+        template = (await Checklists(app).GetTemplateAsync(id))!;
+        Assert.Equal(("Packliste Strand", null), (template.Title, template.Icon));
+
+        // A rejected icon on an old copy does not cost the rest of the write.
+        var bad = await app.PushOneAsync(new PushEnvelope(ChecklistTemplate.TypeName, id, old.Version, template.ModifiedAt.AddSeconds(1), false,
+            new JsonObject { ["title"] = "Packliste Strand", ["icon"] = "<svg><script/></svg>", ["position"] = 9 }));
+        Assert.NotEqual(PushStatus.Rejected, bad.Status);
+        Assert.Equal(9.0, (await Checklists(app).GetTemplateAsync(id))!.Position);
+        // On the current version it is refused.
+        var now = (await Checklists(app).GetTemplateAsync(id))!;
+        Assert.Equal(PushStatus.Rejected, (await app.PushOneAsync(new PushEnvelope(ChecklistTemplate.TypeName, id, now.Version, now.ModifiedAt.AddSeconds(1), false,
+            new JsonObject { ["icon"] = "<svg><script/></svg>" }))).Status);
+    }
+
+    [Fact]
+    public async Task A_run_renamed_on_an_old_copy_keeps_the_icon_of_its_template()
+    {
+        await using var app = await CreateAsync();
+        var id = await Checklists(app).CreateEmptyRunAsync(Privat, "Umzug");
+        var old = (await Checklists(app).GetRunAsync(id))!;
+        var drawn = await DrawAsync(app, ChecklistRun.TypeName, id);
+
+        await app.PushOneAsync(new PushEnvelope(ChecklistRun.TypeName, id, old.Version, drawn.ModifiedAt.AddSeconds(1), false,
+            new JsonObject { ["title"] = "Umzug Berlin", ["icon"] = null }));
+        var run = (await Checklists(app).GetRunAsync(id))!;
+        Assert.Equal(("Umzug Berlin", Icon), (run.Title, run.Icon));
+    }
+
+    [Theory]
+    [InlineData(ChecklistTemplate.TypeName)]
+    [InlineData(ChecklistRun.TypeName)]
+    public async Task A_delete_on_an_old_copy_wins_by_last_write(string type)
+    {
+        await using var app = await CreateAsync();
+        var c = Checklists(app);
+        var id = type == ChecklistTemplate.TypeName ? await c.CreateTemplateAsync(Privat, "A") : await c.CreateEmptyRunAsync(Privat, "A");
+        var oldVersion = (await app.Sync.GetAsync(new EntityRef(type, id)))!.Version;
+        var drawn = await DrawAsync(app, type, id);
+
+        // Made before the icon was drawn: the newer change stays.
+        var older = await app.PushOneAsync(new PushEnvelope(type, id, oldVersion, drawn.ModifiedAt.AddSeconds(-1), true, null));
+        Assert.Equal(ConflictWinner.Server, older.Winner);
+        Assert.False((await app.Sync.GetAsync(new EntityRef(type, id)))!.Deleted);
+
+        // Closed or deleted after it: gone, the icon does not bring it back.
+        var newer = await app.PushOneAsync(new PushEnvelope(type, id, oldVersion, drawn.ModifiedAt.AddSeconds(1), true, null));
+        Assert.Equal(ConflictWinner.Client, newer.Winner);
+        Assert.True((await app.Sync.GetAsync(new EntityRef(type, id)))!.Deleted);
+    }
+
     [Fact]
     public async Task A_refused_write_throws_instead_of_reporting_success()
     {
