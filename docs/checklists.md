@@ -1,6 +1,6 @@
 # Checklisten – Entwurf
 
-Stand: 2026-12-21. Noch nichts umgesetzt. Ergebnis eines Gesprächs; Entscheidungen, die beim Bauen fallen, kommen nach `docs/decisions.md` („Checklisten“).
+Stand: 2026-12-21. Umgesetzt: Schritt 1 (Server-Kern und Web). Ergebnis eines Gesprächs; Entscheidungen, die beim Bauen fallen, stehen in `docs/decisions.md` („Checklisten“).
 
 ## Wozu
 
@@ -67,7 +67,7 @@ Eigener Kontexttyp wie `tasks.context` und `ideas.context` (siehe `adding-a-modu
 - `icon`: beim Start von der Vorlage übernommen; bei einem leeren Lauf eigenes Piktogramm aus dem Titel.
 - `contextId`: der Kontext der Vorlage zum Zeitpunkt des Starts.
 - Sortierung: zuletzt gestartet zuerst (`createdAt`).
-- **Abschließen** setzt `closedAt` und löscht den Lauf im selben Push (Tombstone). Der Papierkorb zeigt ihn als „abgeschlossen am …“, Wiederherstellen holt ihn samt Haken zurück.
+- **Abschließen** löscht den Lauf (Tombstone); ein eigenes „Löschen“ gibt es für Läufe nicht. Der Papierkorb zeigt ihn als „Lauf“, Wiederherstellen holt ihn samt Haken zurück. (Ein Feld `closedAt` gibt es nicht: Ein Löschen trägt im Sync keine Daten mit.)
 
 ### `checklists.section`
 
@@ -107,7 +107,7 @@ Eigener Kontexttyp wie `tasks.context` und `ideas.context` (siehe `adding-a-modu
 - `templateItemId`: nur im Lauf, der Punkt der Vorlage, aus dem er stammt. Grundlage für „In Vorlage übernehmen / ändern / entfernen“.
 - `state`: nur im Lauf. `null` = offen, `done` = erledigt, `skipped` = nicht zutreffend. Andere Werte bleiben erhalten und gelten als offen.
 - `checkedAt`: Zeitpunkt des letzten Abhakens, für „Rückgängig“ und Anzeige nicht nötig, aber billig.
-- Kontext und Löschen folgen der Vorlage bzw. dem Lauf: Wird diese(r) gelöscht oder verschoben, gehen Abschnitte und Punkte mit (im selben Push).
+- Abschnitte und Punkte haben keinen Kontext, sie gehören zu ihrer Vorlage bzw. ihrem Lauf. Wird diese(r) gelöscht, bleiben sie unverändert (so kommt sie aus dem Papierkorb ganz zurück); sobald sie den Papierkorb verlassen hat (30 Tage), löscht der Server sie (`ChecklistCleanup`). Verschieben in einen anderen Kontext betrifft nur Vorlage bzw. Lauf.
 
 ### Piktogramme
 
@@ -155,7 +155,7 @@ Im aktiven Kontext:
 
 ### Papierkorb
 
-Wie in den anderen Modulen (`AddTrash`): gelöschte Vorlagen, gelöschte und abgeschlossene Läufe (als solche gekennzeichnet), gelöschte Kontexte. Einzelne Abschnitte und Punkte erscheinen nicht einzeln.
+Wie in den anderen Modulen (`AddTrash`): gelöschte Vorlagen, abgeschlossene Läufe, gelöschte Kontexte. Einzelne Abschnitte und Punkte erscheinen nicht einzeln.
 
 ## Android
 
@@ -171,7 +171,7 @@ Wie in den anderen Modulen (`AddTrash`): gelöschte Vorlagen, gelöschte und abg
 
 ## Schritte
 
-1. **Server-Kern und Web:** Typen `checklists.context`, `.template`, `.run`, `.section`, `.item`; Liste, Vorlage, Lauf (Abhaken, Wischen, Rückgängig, Abschnitts-Menü, „auch in Vorlage“, Abschließen), Papierkorb. Fixtures, OpenAPI.
+1. **Server-Kern und Web** (umgesetzt): Typen `checklists.context`, `.template`, `.run`, `.section`, `.item`; Liste, Vorlage, Lauf (Abhaken, Wischen, Rückgängig, Abschnitts-Menü, „auch in Vorlage“, Abschließen), Papierkorb. Fixtures, OpenAPI.
 2. **Piktogramme:** `checklists.icon`, Painter für Vorlagen, Abschnitte und Punkte, Neu zeichnen.
 3. **Android-App:** Liste, Vorlage, Lauf, Wischen, Papierkorb.
 4. **Widget „Lauf“.**

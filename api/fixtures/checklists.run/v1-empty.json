@@ -1,0 +1,21 @@
+{
+  "description": "Run without a template",
+  "expect": "roundtrip",
+  "envelope": {
+    "entityType": "checklists.run",
+    "id": "019a9d00-0000-7000-8000-00000000f202",
+    "version": 54,
+    "deleted": false,
+    "data": {
+      "id": "019a9d00-0000-7000-8000-00000000f202",
+      "createdAt": "2026-12-21T09:00:00.000Z",
+      "modifiedAt": "2026-12-21T09:30:00.123Z",
+      "deletedAt": null,
+      "version": 54,
+      "contextId": "019a0000-0000-7000-8000-000000000301",
+      "templateId": null,
+      "title": "Checkliste",
+      "icon": null
+    }
+  }
+}

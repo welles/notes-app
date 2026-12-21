@@ -476,3 +476,78 @@ input.notes-input-marked { position: relative; z-index: 1; background: transpare
 .ideas-hint-text { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; }
 .ideas-hint-text a { color: inherit; font-weight: 500; }
 .ideas-hint-reason { color: var(--mud-palette-text-secondary); font-size: 0.85em; }
+
+/* ---- Checklists ------------------------------------------------------------------------------------------------- */
+.checklists-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 16px; }
+.checklists-bar .grow { flex: 1 1 auto; }
+.checklists-heading { margin: 20px 4px 8px; font-size: .8125rem; font-weight: 600; letter-spacing: .02em; color: var(--mud-palette-text-secondary); }
+.checklists-heading:first-of-type { margin-top: 0; }
+.checklists-row { gap: 12px; min-height: 52px; padding: 4px 8px 4px 12px; background: var(--mud-palette-surface); }
+.checklists-row > a { display: flex; align-items: center; gap: 12px; flex: 1 1 auto; min-width: 0; align-self: stretch; color: inherit; text-decoration: none; }
+.checklists-icon { display: block; width: 28px; height: 28px; flex: none; }
+.checklists-icon.empty { border-radius: 6px; background: var(--mud-palette-action-default-hover); }
+.checklists-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.checklists-progress { display: flex; flex-direction: column; align-items: flex-end; gap: 3px; flex: none; min-width: 48px; color: var(--mud-palette-text-secondary); font-size: .8125rem; }
+.checklists-progress-bar { width: 48px; height: 4px; border-radius: 2px; background: var(--mud-palette-lines-default); overflow: hidden; }
+.checklists-progress-bar > span { display: block; height: 100%; background: var(--mud-palette-primary); }
+.checklists-drop { min-height: 8px; }
+.checklists-drop.notes-can-drop { outline: 1px dashed var(--mud-palette-lines-default); outline-offset: -1px; }
+
+.checklists-head { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; }
+.checklists-head-icon { display: block; width: 40px; height: 40px; flex: none; }
+.checklists-head .notes-inline-input { font-size: 1.25rem; font-weight: 500; }
+.checklists-head-progress { flex: none; color: var(--mud-palette-text-secondary); font-size: .875rem; white-space: nowrap; }
+.checklists-group { margin-bottom: 16px; }
+.checklists-section-head { display: flex; align-items: center; gap: 4px; min-height: 44px; padding: 0 4px; }
+.checklists-section-head .notes-inline-input { font-weight: 600; }
+.checklists-section-toggle {
+  display: flex; align-items: center; gap: 6px; flex: 1 1 auto; min-width: 0; min-height: 40px; padding: 0 4px; border: 0; border-radius: 8px;
+  background: none; color: inherit; font: inherit; font-weight: 600; text-align: left; cursor: pointer;
+}
+.checklists-section-toggle:focus-visible { outline: 2px solid var(--mud-palette-primary); }
+.checklists-section-toggle svg { width: 20px; height: 20px; flex: none; fill: var(--mud-palette-text-secondary); transition: transform .15s; }
+.checklists-section-toggle.collapsed svg { transform: rotate(-90deg); }
+.checklists-section-count { flex: none; color: var(--mud-palette-text-secondary); font-size: .8125rem; font-weight: 400; }
+.checklists-items { position: relative; }
+.checklists-item { gap: 4px; min-height: 48px; padding: 0 4px; background: var(--mud-palette-surface); touch-action: pan-y; user-select: none; -webkit-user-select: none; }
+.checklists-item.swiping { transition: none; position: relative; z-index: 1; }
+.checklists-item:not(.swiping) { transition: transform .15s; }
+.checklists-item.swipe-right { box-shadow: inset 4px 0 0 #43a047; }
+.checklists-item.swipe-left { box-shadow: inset -4px 0 0 var(--mud-palette-text-secondary); }
+.checklists-item.swipe-armed.swipe-right { background: color-mix(in srgb, #43a047 18%, var(--mud-palette-surface)); }
+.checklists-item.swipe-armed.swipe-left { background: color-mix(in srgb, var(--mud-palette-text-secondary) 18%, var(--mud-palette-surface)); }
+.checklists-check { display: inline-grid; place-items: center; width: 40px; height: 40px; flex: none; padding: 0; border: 0; border-radius: 50%; background: none; cursor: pointer; }
+.checklists-check:hover { background: var(--mud-palette-action-default-hover); }
+.checklists-check:focus-visible { outline: 2px solid var(--mud-palette-primary); }
+.checklists-check svg { width: 24px; height: 24px; fill: var(--mud-palette-text-secondary); }
+.checklists-item.done .checklists-check svg { fill: var(--mud-palette-primary); }
+.checklists-text {
+  display: flex; flex-direction: column; align-items: flex-start; justify-content: center; flex: 1 1 auto; min-width: 0; min-height: 44px; padding: 4px; border: 0;
+  background: none; color: inherit; font: inherit; text-align: left; cursor: pointer;
+}
+.checklists-text:focus-visible { outline: 2px solid var(--mud-palette-primary); border-radius: 6px; }
+.checklists-item-title { overflow-wrap: anywhere; }
+.checklists-note { color: var(--mud-palette-text-secondary); font-size: .8125rem; white-space: pre-line; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; }
+.checklists-item.done .checklists-item-title { text-decoration: line-through; opacity: .6; }
+.checklists-item.done .checklists-note { opacity: .6; }
+.checklists-item.skipped .checklists-item-title, .checklists-item.skipped .checklists-note { opacity: .5; }
+.checklists-item-menu { flex: none; }
+.checklists-add { display: flex; align-items: center; gap: 4px; min-height: 44px; padding: 0 4px 0 8px; background: var(--mud-palette-surface); }
+.checklists-add > .mud-icon-root { flex: none; color: var(--mud-palette-text-secondary); }
+.checklists-add .notes-inline-input::placeholder { color: var(--mud-palette-text-secondary); }
+.checklists-add-section { margin-top: 8px; border: 1px dashed var(--mud-palette-lines-default); border-radius: 12px; }
+.checklists-also { flex: none; }
+.checklists-also.on { color: var(--mud-palette-primary); }
+.checklists-hint { color: var(--mud-palette-text-secondary); font-size: .875rem; margin: 0 4px 12px; }
+.checklists-add-input {
+  flex: 1 1 auto; min-width: 0; height: 40px; padding: 0 8px; border: 1px solid transparent; border-radius: 8px;
+  background: transparent; color: inherit; font: inherit; font-size: 1rem;
+}
+.checklists-add-input:hover { border-color: var(--mud-palette-lines-default); }
+.checklists-add-input:focus { outline: none; border-color: var(--mud-palette-primary); }
+.checklists-add-input::placeholder { color: var(--mud-palette-text-secondary); }
+.checklists-section-toggle { justify-content: flex-start; }
+.checklists-row > .checklists-title, .checklists-row > a > .checklists-title { flex: 1 1 auto; }
+/* "auch in Vorlage" only in the add row being used, not under every section. */
+.checklists-add .checklists-also { display: none; }
+.checklists-add:focus-within .checklists-also { display: inline-flex; }

@@ -1,0 +1,21 @@
+{
+  "description": "Template with an icon",
+  "expect": "roundtrip",
+  "envelope": {
+    "entityType": "checklists.template",
+    "id": "019a9d00-0000-7000-8000-00000000f101",
+    "version": 51,
+    "deleted": false,
+    "data": {
+      "id": "019a9d00-0000-7000-8000-00000000f101",
+      "createdAt": "2026-12-21T09:00:00.000Z",
+      "modifiedAt": "2026-12-21T09:30:00.123Z",
+      "deletedAt": null,
+      "version": 51,
+      "contextId": "019a0000-0000-7000-8000-000000000301",
+      "title": "Packliste Strand",
+      "icon": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 64 64\" id=\"notes-icon-2\"><circle cx=\"32\" cy=\"32\" r=\"20\" fill=\"#ffffff\" /></svg>",
+      "position": 2.5
+    }
+  }
+}

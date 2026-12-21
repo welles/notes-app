@@ -1,0 +1,26 @@
+{
+  "description": "Point of a template with a note",
+  "expect": "roundtrip",
+  "envelope": {
+    "entityType": "checklists.item",
+    "id": "019a9d00-0000-7000-8000-00000000f401",
+    "version": 57,
+    "deleted": false,
+    "data": {
+      "id": "019a9d00-0000-7000-8000-00000000f401",
+      "createdAt": "2026-12-21T09:00:00.000Z",
+      "modifiedAt": "2026-12-21T09:30:00.123Z",
+      "deletedAt": null,
+      "version": 57,
+      "templateId": "019a9d00-0000-7000-8000-00000000f101",
+      "runId": null,
+      "sectionId": "019a9d00-0000-7000-8000-00000000f301",
+      "templateItemId": null,
+      "title": "Zahnbürste",
+      "note": "Ersatzkopf **nicht** vergessen",
+      "position": 4,
+      "state": null,
+      "checkedAt": null
+    }
+  }
+}

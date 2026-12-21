@@ -1,0 +1,154 @@
+@page "/checklists"
+@* The module's start page: open runs (most recently started first, with progress), then the templates in manual order. *@
+@implements IDisposable
+@inject ChecklistsService Checklists
+@inject ActiveContext Active
+@inject EventBus Events
+@inject IDialogService Dialogs
+@inject ISnackbar Snackbar
+@inject NavigationManager Navigation
+
+<PageTitle>Checklisten · Notes</PageTitle>
+<h1 class="visually-hidden" tabindex="-1">Checklisten</h1>
+
+<div class="notes-narrow checklists">
+    <div class="checklists-bar">
+        <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.Add" OnClick="NewTemplateAsync">Neue Vorlage</MudButton>
+        <MudButton Variant="Variant.Text" StartIcon="@Icons.Material.Outlined.PlaylistAddCheck" OnClick="NewRunAsync">Leerer Lauf</MudButton>
+    </div>
+
+    @if (_overview is null)
+    {
+        <MudProgressLinear Indeterminate="true" />
+    }
+    else if (_overview.Runs.Count == 0 && _overview.Templates.Count == 0)
+    {
+        <div class="notes-empty">
+            <MudIcon Icon="@ChecklistsModule.AppIcon" Size="Size.Large" />
+            <MudText>Keine Checklisten</MudText>
+        </div>
+    }
+    else
+    {
+        @if (_overview.Runs.Count > 0)
+        {
+            <h2 class="checklists-heading">Läufe</h2>
+            <div class="notes-list" role="list" aria-label="Läufe">
+                @foreach (var summary in _overview.Runs)
+                {
+                    <a class="notes-row checklists-row" role="listitem" href="@($"/checklists/runs/{summary.Run.Id}")">
+                        @Icon(summary.Run.Icon)
+                        <span class="checklists-title">@summary.Run.Title</span>
+                        <span class="checklists-progress" aria-label="@($"{summary.Checked} von {summary.Total} abgehakt")">
+                            <span>@summary.Checked/@summary.Total</span>
+                            <span class="checklists-progress-bar"><span style="width: @Percent(summary.Checked, summary.Total)%"></span></span>
+                        </span>
+                    </a>
+                }
+            </div>
+        }
+        @if (_overview.Templates.Count > 0)
+        {
+            <h2 class="checklists-heading">Vorlagen</h2>
+            <MudDropContainer T="ChecklistTemplate" @ref="_container" Items="_overview.Templates" ItemsSelector="@((_, _) => true)"
+                              ItemDropped="OnDroppedAsync" ApplyDropClassesOnDragStarted="true" CanDropClass="notes-can-drop">
+                <ChildContent>
+                    <div class="notes-list" role="list" aria-label="Vorlagen">
+                        <MudDropZone T="ChecklistTemplate" AllowReorder="true" Class="checklists-drop" />
+                    </div>
+                </ChildContent>
+                <ItemRenderer>
+                    <div class="notes-row checklists-row" role="listitem">
+                        <a href="@($"/checklists/templates/{context.Id}")">
+                            @Icon(context.Icon)
+                            <span class="checklists-title">@context.Title</span>
+                        </a>
+                        <MudIconButton Icon="@Icons.Material.Outlined.PlayArrow" aria-label="@($"{context.Title}: Lauf starten")" title="Lauf starten"
+                                       OnClick="() => StartAsync(context)" />
+                        <MudIcon Icon="@Icons.Material.Filled.DragIndicator" Class="notes-drag" aria-hidden="true" />
+                    </div>
+                </ItemRenderer>
+            </MudDropContainer>
+        }
+    }
+</div>
+
+@code {
+    private ChecklistOverview? _overview;
+    private Guid _contextId;
+    private IDisposable? _subscription;
+    private MudDropContainer<ChecklistTemplate>? _container;
+
+    private static readonly HashSet<string> Types = [ChecklistTemplate.TypeName, ChecklistRun.TypeName, ChecklistItem.TypeName];
+
+    internal static RenderFragment Icon(string? icon) => __builder =>
+    {
+        @if (icon is not null)
+        {
+            <img class="checklists-icon" src="@IconSvg.DataUrl(icon)" alt="" aria-hidden="true" />
+        }
+        else
+        {
+            <span class="checklists-icon empty" aria-hidden="true"></span>
+        }
+    };
+
+    internal static int Percent(int part, int total) => total == 0 ? 0 : (int)Math.Round(100.0 * part / total);
+
+    protected override async Task OnInitializedAsync()
+    {
+        Active.Changed += OnContextChanged;
+        _subscription = Events.Subscribe(Types, _ => InvokeAsync(ReloadAsync));
+        _contextId = Active.IdOf(ChecklistContext.TypeName);
+        await ReloadAsync();
+    }
+
+    private Task OnContextChanged() => InvokeAsync(async () =>
+    {
+        _contextId = Active.IdOf(ChecklistContext.TypeName);
+        await ReloadAsync();
+    });
+
+    private async Task ReloadAsync()
+    {
+        _overview = await Checklists.OverviewAsync(_contextId);
+        StateHasChanged();
+        _container?.Refresh();
+    }
+
+    private async Task NewTemplateAsync()
+    {
+        if (await ChecklistNameDialog.AskAsync(Dialogs, "Neue Vorlage", "", "Anlegen") is not { } name) return;
+        var id = await Checklists.CreateTemplateAsync(_contextId, name);
+        Navigation.NavigateTo($"/checklists/templates/{id}");
+    }
+
+    private async Task NewRunAsync()
+    {
+        if (await ChecklistNameDialog.AskAsync(Dialogs, "Leerer Lauf", "Checkliste", "Anlegen") is not { } name) return;
+        var id = await Checklists.CreateEmptyRunAsync(_contextId, name);
+        Navigation.NavigateTo($"/checklists/runs/{id}");
+    }
+
+    private async Task StartAsync(ChecklistTemplate template)
+    {
+        if (await ChecklistNameDialog.AskAsync(Dialogs, "Lauf starten", template.Title, "Starten") is not { } name) return;
+        if (await Checklists.StartRunAsync(template.Id, name) is { } id) Navigation.NavigateTo($"/checklists/runs/{id}");
+        else Snackbar.Add("Diese Vorlage gibt es nicht mehr", Severity.Normal);
+    }
+
+    private async Task OnDroppedAsync(MudItemDropInfo<ChecklistTemplate> drop)
+    {
+        if (drop.Item is not { } template || _overview is null) return;
+        var others = _overview.Templates.Where(t => t.Id != template.Id).ToList();
+        var index = Math.Clamp(drop.IndexInZone, 0, others.Count);
+        await Checklists.ReorderTemplateAsync(template.Id, index > 0 ? others[index - 1].Id : null, index < others.Count ? others[index].Id : null);
+        await ReloadAsync();
+    }
+
+    public void Dispose()
+    {
+        Active.Changed -= OnContextChanged;
+        _subscription?.Dispose();
+    }
+}

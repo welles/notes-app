@@ -1,0 +1,26 @@
+{
+  "description": "Point of a run, done",
+  "expect": "roundtrip",
+  "envelope": {
+    "entityType": "checklists.item",
+    "id": "019a9d00-0000-7000-8000-00000000f402",
+    "version": 58,
+    "deleted": false,
+    "data": {
+      "id": "019a9d00-0000-7000-8000-00000000f402",
+      "createdAt": "2026-12-21T09:00:00.000Z",
+      "modifiedAt": "2026-12-21T09:30:00.123Z",
+      "deletedAt": null,
+      "version": 58,
+      "templateId": null,
+      "runId": "019a9d00-0000-7000-8000-00000000f201",
+      "sectionId": "019a9d00-0000-7000-8000-00000000f302",
+      "templateItemId": "019a9d00-0000-7000-8000-00000000f401",
+      "title": "Zahnbürste",
+      "note": null,
+      "position": 4,
+      "state": "done",
+      "checkedAt": "2026-12-21T09:15:00.000Z"
+    }
+  }
+}

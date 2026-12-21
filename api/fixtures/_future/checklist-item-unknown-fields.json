@@ -1,0 +1,27 @@
+{
+  "description": "Point of a run of a later version: an unknown state and unknown fields must survive",
+  "expect": "roundtrip",
+  "envelope": {
+    "entityType": "checklists.item",
+    "id": "019a9d00-0000-7000-8000-00000000f405",
+    "version": 61,
+    "deleted": false,
+    "data": {
+      "id": "019a9d00-0000-7000-8000-00000000f405",
+      "createdAt": "2026-12-21T09:00:00.000Z",
+      "modifiedAt": "2026-12-21T09:00:00.000Z",
+      "deletedAt": null,
+      "version": 61,
+      "templateId": null,
+      "runId": "019a9d00-0000-7000-8000-00000000f201",
+      "sectionId": null,
+      "templateItemId": null,
+      "title": "Pass",
+      "note": null,
+      "position": 2,
+      "state": "later",
+      "checkedAt": null,
+      "images": ["019a9d00-0000-7000-8000-00000000f999"]
+    }
+  }
+}

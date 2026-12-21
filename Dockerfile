@@ -8,6 +8,7 @@ COPY server/Notes.Modules.Stickies/Notes.Modules.Stickies.csproj ./server/Notes.
 COPY server/Notes.Modules.Shopping/Notes.Modules.Shopping.csproj ./server/Notes.Modules.Shopping/
 COPY server/Notes.Modules.Tasks/Notes.Modules.Tasks.csproj ./server/Notes.Modules.Tasks/
 COPY server/Notes.Modules.Ideas/Notes.Modules.Ideas.csproj ./server/Notes.Modules.Ideas/
+COPY server/Notes.Modules.Checklists/Notes.Modules.Checklists.csproj ./server/Notes.Modules.Checklists/
 COPY server/Notes.Server/Notes.Server.csproj ./server/Notes.Server/
 RUN dotnet restore server/Notes.Server/Notes.Server.csproj
 COPY server/ ./server/

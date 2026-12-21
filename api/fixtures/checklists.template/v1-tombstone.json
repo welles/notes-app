@@ -1,0 +1,21 @@
+{
+  "description": "Deleted template (tombstone)",
+  "expect": "roundtrip",
+  "envelope": {
+    "entityType": "checklists.template",
+    "id": "019a9d00-0000-7000-8000-00000000f102",
+    "version": 52,
+    "deleted": true,
+    "data": {
+      "id": "019a9d00-0000-7000-8000-00000000f102",
+      "createdAt": "2026-12-21T09:00:00.000Z",
+      "modifiedAt": "2026-12-21T09:30:00.123Z",
+      "deletedAt": "2026-12-21T09:30:00.123Z",
+      "version": 52,
+      "contextId": "019a0000-0000-7000-8000-000000000301",
+      "title": "Alte Vorlage",
+      "icon": null,
+      "position": 0
+    }
+  }
+}
