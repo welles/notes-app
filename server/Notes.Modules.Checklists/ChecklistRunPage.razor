@@ -136,13 +136,12 @@
     private RenderFragment Row(ChecklistItem item) => __builder =>
     {
         var state = ChecklistStates.Known(item.State);
-        <div @key="item.Id" class="notes-row checklists-item @(state ?? "open")" role="listitem" data-swipe-id="@item.Id"
-             @oncontextmenu="() => SetStateAsync(item, state == ChecklistStates.Skipped ? null : ChecklistStates.Skipped)" @oncontextmenu:preventDefault="true">
-            <button type="button" class="checklists-check" aria-label="@($"{item.Title}: {Label(state)}")"
+        <div @key="item.Id" class="notes-row checklists-item @(state ?? "open")" role="listitem" data-swipe-id="@item.Id">
+            <button type="button" class="checklists-check" @oncontextmenu="() => ToggleSkippedAsync(item)" @oncontextmenu:preventDefault="true" aria-label="@($"{item.Title}: {Label(state)}")"
                     @onclick="() => SetStateAsync(item, state is null ? ChecklistStates.Done : null)">
                 <svg viewBox="0 0 24 24" aria-hidden="true">@((MarkupString)CheckIcon(state))</svg>
             </button>
-            <button type="button" class="checklists-text" tabindex="-1" @onclick="() => SetStateAsync(item, state is null ? ChecklistStates.Done : null)">
+            <button type="button" class="checklists-text" tabindex="-1" @oncontextmenu="() => ToggleSkippedAsync(item)" @oncontextmenu:preventDefault="true" @onclick="() => SetStateAsync(item, state is null ? ChecklistStates.Done : null)">
                 <span class="checklists-item-title">@item.Title</span>
                 @if (item.Note is { } note)
                 {
@@ -179,6 +178,10 @@
             </MudMenu>
         </div>
     };
+
+    /// <summary>Right-click or long press on the box or text (not on the menu): does not apply, or open again.</summary>
+    private Task ToggleSkippedAsync(ChecklistItem item) =>
+        SetStateAsync(item, ChecklistStates.Known(item.State) == ChecklistStates.Skipped ? null : ChecklistStates.Skipped);
 
     private static string Label(string? state) => state switch
     {
