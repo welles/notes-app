@@ -169,7 +169,7 @@ public sealed class ChecklistsService(IDbContextFactory<NotesDbContext> dbFactor
                 ? [Edit(ChecklistIcon.TypeName, stored, now, new JsonObject { ["icon"] = null })]
                 : [new PushEnvelope(ChecklistIcon.TypeName, id, stored?.Version, now, false, new JsonObject
                 {
-                    ["createdAt"] = JsonFields.Value(now), ["text"] = CleanTitle(text), ["icon"] = null,
+                    ["createdAt"] = JsonFields.Value(now), ["text"] = ChecklistText.Bare(CleanTitle(text)), ["icon"] = null,
                 })];
         }, ct);
 

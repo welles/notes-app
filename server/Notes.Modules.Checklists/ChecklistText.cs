@@ -18,11 +18,17 @@ public static partial class ChecklistText
     /// trimmed; a leading count of ASCII digits with "×" or "x" ("3×", "3 x", "3X ") dropped unless nothing would be left;
     /// lower case per character (invariant, simple mapping). "3× T-Shirt" draws the same as "T-Shirt".
     /// </summary>
-    public static string Normalize(string text)
+    public static string Normalize(string text) => Bare(text).ToLowerInvariant();
+
+    /// <summary>
+    /// The text as it is drawn and stored for its icon: <see cref="Normalize"/> without the lower case ("3× T-Shirt" →
+    /// "T-Shirt"), so a count never ends up in the picture.
+    /// </summary>
+    public static string Bare(string text)
     {
         var clean = Whitespace().Replace(text.Normalize(NormalizationForm.FormC), " ").Trim(' ');
         var bare = Count().Replace(clean, "");
-        return (bare.Length > 0 ? bare : clean).ToLowerInvariant();
+        return bare.Length > 0 ? bare : clean;
     }
 
     /// <summary>Id of the <see cref="ChecklistIcon"/> for a title.</summary>
