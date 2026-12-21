@@ -18,6 +18,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -37,6 +38,8 @@ import dev.welles.notes.core.ui.installedFontFamily
 import dev.welles.notes.core.ui.MarkdownContent
 import dev.welles.notes.feature.stickies.ui.StickyPaper
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.catch
@@ -91,7 +94,8 @@ class StickyFontSection(private val setting: StickyFontSetting) : SettingsSectio
         val saved by setting.name.collectAsState()
         var input by remember { mutableStateOf(saved.orEmpty()) }
         LaunchedEffect(saved) { input = saved.orEmpty() }
-        val all = remember { installedFontFamilies() }
+        // Looked up in the background: one fontconfig match per family.
+        val all by produceState(emptyList<String>()) { value = withContext(Dispatchers.IO) { installedFontFamilies() } }
         val typed = input.trim()
         val family = remember(typed) { installedFontFamily(typed) }
         val matches = remember(typed, all) {

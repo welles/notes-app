@@ -588,10 +588,19 @@ private fun StickyWindowContent(
             // source with live highlighting. An empty sticky has nothing to render: straight to the editor.
             Box(
                 content.verticalScroll(rememberScrollState())
-                    .clickable(remember { MutableInteractionSource() }, indication = null, onClickLabel = "Bearbeiten") { editFloor = window.height; editing = true }
+                    .clickable(remember { MutableInteractionSource() }, indication = null, onClickLabel = "Bearbeiten") {
+                        editorValue = TextFieldValue(text, TextRange(text.length)); editFloor = window.height; editing = true
+                    }
                     .padding(horizontal = 12.dp, vertical = 2.dp),
             ) {
-                CompositionLocalProvider(LocalContentColor provides NoteColors.text) { MarkdownContent(text, style = style, imageMaxHeight = 600.dp) }
+                CompositionLocalProvider(LocalContentColor provides NoteColors.text) {
+                    // A click on the text puts the cursor there in the source; elsewhere (images, empty room) at the end.
+                    MarkdownContent(text, style = style, imageMaxHeight = 600.dp, onTextClick = { at ->
+                        editorValue = TextFieldValue(text, TextRange(at.coerceIn(0, text.length)))
+                        editFloor = window.height
+                        editing = true
+                    })
+                }
             }
         } else BasicTextField(
             value, { editorValue = it; text = it.text },
