@@ -257,6 +257,32 @@ public sealed class ChecklistsTests
     }
 
     [Fact]
+    public async Task The_cleanup_takes_points_of_a_template_out_of_the_trash_and_of_parents_that_do_not_exist()
+    {
+        await using var app = await CreateAsync();
+        var c = Checklists(app);
+        var cleanup = app.Services.GetRequiredService<ChecklistCleanup>();
+        var (template, _, _) = await PackingListAsync(app);
+        var other = await c.CreateTemplateAsync(Privat, "Andere");
+        await c.AddItemAsync(ChecklistParent.OfTemplate(other), null, "Bleibt");
+        // A point pushed for a run this server never saw (e.g. one gone for good).
+        var stray = await app.PushOneAsync(new PushEnvelope(ChecklistItem.TypeName, Guid.CreateVersion7(), null, SyncTime.Now(app.Time), false, new JsonObject
+        {
+            ["templateId"] = null, ["runId"] = Guid.CreateVersion7().ToString(), ["sectionId"] = null, ["templateItemId"] = null,
+            ["title"] = "Verwaist", ["note"] = null, ["position"] = 0, ["state"] = null, ["checkedAt"] = null,
+        }));
+        Assert.Equal(PushStatus.Accepted, stray.Status);
+        Assert.Equal(1, await cleanup.RunAsync());
+
+        await c.DeleteTemplateAsync(template);
+        Assert.Equal(0, await cleanup.RunAsync()); // still in the trash
+        app.Time.Advance(TrashService.Retention + TimeSpan.FromHours(1));
+        Assert.Equal(6, await cleanup.RunAsync()); // two sections, four points
+        Assert.Equal(["Bleibt"], (await TemplateAsync(app, other)).Groups.SelectMany(Titles));
+        Assert.Equal(0, await cleanup.RunAsync());
+    }
+
+    [Fact]
     public async Task Deleting_a_template_keeps_its_runs()
     {
         await using var app = await CreateAsync();
