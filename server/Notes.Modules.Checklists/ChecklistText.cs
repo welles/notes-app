@@ -15,7 +15,7 @@ public static partial class ChecklistText
 
     /// <summary>
     /// NFC; every run of white space (the characters of <see cref="Space"/>, the same set on every platform) to one space,
-    /// trimmed; a leading count of ASCII digits with "×" or "x" ("3×", "3 x", "3X ") dropped unless nothing would be left;
+    /// trimmed; the leading counts of ASCII digits with "×" or "x" ("3×", "3 x", "3X ", also several) dropped unless nothing would be left;
     /// lower case per character (invariant, simple mapping). "3× T-Shirt" draws the same as "T-Shirt".
     /// </summary>
     public static string Normalize(string text) => Bare(text).ToLowerInvariant();
@@ -47,6 +47,7 @@ public static partial class ChecklistText
     [GeneratedRegex("[" + Space + "]+", RegexOptions.CultureInvariant)]
     private static partial Regex Whitespace();
 
-    [GeneratedRegex(@"^[0-9]+ ?(?:× ?|[xX] )(?=[^ ])", RegexOptions.CultureInvariant)]
+    // All leading counts ("2× 3× Socken" → "Socken"): stripping again changes nothing, so the id of the bare text is the id of the title.
+    [GeneratedRegex(@"^(?:[0-9]+ ?(?:× ?|[xX] ))+(?=[^ ])", RegexOptions.CultureInvariant)]
     private static partial Regex Count();
 }

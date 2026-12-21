@@ -175,6 +175,26 @@ public sealed class ChecklistIconTests
     }
 
     [Fact]
+    public async Task A_title_with_several_counts_is_drawn_bare_and_can_be_redrawn()
+    {
+        var (app, ai) = await CreateAsync();
+        await using var _ = app;
+        var c = Checklists(app);
+        var run = await c.CreateEmptyRunAsync(Privat, "Umzug");
+        await c.AddItemAsync(ChecklistParent.OfRun(run), null, "2× 3× Socken");
+        Assert.Equal(2, await Painter(app).RunAsync());
+        Assert.Equal(["Umzug", "Socken"], ai.Asked);
+        var tree = (await c.RunTreeAsync(run))!;
+        Assert.Equal(Drawn, tree.Icons.Of("2× 3× Socken"));
+        Assert.Equal(Drawn, tree.Icons.Of("Socken"));
+
+        await c.RedrawTextIconAsync("2× 3× Socken"); // must not be refused
+        ai.Asked.Clear();
+        Assert.Equal(1, await Painter(app).RunAsync());
+        Assert.Equal(["Socken"], ai.Asked);
+    }
+
+    [Fact]
     public async Task An_icon_belongs_to_the_id_of_its_text_and_an_old_copy_keeps_the_drawn_one()
     {
         var (app, _) = await CreateAsync();

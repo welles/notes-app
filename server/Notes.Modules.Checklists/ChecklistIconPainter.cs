@@ -66,7 +66,9 @@ public sealed class ChecklistIconPainter(
             .Where(i => Living(i.TemplateId, i.RunId)).Select(i => i.Title);
         var icons = await db.Set<ChecklistIcon>().AsNoTracking().Where(i => i.DeletedAt == null)
             .Select(i => new Subject(Kind.Text, i.Id, i.Text, i.Icon != null, i.Icon != null && i.Icon.Contains(mark), i.Version))
-            .ToDictionaryAsync(i => i.Id, ct);
+            .ToListAsync(ct);
+        // Drawn without a count also when an app stored the text with one.
+        var iconsById = icons.ToDictionary(i => i.Id, i => i with { Name = ChecklistText.Bare(i.Name) });
 
         return
         [
@@ -74,7 +76,7 @@ public sealed class ChecklistIconPainter(
             // A run with a living template gets the template's icon (CopyTemplateIconsAsync).
             .. runs.Where(r => r.TemplateId is not { } t || !templateIds.Contains(t)).Select(r => r.Subject),
             .. sections.Concat(items).Select(text => (Id: ChecklistText.IconId(text), Text: ChecklistText.Bare(text))).DistinctBy(t => t.Id)
-                .Select(t => icons.GetValueOrDefault(t.Id) ?? new Subject(Kind.Text, t.Id, t.Text, false, false, 0)),
+                .Select(t => iconsById.GetValueOrDefault(t.Id) ?? new Subject(Kind.Text, t.Id, t.Text, false, false, 0)),
         ];
     }
 
