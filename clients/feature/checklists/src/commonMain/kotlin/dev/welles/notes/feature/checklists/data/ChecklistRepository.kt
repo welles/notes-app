@@ -144,6 +144,9 @@ class ChecklistRepository(
         else -> emptyList()
     }
 
+    /** A living run (e.g. to know its context), null when it is gone. */
+    suspend fun run(id: String): Run? = livingRun(id)?.toModel()
+
     /** A point as stored now (also of a template), null when it is gone. */
     suspend fun item(id: String): Item? = items.get(id)?.takeIf { it.deletedAt == null }?.toModel()
 

@@ -209,8 +209,8 @@ data class SectionEntity(
 @Dao
 interface SectionDao {
     /** Sections of all runs (deleted ones included: a deletion changes the list). */
-    @Query("SELECT * FROM checklists_section WHERE runId IS NOT NULL")
-    fun observeOfRuns(): Flow<List<SectionEntity>>
+    @Query("SELECT id, modifiedAt, version FROM checklists_section WHERE runId IS NOT NULL")
+    fun observeOfRuns(): Flow<List<RowStamp>>
 
     @Query("SELECT * FROM checklists_section WHERE templateId = :templateId AND deletedAt IS NULL")
     fun observeOfTemplate(templateId: String): Flow<List<SectionEntity>>
@@ -281,8 +281,8 @@ data class ItemEntity(
 @Dao
 interface ItemDao {
     /** Points of all runs (deleted ones included: a deletion changes the list). */
-    @Query("SELECT * FROM checklists_item WHERE runId IS NOT NULL")
-    fun observeOfRuns(): Flow<List<ItemEntity>>
+    @Query("SELECT id, modifiedAt, version FROM checklists_item WHERE runId IS NOT NULL")
+    fun observeOfRuns(): Flow<List<RowStamp>>
 
     @Query("SELECT * FROM checklists_item WHERE templateId = :templateId AND deletedAt IS NULL")
     fun observeOfTemplate(templateId: String): Flow<List<ItemEntity>>
@@ -342,6 +342,9 @@ data class IconEntity(
     val version: Long,
     val rawData: String,
 )
+
+/** Which row changed when (id, time of change, version): enough to notice a change, without the rest of the row. */
+data class RowStamp(val id: String, val modifiedAt: String, val version: Long)
 
 /** Id and drawing of an icon (no other columns: the list of all of them is read often). */
 data class IconRow(val id: String, val icon: String)

@@ -24,6 +24,12 @@ import dev.welles.notes.feature.checklists.ui.runRoute
 import dev.welles.notes.checklists.widget.runWidgetModule
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.Dispatchers
+import androidx.lifecycle.lifecycleScope
+import dev.welles.notes.core.data.ContextRepository
+import dev.welles.notes.feature.checklists.data.ChecklistRepository
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import org.koin.core.context.GlobalContext
 import org.koin.dsl.module
 
@@ -87,7 +93,20 @@ class MainActivity : ComponentActivity() {
     private fun handle(intent: android.content.Intent?) {
         val run = intent?.getStringExtra(EXTRA_OPEN_RUN) ?: return
         intent.removeExtra(EXTRA_OPEN_RUN)
-        app.navigationRequests.trySend(runRoute(run))
+        lifecycleScope.launch {
+            // A run of another context (the widget keeps its run when the app switches): the app goes there first, so
+            // "back" leads to the run's own list. Only an existing context; Koin may be missing after a failed start.
+            try {
+                val koin = GlobalContext.get()
+                val contextId = koin.get<ChecklistRepository>().run(run)?.contextId
+                val contexts = koin.get<ContextRepository>()
+                if (contextId != null && contexts.contexts.first().any { it.id == contextId }) contexts.setActive(contextId)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+            }
+            app.navigationRequests.trySend(runRoute(run))
+        }
     }
 
     companion object {
