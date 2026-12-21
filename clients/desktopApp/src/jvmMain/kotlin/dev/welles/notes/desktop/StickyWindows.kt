@@ -121,7 +121,7 @@ data class StickyWindowState(
     val stickyId: String,
     val x: Int,
     val y: Int,
-    val width: Int = 260,
+    val width: Int = DefaultWidth,
     /** Follows the content (see [StickyWindowContent]); kept so the window opens at its last height. */
     val height: Int = 80,
     val layer: X11Hints.Layer = X11Hints.Layer.Normal,
@@ -195,7 +195,8 @@ class DesktopStickyWindows(
             restored.await()
             lock.withLock {
                 val window = windows[stickyId] ?: return@launch
-                val (x, y, w, h) = centredOnPointerScreen(window.width, window.height)
+                // Back to the default width; the height follows the content (see StickyWindowContent).
+                val (x, y, w, h) = centredOnPointerScreen(DefaultWidth, contentHeightOf(window))
                 // The component listener stores the new bounds.
                 window.setBounds(x, y, w, h)
                 raise(stickyId)
@@ -210,7 +211,7 @@ class DesktopStickyWindows(
             restored.await()
             lock.withLock {
                 windows.entries.toList().forEachIndexed { i, (id, window) ->
-                    val (x, y, w, h) = centredOnPointerScreen(window.width, window.height, offset = 30 * (i % 8))
+                    val (x, y, w, h) = centredOnPointerScreen(DefaultWidth, contentHeightOf(window), offset = 30 * (i % 8))
                     window.setBounds(x, y, w, h)
                     raise(id)
                 }
@@ -226,6 +227,9 @@ class DesktopStickyWindows(
         if (layers[id]?.value == X11Hints.Layer.Below) setLayer(id, X11Hints.Layer.Normal)
         windows[id]?.toFront()
     }
+
+    /** The height the content needs (kept as the window's minimum size), the window's own while not yet measured. */
+    private fun contentHeightOf(window: ComposeWindow) = window.minimumSize.height.takeIf { it > MinHeight } ?: window.height
 
     /**
      * Bounds of a [width]×[height] window in the middle of the usable area (without panels) of the screen under the
@@ -282,7 +286,10 @@ class DesktopStickyWindows(
         window.title = "Sticky"
         window.type = java.awt.Window.Type.NORMAL
         window.isAlwaysOnTop = state.layer == X11Hints.Layer.Above
-        window.setBounds(state.x, state.y, state.width, state.height)
+        // Raised to the content's height once it is measured (StickyWindowContent); until then it already keeps the
+        // window manager from shrinking the window to nothing (and repairs a saved state with such a size).
+        window.minimumSize = java.awt.Dimension(MinWidth, MinHeight)
+        window.setBounds(state.x, state.y, state.width.coerceAtLeast(MinWidth), state.height.coerceAtLeast(MinHeight))
         window.setContent {
             NotesTheme {
                 StickyWindowContent(
@@ -443,10 +450,13 @@ private fun StickyWindowContent(
     // Recomputed on every move (x too: another screen can have another height or panel) and once the window is shown:
     // before it is mapped, AWT may still report the default screen.
     var screenCheck by remember { mutableStateOf(0) }
+    // Resized from outside (window manager): checked against the content's height below.
+    var resized by remember { mutableStateOf(0) }
     DisposableEffect(window) {
         val listener = object : ComponentAdapter() {
             override fun componentMoved(e: ComponentEvent) { screenCheck++ }
             override fun componentShown(e: ComponentEvent) { screenCheck++ }
+            override fun componentResized(e: ComponentEvent) { resized++ }
         }
         window.addComponentListener(listener)
         onDispose { window.removeComponentListener(listener) }
@@ -460,10 +470,22 @@ private fun StickyWindowContent(
     LaunchedEffect(editing) { if (!editing) editFloor = 0 }
     // The menus are drawn inside the window: while one is open, it gets room for them.
     val menuOpen = colorMenu || layerMenu || moreMenu
+    // That height is also the window's minimum size: the window manager (Alt+drag, edges) cannot make the window smaller
+    // than its content, and if it does anyway, the window gets its height back right away.
+    var applied by remember { mutableStateOf(0) }
     LaunchedEffect(contentHeight, editFloor, menuOpen) {
         // Menu room only down to the bottom of the screen (the menu then opens upwards or shifts inside the window).
         val h = maxOf(contentHeight, editFloor, if (menuOpen) minOf(MenuRoom, availableHeight(window)) else 0)
-        if (h > 0 && h != window.height) window.setSize(window.width, h)
+        if (h <= 0) return@LaunchedEffect
+        // Minimum first: AWT holds setSize to it, so a shrinking content has to lower it before the size.
+        window.minimumSize = java.awt.Dimension(MinWidth, h)
+        if (h != window.height || window.width < MinWidth) window.setSize(window.width.coerceAtLeast(MinWidth), h)
+        applied = h
+    }
+    LaunchedEffect(resized) {
+        // Only too small is corrected: insisting on the exact height could fight a window manager that insists too.
+        if (applied > 0 && (window.height < applied || window.width < MinWidth))
+            window.setSize(window.width.coerceAtLeast(MinWidth), maxOf(window.height, applied))
     }
 
     val s = sticky ?: return
@@ -578,6 +600,10 @@ private fun StickyWindowContent(
     }
 }
 
+private const val DefaultWidth = 260
+private const val MinWidth = 140
+/** Minimum height before the content is measured: bar + one line + grip. */
+private const val MinHeight = 36 + 20 + 16
 private val BarHeight = 36.dp
 private val GripHeight = 16.dp
 private val MinContent = 40.dp
@@ -623,7 +649,7 @@ private fun Modifier.resizeWindow(window: ComposeWindow) = pointerInput(Unit) {
     detectDragGestures(onDragStart = { start = MouseInfo.getPointerInfo().location; width = window.width }) { change, _ ->
         change.consume()
         val now = MouseInfo.getPointerInfo().location
-        window.setSize((width + now.x - start.x).coerceAtLeast(140), window.height)
+        window.setSize((width + now.x - start.x).coerceAtLeast(MinWidth), window.height)
     }
 }
 
