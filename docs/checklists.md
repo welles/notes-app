@@ -1,6 +1,6 @@
 # Checklisten – Entwurf
 
-Stand: 2026-12-21. Umgesetzt: Schritt 1 (Server-Kern und Web), 2 (Piktogramme) und 3 (Android-App). Ergebnis eines Gesprächs; Entscheidungen, die beim Bauen fallen, stehen in `docs/decisions.md` („Checklisten“).
+Stand: 2026-12-21. Umgesetzt: alle vier Schritte (Server und Web, Piktogramme, Android-App, Widget). Ergebnis eines Gesprächs; Entscheidungen, die beim Bauen fallen, stehen in `docs/decisions.md` („Checklisten“).
 
 ## Wozu
 
@@ -174,7 +174,7 @@ Wie in den anderen Modulen (`AddTrash`): gelöschte Vorlagen, abgeschlossene Lä
 1. **Server-Kern und Web** (umgesetzt): Typen `checklists.context`, `.template`, `.run`, `.section`, `.item`; Liste, Vorlage, Lauf (Abhaken, Wischen, Rückgängig, Abschnitts-Menü, „auch in Vorlage“, Abschließen), Papierkorb. Fixtures, OpenAPI.
 2. **Piktogramme** (umgesetzt): `checklists.icon`, Painter für Vorlagen, Abschnitte und Punkte, Neu zeichnen.
 3. **Android-App** (umgesetzt): Liste, Vorlage, Lauf, Wischen, Papierkorb.
-4. **Widget „Lauf“.**
+4. **Widget „Lauf“** (umgesetzt).
 
 ## Später
 
