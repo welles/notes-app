@@ -459,7 +459,7 @@ class ChecklistCaptureTarget : dev.welles.notes.core.data.CaptureTarget {
 
     override suspend fun createData(content: dev.welles.notes.core.model.CaptureContent, contextId: String) = jsonOf(
         "templateId" to null,
-        "title" to ((content.title ?: content.text.lineSequence().firstOrNull { it.isNotBlank() })?.trim()?.take(MAX_TITLE)?.takeIf { it.isNotEmpty() } ?: "Checkliste"),
+        "title" to ((content.title?.takeIf { it.isNotBlank() } ?: content.text.lineSequence().firstOrNull { it.isNotBlank() })?.trim()?.take(MAX_TITLE)?.takeIf { it.isNotEmpty() } ?: "Checkliste"),
         "icon" to null,
     )
 }

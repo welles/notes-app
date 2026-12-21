@@ -213,7 +213,13 @@
     private async Task MoveAsync()
     {
         if (_tree is null || await MoveToContextDialog.PickAsync(Dialogs, _tree.Template.ContextId, contextType: ChecklistContext.TypeName) is not { } target) return;
-        await Checklists.MoveTemplateAsync(Id, target);
+        try { await Checklists.MoveTemplateAsync(Id, target); }
+        catch (SyncRejectedException)
+        {
+            // E.g. the context was deleted elsewhere while the dialog was open.
+            Snackbar.Add("Nicht gespeichert", Severity.Warning);
+            return;
+        }
         Snackbar.Add("Vorlage verschoben", Severity.Normal);
         Navigation.NavigateTo("/checklists");
     }
