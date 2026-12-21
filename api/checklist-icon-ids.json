@@ -1,5 +1,5 @@
 {
-  "description": "Ids of checklists.icon: UUIDv5 (namespace below) of the UTF-8 of the normalised text. Normalising: NFC; every run of white space to one space, then leading and trailing spaces removed (white space is exactly: U+0009-U+000D, U+0020, U+0085, U+00A0, U+1680, U+2000-U+200A, U+2028, U+2029, U+202F, U+205F, U+3000); a leading count dropped unless nothing would be left: ASCII digits 0-9, an optional space, then \"×\" with an optional space or \"x\"/\"X\" with a space, followed by a non-space; lower case per character with the simple mapping, a character whose lower case would be longer stays (U+0130 İ stays İ). Every platform must produce exactly these.",
+  "description": "Ids of checklists.icon: UUIDv5 (namespace below) of the UTF-8 of the normalised text. Normalising: NFC; every run of white space to one space, then leading and trailing spaces removed (white space is exactly: U+0009-U+000D, U+0020, U+0085, U+00A0, U+1680, U+2000-U+200A, U+2028, U+2029, U+202F, U+205F, U+3000); all leading counts dropped unless nothing would be left (a count: ASCII digits 0-9, an optional space, then \"×\" with an optional space or \"x\"/\"X\" with a space; the last one must be followed by a non-space); lower case per character with the simple mapping, a character whose lower case would be longer stays (U+0130 İ stays İ). Every platform must produce exactly these.",
   "namespace": "774fa3bc-2fb2-4fa3-a49e-85905deaa772",
   "cases": [
     {
@@ -56,6 +56,21 @@
       "text": "12 Flaschen",
       "normalized": "12 flaschen",
       "id": "aad6fc43-d8d9-55d2-97e5-f1d6280b5f69"
+    },
+    {
+      "text": "2× 3× Socken",
+      "normalized": "socken",
+      "id": "61f9ef04-f664-5ed6-8c1a-a0ccc46d4b8e"
+    },
+    {
+      "text": "2 x 100 x 50 Brett",
+      "normalized": "50 brett",
+      "id": "8d21789e-dd53-58de-8319-e83b923f7e7b"
+    },
+    {
+      "text": "3× 4×",
+      "normalized": "4×",
+      "id": "91fe67f1-ae15-5c0b-8afd-3bcdd794489a"
     },
     {
       "text": "Grüner\tTee",
