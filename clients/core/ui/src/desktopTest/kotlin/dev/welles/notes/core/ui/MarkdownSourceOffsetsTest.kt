@@ -40,6 +40,10 @@ class MarkdownSourceOffsetsTest {
         for (word in listOf("Localization", "Angular", "Testabdeckung", "Kopf", "x", "Ende")) {
             assertEquals(s.indexOf(word), at(s, word), word)
         }
+        // Escapes: the backslashes are not shown, the text after them still lands on itself.
+        val escaped = "Kostet 5\\. Mal \\*mehr\\* als gedacht, siehe unten"
+        for (word in listOf("Mal", "mehr", "unten")) assertEquals(escaped.indexOf(word), at(escaped, word), word)
+        assertEquals(escaped.indexOf("\\*") + 1, at(escaped, "*"))
         // On a list marker: the start of the item's text.
         assertEquals(2, markdownSourceOffsets(s)[0])
         // After the last character: the end.

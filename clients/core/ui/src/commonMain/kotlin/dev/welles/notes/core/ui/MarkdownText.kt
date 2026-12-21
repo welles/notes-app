@@ -97,7 +97,15 @@ fun markdownSourceOffsets(text: String): IntArray {
     fun at(source: Int, count: Int, contiguous: Boolean) = repeat(count) { map += if (contiguous) source + it else source }
     fun inlines(nodes: List<Markdown.Inline>) {
         for (n in nodes) when (n) {
-            is Markdown.Text -> at(n.start, n.text.length, contiguous = n.text.length == n.end - n.start)
+            is Markdown.Text -> if (n.text.length == n.end - n.start) at(n.start, n.text.length, contiguous = true) else {
+                // With `\`-escapes: the text is the source without the backslashes, so each character is the next equal one.
+                var p = n.start
+                for (c in n.text) {
+                    while (p < n.end - 1 && text[p] != c) p++
+                    map += p
+                    if (p < n.end - 1) p++
+                }
+            }
             is Markdown.Code -> at(n.start + 1, n.text.length, contiguous = true)
             is Markdown.Styled -> inlines(n.children)
             is Markdown.Link -> inlines(n.children)
