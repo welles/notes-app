@@ -345,7 +345,7 @@ private fun StickyCard(
         CompositionLocalProvider(LocalContentColor provides NoteColors.text) {
             MarkdownContent(
                 sticky.text, Modifier.padding(start = 14.dp, top = 14.dp, end = 14.dp, bottom = 48.dp),
-                style = MaterialTheme.typography.bodyMedium, maxLines = 12, maxParts = 5, imageMaxHeight = 220.dp,
+                style = MaterialTheme.typography.bodyMedium.inStickyFont(), maxLines = 12, maxParts = 5, imageMaxHeight = 220.dp,
             )
             // Lies on the desktop: a small mark at the bottom left, always visible.
             if (onDesktop) Icon(

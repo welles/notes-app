@@ -82,6 +82,7 @@ import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import dev.welles.notes.core.ui.MarkdownContent
+import dev.welles.notes.feature.stickies.ui.LocalStickyFont
 import dev.welles.notes.core.ui.pasteImages
 import dev.welles.notes.core.ui.rememberImageInsertion
 import dev.welles.notes.feature.stickies.ui.StickyPaper
@@ -136,6 +137,7 @@ class DesktopStickyWindows(
     private val repository: StickyRepository,
     private val contexts: ContextRepository,
     private val settings: LocalSettingsDao,
+    private val font: StickyFontSetting,
     private val scope: CoroutineScope,
 ) : StickyDesktopPlacement {
     private val json = Json { ignoreUnknownKeys = true }
@@ -306,8 +308,9 @@ class DesktopStickyWindows(
         window.minimumSize = java.awt.Dimension(MinWidth, MinHeight)
         window.setBounds(state.x, state.y, state.width.coerceAtLeast(MinWidth), state.height.coerceAtLeast(MinHeight))
         window.setContent {
+            val family by font.family.collectAsState()
             NotesTheme {
-                StickyWindowContent(
+                CompositionLocalProvider(LocalStickyFont provides family) { StickyWindowContent(
                     stickyId = state.stickyId,
                     window = window,
                     layerState = layer,
@@ -317,7 +320,7 @@ class DesktopStickyWindows(
                     onClose = { text -> close(state.stickyId, text) },
                     onOpenInMain = { openInMainWindow(state.stickyId) },
                     onGone = { close(state.stickyId) },
-                )
+                ) }
             }
         }
         // Peer (X window) exists after addNotify: set EWMH hints before the window is mapped.
@@ -434,7 +437,6 @@ private fun StickyWindowContent(
     val images = rememberImageInsertion(value, { editorValue = it; text = it.text }) { java.awt.Toolkit.getDefaultToolkit().beep() }
     var editing by remember { mutableStateOf(focus) }
     var hadFocus by remember { mutableStateOf(false) }
-    val hasImages = remember(text) { Markdown.images(text).isNotEmpty() }
 
     // Initial load + live updates from sync (unless the user is typing the same text).
     LaunchedEffect(Unit) {
@@ -479,7 +481,7 @@ private fun StickyWindowContent(
     LaunchedEffect(Unit) { delay(300.milliseconds); screenCheck++ }
     val maxHeight = remember(screenCheck) { availableHeight(window).dp }
     var contentHeight by remember { mutableStateOf(0) }
-    // Clicked into the rendered view of a sticky with images: keeps that height while editing, so the window does not
+    // Clicked into the rendered view: keeps that height while editing, so the window does not
     // collapse away under the pointer (with focus follows mouse it would lose the focus and flip back and forth).
     var editFloor by remember { mutableStateOf(0) }
     LaunchedEffect(editing) { if (!editing) editFloor = 0 }
@@ -578,11 +580,12 @@ private fun StickyWindowContent(
                 }
             }
         }
-        val style = TextStyle(color = NoteColors.text, fontSize = 14.sp, fontFamily = MaterialTheme.typography.bodyMedium.fontFamily)
+        val style = TextStyle(color = NoteColors.text, fontSize = 14.sp, fontFamily = LocalStickyFont.current ?: MaterialTheme.typography.bodyMedium.fontFamily)
         // Text field: scrolls itself once it hits the limit (and keeps the cursor in view).
         val content = Modifier.fillMaxWidth().heightIn(max = (maxHeight - BarHeight - GripHeight).coerceAtLeast(MinContent))
-        if (hasImages && !editing) {
-            // With images: shown rendered until clicked, then the Markdown source as everywhere else.
+        if (!editing && text.isNotBlank()) {
+            // Shown rendered (markup removed, lists with bullets, links clickable) until clicked, then the Markdown
+            // source with live highlighting. An empty sticky has nothing to render: straight to the editor.
             Box(
                 content.verticalScroll(rememberScrollState())
                     .clickable(remember { MutableInteractionSource() }, indication = null, onClickLabel = "Bearbeiten") { editFloor = window.height; editing = true }
