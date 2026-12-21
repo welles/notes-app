@@ -305,7 +305,7 @@ private fun PointRow(item: Item, icon: Bitmap?, ink: ColorProvider, inkVariant: 
     )
     Row(
         GlanceModifier.fillMaxWidth().height(ROW_HEIGHT).padding(horizontal = 6.dp)
-            .clickable(actionRunCallback<TickAction>(actionParametersOf(TickAction.ItemId to item.id))),
+            .clickable(actionRunCallback<TickAction>(actionParametersOf(TickAction.ItemId to item.id, TickAction.Done to (state == null)))),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Image(
@@ -333,7 +333,9 @@ class TickAction : ActionCallback, KoinComponent {
         val id = parameters[ItemId] ?: return
         val repository = get<ChecklistRepository>()
         val current = repository.item(id) ?: return
-        val done = ChecklistStates.known(current.state) == null
+        // What the row showed decides (open → done, else open again), not what is stored now: a tick that arrived by
+        // sync before the widget was redrawn is not undone by a tap meant to tick it.
+        val done = parameters[Done] ?: (ChecklistStates.known(current.state) == null)
         // Ticked while this widget hides ticked ones: still shown struck through for a moment, so a mis-tap can be taken back.
         val hides = runCatching { RunWidgetConfig.get(get(), GlanceAppWidgetManager(context).getAppWidgetId(glanceId), false).hideChecked }.getOrDefault(false)
         val token = if (done && hides) WidgetTicks.keep(id) else null.also { WidgetTicks.release(id) }
@@ -347,6 +349,7 @@ class TickAction : ActionCallback, KoinComponent {
 
     companion object {
         val ItemId = ActionParameters.Key<String>("itemId")
+        val Done = ActionParameters.Key<Boolean>("done")
     }
 }
 
