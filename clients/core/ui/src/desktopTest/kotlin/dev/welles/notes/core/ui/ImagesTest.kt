@@ -16,6 +16,27 @@ class ImagesTest {
     private val b = "https://example.org/b.png"
 
     @Test
+    fun text_pieces_know_where_they_start() {
+        val samples = listOf(
+            "Foto\n![Foto]($b)\nFoto",
+            "x\n![]($b)\na",
+            "# Titel\n![Foto]($a)\nund weiter ![]($b) Ende",
+            "- eins\n- ![]($a)\n  danach",
+            "  vorne ![]($b)",
+        )
+        for (s in samples) {
+            val parts = markdownPartsAt(s)
+            assertEquals(markdownParts(s), parts.map { it.second }, s)
+            for ((start, part) in parts) if (part is MarkdownPart.Text) {
+                assertEquals(part.source, s.substring(start, start + part.source.length), s)
+            }
+        }
+        // The last "Foto" is the line after the image, not the alt text.
+        val foto = "Foto\n![Foto]($b)\nFoto"
+        assertEquals(foto.lastIndexOf("Foto"), markdownPartsAt(foto).last().first)
+    }
+
+    @Test
     fun text_is_cut_at_its_images() {
         assertEquals(
             listOf(MarkdownPart.Text("# Titel"), MarkdownPart.Image(a, "Foto"), MarkdownPart.Text("und weiter"), MarkdownPart.Image(b, "")),

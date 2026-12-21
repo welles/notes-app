@@ -174,25 +174,30 @@ sealed interface MarkdownPart {
  * [text] cut at its images: every image stands on its own, the text around it is parsed on its own. Pieces with nothing
  * to show (blank, only a list marker before the image) are left out.
  */
-fun markdownParts(text: String): List<MarkdownPart> {
+fun markdownParts(text: String): List<MarkdownPart> = markdownPartsAt(text).map { it.second }
+
+/** [markdownParts] with the position in [text] where each piece starts. */
+internal fun markdownPartsAt(text: String): List<Pair<Int, MarkdownPart>> {
     val images = Markdown.images(text)
-    if (images.isEmpty()) return if (text.isBlank()) emptyList() else listOf(MarkdownPart.Text(text))
-    val parts = mutableListOf<MarkdownPart>()
+    if (images.isEmpty()) return if (text.isBlank()) emptyList() else listOf(0 to MarkdownPart.Text(text))
+    val parts = mutableListOf<Pair<Int, MarkdownPart>>()
     var from = 0
     fun addText(until: Int) {
         var source = text.substring(from, until)
         // The rest of an image's line, or the line after it.
-        source = if (source.startsWith('\n')) source.substring(1) else source.trimStart(' ')
+        val trimmed = if (source.startsWith('\n')) source.substring(1) else source.trimStart(' ')
+        val start = from + (source.length - trimmed.length)
+        source = trimmed
         // A list marker or checkbox right before the image belongs to it.
         val lastBreak = source.lastIndexOf('\n')
         val lastLine = source.substring(lastBreak + 1)
         if (lastLine.isBlank() || onlyMarkers(lastLine)) source = source.substring(0, maxOf(lastBreak, 0))
         source = source.trimEnd()
-        if (source.isNotBlank() && !onlyMarkers(source)) parts += MarkdownPart.Text(source)
+        if (source.isNotBlank() && !onlyMarkers(source)) parts += start to MarkdownPart.Text(source)
     }
     for (image in images) {
         addText(image.start)
-        parts += MarkdownPart.Image(image.url, image.alt)
+        parts += image.start to MarkdownPart.Image(image.url, image.alt)
         from = image.end
     }
     addText(text.length)
@@ -218,13 +223,11 @@ fun MarkdownContent(
     imageMaxHeight: Dp = 320.dp,
     onTextClick: ((sourceOffset: Int) -> Unit)? = null,
 ) {
-    val parts = remember(text) { markdownParts(text) }
+    // Each piece with where it starts in [text].
+    val located = remember(text) { markdownPartsAt(text) }
+    val parts = remember(located) { located.map { it.second } }
+    val starts = remember(located) { located.map { it.first } }
     val currentClick by rememberUpdatedState(onTextClick)
-    // Where each text piece starts in [text] (the pieces come in order).
-    val starts = remember(text, parts) {
-        var from = 0
-        parts.map { p -> if (p is MarkdownPart.Text) text.indexOf(p.source, from).coerceAtLeast(0).also { from = it + p.source.length } else from }
-    }
     val ink = style.color.takeOrElse { LocalContentColor.current }
     val styles = remember(ink) { MarkdownStyles(ink) }
     Column(modifier) {
