@@ -355,7 +355,8 @@ class TickAction : ActionCallback, KoinComponent {
 
 /**
  * Points ticked in a widget a moment ago ([LINGER]): still shown, struck through, while the widget hides ticked ones.
- * In memory only: after the process is gone they are hidden like any other.
+ * In memory only: if the process dies during those seconds, the point stays shown until the next redraw (a sync or
+ * a change), which is rare (the widget session keeps the process alive) and harmless.
  */
 internal object WidgetTicks {
     val LINGER = 4.seconds
