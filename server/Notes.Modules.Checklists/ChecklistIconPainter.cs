@@ -55,15 +55,15 @@ public sealed class ChecklistIconPainter(
             .OrderBy(r => r.CreatedAt).ThenBy(r => r.Id)
             .Select(r => new { r.TemplateId, Subject = new Subject(Kind.Run, r.Id, r.Title, r.Icon != null, r.Icon != null && r.Icon.Contains(mark), r.Version) })
             .ToListAsync(ct);
-        var runIds = runs.Select(r => r.Subject.Id).ToHashSet();
-        bool Living(Guid? template, Guid? run) => template is { } t ? templateIds.Contains(t) : run is { } r && runIds.Contains(r);
-
-        var sections = (await db.Set<ChecklistSection>().AsNoTracking().Where(s => s.DeletedAt == null)
-                .OrderBy(s => s.CreatedAt).Select(s => new { s.TemplateId, s.RunId, s.Title }).ToListAsync(ct))
-            .Where(s => Living(s.TemplateId, s.RunId)).Select(s => s.Title);
-        var items = (await db.Set<ChecklistItem>().AsNoTracking().Where(i => i.DeletedAt == null)
-                .OrderBy(i => i.CreatedAt).Select(i => new { i.TemplateId, i.RunId, i.Title }).ToListAsync(ct))
-            .Where(i => Living(i.TemplateId, i.RunId)).Select(i => i.Title);
+        // Only titles of living templates and runs, filtered in the database.
+        var livingTemplates = db.Set<ChecklistTemplate>().Where(t => t.DeletedAt == null).Select(t => (Guid?)t.Id);
+        var livingRuns = db.Set<ChecklistRun>().Where(r => r.DeletedAt == null).Select(r => (Guid?)r.Id);
+        var sections = await db.Set<ChecklistSection>().AsNoTracking()
+            .Where(s => s.DeletedAt == null && (livingTemplates.Contains(s.TemplateId) || livingRuns.Contains(s.RunId)))
+            .OrderBy(s => s.CreatedAt).Select(s => s.Title).ToListAsync(ct);
+        var items = await db.Set<ChecklistItem>().AsNoTracking()
+            .Where(i => i.DeletedAt == null && (livingTemplates.Contains(i.TemplateId) || livingRuns.Contains(i.RunId)))
+            .OrderBy(i => i.CreatedAt).Select(i => i.Title).ToListAsync(ct);
         var icons = await db.Set<ChecklistIcon>().AsNoTracking().Where(i => i.DeletedAt == null)
             .Select(i => new Subject(Kind.Text, i.Id, i.Text, i.Icon != null, i.Icon != null && i.Icon.Contains(mark), i.Version))
             .ToListAsync(ct);

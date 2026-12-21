@@ -113,7 +113,7 @@ Eigener Kontexttyp wie `tasks.context` und `ideas.context` (siehe `adding-a-modu
 
 Vorlagen, Abschnitte und Punkte bekommen Piktogramme (Opus über `IconPainter`, Stil wie Einkauf, Aufgaben und Ideen).
 
-- **Pro Text gemerkt**, wie die Produkte im Einkauf: eigener Typ `checklists.icon`, dessen ID die UUIDv5 des normalisierten Texts ist (NFC, getrimmt, Leerraum zusammengefasst, eine führende Anzahl wie „3×“ entfernt, Kleinschreibung; gemeinsame Testfälle in `api/checklist-icon-ids.json`). „Zahnbürste“ wird einmal gezeichnet, egal in wie vielen Vorlagen und Läufen sie vorkommt, „3× T-Shirt“ teilt sich das Bild mit „T-Shirt“. Der Speicher ist kontextübergreifend; er enthält keine Inhalte, nur Bilder zu Wörtern.
+- **Pro Text gemerkt**, wie die Produkte im Einkauf: eigener Typ `checklists.icon`, dessen ID die UUIDv5 des normalisierten Texts ist (NFC, getrimmt, Leerraum zusammengefasst, alle führenden Anzahlen wie „3×“ entfernt, Kleinschreibung; gemeinsame Testfälle in `api/checklist-icon-ids.json`). „Zahnbürste“ wird einmal gezeichnet, egal in wie vielen Vorlagen und Läufen sie vorkommt, „3× T-Shirt“ teilt sich das Bild mit „T-Shirt“. Der Speicher ist kontextübergreifend; er enthält keine Inhalte, nur Bilder zu Wörtern.
 - Vorlagen speichern ihr Piktogramm selbst (aus dem Titel), Läufe übernehmen es beim Start; ein Lauf, der vor dem Zeichnen gestartet wurde, bekommt es mit. Läufe ohne (lebende) Vorlage bekommen eins aus ihrem Titel.
 - Bis ein Piktogramm da ist, steht ein neutraler Platzhalter.
 - **„Piktogramm neu zeichnen“** im Menü von Vorlage, Abschnitt und Punkt (bei Abschnitt und Punkt: neu für diesen Text überall).
