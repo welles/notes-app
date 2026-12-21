@@ -99,6 +99,9 @@
 @code {
     [Parameter] public Guid Id { get; set; }
 
+    /// <summary>The id last loaded (also when it was not found): a new one in the address loads anew.</summary>
+    private Guid? _loaded;
+
     private ChecklistRunTree? _tree;
     private bool _missing;
     private bool _hideChecked;
@@ -198,7 +201,7 @@
 
     protected override async Task OnParametersSetAsync()
     {
-        if (_tree is not null && _tree.Run.Id != Id) await ReloadAsync();
+        if (_loaded != Id) await ReloadAsync();
     }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
@@ -216,6 +219,7 @@
 
     private async Task ReloadAsync()
     {
+        _loaded = Id;
         _tree = await Checklists.RunTreeAsync(Id);
         _missing = _tree is null;
         StateHasChanged();

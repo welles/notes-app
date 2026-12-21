@@ -326,6 +326,14 @@ public sealed class ChecklistsTests
     private static ChecklistItem Loose(string title, Guid sectionId) => new() { Id = Guid.CreateVersion7(), Title = title, SectionId = sectionId, Position = 99 };
 
     [Fact]
+    public async Task A_refused_write_throws_instead_of_reporting_success()
+    {
+        await using var app = await CreateAsync();
+        await Assert.ThrowsAsync<SyncRejectedException>(() => Checklists(app).CreateEmptyRunAsync(Guid.CreateVersion7(), "Ohne Kontext"));
+        Assert.Empty((await Checklists(app).OverviewAsync(Privat)).Runs);
+    }
+
+    [Fact]
     public async Task Templates_are_ordered_by_hand()
     {
         await using var app = await CreateAsync();

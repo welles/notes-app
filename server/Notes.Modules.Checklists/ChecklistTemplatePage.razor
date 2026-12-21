@@ -93,6 +93,9 @@
 @code {
     [Parameter] public Guid Id { get; set; }
 
+    /// <summary>The id last loaded (also when it was not found): a new one in the address loads anew.</summary>
+    private Guid? _loaded;
+
     private ChecklistTemplateTree? _tree;
     private bool _missing;
     private List<ChecklistItem> _items = [];
@@ -117,11 +120,12 @@
 
     protected override async Task OnParametersSetAsync()
     {
-        if (_tree is not null && _tree.Template.Id != Id) await ReloadAsync();
+        if (_loaded != Id) await ReloadAsync();
     }
 
     private async Task ReloadAsync()
     {
+        _loaded = Id;
         _tree = await Checklists.TemplateTreeAsync(Id);
         _missing = _tree is null;
         _items = _tree?.Groups.SelectMany(g => g.Items).ToList() ?? [];
@@ -203,8 +207,10 @@
 
     private async Task DeleteAsync()
     {
-        if (_tree is null || !await Checklists.DeleteTemplateAsync(Id)) return;
-        Snackbar.Add($"{_tree.Template.Title} gelöscht (im Papierkorb)", Severity.Normal);
+        if (_tree is null) return;
+        var title = _tree.Template.Title; // the delete's own event reloads the page: _tree is null afterwards
+        if (!await Checklists.DeleteTemplateAsync(Id)) return;
+        Snackbar.Add($"{title} gelöscht (im Papierkorb)", Severity.Normal);
         Navigation.NavigateTo("/checklists");
     }
 
