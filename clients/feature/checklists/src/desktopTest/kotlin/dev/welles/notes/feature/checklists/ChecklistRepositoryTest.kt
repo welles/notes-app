@@ -184,3 +184,46 @@ class ChecklistRepositoryTest {
         assertEquals(1.0 to 0.0, ChecklistRepository.insert(listOf("x" to 0.0), 1).first to ChecklistRepository.insert(listOf("x" to 1.0), 0).first)
     }
 }
+
+class ChecklistChangesTest {
+    private val db = testChecklistsDatabase()
+    private val store = db.store()
+    private val repo = ChecklistRepository(db.templateDao(), db.runDao(), db.sectionDao(), db.itemDao(), db.iconDao(), store)
+    private val home = ChecklistsContextKind.defaultId
+
+    @AfterTest
+    fun close() = db.close()
+
+    /** What a widget shows changed: [changes] gives a new value (the widget refreshes on it). */
+    @Test
+    fun every_change_a_widget_shows_changes_the_marker() = runTest {
+        val r = repo.createEmptyRun(home, "Reise")
+        val bad = repo.addSection(Parent.run(r), "Bad")!!
+        val pass = repo.addItem(Parent.run(r), null, "Pass")!!
+        var last = repo.changes().first()
+        suspend fun changed(what: String) {
+            val now = repo.changes().first()
+            kotlin.test.assertNotEquals(last, now, what)
+            last = now
+        }
+
+        repo.setState(pass, ChecklistStates.DONE); changed("tick")
+        repo.setState(pass, ChecklistStates.SKIPPED); changed("done → nicht zutreffend (count unchanged)")
+        repo.updateItem(pass, "Reisepass", null); changed("rename a point")
+        repo.renameSection(bad, "Badezimmer"); changed("rename a section")
+        repo.deleteSection(bad); changed("delete an empty section")
+        store.applyRemote(
+            dev.welles.notes.core.model.SyncEnvelope(
+                dev.welles.notes.feature.checklists.data.ICON_TYPE, dev.welles.notes.feature.checklists.data.ChecklistText.iconId("Reisepass"), 5, false,
+                dev.welles.notes.core.data.jsonOf(
+                    "id" to dev.welles.notes.feature.checklists.data.ChecklistText.iconId("Reisepass"), "createdAt" to "2026-12-21T09:00:00.000Z",
+                    "modifiedAt" to "2026-12-21T09:00:00.000Z", "deletedAt" to null, "version" to 5, "text" to "Reisepass", "icon" to "<svg/>",
+                ),
+            ),
+        ); changed("an icon arrives")
+
+        assertNotNull(repo.item(pass))
+        repo.deleteItem(pass); changed("delete a point")
+        assertNull(repo.item(pass))
+    }
+}
