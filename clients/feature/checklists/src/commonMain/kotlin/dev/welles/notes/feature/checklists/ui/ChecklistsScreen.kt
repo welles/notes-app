@@ -38,6 +38,8 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.welles.notes.core.ui.EmptyState
+import dev.welles.notes.core.ui.LocalAppScope
+import dev.welles.notes.core.ui.LocalSnackbar
 import dev.welles.notes.core.ui.Navigator
 import dev.welles.notes.core.ui.SectionLabel
 import dev.welles.notes.core.ui.ToolButton
@@ -45,6 +47,7 @@ import dev.welles.notes.core.ui.collectAsStateCompat
 import dev.welles.notes.feature.checklists.ChecklistsAppIcon
 import dev.welles.notes.feature.checklists.data.RunSummary
 import dev.welles.notes.feature.checklists.data.Template
+import kotlinx.coroutines.launch
 import org.koin.compose.viewmodel.koinViewModel
 
 /** Runs (most recently started first, with progress), then the templates in their own order. */
@@ -53,6 +56,8 @@ fun ChecklistsScreen(navigator: Navigator) {
     val vm: ChecklistsViewModel = koinViewModel()
     val overview by vm.overview.collectAsStateCompat()
     var asking by remember { mutableStateOf<Ask?>(null) }
+    val snackbar = LocalSnackbar.current
+    val appScope = LocalAppScope.current
 
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -98,7 +103,10 @@ fun ChecklistsScreen(navigator: Navigator) {
         }, { asking = null })
         is Ask.Start -> NameDialog("Lauf starten", a.template.title, "Starten", { name ->
             asking = null
-            vm.startRun(a.template.id, name) { navigator.navigate(runRoute(it)) }
+            vm.startRun(a.template.id, name) { run ->
+                if (run != null) navigator.navigate(runRoute(run))
+                else appScope?.launch { snackbar.showSnackbar("Diese Vorlage gibt es nicht mehr") }
+            }
         }, { asking = null })
     }
 }

@@ -45,8 +45,9 @@ class ChecklistsViewModel(private val repository: ChecklistRepository, private v
         onCreated(repository.createEmptyRun(contexts.activeIdOrDefault(), title))
     }
 
-    fun startRun(templateId: String, title: String, onStarted: (String) -> Unit) = viewModelScope.launch {
-        repository.startRun(templateId, title)?.let(onStarted)
+    /** [onStarted] gets the new run, or null when the template is gone (deleted elsewhere meanwhile). */
+    fun startRun(templateId: String, title: String, onStarted: (String?) -> Unit) = viewModelScope.launch {
+        onStarted(repository.startRun(templateId, title))
     }
 }
 
@@ -77,7 +78,7 @@ class ChecklistViewModel(
     fun moveTemplate(id: String, contextId: String) = go { repository.moveTemplate(id, contextId) }
     fun moveTemplateBy(id: String, direction: Int) = go { repository.moveTemplateBy(id, direction) }
     fun deleteTemplate(id: String) = go { repository.deleteTemplate(id) }
-    fun startRun(templateId: String, title: String, onStarted: (String) -> Unit) = go { repository.startRun(templateId, title)?.let(onStarted) }
+    fun startRun(templateId: String, title: String, onStarted: (String?) -> Unit) = go { onStarted(repository.startRun(templateId, title)) }
 
     // Runs
     fun renameRun(id: String, title: String) = go { repository.renameRun(id, title) }

@@ -146,7 +146,10 @@ fun TemplateScreen(id: String, navigator: Navigator) {
         TemplateDialog.Rename -> NameDialog("Vorlage umbenennen", template.title, "Umbenennen", { vm.renameTemplate(id, it); dialog = null }, { dialog = null })
         TemplateDialog.Start -> NameDialog("Lauf starten", template.title, "Starten", { name ->
             dialog = null
-            vm.startRun(id, name) { navigator.navigate(runRoute(it)) }
+            vm.startRun(id, name) { run ->
+                if (run != null) navigator.navigate(runRoute(run))
+                else appScope?.launch { snackbar.showSnackbar("Diese Vorlage gibt es nicht mehr") }
+            }
         }, { dialog = null })
         TemplateDialog.Move -> MoveToContextDialog(contexts, template.contextId, onPick = { vm.moveTemplate(id, it); dialog = null; navigator.back() }, onDismiss = { dialog = null })
         is TemplateDialog.DeleteSection -> ConfirmDialog(
