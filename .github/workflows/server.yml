@@ -99,7 +99,7 @@ jobs:
           NOTES_KEY_PASSWORD: ${{ secrets.NOTES_KEY_PASSWORD }}
           CODE: ${{ steps.version.outputs.code }}
           NAME: ${{ steps.version.outputs.name }}
-        run: ./gradlew :androidApp:assembleSelfhostedRelease :shoppingApp:assembleSelfhostedRelease :tasksApp:assembleSelfhostedRelease :ideasApp:assembleSelfhostedRelease "-Pnotes.versionCode=$CODE" "-Pnotes.versionName=$NAME"
+        run: ./gradlew :androidApp:assembleSelfhostedRelease :shoppingApp:assembleSelfhostedRelease :tasksApp:assembleSelfhostedRelease :ideasApp:assembleSelfhostedRelease :checklistsApp:assembleSelfhostedRelease "-Pnotes.versionCode=$CODE" "-Pnotes.versionName=$NAME"
       # The bundles for Google Play (flavor play: no self-update), signed with the release key as Play's upload key (Play
       # re-signs them with its own app signing key). Their own step: a failing Play build holds back neither the APKs
       # nor the image.
@@ -114,8 +114,8 @@ jobs:
           CODE: ${{ steps.version.outputs.code }}
           NAME: ${{ steps.version.outputs.name }}
         run: |
-          ./gradlew :androidApp:bundlePlayRelease :shoppingApp:bundlePlayRelease :tasksApp:bundlePlayRelease :ideasApp:bundlePlayRelease "-Pnotes.versionCode=$CODE" "-Pnotes.versionName=$NAME"
-          for pair in androidApp:stickies shoppingApp:shopping tasksApp:tasks ideasApp:ideas; do
+          ./gradlew :androidApp:bundlePlayRelease :shoppingApp:bundlePlayRelease :tasksApp:bundlePlayRelease :ideasApp:bundlePlayRelease :checklistsApp:bundlePlayRelease "-Pnotes.versionCode=$CODE" "-Pnotes.versionName=$NAME"
+          for pair in androidApp:stickies shoppingApp:shopping tasksApp:tasks ideasApp:ideas checklistsApp:checklists; do
             module=${pair%%:*} key=${pair##*:}
             mkdir -p ../play-dist
             cp "$module/build/outputs/bundle/playRelease/$module-play-release.aab" "../play-dist/$key.aab"
@@ -127,7 +127,7 @@ jobs:
           NAME: ${{ steps.version.outputs.name }}
         run: |
           # <module>:<app key>; the server serves android-dist/<key>/<key>.apk (AndroidApps.All)
-          for pair in androidApp:stickies shoppingApp:shopping tasksApp:tasks ideasApp:ideas; do
+          for pair in androidApp:stickies shoppingApp:shopping tasksApp:tasks ideasApp:ideas checklistsApp:checklists; do
             module=${pair%%:*} key=${pair##*:}
             apk=$(ls "$module/build/outputs/apk/selfhosted/release/$key"-*.apk)
             "$ANDROID_HOME/build-tools/37.0.0/apksigner" verify --print-certs "$apk"
