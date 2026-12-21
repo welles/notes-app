@@ -3,6 +3,9 @@ package dev.welles.notes.checklists.widget
 import android.content.Context
 import android.util.Log
 import dev.welles.notes.core.data.LocalSettingsDao
+import dev.welles.notes.core.data.ContextRepository
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.map
 import dev.welles.notes.core.sync.SyncObserver
 import dev.welles.notes.feature.checklists.data.ChecklistRepository
 import kotlin.time.Duration.Companion.milliseconds
@@ -35,7 +38,9 @@ private fun RunWidgetUpdater.watch(koin: Koin) {
     CoroutineScope(SupervisorJob() + Dispatchers.Default + handler).launch {
         runCatching {
             runCatching { removeOrphanedSettings(koin.get<LocalSettingsDao>()) }
-            koin.get<ChecklistRepository>().changes().distinctUntilChanged().drop(1).debounce(500.milliseconds).collect { updateAll() }
+            // Also the app's active context: a widget without a run lists the runs of that context.
+            val active = koin.get<ContextRepository>().active.map { it?.id }
+            combine(koin.get<ChecklistRepository>().changes(), active) { c, a -> c to a }.distinctUntilChanged().drop(1).debounce(500.milliseconds).collect { updateAll() }
         }.onFailure { Log.w(TAG, "Widget watcher stopped", it) }
     }
 }
