@@ -83,7 +83,7 @@ fun main(args: Array<String>) {
     val platform = module {
         includes(desktopPlatformModule(spec) { quit() })
         // The stored font is read once here, so the first windows already use it.
-        single { StickyFontSetting(get(), scope, runBlocking { get<LocalSettingsDao>().get(StickyFontSetting.KEY) }) }
+        single { StickyFontSetting(get(), scope, runCatching { runBlocking { get<LocalSettingsDao>().get(StickyFontSetting.KEY) } }.getOrNull()) }
         single { StickyFontSection(get()) } bind SettingsSection::class
         single { DesktopStickyWindows(get(), get(), get(), get(), scope) } bind StickyDesktopPlacement::class
     }
@@ -115,7 +115,8 @@ fun main(args: Array<String>) {
     val navigation = MutableSharedFlow<String>(extraBufferCapacity = 4)
     val newRequests = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
     val raise = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
-    val stickyWindows = koin?.getOrNull<DesktopStickyWindows>()
+    // Not with a database that cannot be opened: the sticky windows (and their font setting) read from it.
+    val stickyWindows = if (startupError == null) koin?.getOrNull<DesktopStickyWindows>() else null
     stickyWindows?.openInMainWindow = { id -> showMain.value = true; navigation.tryEmit("stickies/edit?id=$id") }
 
     instance.listen { forwarded ->
