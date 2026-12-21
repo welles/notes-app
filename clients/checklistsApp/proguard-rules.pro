@@ -15,3 +15,6 @@
 -dontwarn org.conscrypt.**
 -dontwarn org.bouncycastle.**
 -dontwarn org.openjsse.**
+# Glance creates widget actions by class name (the launcher keeps the name in the widget): keep them.
+-keep class dev.welles.notes.checklists.widget.TickAction { <init>(); }
+-keep class dev.welles.notes.checklists.widget.PickRunAction { <init>(); }
