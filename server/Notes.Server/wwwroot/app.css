@@ -536,8 +536,7 @@ input.notes-input-marked { position: relative; z-index: 1; background: transpare
 .checklists-add > .mud-icon-root { flex: none; color: var(--mud-palette-text-secondary); }
 .checklists-add .notes-inline-input::placeholder { color: var(--mud-palette-text-secondary); }
 .checklists-add-section { margin-top: 8px; border: 1px dashed var(--mud-palette-lines-default); border-radius: 12px; }
-.checklists-also { flex: none; }
-.checklists-also.on { color: var(--mud-palette-primary); }
+.checklists-also { flex: none; outline: none; }
 .checklists-hint { color: var(--mud-palette-text-secondary); font-size: .875rem; margin: 0 4px 12px; }
 .checklists-add-input {
   flex: 1 1 auto; min-width: 0; height: 40px; padding: 0 8px; border: 1px solid transparent; border-radius: 8px;
