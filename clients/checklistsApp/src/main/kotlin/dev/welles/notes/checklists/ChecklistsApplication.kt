@@ -20,6 +20,9 @@ import dev.welles.notes.feature.checklists.checklistsModule
 import dev.welles.notes.feature.checklists.data.ChecklistsContextKind
 import dev.welles.notes.feature.checklists.data.ChecklistsDatabase
 import dev.welles.notes.feature.checklists.data.checklistsDatabaseModule
+import dev.welles.notes.feature.checklists.ui.runRoute
+import dev.welles.notes.checklists.widget.runWidgetModule
+import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.Dispatchers
 import org.koin.core.context.GlobalContext
 import org.koin.dsl.module
@@ -47,7 +50,11 @@ class ChecklistsApplication : ClientApplication() {
         coreModule(ChecklistsContextKind),
         syncModule(pullOwnTypesOnly = true),
         checklistsModule,
+        runWidgetModule,
     )
+
+    /** The widget: a run to open (a route). A request before the UI collects (cold start) waits. */
+    val navigationRequests = kotlinx.coroutines.channels.Channel<String>(kotlinx.coroutines.channels.Channel.CONFLATED)
 
     companion object {
         /** Name WorkManager stores for the scheduled sync: keep it. */
@@ -65,7 +72,26 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
-        setContent { ChecklistsApp(startupError = app.startupError) }
+        // Recreated (rotation, process death) or reopened from Recents: the launch intent must not act again.
+        val relaunched = savedInstanceState != null || (intent.flags and android.content.Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0
+        if (!relaunched) handle(intent)
+        setContent { ChecklistsApp(startupError = app.startupError, navigationRequests = app.navigationRequests.receiveAsFlow()) }
+    }
+
+    override fun onNewIntent(intent: android.content.Intent) {
+        super.onNewIntent(intent)
+        handle(intent)
+    }
+
+    /** From the widget: open a run. */
+    private fun handle(intent: android.content.Intent?) {
+        val run = intent?.getStringExtra(EXTRA_OPEN_RUN) ?: return
+        intent.removeExtra(EXTRA_OPEN_RUN)
+        app.navigationRequests.trySend(runRoute(run))
+    }
+
+    companion object {
+        const val EXTRA_OPEN_RUN = "dev.welles.notes.OPEN_RUN"
     }
 }
 

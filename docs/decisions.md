@@ -501,3 +501,11 @@ Entwurf: `docs/checklists.md`.
 - **Ohne Ziehen:** Vorlagen und Abschnitte werden in der App über „Nach oben/unten“ im Menü sortiert, Punkte nicht verschoben (geht im Web). Kein „Piktogramm neu zeichnen“ in der App (geht im Web).
 - **Capture-Ziel** „Checkliste“ (ein leerer Lauf mit dem Text als Namen): Die gemeinsame Shell braucht mindestens eines. Die Startseite hat eigene Knöpfe („Neue Vorlage“, „Leerer Lauf“), deshalb kein „Neu“-Knopf der Shell.
 - **Google Play:** Die App wird mit gebaut (APK und Bundle), aber noch nicht hochgeladen: Die erste Version muss von Hand in der Play Console angelegt werden, danach kommt sie in die Matrix des Play-Jobs.
+
+## Checklisten (Schritt 4: Widget)
+
+- **Widget „Lauf“ (Glance, 3×3, frei in der Größe)** wie das Einkauf-Widget: Kopf mit Bild, Name und Fortschritt (Tipp öffnet den Lauf in der App), darunter Abschnitte mit Zählern und die Punkte (höchstens 40, der Rest als „+N“, Tipp öffnet die App).
+- **Tipp auf einen Punkt:** offen → erledigt, sonst (erledigt oder nicht zutreffend) → wieder offen. Ohne die App zu öffnen, sofort gesendet (`syncSoon`). „Nicht zutreffend“ und Hinzufügen nur in der App.
+- **Welcher Lauf:** fest gewählt im Widget selbst, nicht im Einstellungsdialog. Ohne Wahl, oder wenn der Lauf abgeschlossen oder gelöscht ist, listet das Widget die offenen Läufe des aktiven Kontexts der App zum Antippen. Der gewählte bleibt, auch wenn die App den Kontext wechselt. Der Knopf ⇄ oben rechts wählt einen anderen.
+- **Einstellungen pro Widget** (gerätelokal): Schriftfarbe wie bei den anderen Widgets und „Abgehakte ausblenden“. Beim Platzieren optional, später über „Widget anpassen“.
+- **Aktualisiert** nach jeder Synchronisation und nach eigenen Änderungen (Läufe, Haken, Bilder; 0,5 s gebündelt).

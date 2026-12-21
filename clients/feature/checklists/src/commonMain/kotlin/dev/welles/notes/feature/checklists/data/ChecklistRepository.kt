@@ -144,8 +144,14 @@ class ChecklistRepository(
         else -> emptyList()
     }
 
+    /** A point as stored now (also of a template), null when it is gone. */
+    suspend fun item(id: String): Item? = items.get(id)?.takeIf { it.deletedAt == null }?.toModel()
+
     private suspend fun livingTemplate(id: String?) = id?.let { templates.get(it) }?.takeIf { it.deletedAt == null }
     private suspend fun livingRun(id: String?) = id?.let { runs.get(it) }?.takeIf { it.deletedAt == null }
+
+    /** Changes whenever a run, a tick or an icon changes (widgets refresh on it). */
+    fun changes(): Flow<Int> = combine(runs.observeAll(), runs.observeCounts(), icons.observeDrawn()) { r, c, i -> listOf(r, c, i.size).hashCode() }
 
     // ---- Templates -------------------------------------------------------------------------------------------------
 

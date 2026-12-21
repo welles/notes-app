@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Preview in the launcher's widget picker (a sample run; the widget itself is drawn by Glance). -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="vertical"
+    android:padding="12dp">
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="40dp"
+        android:gravity="center_vertical"
+        android:layout_marginStart="8dp"
+        android:text="Packliste · 2/5"
+        android:textColor="#FFFFFFFF"
+        android:textSize="16sp"
+        android:textStyle="bold"
+        android:shadowColor="#66000000"
+        android:shadowRadius="3" />
+    <TextView android:layout_width="match_parent" android:layout_height="36dp" android:gravity="center_vertical" android:layout_marginStart="8dp"
+        android:drawableStart="@drawable/ic_widget_checked" android:drawablePadding="10dp" android:text="Pass" android:textColor="#CCFFFFFF" android:textSize="15sp" />
+    <TextView android:layout_width="match_parent" android:layout_height="36dp" android:gravity="center_vertical" android:layout_marginStart="8dp"
+        android:drawableStart="@drawable/ic_widget_checked" android:drawablePadding="10dp" android:text="Zahnbürste" android:textColor="#CCFFFFFF" android:textSize="15sp" />
+    <TextView android:layout_width="match_parent" android:layout_height="36dp" android:gravity="center_vertical" android:layout_marginStart="8dp"
+        android:drawableStart="@drawable/ic_widget_unchecked" android:drawablePadding="10dp" android:text="Sonnencreme" android:textColor="#FFFFFFFF" android:textSize="15sp" />
+</LinearLayout>

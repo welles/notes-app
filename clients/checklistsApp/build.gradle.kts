@@ -80,6 +80,10 @@ dependencies {
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.cmp.lifecycle.runtime)
     implementation(libs.cmp.icons.extended)
+    implementation(libs.androidx.glance)
+    // The widget's configuration screen.
+    implementation(libs.cmp.foundation)
+    implementation(libs.cmp.material3)
 }
 
 // Release APK: checklists-<version>.apk
