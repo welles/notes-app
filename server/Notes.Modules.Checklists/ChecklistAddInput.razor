@@ -1,0 +1,40 @@
+@* A row at the end of a list to add to it: Enter adds and the field stays ready for the next one (read and cleared in JS,
+   so fast typing never mixes two entries). *@
+@implements IDisposable
+@inject IJSRuntime JS
+<div class="notes-row checklists-add @Class">
+    <MudIcon Icon="@Icons.Material.Filled.Add" Size="Size.Small" />
+    <input id="@_id" class="checklists-add-input" placeholder="@Placeholder" maxlength="@ChecklistLimits.MaxTitleLength" autocomplete="off" enterkeyhint="enter" />
+    @ChildContent
+</div>
+
+@code {
+    [Parameter, EditorRequired] public required string Placeholder { get; set; }
+
+    /// <summary>The trimmed text, never empty.</summary>
+    [Parameter] public EventCallback<string> OnAdd { get; set; }
+
+    /// <summary>Shown at the end of the row (e.g. "auch in Vorlage").</summary>
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+
+    [Parameter] public string? Class { get; set; }
+
+    private readonly string _id = "checklists-add-" + Guid.NewGuid().ToString("N");
+    private DotNetObjectReference<ChecklistAddInput>? _ref;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+        _ref = DotNetObjectReference.Create(this);
+        await JS.InvokeVoidAsync("notes.attachCapture", _id, _ref, Placeholder);
+    }
+
+    /// <summary>Enter in the field (it is already empty again).</summary>
+    [JSInvokable]
+    public Task CaptureAsync(string text) => InvokeAsync(async () =>
+    {
+        if (text.Trim() is { Length: > 0 } clean) await OnAdd.InvokeAsync(clean);
+    });
+
+    public void Dispose() => _ref?.Dispose();
+}

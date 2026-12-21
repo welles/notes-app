@@ -1,6 +1,7 @@
 using Microsoft.OpenApi;
 using Notes.Core.Contexts;
 using Notes.Core.Sync;
+using Notes.Modules.Checklists;
 using Notes.Modules.Ideas;
 using Notes.Modules.Shopping;
 using Notes.Modules.Stickies;
@@ -66,5 +67,10 @@ public static class OpenApiSetup
         (TaskPlace.TypeName, typeof(TaskPlaceData)),
         (IdeaContext.TypeName, typeof(IdeaContextData)),
         (Idea.TypeName, typeof(IdeaData)),
+        (ChecklistContext.TypeName, typeof(ChecklistContextData)),
+        (ChecklistTemplate.TypeName, typeof(ChecklistTemplateData)),
+        (ChecklistRun.TypeName, typeof(ChecklistRunData)),
+        (ChecklistSection.TypeName, typeof(ChecklistSectionData)),
+        (ChecklistItem.TypeName, typeof(ChecklistItemData)),
     ];
 }

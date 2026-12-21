@@ -1,0 +1,212 @@
+@page "/checklists/templates/{Id:guid}"
+@* One template: its name, sections and points, edited in place (each change is saved at once). Points are dragged to
+   sort them, also into another section. "Lauf starten" makes a copy to tick off. *@
+@implements IDisposable
+@inject ChecklistsService Checklists
+@inject EventBus Events
+@inject IDialogService Dialogs
+@inject ISnackbar Snackbar
+@inject NavigationManager Navigation
+
+<PageTitle>@(_tree?.Template.Title ?? "Vorlage") · Checklisten · Notes</PageTitle>
+
+<div class="notes-narrow checklists">
+    @if (_missing)
+    {
+        <div class="notes-empty">
+            <MudIcon Icon="@ChecklistsModule.AppIcon" Size="Size.Large" />
+            <MudText>Diese Vorlage gibt es nicht mehr</MudText>
+        </div>
+    }
+    else if (_tree is null)
+    {
+        <MudProgressLinear Indeterminate="true" />
+    }
+    else
+    {
+        var template = _tree.Template;
+        <div class="checklists-head">
+            @if (template.Icon is { } icon)
+            {
+                <img class="checklists-head-icon" src="@IconSvg.DataUrl(icon)" alt="" aria-hidden="true" />
+            }
+            <input class="notes-inline-input" aria-label="Name der Vorlage" maxlength="@ChecklistLimits.MaxTitleLength" value="@template.Title"
+                   data-original="@template.Title" @onchange="e => RenameAsync(e.Value as string)" />
+            <MudMenu Icon="@Icons.Material.Filled.MoreVert" AriaLabel="Mehr" Dense="true" AnchorOrigin="Origin.BottomRight" TransformOrigin="Origin.TopRight">
+                <MudMenuItem Icon="@Icons.Material.Outlined.DriveFileMove" OnClick="MoveAsync">In Kontext verschieben …</MudMenuItem>
+                <MudMenuItem Icon="@Icons.Material.Outlined.Delete" OnClick="DeleteAsync">Löschen</MudMenuItem>
+            </MudMenu>
+        </div>
+        <div class="checklists-bar">
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.PlayArrow" OnClick="StartAsync">Lauf starten</MudButton>
+        </div>
+
+        <MudDropContainer T="ChecklistItem" @ref="_container" Items="_items" ItemsSelector="@((i, zone) => zone == _zoneOf.GetValueOrDefault(i.Id))"
+                          ItemDropped="OnDroppedAsync" ApplyDropClassesOnDragStarted="true" CanDropClass="notes-can-drop">
+            <ChildContent>
+                @foreach (var group in Groups)
+                {
+                    var section = group.Section;
+                    <section class="checklists-group" aria-label="@(section?.Title ?? "Ohne Abschnitt")">
+                        @if (section is not null)
+                        {
+                            <div class="checklists-section-head">
+                                <input class="notes-inline-input" aria-label="Name des Abschnitts" maxlength="@ChecklistLimits.MaxTitleLength" value="@section.Title"
+                                       data-original="@section.Title" @onchange="e => RenameSectionAsync(section, e.Value as string)" />
+                                <MudMenu Icon="@Icons.Material.Filled.MoreVert" AriaLabel="@($"{section.Title}: mehr")" Dense="true" Size="Size.Small"
+                                         AnchorOrigin="Origin.BottomRight" TransformOrigin="Origin.TopRight">
+                                    <MudMenuItem Icon="@Icons.Material.Outlined.ArrowUpward" OnClick="() => Checklists.MoveSectionAsync(section.Id, -1)">Nach oben</MudMenuItem>
+                                    <MudMenuItem Icon="@Icons.Material.Outlined.ArrowDownward" OnClick="() => Checklists.MoveSectionAsync(section.Id, 1)">Nach unten</MudMenuItem>
+                                    <MudMenuItem Icon="@Icons.Material.Outlined.Delete" OnClick="() => DeleteSectionAsync(group)">Abschnitt löschen</MudMenuItem>
+                                </MudMenu>
+                            </div>
+                        }
+                        <div class="notes-list" role="list">
+                            <MudDropZone T="ChecklistItem" Identifier="@Zone(section)" AllowReorder="true" Class="checklists-drop" />
+                            <ChecklistAddInput Placeholder="Punkt hinzufügen" OnAdd="text => AddItemAsync(section, text)" />
+                        </div>
+                    </section>
+                }
+            </ChildContent>
+            <ItemRenderer>
+                <div class="notes-row checklists-item" role="listitem">
+                    <MudIcon Icon="@Icons.Material.Filled.DragIndicator" Class="notes-drag" Size="Size.Small" aria-hidden="true" />
+                    <button type="button" class="checklists-text" @onclick="() => EditAsync(context)" aria-label="@($"{context.Title} bearbeiten")">
+                        <span class="checklists-item-title">@context.Title</span>
+                        @if (context.Note is { } note)
+                        {
+                            <span class="checklists-note">@Markdown.ToPlainText(note)</span>
+                        }
+                    </button>
+                </div>
+            </ItemRenderer>
+        </MudDropContainer>
+
+        <ChecklistAddInput Placeholder="Abschnitt hinzufügen" Class="checklists-add-section" OnAdd="AddSectionAsync" />
+        @if (_items.Count == 0)
+        {
+            <p class="checklists-hint">Punkte und Abschnitte hier anlegen. Ein Lauf ist eine Kopie der Vorlage zum Abhaken.</p>
+        }
+    }
+</div>
+
+@code {
+    [Parameter] public Guid Id { get; set; }
+
+    private ChecklistTemplateTree? _tree;
+    private bool _missing;
+    private List<ChecklistItem> _items = [];
+    private Dictionary<Guid, string> _zoneOf = [];
+    private IDisposable? _subscription;
+    private MudDropContainer<ChecklistItem>? _container;
+
+    private static readonly HashSet<string> Types = [ChecklistTemplate.TypeName, ChecklistSection.TypeName, ChecklistItem.TypeName];
+
+    private const string LooseZone = "loose";
+
+    private static string Zone(ChecklistSection? section) => section?.Id.ToString() ?? LooseZone;
+
+    /// <summary>The groups shown: points without a section only when there are any (or nothing else to add to).</summary>
+    private IReadOnlyList<ChecklistGroup> Groups => _tree!.Groups.Count > 0 ? _tree.Groups : [new ChecklistGroup(null, [])];
+
+    protected override async Task OnInitializedAsync()
+    {
+        _subscription = Events.Subscribe(Types, _ => InvokeAsync(ReloadAsync));
+        await ReloadAsync();
+    }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (_tree is not null && _tree.Template.Id != Id) await ReloadAsync();
+    }
+
+    private async Task ReloadAsync()
+    {
+        _tree = await Checklists.TemplateTreeAsync(Id);
+        _missing = _tree is null;
+        _items = _tree?.Groups.SelectMany(g => g.Items).ToList() ?? [];
+        _zoneOf = _tree?.Groups.SelectMany(g => g.Items.Select(i => (i.Id, Zone(g.Section)))).ToDictionary(x => x.Id, x => x.Item2) ?? [];
+        StateHasChanged();
+        _container?.Refresh();
+    }
+
+    private async Task RenameAsync(string? title)
+    {
+        if (string.IsNullOrWhiteSpace(title)) return;
+        await Checklists.RenameTemplateAsync(Id, title);
+    }
+
+    private async Task RenameSectionAsync(ChecklistSection section, string? title)
+    {
+        if (string.IsNullOrWhiteSpace(title)) return;
+        await Checklists.RenameSectionAsync(section.Id, title);
+    }
+
+    private Task AddItemAsync(ChecklistSection? section, string text) => Checklists.AddItemAsync(ChecklistParent.OfTemplate(Id), section?.Id, text);
+
+    private Task AddSectionAsync(string text) => Checklists.AddSectionAsync(ChecklistParent.OfTemplate(Id), text);
+
+    private async Task EditAsync(ChecklistItem item)
+    {
+        switch (await ChecklistItemDialog.ShowAsync(Dialogs, item))
+        {
+            case ChecklistItemDialog.Edit edit:
+                await Checklists.UpdateItemAsync(item.Id, edit.Title, edit.Note);
+                break;
+            case var choice when choice == ChecklistItemDialog.Delete:
+                if (!await Checklists.DeleteItemAsync(item.Id)) break;
+                Snackbar.Add($"{item.Title} gelöscht", Severity.Normal, o =>
+                {
+                    o.Action = "Rückgängig";
+                    o.ActionColor = Color.Primary;
+                    o.VisibleStateDuration = 5000;
+                    o.OnClick = _ => Checklists.RestoreItemAsync(item.Id);
+                });
+                break;
+        }
+    }
+
+    private async Task DeleteSectionAsync(ChecklistGroup group)
+    {
+        if (group.Items.Count > 0)
+        {
+            var ok = await Dialogs.ShowMessageBoxAsync("Abschnitt löschen",
+                $"„{group.Section!.Title}“ mit {(group.Items.Count == 1 ? "einem Punkt" : $"{group.Items.Count} Punkten")} löschen?", yesText: "Löschen", cancelText: "Abbrechen");
+            if (ok != true) return;
+        }
+        await Checklists.DeleteSectionAsync(group.Section!.Id);
+    }
+
+    private async Task OnDroppedAsync(MudItemDropInfo<ChecklistItem> drop)
+    {
+        if (drop.Item is not { } item || _tree is null) return;
+        var sectionId = drop.DropzoneIdentifier == LooseZone ? (Guid?)null : Guid.Parse(drop.DropzoneIdentifier);
+        var others = _items.Where(i => _zoneOf.GetValueOrDefault(i.Id) == drop.DropzoneIdentifier && i.Id != item.Id).ToList();
+        var index = Math.Clamp(drop.IndexInZone, 0, others.Count);
+        await Checklists.MoveItemAsync(item.Id, sectionId, index > 0 ? others[index - 1].Id : null, index < others.Count ? others[index].Id : null);
+        await ReloadAsync();
+    }
+
+    private async Task StartAsync()
+    {
+        if (_tree is null || await ChecklistNameDialog.AskAsync(Dialogs, "Lauf starten", _tree.Template.Title, "Starten") is not { } name) return;
+        if (await Checklists.StartRunAsync(Id, name) is { } run) Navigation.NavigateTo($"/checklists/runs/{run}");
+    }
+
+    private async Task MoveAsync()
+    {
+        if (_tree is null || await MoveToContextDialog.PickAsync(Dialogs, _tree.Template.ContextId, contextType: ChecklistContext.TypeName) is not { } target) return;
+        await Checklists.MoveTemplateAsync(Id, target);
+        Snackbar.Add("Vorlage verschoben", Severity.Normal);
+        Navigation.NavigateTo("/checklists");
+    }
+
+    private async Task DeleteAsync()
+    {
+        if (_tree is null || !await Checklists.DeleteTemplateAsync(Id)) return;
+        Snackbar.Add($"{_tree.Template.Title} gelöscht (im Papierkorb)", Severity.Normal);
+        Navigation.NavigateTo("/checklists");
+    }
+
+    public void Dispose() => _subscription?.Dispose();
+}

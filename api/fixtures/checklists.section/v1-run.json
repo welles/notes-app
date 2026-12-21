@@ -1,0 +1,22 @@
+{
+  "description": "Section of a run, linked to the template's",
+  "expect": "roundtrip",
+  "envelope": {
+    "entityType": "checklists.section",
+    "id": "019a9d00-0000-7000-8000-00000000f302",
+    "version": 56,
+    "deleted": false,
+    "data": {
+      "id": "019a9d00-0000-7000-8000-00000000f302",
+      "createdAt": "2026-12-21T09:00:00.000Z",
+      "modifiedAt": "2026-12-21T09:30:00.123Z",
+      "deletedAt": null,
+      "version": 56,
+      "templateId": null,
+      "runId": "019a9d00-0000-7000-8000-00000000f201",
+      "templateSectionId": "019a9d00-0000-7000-8000-00000000f301",
+      "title": "Bad",
+      "position": 1
+    }
+  }
+}

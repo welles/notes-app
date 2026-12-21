@@ -1,0 +1,57 @@
+@* Edits a point: its title and its note. *@
+
+<MudDialog>
+    <TitleContent>Punkt</TitleContent>
+    <DialogContent>
+        <div class="checklists-dialog">
+            <MudTextField T="string" Label="Punkt" @bind-Value="_title" Immediate="true" AutoFocus="true" Variant="Variant.Outlined"
+                          MaxLength="@ChecklistLimits.MaxTitleLength" OnKeyDown="OnKeyDown" />
+            <MudTextField T="string" Label="Notiz" @bind-Value="_note" Immediate="true" Variant="Variant.Outlined" Lines="3" Sizing="InputSizing.Auto" MaxLines="10"
+                          MaxLength="@ChecklistLimits.MaxNoteLength" Class="mt-3" />
+        </div>
+    </DialogContent>
+    <DialogActions>
+        <MudButton StartIcon="@Icons.Material.Outlined.Delete" OnClick="() => Dialog.Close(DialogResult.Ok(Delete))" Class="mr-auto">Löschen</MudButton>
+        <MudButton OnClick="() => Dialog.Cancel()">Abbrechen</MudButton>
+        <MudButton Color="Color.Primary" Disabled="@string.IsNullOrWhiteSpace(_title)" OnClick="Submit">Speichern</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    /// <summary>What the dialog saves.</summary>
+    public sealed record Edit(string Title, string? Note);
+
+    /// <summary>"Löschen" was chosen.</summary>
+    public static readonly object Delete = new();
+
+    [CascadingParameter] public required IMudDialogInstance Dialog { get; set; }
+
+    [Parameter] public string Title { get; set; } = "";
+    [Parameter] public string? Note { get; set; }
+
+    private string _title = "";
+    private string? _note;
+
+    protected override void OnInitialized() => (_title, _note) = (Title, Note);
+
+    private void OnKeyDown(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter") Submit();
+    }
+
+    private void Submit()
+    {
+        if (!string.IsNullOrWhiteSpace(_title)) Dialog.Close(DialogResult.Ok(new Edit(_title.Trim(), string.IsNullOrWhiteSpace(_note) ? null : _note)));
+    }
+
+    /// <summary>An <see cref="Edit"/>, <see cref="Delete"/>, or null if cancelled.</summary>
+    public static async Task<object?> ShowAsync(IDialogService dialogs, ChecklistItem item)
+    {
+        var reference = await dialogs.ShowAsync<ChecklistItemDialog>(null, new DialogParameters<ChecklistItemDialog>
+        {
+            { x => x.Title, item.Title }, { x => x.Note, item.Note },
+        }, new DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true, CloseOnEscapeKey = true });
+        var result = await reference.Result;
+        return result is { Canceled: false } ? result.Data : null;
+    }
+}

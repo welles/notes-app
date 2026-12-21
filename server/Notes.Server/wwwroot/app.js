@@ -413,6 +413,64 @@ window.notes = {
     }).join("\n");
   },
 
+  // ---- Swiping rows (touch) -------------------------------------------------------------------------------------
+  /**
+   * Rows with data-swipe-id inside the container can be swiped sideways with a finger, like mails in Gmail: far enough
+   * calls dotNetRef.SwipeAsync(id, "right" | "left"). The row follows the finger and shows .swipe-right / .swipe-left
+   * (with .swipe-armed once letting go would count). Mouse and pen are left alone.
+   */
+  attachSwipe(containerId, dotNetRef) {
+    const container = document.getElementById(containerId);
+    if (!container || container._notesSwipe) return;
+    container._notesSwipe = true;
+    let row = null, startX = 0, startY = 0, dx = 0, swiping = false, id = null;
+    const threshold = () => Math.min(96, row.offsetWidth * 0.3);
+    const reset = () => {
+      if (!row) return;
+      row.style.transform = "";
+      row.classList.remove("swiping", "swipe-right", "swipe-left", "swipe-armed");
+      row = null;
+    };
+    container.addEventListener("pointerdown", (e) => {
+      if (e.pointerType !== "touch") return;
+      const target = e.target instanceof Element ? e.target.closest("[data-swipe-id]") : null;
+      if (!target || !container.contains(target)) return;
+      row = target; id = target.dataset.swipeId; startX = e.clientX; startY = e.clientY; dx = 0; swiping = false;
+    });
+    container.addEventListener("pointermove", (e) => {
+      if (!row || e.pointerType !== "touch") return;
+      const x = e.clientX - startX, y = e.clientY - startY;
+      if (!swiping) {
+        if (Math.abs(y) > 12 && Math.abs(y) > Math.abs(x)) { reset(); return; } // scrolling
+        if (Math.abs(x) < 12) return;
+        swiping = true;
+        row.classList.add("swiping");
+      }
+      dx = x;
+      row.style.transform = `translateX(${dx}px)`;
+      row.classList.toggle("swipe-right", dx > 0);
+      row.classList.toggle("swipe-left", dx < 0);
+      row.classList.toggle("swipe-armed", Math.abs(dx) >= threshold());
+    });
+    const end = () => {
+      if (!row) return;
+      const done = swiping && Math.abs(dx) >= threshold();
+      const direction = dx > 0 ? "right" : "left";
+      const swipedId = id;
+      if (swiping) {
+        // The click that follows the finger lifting must not also tick or open the row.
+        const swallow = (ev) => { ev.stopPropagation(); ev.preventDefault(); };
+        const swiped = row;
+        swiped.addEventListener("click", swallow, { capture: true, once: true });
+        setTimeout(() => swiped.removeEventListener("click", swallow, { capture: true }), 400);
+      }
+      reset();
+      if (done) dotNetRef.invokeMethodAsync("SwipeAsync", swipedId, direction);
+    };
+    container.addEventListener("pointerup", end);
+    container.addEventListener("pointercancel", reset);
+  },
+
   init() {
     if (window.notes._initialized) return;
     window.notes._initialized = true;

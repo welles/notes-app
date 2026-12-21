@@ -6,6 +6,7 @@ using Notes.Core.Images;
 using Notes.Core.Modules;
 using Notes.Modules.Shopping;
 using Notes.Modules.Stickies;
+using Notes.Modules.Checklists;
 using Notes.Modules.Ideas;
 using Notes.Modules.Tasks;
 
@@ -16,7 +17,7 @@ public static class NotesComposition
 {
     public const string DefaultConnectionString = "Data Source=/data/notes.db";
 
-    public static IModule[] Modules() => [new StickiesModule(), new ShoppingModule(), new TasksModule(), new IdeasModule()];
+    public static IModule[] Modules() => [new StickiesModule(), new ShoppingModule(), new TasksModule(), new IdeasModule(), new ChecklistsModule()];
 
     public static IServiceCollection AddNotes(this IServiceCollection services) =>
         services.AddNotesCore(

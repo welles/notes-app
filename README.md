@@ -2,7 +2,7 @@
 
 Persönlicher Ort für alles, was ich mir im Laufe des Tages aufschreibe. Läuft nur für mich auf meinem Server (`https://notes.welles.app`) und meinen Geräten.
 
-Bisher gibt es die Module **Stickies**, **Einkauf** und **Aufgaben** (Server und Web) plus Core (Kontexte, generischer Sync, Schnellerfassung, KI-Icons). Weitere Module (Wissensdatenbank, …) docken an denselben Core an.
+Bisher gibt es die Module **Stickies**, **Einkauf**, **Aufgaben**, **Ideen** und **Checklisten** plus Core (Kontexte, generischer Sync, Schnellerfassung, KI-Icons). Weitere Module (Wissensdatenbank, …) docken an denselben Core an.
 
 | Teil | Technik | Status |
 |---|---|---|
@@ -17,6 +17,8 @@ server/
   Notes.Modules.Stickies/  Modul Stickies (Entität, Service, Sync-Handler, Capture-Ziel)
   Notes.Modules.Shopping/  Modul Einkauf (Liste, Produkte, Läden, KI-Kategorien und -Icons)
   Notes.Modules.Tasks/     Modul Aufgaben (eigene Kontexte, Prioritäten, Erledigt-Liste, KI-Icons)
+  Notes.Modules.Ideas/     Modul Ideen (eigene Kontexte, Verlauf, KI)
+  Notes.Modules.Checklists/ Modul Checklisten (Vorlagen, Läufe zum Abhaken, eigene Kontexte)
   Notes.Server/            Host, Komposition der Module, EF-Migrationen
   Notes.Server.Tests/      xUnit v3
 clients/                   Gradle-KMP-Projekt (Android + Desktop/JVM)

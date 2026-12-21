@@ -1,0 +1,20 @@
+{
+  "description": "Checklists context as of protocol v1",
+  "expect": "roundtrip",
+  "envelope": {
+    "entityType": "checklists.context",
+    "id": "019a9d00-0000-7000-8000-00000000f001",
+    "version": 50,
+    "deleted": false,
+    "data": {
+      "id": "019a9d00-0000-7000-8000-00000000f001",
+      "createdAt": "2026-12-21T09:00:00.000Z",
+      "modifiedAt": "2026-12-21T09:30:00.123Z",
+      "deletedAt": null,
+      "version": 50,
+      "name": "Arbeit",
+      "color": "teal",
+      "position": 1.5
+    }
+  }
+}

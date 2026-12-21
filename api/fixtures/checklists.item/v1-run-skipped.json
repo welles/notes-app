@@ -1,0 +1,26 @@
+{
+  "description": "Point of a run without a section, does not apply",
+  "expect": "roundtrip",
+  "envelope": {
+    "entityType": "checklists.item",
+    "id": "019a9d00-0000-7000-8000-00000000f403",
+    "version": 59,
+    "deleted": false,
+    "data": {
+      "id": "019a9d00-0000-7000-8000-00000000f403",
+      "createdAt": "2026-12-21T09:00:00.000Z",
+      "modifiedAt": "2026-12-21T09:30:00.123Z",
+      "deletedAt": null,
+      "version": 59,
+      "templateId": null,
+      "runId": "019a9d00-0000-7000-8000-00000000f201",
+      "sectionId": null,
+      "templateItemId": null,
+      "title": "3× T-Shirt",
+      "note": null,
+      "position": -1.5,
+      "state": "skipped",
+      "checkedAt": "2026-12-21T09:20:00.000Z"
+    }
+  }
+}

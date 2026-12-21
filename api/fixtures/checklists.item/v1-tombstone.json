@@ -1,0 +1,26 @@
+{
+  "description": "Deleted point (tombstone)",
+  "expect": "roundtrip",
+  "envelope": {
+    "entityType": "checklists.item",
+    "id": "019a9d00-0000-7000-8000-00000000f404",
+    "version": 60,
+    "deleted": true,
+    "data": {
+      "id": "019a9d00-0000-7000-8000-00000000f404",
+      "createdAt": "2026-12-21T09:00:00.000Z",
+      "modifiedAt": "2026-12-21T09:30:00.123Z",
+      "deletedAt": "2026-12-21T09:30:00.123Z",
+      "version": 60,
+      "templateId": "019a9d00-0000-7000-8000-00000000f101",
+      "runId": null,
+      "sectionId": null,
+      "templateItemId": null,
+      "title": "Sonnencreme",
+      "note": null,
+      "position": 0,
+      "state": null,
+      "checkedAt": null
+    }
+  }
+}

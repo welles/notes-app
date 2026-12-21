@@ -1,0 +1,47 @@
+@* Asks for a name: of a new template, a run to start, a template to save. *@
+
+<MudDialog>
+    <TitleContent>@Heading</TitleContent>
+    <DialogContent>
+        <MudTextField T="string" Label="@Label" @bind-Value="_name" Immediate="true" AutoFocus="true" Variant="Variant.Outlined"
+                      MaxLength="@ChecklistLimits.MaxTitleLength" OnKeyDown="OnKeyDown" />
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="() => Dialog.Cancel()">Abbrechen</MudButton>
+        <MudButton Color="Color.Primary" Disabled="@string.IsNullOrWhiteSpace(_name)" OnClick="Submit">@Action</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter] public required IMudDialogInstance Dialog { get; set; }
+
+    [Parameter] public string Heading { get; set; } = "";
+    [Parameter] public string Label { get; set; } = "Name";
+    [Parameter] public string Name { get; set; } = "";
+    [Parameter] public string Action { get; set; } = "OK";
+
+    private string _name = "";
+
+    protected override void OnInitialized() => _name = Name;
+
+    private void OnKeyDown(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter") Submit();
+    }
+
+    private void Submit()
+    {
+        if (!string.IsNullOrWhiteSpace(_name)) Dialog.Close(DialogResult.Ok(_name.Trim()));
+    }
+
+    /// <summary>The name entered (trimmed, not empty), or null if cancelled.</summary>
+    public static async Task<string?> AskAsync(IDialogService dialogs, string heading, string name, string action, string label = "Name")
+    {
+        var reference = await dialogs.ShowAsync<ChecklistNameDialog>(null, new DialogParameters<ChecklistNameDialog>
+        {
+            { x => x.Heading, heading }, { x => x.Label, label }, { x => x.Name, name }, { x => x.Action, action },
+        }, new DialogOptions { MaxWidth = MaxWidth.ExtraSmall, FullWidth = true, CloseOnEscapeKey = true });
+        var result = await reference.Result;
+        return result is { Canceled: false, Data: string text } ? text : null;
+    }
+}
