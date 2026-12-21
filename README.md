@@ -37,6 +37,8 @@ clients/                   Gradle-KMP-Projekt (Android + Desktop/JVM)
   tasksApp/, tasksDesktopApp/  Android- und Desktop-App Aufgaben: eigene Datenbank, synchronisiert nur `tasks.*`
   feature/ideas/           Modul Ideen (Room-Datenbank der Ideen-App, Repository, Liste, Editor, Verlauf)
   ideasApp/                Android-App Ideen: eigene Datenbank, synchronisiert nur `ideas.*`; Verlauf online
+  feature/checklists/      Modul Checklisten (Room-Datenbank der Checklisten-App, Repository, Liste, Vorlage, Lauf)
+  checklistsApp/           Android-App Checklisten: eigene Datenbank, synchronisiert nur `checklists.*`
 docs/decisions.md          Entscheidungslog
 flake.nix                  Dev-Shells und Desktop-Pakete (nix/desktop-dist.nix, nix/desktop-app.nix)
 ```
