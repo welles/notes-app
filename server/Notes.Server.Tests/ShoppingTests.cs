@@ -87,6 +87,7 @@ public sealed class QuantityInputTests
     [InlineData("200", "ml", "200 ml")]
     [InlineData("0.5", "l", "0,5 l")]
     [InlineData("1.500", "g", "1500 g")]
+    [InlineData(" 1.500 ", "g", "1500 g")]
     [InlineData("0.125", "l", "0,125 l")]
     [InlineData("1,0005", "l", "1,001 l")]
     [InlineData("3", "", "3")]
@@ -135,6 +136,9 @@ public sealed class QuantityInputTests
     [InlineData("100000")]
     [InlineData("abc")]
     public void Other_numbers_are_invalid(string number) => Assert.False(new QuantityInput(null) { Number = number }.Valid);
+
+    [Fact]
+    public void A_number_far_too_large_has_no_plus() => Assert.False(new QuantityInput(null) { Number = "9999999999" }.CanMore);
 }
 
 public sealed class ShoppingServiceTests

@@ -19,7 +19,8 @@ data class QuantityInput private constructor(val number: String, val unit: Strin
             val plain = if (thousands.matches(number)) number.replace(".", "") else number.replace(',', '.')
             if (!plainNumber.matches(plain)) return null
             val decimals = plain.substringAfter('.', "").padEnd(4, '0')
-            val whole = plain.substringBefore('.').ifEmpty { "0" }.toLongOrNull()?.takeIf { it <= Int.MAX_VALUE } ?: return null
+            val whole = plain.substringBefore('.').ifEmpty { "0" }.let { it.toLongOrNull() ?: Long.MAX_VALUE }
+                .coerceAtMost(Int.MAX_VALUE.toLong()) // far too large either way, and no overflow
             return whole * 1000 + decimals.take(3).toInt() + if (decimals[3] >= '5') 1 else 0
         }
 

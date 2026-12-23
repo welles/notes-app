@@ -76,6 +76,8 @@ class QuantityInputTest {
     @Test
     fun other_numbers_are_invalid_and_letters_are_not_typed() {
         for (number in listOf("0", "100000", ",")) assertFalse(QuantityInput.of(null).withNumber(number).valid, number)
+        val huge = QuantityInput.of(null).withNumber("9999999999")
+        assertFalse(huge.valid || huge.canMore)
         assertEquals("1,55", QuantityInput.of(null).withNumber("1,5.5 kg").number)
     }
 }
