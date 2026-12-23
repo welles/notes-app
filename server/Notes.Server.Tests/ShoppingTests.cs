@@ -24,6 +24,8 @@ public sealed class ShoppingTextTests
     [InlineData("2 EL Senf", "2 EL", "Senf")]
     [InlineData("3 Zehen Knoblauch", "3 Zehen", "Knoblauch")]
     [InlineData("2 Elstar", "2", "Elstar")]
+    [InlineData("2 el Senf", "2 el", "Senf")]
+    [InlineData("2 El Tony Mate", "2", "El Tony Mate")]
     public void Quantity_is_split_off_the_front(string input, string? quantity, string name) =>
         Assert.Equal((quantity, name), ShoppingText.Split(input));
 
@@ -84,6 +86,9 @@ public sealed class QuantityInputTests
     [Theory]
     [InlineData("200", "ml", "200 ml")]
     [InlineData("0.5", "l", "0,5 l")]
+    [InlineData("1.500", "g", "1500 g")]
+    [InlineData("0.125", "l", "0,125 l")]
+    [InlineData("1,0005", "l", "1,001 l")]
     [InlineData("3", "", "3")]
     [InlineData("", "", null)]
     [InlineData("", "etwas", "etwas")]
@@ -100,6 +105,7 @@ public sealed class QuantityInputTests
     [InlineData("1", "2", null)]
     [InlineData("200 ml", "201 ml", "199 ml")]
     [InlineData("1,5 l", "2 l", "1 l")]
+    [InlineData("1.000 g", "1001 g", "999 g")]
     [InlineData("etwas", "1 etwas", null)]
     public void Plus_and_minus_step_to_whole_numbers_and_keep_the_unit(string? stored, string more, string? less)
     {
@@ -112,6 +118,16 @@ public sealed class QuantityInputTests
         if (less is null) return;
         down.Less();
         Assert.Equal(less, down.Text);
+    }
+
+    [Theory]
+    [InlineData("1/2 Bund")]
+    [InlineData("2-3")]
+    public void An_amount_that_is_all_unit_has_no_steps(string stored)
+    {
+        var input = new QuantityInput(stored);
+        Assert.False(input.CanMore);
+        Assert.False(input.CanLess);
     }
 
     [Theory]

@@ -53,8 +53,9 @@ object ShoppingText {
     /** Trimmed, inner whitespace collapsed (how names are stored). */
     fun clean(input: String): String = whitespace.replace(input.trim(), " ")
 
+    // "El" is a name ("2 El Tony Mate"), EL a spoon.
     private val quantityPrefix = Regex(
-        "^(?<q>\\d+(?:[.,]\\d+)?\\s?(?:x|×|g|kg|mg|ml|cl|l|liter|stk\\.?|stück|pck\\.?|pkg\\.?|packungen|packung|pack|dosen|dose|flaschen|flasche|becher|bund|gläser|glas|beutel|tüten|tüte|kisten|kiste|netz|rollen|rolle|el|tl|dl|prisen|prise|zehen|zehe|scheiben|scheibe|stangen|stange|würfel|tassen|tasse)?)\\s(?<n>\\S.*)$",
+        "^(?<q>\\d+(?:[.,]\\d+)?\\s?(?:x|×|g|kg|mg|ml|cl|l|liter|stk\\.?|stück|pck\\.?|pkg\\.?|packungen|packung|pack|dosen|dose|flaschen|flasche|becher|bund|gläser|glas|beutel|tüten|tüte|kisten|kiste|netz|rollen|rolle|(?-i:EL|el|TL|tl)|dl|prisen|prise|zehen|zehe|scheiben|scheibe|stangen|stange|würfel|tassen|tasse)?)\\s(?<n>\\S.*)$",
         RegexOption.IGNORE_CASE,
     )
 

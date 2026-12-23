@@ -33,6 +33,9 @@ class QuantityInputTest {
         for ((number, unit, text) in listOf(
             Triple("200", "ml", "200 ml"),
             Triple("0.5", "l", "0,5 l"),
+            Triple("1.500", "g", "1500 g"),
+            Triple("0.125", "l", "0,125 l"),
+            Triple("1,0005", "l", "1,001 l"),
             Triple("3", "", "3"),
             Triple("", "", null),
             Triple("", "etwas", "etwas"),
@@ -51,6 +54,7 @@ class QuantityInputTest {
             Triple("1", "2", null),
             Triple("200 ml", "201 ml", "199 ml"),
             Triple("1,5 l", "2 l", "1 l"),
+            Triple("1.000 g", "1001 g", "999 g"),
             Triple("etwas", "1 etwas", null),
         )) {
             val input = QuantityInput.of(stored)
@@ -58,6 +62,15 @@ class QuantityInputTest {
             assertEquals(less != null, input.canLess, stored)
             if (less != null) assertEquals(less, input.less().text)
         }
+    }
+
+    @Test
+    fun an_amount_that_is_all_unit_has_no_steps() {
+        for (stored in listOf("1/2 Bund", "2-3")) {
+            assertFalse(QuantityInput.of(stored).canMore, stored)
+            assertFalse(QuantityInput.of(stored).canLess, stored)
+        }
+        assertTrue(QuantityInput.of("etwas").canMore)
     }
 
     @Test
