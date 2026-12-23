@@ -236,6 +236,9 @@ kbd { border: 1px solid var(--mud-palette-lines-default); border-radius: 4px; pa
 .shopping-row.done .shopping-icon, .shopping-row.done .shopping-quantity { opacity: .6; }
 .shopping-dialog { display: flex; flex-direction: column; gap: 12px; }
 .shopping-dialog-row { display: flex; gap: 8px; }
+.shopping-amount { display: flex; align-items: center; flex: 1.6; min-width: 0; }
+.shopping-amount input { text-align: center; }
+.shopping-unit { flex: 1; min-width: 0; }
 .shopping-dialog-icon { display: block; width: 56px; height: 56px; flex: none; align-self: center; }
 
 

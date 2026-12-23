@@ -20,6 +20,10 @@ public sealed class ShoppingTextTests
     [InlineData("  10   Eier ", "10", "Eier")]
     [InlineData("7up", null, "7up")]
     [InlineData("2", null, "2")]
+    [InlineData("200ml Schmand", "200ml", "Schmand")]
+    [InlineData("2 EL Senf", "2 EL", "Senf")]
+    [InlineData("3 Zehen Knoblauch", "3 Zehen", "Knoblauch")]
+    [InlineData("2 Elstar", "2", "Elstar")]
     public void Quantity_is_split_off_the_front(string input, string? quantity, string name) =>
         Assert.Equal((quantity, name), ShoppingText.Split(input));
 
@@ -54,6 +58,67 @@ public sealed class ShoppingTextTests
         Assert.True(ShoppingCategories.Order(null) < ShoppingCategories.Order("produce"));
         Assert.Equal(0, ShoppingCategories.Order("coffee-bar"));
     }
+}
+
+public sealed class QuantityInputTests
+{
+    [Theory]
+    [InlineData(null, "", "")]
+    [InlineData("2", "2", "")]
+    [InlineData("200ml", "200", "ml")]
+    [InlineData("1,5 l", "1,5", "l")]
+    [InlineData("2x", "2", "x")]
+    [InlineData("etwas", "", "etwas")]
+    [InlineData("1/2 Bund", "", "1/2 Bund")]
+    [InlineData("1 1/2 Tassen", "", "1 1/2 Tassen")]
+    [InlineData("2-3", "", "2-3")]
+    [InlineData("2 500 g Packung", "2", "500 g Packung")]
+    public void A_stored_quantity_is_split_and_kept_if_left_alone(string? stored, string number, string unit)
+    {
+        var input = new QuantityInput(stored);
+        Assert.Equal((number, unit), (input.Number, input.Unit));
+        Assert.Equal(stored, input.Text);
+        Assert.True(input.Valid);
+    }
+
+    [Theory]
+    [InlineData("200", "ml", "200 ml")]
+    [InlineData("0.5", "l", "0,5 l")]
+    [InlineData("3", "", "3")]
+    [InlineData("", "", null)]
+    [InlineData("", "etwas", "etwas")]
+    [InlineData("2", "  große  Dosen ", "2 große Dosen")]
+    public void Number_and_unit_become_one_text(string number, string unit, string? text)
+    {
+        var input = new QuantityInput("7 kg") { Number = number, Unit = unit };
+        Assert.True(input.Valid);
+        Assert.Equal(text, input.Text);
+    }
+
+    [Theory]
+    [InlineData(null, "1", null)]
+    [InlineData("1", "2", null)]
+    [InlineData("200 ml", "201 ml", "199 ml")]
+    [InlineData("1,5 l", "2 l", "1 l")]
+    [InlineData("etwas", "1 etwas", null)]
+    public void Plus_and_minus_step_to_whole_numbers_and_keep_the_unit(string? stored, string more, string? less)
+    {
+        var up = new QuantityInput(stored);
+        up.More();
+        Assert.Equal(more, up.Text);
+
+        var down = new QuantityInput(stored);
+        Assert.Equal(less is not null, down.CanLess);
+        if (less is null) return;
+        down.Less();
+        Assert.Equal(less, down.Text);
+    }
+
+    [Theory]
+    [InlineData("0")]
+    [InlineData("100000")]
+    [InlineData("abc")]
+    public void Other_numbers_are_invalid(string number) => Assert.False(new QuantityInput(null) { Number = number }.Valid);
 }
 
 public sealed class ShoppingServiceTests
