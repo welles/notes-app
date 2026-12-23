@@ -35,9 +35,9 @@ public sealed partial class QuantityInput
     /// <summary>Free text; empty = pieces.</summary>
     public string? Unit { get; set; }
 
-    /// <summary>The number typed, valid or not; null if there is none. A point is a decimal point, never a thousands separator.</summary>
+    /// <summary>The number typed, valid or not; null if there is none. A point is a decimal point ("0.5") except in "1.500": that is 1500 in German.</summary>
     private decimal? Value =>
-        decimal.TryParse(Number?.Trim().Replace(',', '.'), NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var v)
+        decimal.TryParse(Thousands().IsMatch(Number?.Trim() ?? "") ? Number!.Replace(".", "") : Number?.Trim().Replace(',', '.'), NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var v)
             ? Math.Round(v, 3, MidpointRounding.AwayFromZero) : null;
 
     /// <summary>No number, or one above 0 up to <see cref="MaxNumber"/>. What was stored stays valid.</summary>
@@ -45,7 +45,8 @@ public sealed partial class QuantityInput
 
     public bool CanLess => Value > 1;
 
-    public bool CanMore => Value is null or < MaxNumber;
+    /// <summary>Not for an amount that is all unit ("1/2 Bund", "2-3"): a 1 in front would change what it says.</summary>
+    public bool CanMore => Value is { } v ? v < MaxNumber : !(string.IsNullOrWhiteSpace(Number) && Unit?.TrimStart() is [>= '0' and <= '9', ..]);
 
     /// <summary>The next whole number; 1 without one.</summary>
     public void More() => Number = Format(Math.Clamp(Math.Floor(Value ?? 0) + 1, 1, MaxNumber));
@@ -67,6 +68,9 @@ public sealed partial class QuantityInput
     private bool Untouched => (Number ?? "") == _storedNumber && (Unit ?? "") == _storedUnit;
 
     private static string Format(decimal value) => value.ToString("0.###", German);
+
+    [GeneratedRegex(@"^[1-9][0-9]{0,2}\.[0-9]{3}$", RegexOptions.CultureInvariant)]
+    private static partial Regex Thousands();
 
     // A unit may start with a digit ("2 500 g Packung"), but "1 1/2" is no number with a unit.
     [GeneratedRegex(@"^(?<n>[0-9]+(?:[.,][0-9]+)?)\s*(?<u>(?:(?<=\s)[0-9](?![0-9]*/)|[\p{L}×(]).*)?$", RegexOptions.CultureInvariant)]

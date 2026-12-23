@@ -29,6 +29,7 @@ class ShoppingTextTest {
         assertEquals("200ml" to "Schmand", ShoppingText.split("200ml Schmand"))
         assertEquals("2 EL" to "Senf", ShoppingText.split("2 EL Senf"))
         assertEquals("3 Zehen" to "Knoblauch", ShoppingText.split("3 Zehen Knoblauch"))
+        assertEquals("2" to "El Tony Mate", ShoppingText.split("2 El Tony Mate"))
         assertEquals("2" to "Elstar", ShoppingText.split("2 Elstar"))
         assertEquals(null to "7Up", ShoppingText.split("7Up"))
         assertEquals(null to "Milch", ShoppingText.split("Milch"))
