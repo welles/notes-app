@@ -11,7 +11,17 @@
                 }
                 <MudTextField @bind-Value="_name" Label="Name" Variant="Variant.Outlined" Margin="Margin.Dense" MaxLength="120" AutoFocus="true" Immediate="true" />
             </div>
-            <MudTextField @bind-Value="_quantity" Label="Menge" Variant="Variant.Outlined" Margin="Margin.Dense" MaxLength="40" />
+            <div class="shopping-dialog-row">
+                <div class="shopping-amount">
+                    <MudIconButton Icon="@Icons.Material.Filled.Remove" Size="Size.Small" aria-label="Eins weniger" Disabled="!_quantity.CanLess" OnClick="() => _quantity.Less()" />
+                    @* Text, not a numeric field: that would take "0.5" for 5 in German. *@
+                    <MudTextField @bind-Value="_quantity.Number" Label="Menge" InputMode="@(InputMode.@decimal)" MaxLength="QuantityInput.NumberLength"
+                                  Error="!_quantity.Valid" Variant="Variant.Outlined" Margin="Margin.Dense" Immediate="true" />
+                    <MudIconButton Icon="@Icons.Material.Filled.Add" Size="Size.Small" aria-label="Eins mehr" Disabled="!_quantity.CanMore" OnClick="() => _quantity.More()" />
+                </div>
+                <MudTextField @bind-Value="_quantity.Unit" Label="Einheit" Placeholder="Stück" MaxLength="QuantityInput.UnitLength"
+                              Variant="Variant.Outlined" Margin="Margin.Dense" Immediate="true" Class="shopping-unit" />
+            </div>
             <MudSelect T="string" @bind-Value="_category" Label="Kategorie" Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true">
                 <MudSelectItem T="string" Value="@None">Keine</MudSelectItem>
                 @foreach (var (key, label) in ShoppingCategories.All)
@@ -36,7 +46,7 @@
         }
         <MudSpacer />
         <MudButton OnClick="() => Dialog.Cancel()">Abbrechen</MudButton>
-        <MudButton Color="Color.Primary" Variant="Variant.Filled" Disabled="string.IsNullOrWhiteSpace(_name)" OnClick="Save">Speichern</MudButton>
+        <MudButton Color="Color.Primary" Variant="Variant.Filled" Disabled="string.IsNullOrWhiteSpace(_name) || !_quantity.Valid" OnClick="Save">Speichern</MudButton>
     </DialogActions>
 </MudDialog>
 
@@ -52,7 +62,7 @@
     [Parameter] public string? Icon { get; set; }
 
     private string? _name;
-    private string? _quantity;
+    private QuantityInput _quantity = new(null);
     private string _category = None;
     private Guid _store;
     private string? _icon;
@@ -61,7 +71,7 @@
     {
         _icon = Icon;
         _name = Item.Name;
-        _quantity = Item.Quantity;
+        _quantity = new(Item.Quantity);
         _category = Item.Category is null or ShoppingCategories.None ? None : Item.Category;
         _store = Item.StoreId is { } id && Stores.Any(s => s.Id == id) ? id : Guid.Empty;
     }
@@ -78,7 +88,7 @@
         // "Keine" is remembered as a choice (nothing fills it in later); still undecided stays undecided.
         // An unknown category from a newer version stays as it is unless something else was picked.
         var category = _category != None ? _category : Item.Category is null ? null : ShoppingCategories.None;
-        Dialog.Close(DialogResult.Ok(new ShoppingItemEdit(_name ?? "", _quantity, category,
+        Dialog.Close(DialogResult.Ok(new ShoppingItemEdit(_name ?? "", _quantity.Text, category,
             _store == Guid.Empty ? (Item.StoreId is { } old && Stores.All(s => s.Id != old) ? old : null) : _store)));
     }
 }

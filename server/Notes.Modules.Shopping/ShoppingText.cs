@@ -70,7 +70,7 @@ public static partial class ShoppingText
     [GeneratedRegex(@"\s+")]
     private static partial Regex Whitespace();
 
-    [GeneratedRegex(@"^(?<q>\d+(?:[.,]\d+)?\s?(?:x|×|g|kg|mg|ml|cl|l|liter|stk\.?|stück|pck\.?|pkg\.?|packungen|packung|pack|dosen|dose|flaschen|flasche|becher|bund|gläser|glas|beutel|tüten|tüte|kisten|kiste|netz|rollen|rolle)?)\s(?<n>\S.*)$",
+    [GeneratedRegex(@"^(?<q>\d+(?:[.,]\d+)?\s?(?:x|×|g|kg|mg|ml|cl|l|liter|stk\.?|stück|pck\.?|pkg\.?|packungen|packung|pack|dosen|dose|flaschen|flasche|becher|bund|gläser|glas|beutel|tüten|tüte|kisten|kiste|netz|rollen|rolle|el|tl|dl|prisen|prise|zehen|zehe|scheiben|scheibe|stangen|stange|würfel|tassen|tasse)?)\s(?<n>\S.*)$",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex QuantityPrefix();
 }
