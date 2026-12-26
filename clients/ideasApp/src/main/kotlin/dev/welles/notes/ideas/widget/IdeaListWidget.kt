@@ -49,6 +49,7 @@ import kotlin.coroutines.cancellation.CancellationException
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -81,6 +82,8 @@ class IdeaListWidget : GlanceAppWidget(), KoinComponent {
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         val appWidgetId = GlanceAppWidgetManager(context).getAppWidgetId(id)
         val iconPx = (ICON_SIZE.value * context.resources.displayMetrics.density).roundToInt()
+        today.value = LocalDate.now()
+        NewDayReceiver.schedule(context)
         val none = State(null, null, emptyList(), 0)
         // Collected inside the Glance session, so the widget follows changes (sync, edits here) while it is alive.
         // Without a usable database (startup error) it still opens the app, which shows the error.
@@ -90,8 +93,8 @@ class IdeaListWidget : GlanceAppWidget(), KoinComponent {
                 list.firstOrNull { it.id == chosen } ?: list.firstOrNull { it.isDefault }
             }.distinctUntilChanged().flatMapLatest { shown ->
                 if (shown == null) flowOf(none)
-                else repository.observeLiving(shown.id).map { ideas ->
-                    val listed = ideas.shuffledBy(LocalDate.now().toString()).take(MAX_IDEAS)
+                else combine(repository.observeLiving(shown.id), today) { ideas, day ->
+                    val listed = ideas.shuffledBy(day.toString()).take(MAX_IDEAS)
                     Shown(listed.map { Entry(it.id, it.displayTitle.take(MAX_TITLE_CHARS), it.icon) }, ideas.size - listed.size)
                     // Typing in an idea's text changes nothing here: no new icons and no new list for the launcher.
                 }.distinctUntilChanged().map { (entries, more) ->
@@ -145,7 +148,11 @@ class IdeaListWidget : GlanceAppWidget(), KoinComponent {
     }
 
     companion object {
+        /** The day whose order is shown; a flow, so a widget session that is alive when the day turns follows too. */
+        private val today = MutableStateFlow(LocalDate.now())
+
         suspend fun updateAll(context: Context) {
+            today.value = LocalDate.now()
             runCatching { IdeaListWidget().updateAll(context) }
         }
     }

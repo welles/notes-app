@@ -64,6 +64,13 @@
             </intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/ideas_list_widget" />
         </receiver>
+        <!-- A new day (alarm), or a changed clock or time zone: the "Ideenliste" is shuffled anew. -->
+        <receiver android:name=".widget.NewDayReceiver" android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+            </intent-filter>
+        </receiver>
         <activity
             android:name=".widget.NewIdeaWidgetConfigActivity"
             android:exported="true"
