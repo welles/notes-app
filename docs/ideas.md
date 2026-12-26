@@ -117,6 +117,7 @@ Geschätzte Kosten: 10–25 $ im Monat bei reger Nutzung. Tageslimits schützen 
   - **loslassen?:** lange nicht angefasst und von einer anderen überholt → Hinweis.
 - Hinweise stehen in `suggestions` **an der Idee** und werden dort angezeigt. Wegklicken merkt sich der Hinweis (bleibt mit `dismissed`, damit er nicht wiederkommt).
 - **Widget „Idee von früher“:** zeigt eine ältere lebende Idee, die zu den zuletzt angefassten passt (Auswahl durch Haiku, täglich neu). Ohne KI: zufällig.
+- **Widget „Ideenliste“:** alle lebenden Ideen eines Kontexts, zufällig sortiert, jeden Tag neu gemischt.
 
 ## Schritte
 

@@ -2,4 +2,5 @@
 <resources>
     <string name="widget_description">Neue Idee in einem Kontext</string>
     <string name="revisit_widget_description">Eine ältere Idee, jeden Tag eine andere</string>
+    <string name="list_widget_description">Alle Ideen eines Kontexts, jeden Tag neu gemischt</string>
 </resources>
