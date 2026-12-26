@@ -42,8 +42,8 @@ import kotlinx.coroutines.flow.first
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.get
 
-/** Both widgets of the app: their per-widget context is set by [NewIdeaWidgetConfigActivity]. */
-internal val WIDGET_RECEIVERS = listOf(NewIdeaWidgetReceiver::class.java, RevisitWidgetReceiver::class.java)
+/** All widgets of the app: their per-widget context is set by [NewIdeaWidgetConfigActivity]. */
+internal val WIDGET_RECEIVERS = listOf(NewIdeaWidgetReceiver::class.java, RevisitWidgetReceiver::class.java, IdeaListWidgetReceiver::class.java)
 
 /** Per-widget context: device-local (core_local_setting), never synchronized. */
 internal object NewIdeaWidgetConfig {
@@ -99,8 +99,8 @@ class NewIdeaWidgetReceiver : GlanceAppWidgetReceiver() {
 }
 
 /**
- * Refreshes the widgets ("Neue Idee", "Idee von früher") after a sync and when contexts change (their colour); drops
- * settings of removed widgets.
+ * Refreshes the widgets ("Neue Idee", "Idee von früher", "Ideenliste") after a sync and when contexts (their colour)
+ * or ideas change; drops settings of removed widgets.
  */
 class NewIdeaWidgetUpdater(private val context: Context) : SyncObserver {
     suspend fun removeOrphanedSettings(settings: LocalSettingsDao) {
@@ -114,6 +114,7 @@ class NewIdeaWidgetUpdater(private val context: Context) : SyncObserver {
     suspend fun updateAll() {
         runCatching { NewIdeaWidget().updateAll(context) }
         RevisitWidget.updateAll(context)
+        IdeaListWidget.updateAll(context)
     }
 
     override suspend fun onSynced(result: SyncResult) = updateAll()

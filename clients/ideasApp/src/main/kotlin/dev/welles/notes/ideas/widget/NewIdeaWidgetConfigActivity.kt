@@ -33,7 +33,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.GlanceAppWidgetManager
+import androidx.glance.appwidget.GlanceAppWidgetReceiver
 import dev.welles.notes.core.data.ContextRepository
 import dev.welles.notes.core.data.LocalSettingsDao
 import dev.welles.notes.core.data.NotesContext
@@ -45,17 +47,23 @@ import kotlinx.coroutines.launch
 import org.koin.android.ext.android.inject
 
 /**
- * Placing or reconfiguring a widget ("Neue Idee", "Idee von früher"): its context (starts with the active one), then
- * "Fertig".
+ * Placing or reconfiguring a widget ("Neue Idee", "Idee von früher", "Ideenliste"): its context (starts with the active
+ * one), then "Fertig".
  */
 class NewIdeaWidgetConfigActivity : ComponentActivity() {
+    private enum class Kind(val title: String, val receiver: Class<out GlanceAppWidgetReceiver>, val widget: () -> GlanceAppWidget) {
+        New("Neue Idee in …", NewIdeaWidgetReceiver::class.java, ::NewIdeaWidget),
+        Revisit("Idee von früher aus …", RevisitWidgetReceiver::class.java, ::RevisitWidget),
+        All("Ideenliste aus …", IdeaListWidgetReceiver::class.java, ::IdeaListWidget),
+    }
+
     private val contexts: ContextRepository by inject()
     private val settings: LocalSettingsDao by inject()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
-        val (appWidgetId, revisit) = configuredWidget() ?: return finish()
+        val (appWidgetId, kind) = configuredWidget() ?: return finish()
         if ((application as IdeasApplication).startupError != null) {
             setWidgetResult(appWidgetId, ok = false)
             return finish()
@@ -78,8 +86,7 @@ class NewIdeaWidgetConfigActivity : ComponentActivity() {
                     chosen?.let { NewIdeaWidgetConfig.save(settings, appWidgetId, it) }
                     runCatching {
                         val glanceId = GlanceAppWidgetManager(this@NewIdeaWidgetConfigActivity).getGlanceIdBy(appWidgetId)
-                        if (revisit) RevisitWidget().update(this@NewIdeaWidgetConfigActivity, glanceId)
-                        else NewIdeaWidget().update(this@NewIdeaWidgetConfigActivity, glanceId)
+                        kind.widget().update(this@NewIdeaWidgetConfigActivity, glanceId)
                     }
                     setWidgetResult(appWidgetId, ok = true)
                     finish()
@@ -91,7 +98,7 @@ class NewIdeaWidgetConfigActivity : ComponentActivity() {
                             contentPadding = PaddingValues(16.dp),
                             verticalArrangement = Arrangement.spacedBy(4.dp),
                         ) {
-                            item { Text(if (revisit) "Idee von früher aus …" else "Neue Idee in …", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(bottom = 8.dp)) }
+                            item { Text(kind.title, style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(bottom = 8.dp)) }
                             contextChoices(list.orEmpty(), chosen) { chosen = it }
                         }
                         Row(Modifier.fillMaxWidth().padding(16.dp), horizontalArrangement = Arrangement.End) {
@@ -103,21 +110,14 @@ class NewIdeaWidgetConfigActivity : ComponentActivity() {
         }
     }
 
-    /**
-     * The widget id this activity was started for, if it is one of ours (the activity is exported), and whether it is an
-     * "Idee von früher".
-     */
-    private fun configuredWidget(): Pair<Int, Boolean>? {
+    /** The widget id this activity was started for, if it is one of ours (the activity is exported), and which widget it is. */
+    private fun configuredWidget(): Pair<Int, Kind>? {
         val id = intent?.extras?.getInt(AppWidgetManager.EXTRA_APPWIDGET_ID, AppWidgetManager.INVALID_APPWIDGET_ID)
             ?: AppWidgetManager.INVALID_APPWIDGET_ID
         if (id == AppWidgetManager.INVALID_APPWIDGET_ID) return null
         val manager = AppWidgetManager.getInstance(this)
         fun has(receiver: Class<*>) = runCatching { manager.getAppWidgetIds(ComponentName(this, receiver)).contains(id) }.getOrDefault(false)
-        return when {
-            has(NewIdeaWidgetReceiver::class.java) -> id to false
-            has(RevisitWidgetReceiver::class.java) -> id to true
-            else -> null
-        }
+        return Kind.entries.firstOrNull { has(it.receiver) }?.let { id to it }
     }
 
     private fun setWidgetResult(appWidgetId: Int, ok: Boolean) =
