@@ -55,8 +55,8 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.withContext
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.get
 
@@ -71,6 +71,10 @@ private val ICON_SIZE = 20.dp
 /** "Ideenliste": the living ideas of the context in a random order, another one every day; a tap opens the idea. */
 @OptIn(ExperimentalCoroutinesApi::class)
 class IdeaListWidget : GlanceAppWidget(), KoinComponent {
+    /** What the widget shows of the ideas, comparable; [Entry.icon] is the SVG. */
+    private data class Entry(val id: String, val title: String, val icon: String?)
+    private data class Shown(val entries: List<Entry>, val more: Int)
+
     private class Line(val id: String, val title: String, val icon: Bitmap?)
     private class State(val contextId: String?, val color: String?, val lines: List<Line>, val more: Int)
 
@@ -87,15 +91,16 @@ class IdeaListWidget : GlanceAppWidget(), KoinComponent {
             }.distinctUntilChanged().flatMapLatest { shown ->
                 if (shown == null) flowOf(none)
                 else repository.observeLiving(shown.id).map { ideas ->
-                    withContext(Dispatchers.Default) {
-                        val lines = ideas.shuffledBy(LocalDate.now().toString()).take(MAX_IDEAS).map { idea ->
-                            // A broken icon costs only the icon. Shared memory: the launcher gets a handle instead of the pixels.
-                            val icon = idea.icon?.let { svg -> runCatching { SvgIcons.render(svg, iconPx)?.asShared() }.getOrNull() }
-                            Line(idea.id, idea.displayTitle.take(MAX_TITLE_CHARS), icon)
-                        }
-                        State(shown.id, shown.color, lines, ideas.size - lines.size)
+                    val listed = ideas.shuffledBy(LocalDate.now().toString()).take(MAX_IDEAS)
+                    Shown(listed.map { Entry(it.id, it.displayTitle.take(MAX_TITLE_CHARS), it.icon) }, ideas.size - listed.size)
+                    // Typing in an idea's text changes nothing here: no new icons and no new list for the launcher.
+                }.distinctUntilChanged().map { (entries, more) ->
+                    val lines = entries.map { entry ->
+                        // A broken icon costs only the icon. Shared memory: the launcher gets a handle instead of the pixels.
+                        Line(entry.id, entry.title, entry.icon?.let { svg -> runCatching { SvgIcons.render(svg, iconPx)?.asShared() }.getOrNull() })
                     }
-                }
+                    State(shown.id, shown.color, lines, more)
+                }.flowOn(Dispatchers.Default)
             }.catch { emit(none) }
         }.getOrElse { flowOf(none) }
         val initial = runCatching { states.first() }.getOrElse { if (it is CancellationException) throw it else none }
