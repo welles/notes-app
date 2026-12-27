@@ -11,8 +11,10 @@ import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
-import kotlin.time.Duration.Companion.hours
-import kotlin.time.TestTimeSource
+import kotlin.time.Clock
+import kotlin.time.Duration.Companion.days
+import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Instant
 import kotlinx.coroutines.test.runTest
 
 class LinkPreviewLoaderTest {
@@ -24,18 +26,22 @@ class LinkPreviewLoaderTest {
     }
     private val asked = mutableListOf<String?>()
     private var status = HttpStatusCode.OK
-    private val time = TestTimeSource()
+    private var title = "Titel"
+    private var now = Instant.parse("2026-12-27T12:00:00Z")
+    private val clock = object : Clock {
+        override fun now() = now
+    }
 
     private fun loader() = LinkPreviewLoader(ImageStore(dir.path), ServerCalls(credentials) { config ->
         KtorNotesApi(config, ClientInfo("test", "1"), HttpClient(MockEngine { request ->
             assertEquals("/api/link-preview", request.url.encodedPath)
             asked += request.url.parameters["url"]
             respond(
-                """{"url":"$URL","title":"Titel","description":null,"image":null,"site":"example.org","neu":1}""", status,
+                """{"url":"$URL","title":"$title","description":null,"image":null,"site":"example.org","neu":1}""", status,
                 headersOf(HttpHeaders.ContentType, "application/json"),
             )
         }))
-    }, time)
+    }, clock)
 
     @AfterTest
     fun close() {
@@ -57,7 +63,7 @@ class LinkPreviewLoaderTest {
     }
 
     @Test
-    fun a_page_without_preview_is_asked_for_again_after_an_hour_a_failure_at_once() = runTest {
+    fun a_page_without_preview_is_asked_for_again_after_a_while_a_failure_at_once() = runTest {
         val loader = loader()
         status = HttpStatusCode.ServiceUnavailable
         assertNull(loader.load(URL))
@@ -66,9 +72,26 @@ class LinkPreviewLoaderTest {
         assertEquals(2, asked.size)
         assertNull(loader.load(URL))
         assertEquals(2, asked.size)
-        time += 2.hours
+        now += 6.minutes
         status = HttpStatusCode.OK
         assertEquals("Titel", loader.load(URL)?.title)
+    }
+
+    @Test
+    fun an_old_preview_is_replaced_but_kept_while_the_server_has_no_better_one() = runTest {
+        loader().load(URL)
+        now += 8.days
+        title = "Neu"
+        val next = loader()
+        for (failing in listOf(HttpStatusCode.ServiceUnavailable, HttpStatusCode.NotFound)) {
+            status = failing
+            assertEquals("Titel", next.load(URL)?.title)
+        }
+        now += 6.minutes
+        status = HttpStatusCode.OK
+        assertEquals("Titel", next.stored(URL)?.title)
+        assertEquals("Neu", next.load(URL)?.title)
+        assertEquals("Neu", loader().stored(URL)?.title)
     }
 
     private companion object {

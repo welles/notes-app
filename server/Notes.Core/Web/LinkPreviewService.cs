@@ -17,19 +17,22 @@ public sealed class LinkPreviewService : IDisposable
     private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(8);
     private static readonly TimeSpan KeepFound = TimeSpan.FromDays(7);
     private static readonly TimeSpan KeepMissing = TimeSpan.FromHours(1);
+    /// <summary>Timeout, DNS, no connection: soon asked again.</summary>
+    private static readonly TimeSpan KeepFailed = TimeSpan.FromMinutes(5);
 
     /// <summary>The IPv4 addresses of a host.</summary>
     public delegate Task<IPAddress[]> Resolver(string host, CancellationToken ct);
 
     private readonly Resolver _resolve;
     private readonly HttpClient _http;
-    private readonly MemoryCache _cache = new(new MemoryCacheOptions { SizeLimit = 2000 });
+    private readonly MemoryCache _cache;
     private readonly ConcurrentDictionary<string, Lazy<Task<LinkPreview?>>> _running = new();
     private readonly SemaphoreSlim _slots = new(6);
 
-    /// <summary>Tests bring their own <paramref name="resolve"/> and <paramref name="handler"/>.</summary>
-    public LinkPreviewService(Resolver? resolve = null, HttpMessageHandler? handler = null)
+    /// <summary>Tests bring their own <paramref name="resolve"/>, <paramref name="handler"/> and <paramref name="time"/>.</summary>
+    public LinkPreviewService(Resolver? resolve = null, HttpMessageHandler? handler = null, TimeProvider? time = null)
     {
+        _cache = new MemoryCache(new MemoryCacheOptions { SizeLimit = 2000, Clock = new CacheClock(time ?? TimeProvider.System) });
         // IPv4 only: devices at home can have public IPv6 addresses, which nothing here could tell from the web's.
         _resolve = resolve ?? ((host, ct) => Dns.GetHostAddressesAsync(host, AddressFamily.InterNetwork, ct));
         _http = new HttpClient(handler ?? new SocketsHttpHandler
@@ -63,11 +66,13 @@ public sealed class LinkPreviewService : IDisposable
     private async Task<LinkPreview?> LoadAsync(string url, Uri address)
     {
         LinkPreview? preview = null;
+        var keep = KeepFailed;
         await _slots.WaitAsync();
         try
         {
             using var timeout = new CancellationTokenSource(Timeout);
             preview = await FetchAsync(url, address, timeout.Token);
+            keep = preview is null ? KeepMissing : KeepFound;
         }
         // Whatever is wrong with a foreign page: there is no card.
         catch (Exception) { }
@@ -75,7 +80,7 @@ public sealed class LinkPreviewService : IDisposable
         {
             _slots.Release();
         }
-        _cache.Set(url, preview, new MemoryCacheEntryOptions { Size = 1, AbsoluteExpirationRelativeToNow = preview is null ? KeepMissing : KeepFound });
+        _cache.Set(url, preview, new MemoryCacheEntryOptions { Size = 1, AbsoluteExpirationRelativeToNow = keep });
         _running.TryRemove(url, out _);
         return preview;
     }
@@ -104,7 +109,8 @@ public sealed class LinkPreviewService : IDisposable
         {
             return address.IsDefaultPort && address.UserInfo.Length == 0 && (await PublicAddressesAsync(address.IdnHost, ct)).Length > 0;
         }
-        catch (Exception ex) when (ex is IOException or SocketException or ArgumentException) { return false; }
+        // Too slow a lookup as well: then the card has no image.
+        catch (Exception ex) when (ex is IOException or SocketException or ArgumentException or OperationCanceledException) { return false; }
     }
 
     private async Task<IPAddress[]> PublicAddressesAsync(string host, CancellationToken ct)
@@ -144,6 +150,11 @@ public sealed class LinkPreviewService : IDisposable
     /// <summary>An IPv4 address of the internet: not private, local, shared, reserved or multicast.</summary>
     public static bool IsPublic(IPAddress address) =>
         address.AddressFamily == AddressFamily.InterNetwork && !NotPublic.Any(n => n.Contains(address));
+
+    private sealed class CacheClock(TimeProvider time) : Microsoft.Extensions.Internal.ISystemClock
+    {
+        public DateTimeOffset UtcNow => time.GetUtcNow();
+    }
 
     public void Dispose()
     {
