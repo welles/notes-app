@@ -18,7 +18,7 @@ public sealed class LinkPreviewService : IDisposable
     private static readonly TimeSpan KeepFound = TimeSpan.FromDays(7);
     private static readonly TimeSpan KeepMissing = TimeSpan.FromHours(1);
     /// <summary>Timeout, DNS, no connection: soon asked again.</summary>
-    private static readonly TimeSpan KeepFailed = TimeSpan.FromMinutes(5);
+    internal static readonly TimeSpan KeepFailed = TimeSpan.FromMinutes(5);
 
     /// <summary>The IPv4 addresses of a host.</summary>
     public delegate Task<IPAddress[]> Resolver(string host, CancellationToken ct);
@@ -65,6 +65,12 @@ public sealed class LinkPreviewService : IDisposable
 
     private async Task<LinkPreview?> LoadAsync(string url, Uri address)
     {
+        // Another download may have ended between the caller's look into the cache and this one's start.
+        if (_cache.TryGetValue(url, out LinkPreview? known))
+        {
+            _running.TryRemove(url, out _);
+            return known;
+        }
         LinkPreview? preview = null;
         var keep = KeepFailed;
         await _slots.WaitAsync();
