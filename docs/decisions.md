@@ -290,7 +290,7 @@ Kurz und knapp, neueste unten.
 ## Link-Vorschaukarten (2026-12)
 
 - **Nur Links, die allein in einer Zeile stehen** (`https://…` oder `[Titel](https://…)`), nicht in Listen, Überschriften oder im Fließtext. So entscheidet der Text, welche Seite abgerufen wird. Der Markdown-Text bleibt, wie er ist; die Regel hat gemeinsame Testfälle in `api/link-preview-cases.json`.
-- **Der Server liest die Seite** (`GET /api/link-preview?url=…`: OpenGraph, sonst Twitter-Tags, `<title>` und `description`) und merkt sich das Ergebnis im Speicher: 7 Tage, „keine Vorschau“ 1 Stunde. Höchstens 1 MB und 8 Sekunden je Seite. Die Apps behalten gefundene Vorschauen im Cache der Bilder aus dem Netz, also auch offline.
+- **Der Server liest die Seite** (`GET /api/link-preview?url=…`: OpenGraph, sonst Twitter-Tags, `<title>` und `description`) und merkt sich das Ergebnis im Speicher: 7 Tage, „keine Vorschau“ 1 Stunde, einen Fehler beim Abruf 5 Minuten. Höchstens 1 MB und 8 Sekunden je Seite. Die Apps behalten gefundene Vorschauen im Cache der Bilder aus dem Netz, also auch offline, und fragen nach 7 Tagen neu.
 - **Nie ins Heimnetz:** geprüft wird die Adresse, zu der wirklich verbunden wird, auch nach Weiterleitungen; nur öffentliche IPv4-Adressen und die Ports 80 und 443. IPv6 ist aus, weil Geräte zu Hause öffentliche IPv6-Adressen haben können.
 - **Das Vorschaubild lädt das Gerät selbst**, wie andere Bilder aus dem Netz (nur https, ohne Referrer); Bilder auf nicht öffentlichen Hosts lässt der Server weg.
 - **Wo:** Sticky-Board (eine kleine Karte), Sticky- und Ideen-Editor, Desktop-Stickies, Aufgaben-Vorschau, Gespräch (sonst höchstens drei). In Editoren erst 1 s nach dem Tippen, damit keine halbe Adresse abgerufen wird. Nicht in Listen und Widgets.

@@ -16,6 +16,7 @@ import androidx.compose.ui.graphics.takeOrElse
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -112,10 +113,10 @@ private sealed interface ImageState {
 
 /**
  * An image of a note at the full width (at most [maxHeight] high). While it loads a quiet placeholder; when it cannot be
- * loaded its alt text (or "[Bild]").
+ * loaded its alt text (or "[Bild]") and a call of [onMissing].
  */
 @Composable
-fun NotesImage(url: String, alt: String, modifier: Modifier = Modifier, maxHeight: Dp = 320.dp, crop: Boolean = false) {
+fun NotesImage(url: String, alt: String, modifier: Modifier = Modifier, maxHeight: Dp = 320.dp, crop: Boolean = false, onMissing: (() -> Unit)? = null) {
     val loader: ImageLoader? = getKoin().getOrNull()
     val sync: SyncController? = getKoin().getOrNull()
     BoxWithConstraints(if (crop) modifier else modifier.fillMaxWidth()) {
@@ -140,6 +141,7 @@ fun NotesImage(url: String, alt: String, modifier: Modifier = Modifier, maxHeigh
                 sync?.state?.map { it.lastSync }?.distinctUntilChanged()?.drop(1)?.first { attempt() }
             }.value
         }
+        if (onMissing != null && state is ImageState.Missing) LaunchedEffect(key) { onMissing() }
         val shape = RoundedCornerShape(6.dp)
         val faint = LocalContentColor.current
         when (val s: ImageState = state) {

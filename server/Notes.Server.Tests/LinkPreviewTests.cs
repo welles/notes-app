@@ -146,6 +146,28 @@ public class LinkPreviewTests
         Assert.Equal(3, pages.Requests);
     }
 
+    private sealed class Clock : TimeProvider
+    {
+        public DateTimeOffset Now = new(2026, 12, 27, 12, 0, 0, TimeSpan.Zero);
+        public override DateTimeOffset GetUtcNow() => Now;
+    }
+
+    [Fact]
+    public async Task A_failure_is_asked_for_again_sooner_than_a_page_without_preview()
+    {
+        var clock = new Clock();
+        var pages = new Pages(r => r.RequestUri!.AbsolutePath == "/leer" ? Html("") : throw new HttpRequestException("weg"));
+        using var previews = new LinkPreviewService((_, _) => Task.FromResult(new[] { Public }), pages, clock);
+        async Task AskBoth() { await previews.GetAsync("https://a.example/leer"); await previews.GetAsync("https://a.example/weg"); }
+        await AskBoth();
+        clock.Now += TimeSpan.FromMinutes(6);
+        await AskBoth();
+        Assert.Equal(3, pages.Requests);
+        clock.Now += TimeSpan.FromMinutes(61);
+        await AskBoth();
+        Assert.Equal(5, pages.Requests);
+    }
+
     [Fact]
     public async Task Images_in_the_home_network_are_left_out()
     {

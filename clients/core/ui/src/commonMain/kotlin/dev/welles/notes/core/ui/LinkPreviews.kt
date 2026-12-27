@@ -80,6 +80,8 @@ private fun rememberPreviews(text: String, max: Int, only: Set<String>?, typingD
         opened = true
         if (loader == null) return@LaunchedEffect
         for (url in urls) if (url !in found) launch {
+            // At once what the device has; an old one is replaced when the server answers.
+            loader.stored(url)?.let { found[url] = it }
             suspend fun attempt(): Boolean = loader.load(url)?.also { found[url] = it } != null
             // Offline: maybe after one of the next syncs.
             if (!attempt()) sync?.state?.map { it.lastSync }?.distinctUntilChanged()?.drop(1)?.first { attempt() }
@@ -100,7 +102,10 @@ private fun LinkPreviewCard(preview: LinkPreview, compact: Boolean, modifier: Mo
         horizontalArrangement = Arrangement.spacedBy(10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        preview.image?.let { NotesImage(it, "", Modifier.size(if (compact) 48.dp else 72.dp), crop = true) }
+        // One that cannot be loaded leaves no gap.
+        var missing by remember(preview.image) { mutableStateOf(false) }
+        if (preview.image != null && !missing)
+            NotesImage(preview.image!!, "", Modifier.size(if (compact) 48.dp else 72.dp), crop = true, onMissing = { missing = true })
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(
                 preview.title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, color = ink,
