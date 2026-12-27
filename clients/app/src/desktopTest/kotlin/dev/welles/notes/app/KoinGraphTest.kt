@@ -38,6 +38,7 @@ class KoinGraphTest {
             assertNotNull(koin.get<TransactionRunner>())
             assertNotNull(koin.get<SyncController>())
             assertNotNull(koin.get<dev.welles.notes.core.sync.ImageLoader>())
+            assertNotNull(koin.get<dev.welles.notes.core.sync.LinkPreviewLoader>())
             assertNotNull(koin.get<LiveSync>())
             assertNotNull(koin.get<EntityActions>())
             assertNotNull(koin.get<StickyRepository>())

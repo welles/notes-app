@@ -135,6 +135,7 @@
                 {
                     <div class="tasks-description-preview md" role="button" tabindex="0" aria-label="Beschreibung bearbeiten"
                          @onclick="EditDescription" @onkeydown="OnPreviewKeyDown">@((MarkupString)Markdown.ToHtml(_description))</div>
+                    <LinkPreviews Text="@_description" />
                 }
             </div>
             @if (Item.Input is { } input && input != Item.Title)

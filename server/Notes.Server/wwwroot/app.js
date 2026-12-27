@@ -510,7 +510,7 @@ window.notes = {
     });
     // Links in rendered Markdown open (new tab) without also opening the sticky they are on.
     window.addEventListener("click", (e) => {
-      if (e.target instanceof Element && e.target.closest(".md a")) e.stopPropagation();
+      if (e.target instanceof Element && e.target.closest(".md a, .md-card")) e.stopPropagation();
     }, true);
   },
 };

@@ -211,7 +211,8 @@ private fun onlyMarkers(source: String): Boolean =
 /**
  * A note's Markdown for display: text (markup removed, links clickable) with its images in between. [maxParts] cuts
  * long notes (e.g. on cards); each text piece shows at most [maxLines]. [onTextClick]: a click on the text (not on a
- * link) with the position in [text] it shows (see [markdownSourceOffsets]).
+ * link) with the position in [text] it shows (see [markdownSourceOffsets]). Below come the preview cards of at most
+ * [maxPreviews] links, small ones if [compactPreviews] (see [LinkPreviews]).
  */
 @Composable
 fun MarkdownContent(
@@ -221,6 +222,8 @@ fun MarkdownContent(
     maxLines: Int = Int.MAX_VALUE,
     maxParts: Int = Int.MAX_VALUE,
     imageMaxHeight: Dp = 320.dp,
+    maxPreviews: Int = 3,
+    compactPreviews: Boolean = false,
     onTextClick: ((sourceOffset: Int) -> Unit)? = null,
 ) {
     // Each piece with where it starts in [text].
@@ -252,5 +255,6 @@ fun MarkdownContent(
                 is MarkdownPart.Image -> NotesImage(part.url, part.alt, gap, imageMaxHeight)
             } }
         }
+        LinkPreviews(text, Modifier.padding(top = 6.dp), maxPreviews, compactPreviews)
     }
 }

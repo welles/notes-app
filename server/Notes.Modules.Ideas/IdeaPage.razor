@@ -52,6 +52,7 @@
                 <textarea id="@_inputId" class="notes-editor-input" aria-label="Idee" spellcheck="true" maxlength="@(IdeaSyncHandler.MaxContentLength - _linkLength)" @oninput="OnTextInput" readonly="@_working">@_initialText</textarea>
             </div>
         </div>
+        <LinkPreviews @key="_ideaId" Text="@_text" Delay="1000" />
         @if (_links.Count > 0 || _items.Count > 0)
         {
             <nav class="ideas-links" aria-label="Verknüpft">

@@ -68,6 +68,7 @@ import dev.welles.notes.core.ui.NoteColors
 import dev.welles.notes.core.ui.ToolButton
 import dev.welles.notes.core.ui.ImageButton
 import dev.welles.notes.core.ui.ImageThumbnails
+import dev.welles.notes.core.ui.LinkPreviewRow
 import dev.welles.notes.core.ui.pasteImages
 import dev.welles.notes.core.ui.rememberImageInsertion
 import dev.welles.notes.core.ui.collectAsStateCompat
@@ -158,6 +159,7 @@ fun StickyEditorDialog(id: String?, onClose: () -> Unit, initialText: String = "
                     )
                     ImageThumbnails(text, onClick = { image -> field = field.copy(selection = TextRange(image.end)); runCatching { focus.requestFocus() } },
                         modifier = Modifier.padding(top = 8.dp, end = 12.dp))
+                    LinkPreviewRow(text, Modifier.padding(top = 8.dp, end = 12.dp))
                     // [Farbe] [Bild] [Pin] [Löschen] [⋮] … [✓] along the bottom edge, leaving the folded corner free.
                     Row(Modifier.fillMaxWidth().padding(top = 4.dp, end = 22.dp), verticalAlignment = Alignment.CenterVertically) {
                         Box {

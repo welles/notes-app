@@ -92,6 +92,7 @@ app.MapSyncEventsEndpoint();
 app.MapExportEndpoints();
 app.MapAndroidAppEndpoints();
 app.MapImageEndpoints();
+app.MapLinkPreviewEndpoint();
 app.MapIdeaEndpoints();
 app.MapDeviceEndpoints();
 app.MapRazorComponents<App>()

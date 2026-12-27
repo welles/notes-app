@@ -1,0 +1,19 @@
+{
+  "description": "Links that get a preview card: server (Notes.Core/Web/Markdown.cs PreviewLinks) and clients (core/model Markdown.kt previewLinks) must find the same ones. Only an http(s) link that stands alone in a plain line, each once, in order.",
+  "cases": [
+    { "markdown": "", "links": [] },
+    { "markdown": "https://example.org/a", "links": ["https://example.org/a"] },
+    { "markdown": "Schau mal:\n\n  https://example.org/a  \nTolle Seite", "links": ["https://example.org/a"] },
+    { "markdown": "https://example.org/a\r\nText", "links": ["https://example.org/a"] },
+    { "markdown": "[Titel](https://example.org/a)", "links": ["https://example.org/a"] },
+    { "markdown": "Siehe https://example.org/a", "links": [] },
+    { "markdown": "https://example.org/a lesen", "links": [] },
+    { "markdown": "https://example.org/a.", "links": [] },
+    { "markdown": "https://a.example https://b.example", "links": [] },
+    { "markdown": "- https://example.org/a\n1. https://example.org/b\n- [ ] https://example.org/c\n# https://example.org/d", "links": [] },
+    { "markdown": "**https://example.org/a**", "links": [] },
+    { "markdown": "`https://example.org/a`", "links": [] },
+    { "markdown": "http://b.example\nhttps://a.example\nhttp://b.example\n[noch mal](https://a.example)", "links": ["http://b.example", "https://a.example"] },
+    { "markdown": "[Mail](mailto:a@example.org)\n[Podcast](idea:0190a5b2-7c3d-7e4f-8a9b-0c1d2e3f4a5b)\n![Bild](https://example.org/a.png)", "links": [] }
+  ]
+}

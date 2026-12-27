@@ -125,6 +125,22 @@ body { background: var(--mud-palette-background); }
 .md a { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
 .md .md-img { display: block; max-width: 100%; max-height: 24em; margin: .3em 0; border-radius: 4px; object-fit: contain; }
 
+/* Preview cards of links that stand alone in a line (LinkPreviews.razor); colours from the text around them. */
+.md-cards { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; min-width: 0; }
+.md-card {
+  display: flex; min-width: 0; overflow: hidden; border: 1px solid color-mix(in srgb, currentColor 22%, transparent); border-radius: 8px;
+  color: inherit; text-decoration: none; font-size: .875rem; line-height: 1.35;
+}
+.md-card:hover { background: color-mix(in srgb, currentColor 6%, transparent); }
+.md-card:focus-visible { outline: 2px solid currentColor; outline-offset: 1px; }
+.md-card img { flex: none; width: 96px; height: 88px; object-fit: cover; }
+.md-card-text { display: flex; flex-direction: column; justify-content: center; gap: 2px; min-width: 0; padding: 6px 10px; }
+.md-card-title { font-weight: 600; }
+.md-card-title, .md-card-description { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
+.md-card-description { opacity: .8; }
+.md-card-site { font-size: .75rem; opacity: .7; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.md-cards.compact .md-card img { width: 64px; height: 64px; }
+
 /* ---- Editor = a large sticky ---------------------------------------------------------------------------------- */
 .notes-sticky-dialog { background: transparent !important; box-shadow: none !important; overflow: visible !important; }
 .notes-sticky-dialog .mud-dialog-content { padding: 0 !important; overflow: visible; }
