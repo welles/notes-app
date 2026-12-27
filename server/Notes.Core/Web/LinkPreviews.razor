@@ -1,0 +1,79 @@
+@* Cards (title, description, image) for the web links of a Markdown text that stand alone in a line. A page without a
+   usable preview gets none: its link in the text is all there is. *@
+@implements IDisposable
+@inject LinkPreviewService Previews
+
+@if (_urls.Any(_found.ContainsKey))
+{
+    <div class="md-cards@(Compact ? " compact" : "")" @onkeydown:stopPropagation="true">
+        @foreach (var url in _urls)
+        {
+            if (!_found.TryGetValue(url, out var preview)) continue;
+            <a @key="url" class="md-card" href="@url" target="_blank" rel="noopener noreferrer">
+                @if (preview.Image is not null)
+                {
+                    <img src="@preview.Image" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()" />
+                }
+                <span class="md-card-text">
+                    <span class="md-card-title">@preview.Title</span>
+                    @if (!Compact && preview.Description is not null)
+                    {
+                        <span class="md-card-description">@preview.Description</span>
+                    }
+                    <span class="md-card-site">@preview.Site</span>
+                </span>
+            </a>
+        }
+    </div>
+}
+
+@code {
+    [Parameter, EditorRequired] public required string Text { get; set; }
+    [Parameter] public int Max { get; set; } = 3;
+
+    /// <summary>Small cards without description.</summary>
+    [Parameter] public bool Compact { get; set; }
+
+    /// <summary>Only links among these; null = all.</summary>
+    [Parameter] public IReadOnlyCollection<string>? Only { get; set; }
+
+    /// <summary>In an editor: ms to wait after a change, so an address still being typed is not fetched.</summary>
+    [Parameter] public int Delay { get; set; }
+
+    private readonly Dictionary<string, LinkPreview> _found = [];
+    private readonly CancellationTokenSource _gone = new();
+    private CancellationTokenSource? _loading;
+    private IReadOnlyList<string> _urls = [];
+    private string? _shown;
+
+    protected override void OnParametersSet()
+    {
+        var first = _shown is null;
+        if (Text == _shown) return;
+        _shown = Text;
+        var urls = Markdown.PreviewLinks(Text).Where(u => Only?.Contains(u) != false).Take(Max).ToList();
+        if (urls.SequenceEqual(_urls)) return;
+        _urls = urls;
+        _loading?.Cancel();
+        _loading = CancellationTokenSource.CreateLinkedTokenSource(_gone.Token);
+        foreach (var url in urls.Where(u => !_found.ContainsKey(u))) _ = LoadAsync(url, first ? 0 : Delay, _loading.Token);
+    }
+
+    private async Task LoadAsync(string url, int delay, CancellationToken ct)
+    {
+        try
+        {
+            if (delay > 0) await Task.Delay(delay, ct);
+            if (await Previews.GetAsync(url, ct) is not { } preview) return;
+            await InvokeAsync(() =>
+            {
+                if (ct.IsCancellationRequested) return;
+                _found[url] = preview;
+                StateHasChanged();
+            });
+        }
+        catch (Exception ex) when (ex is OperationCanceledException or ObjectDisposedException) { }
+    }
+
+    public void Dispose() => _gone.Cancel();
+}

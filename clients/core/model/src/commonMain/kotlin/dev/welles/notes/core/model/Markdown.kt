@@ -266,6 +266,18 @@ object Markdown {
     fun isSafeUrl(url: String): Boolean =
         url.startsWith("https://") || url.startsWith("http://") || url.startsWith("mailto:") || ItemLink.parse(url) != null
 
+    /**
+     * The web links that get a preview card: alone in a plain line (`https://…` or `[text](https://…)`), each once, in
+     * order. Links within a text, lists or headings get none. Same cases as the server: `api/link-preview-cases.json`.
+     */
+    fun previewLinks(text: String): List<String> {
+        if ("http" !in text) return emptyList()
+        return parse(text).mapNotNull { b ->
+            val link = (b as? Line)?.inlines?.filterNot { it is Text && it.text.isBlank() }?.singleOrNull() as? Link
+            link?.url?.takeIf { it.startsWith("https://") || it.startsWith("http://") }
+        }.distinct()
+    }
+
     /** Text without markup, e.g. for widgets and window titles. */
     fun toPlainText(text: String): String = parse(text).joinToString("\n") { b ->
         when (b) {

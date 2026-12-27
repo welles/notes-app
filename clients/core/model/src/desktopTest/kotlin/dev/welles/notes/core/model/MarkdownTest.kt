@@ -21,6 +21,18 @@ class MarkdownTest {
         }
     }
 
+    /** Same cases as the server's LinkPreviewTests. */
+    @Test
+    fun links_with_a_preview_match_the_server() {
+        val cases = NotesJson.parseToJsonElement(
+            File(System.getProperty("notes.repoRoot") ?: "../..", "api/link-preview-cases.json").readText(),
+        ).jsonObject["cases"]!!.jsonArray
+        for (c in cases) {
+            val md = c.jsonObject["markdown"]!!.jsonPrimitive.content
+            assertEquals(c.jsonObject["links"]!!.jsonArray.map { it.jsonPrimitive.content }, Markdown.previewLinks(md), "input: $md")
+        }
+    }
+
     @Test
     fun nodes_keep_their_source_ranges() {
         val text = "# Titel\nein **fettes** [Wort](https://x.org)"

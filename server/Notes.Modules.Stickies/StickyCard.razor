@@ -4,6 +4,7 @@
     <div class="notes-sticky-card" style="color:@NoteColors.NoteText" role="button" tabindex="0" aria-label="@Label"
          @onclick="OnOpen" @onkeydown="OnKeyDownAsync">
         <div class="notes-sticky-card-content md">@((MarkupString)Markdown.ToHtml(StickyText.Of(Sticky)))</div>
+        <LinkPreviews Text="@StickyText.Of(Sticky)" Max="1" Compact="true" />
         @if (Sticky.Pinned)
         {
             <svg class="notes-sticky-pin" viewBox="0 0 24 24" aria-hidden="true">@((MarkupString)Icons.Material.Filled.PushPin)</svg>

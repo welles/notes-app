@@ -47,6 +47,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import dev.welles.notes.core.ui.LinkPreviews
 import dev.welles.notes.core.ui.MarkdownStyles
 import dev.welles.notes.core.ui.ToolButton
 import dev.welles.notes.core.ui.markdownAnnotated
@@ -229,6 +230,8 @@ private fun ClaudeMessage(turn: ChatTurn) {
     val uri = LocalUriHandler.current
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         if (turn.text.isNotEmpty()) Text(markdownAnnotated(turn.text, styles), style = MaterialTheme.typography.bodyLarge)
+        // Only pages the web search found: an address Claude wrote itself could carry the idea's text to its site.
+        if (!turn.streaming && turn.sources.isNotEmpty()) LinkPreviews(turn.text, only = turn.sources.map { it.first }.toSet())
         val searching = turn.searching
         if (turn.streaming && searching != null) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             Icon(Icons.Outlined.TravelExplore, null, Modifier.size(18.dp), tint = muted)

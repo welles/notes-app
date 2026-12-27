@@ -24,6 +24,11 @@
                     @if (turn.Text.Length > 0)
                     {
                         <div class="md">@((MarkupString)Markdown.ToHtml(turn.Text))</div>
+                        @* Only pages the web search found: an address Claude wrote itself could carry the idea's text to its site. *@
+                        @if (!turn.Streaming && turn.Sources.Count > 0)
+                        {
+                            <LinkPreviews Text="@turn.Text" Only="@turn.Sources.Select(s => s.Url).ToList()" />
+                        }
                     }
                     @if (turn.Searching is { } query && turn.Streaming)
                     {

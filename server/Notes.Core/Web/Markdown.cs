@@ -175,6 +175,18 @@ public static partial class Markdown
         url.StartsWith("https://", StringComparison.Ordinal) || url.StartsWith("http://", StringComparison.Ordinal) ||
         url.StartsWith("mailto:", StringComparison.Ordinal) || ItemLink.TryParse(url, out _);
 
+    /// <summary>
+    /// The web links that get a preview card: alone in a plain line (<c>https://…</c> or <c>[text](https://…)</c>), each
+    /// once, in order. Links within a text, lists or headings get none. Same cases as the clients:
+    /// <c>api/link-preview-cases.json</c>.
+    /// </summary>
+    public static IReadOnlyList<string> PreviewLinks(string text) =>
+        !text.Contains("http", StringComparison.Ordinal) ? [] : Parse(text)
+            .Select(b => b is Line l && l.Inlines.Where(n => n is not Text t || !string.IsNullOrWhiteSpace(t.Value)).ToList() is [Link link] ? link.Url : null)
+            .OfType<string>()
+            .Where(u => u.StartsWith("https://", StringComparison.Ordinal) || u.StartsWith("http://", StringComparison.Ordinal))
+            .Distinct().ToList();
+
     /// <summary>Text without markup (same output as the clients' <c>Markdown.toPlainText</c>).</summary>
     public static string ToPlainText(string text) => string.Join('\n', Parse(text).Select(b => b switch
     {

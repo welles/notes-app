@@ -94,6 +94,7 @@ fun syncModule(pullOwnTypesOnly: Boolean) = module {
         val info = get<ClientInfo>()
         dev.welles.notes.core.sync.ServerCalls(get(), { config -> KtorNotesApi(config, info) })
     }
+    single { dev.welles.notes.core.sync.LinkPreviewLoader(get(), get()) }
     single { StatusSlot(get()) } bind TopBarAction::class
     single { ConnectionSection(get()) } bind SettingsSection::class
 }

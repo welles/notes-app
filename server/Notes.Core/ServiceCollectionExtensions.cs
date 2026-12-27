@@ -30,6 +30,7 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<EntityActions>();
         services.AddSingleton<Web.ItemLinkTargets>();
         services.AddSingleton<Trash.TrashService>();
+        services.TryAddSingleton(_ => new Web.LinkPreviewService());
         services.AddSingleton<ContextServices>();
         services.AddSingleton(sp => sp.GetRequiredService<ContextServices>().Core);
         services.AddSingleton<ISyncHandler, ContextSyncHandler>();

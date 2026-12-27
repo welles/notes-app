@@ -87,6 +87,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import dev.welles.notes.core.ui.ImageButton
 import dev.welles.notes.core.ui.ImageThumbnails
+import dev.welles.notes.core.ui.LinkPreviewRow
 import dev.welles.notes.core.ui.LocalAppScope
 import dev.welles.notes.core.ui.LocalSnackbar
 import dev.welles.notes.core.ui.MarkdownHighlight
@@ -401,6 +402,7 @@ fun IdeaEditorDialog(id: String?, onClose: () -> Unit, initialText: String = "",
                 )
                 ImageThumbnails(field.text, onClick = { image -> field = field.copy(selection = TextRange(image.end)); runCatching { focus.requestFocus() } },
                     modifier = Modifier.widthIn(max = 720.dp).fillMaxWidth().padding(horizontal = 16.dp))
+                LinkPreviewRow(field.text, Modifier.widthIn(max = 720.dp).fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp))
                 val chips = if (choices.isNotEmpty()) choices else if (onOpen != null) linked else emptyList()
                 if (chips.isNotEmpty()) LazyRow(
                     Modifier.widthIn(max = 720.dp).fillMaxWidth(),

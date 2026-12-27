@@ -17,6 +17,7 @@
                     <textarea id="@_inputId" class="notes-editor-input" placeholder="Notiz …" aria-label="Notiz" spellcheck="true"
                               @oninput="OnInput">@_initialText</textarea>
                 </div>
+                <LinkPreviews Text="@_text" Compact="true" Delay="1000" />
                 <div class="notes-sticky-editor-tools">
                     <MudIconButton Icon="@Icons.Material.Outlined.Palette" Class="notes-tool" aria-label="Farbe" title="Farbe"
                                    aria-expanded="@(_colorsOpen ? "true" : "false")" aria-controls="@(_inputId + "-colors")" OnClick="ToggleColors" />

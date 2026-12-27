@@ -266,6 +266,40 @@
         }
       }
     },
+    "/api/link-preview": {
+      "get": {
+        "tags": [
+          "LinkPreview"
+        ],
+        "summary": "Title, description, image (https) and site name of a public web page, for a card under a link; 404 when the page has none or cannot be reached.",
+        "operationId": "GetLinkPreview",
+        "parameters": [
+          {
+            "name": "url",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LinkPreview"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        }
+      }
+    },
     "/api/ideas/{id}/revisions": {
       "get": {
         "tags": [
@@ -1823,6 +1857,39 @@
       "JsonObject": {
         "type": "object"
       },
+      "LinkPreview": {
+        "required": [
+          "url",
+          "title",
+          "description",
+          "image",
+          "site"
+        ],
+        "type": "object",
+        "properties": {
+          "url": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "description": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "image": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "site": {
+            "type": "string"
+          }
+        }
+      },
       "MetaResponse": {
         "required": [
           "serverVersion",
@@ -2749,6 +2816,9 @@
     },
     {
       "name": "Images"
+    },
+    {
+      "name": "LinkPreview"
     },
     {
       "name": "Ideas"
