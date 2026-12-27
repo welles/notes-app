@@ -34,6 +34,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.welles.notes.core.model.LinkPreview
 import dev.welles.notes.core.model.Markdown
+import dev.welles.notes.core.sync.ImageLoader
 import dev.welles.notes.core.sync.LinkPreviewLoader
 import dev.welles.notes.core.sync.SyncController
 import kotlinx.coroutines.delay
@@ -104,6 +105,15 @@ private fun LinkPreviewCard(preview: LinkPreview, compact: Boolean, modifier: Mo
     ) {
         // One that cannot be loaded leaves no gap.
         var missing by remember(preview.image) { mutableStateOf(false) }
+        val images: ImageLoader? = getKoin().getOrNull()
+        val sync: SyncController? = getKoin().getOrNull()
+        if (missing) LaunchedEffect(preview.image) {
+            val image = preview.image ?: return@LaunchedEffect
+            // Here, but no image this device can show.
+            if (images == null || images.cached(image) != null) return@LaunchedEffect
+            // Offline: maybe after one of the next syncs.
+            sync?.state?.map { it.lastSync }?.distinctUntilChanged()?.drop(1)?.first { images.load(image) != null }?.let { missing = false }
+        }
         if (preview.image != null && !missing)
             NotesImage(preview.image!!, "", Modifier.size(if (compact) 48.dp else 72.dp), crop = true, onMissing = { missing = true })
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {

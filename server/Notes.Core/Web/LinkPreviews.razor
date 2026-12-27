@@ -12,7 +12,7 @@
             <a @key="url" class="md-card" href="@url" target="_blank" rel="noopener noreferrer">
                 @if (preview.Image is not null)
                 {
-                    <img src="@preview.Image" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()" />
+                    <img src="@preview.Image" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.style.display='none'" />
                 }
                 <span class="md-card-text">
                     <span class="md-card-title">@preview.Title</span>
@@ -44,13 +44,12 @@
     private readonly CancellationTokenSource _gone = new();
     private CancellationTokenSource? _loading;
     private IReadOnlyList<string> _urls = [];
-    private string? _shown;
+    private bool _opened;
 
     protected override void OnParametersSet()
     {
-        var first = _shown is null;
-        if (Text == _shown) return;
-        _shown = Text;
+        var first = !_opened;
+        _opened = true;
         var urls = Markdown.PreviewLinks(Text).Where(u => Only?.Contains(u) != false).Take(Max).ToList();
         if (urls.SequenceEqual(_urls)) return;
         _urls = urls;
@@ -64,7 +63,14 @@
         try
         {
             if (delay > 0) await Task.Delay(delay, ct);
-            if (await Previews.GetAsync(url, ct) is not { } preview) return;
+            var preview = await Previews.GetAsync(url, ct);
+            if (preview is null)
+            {
+                // Maybe the page was only out of reach for a moment: once more when the service has forgotten a failure.
+                await Task.Delay(LinkPreviewService.KeepFailed + TimeSpan.FromSeconds(10), ct);
+                preview = await Previews.GetAsync(url, ct);
+            }
+            if (preview is null) return;
             await InvokeAsync(() =>
             {
                 if (ct.IsCancellationRequested) return;
